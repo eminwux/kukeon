@@ -157,6 +157,14 @@ var (
 		"KUKEOND_KUKETTY_LOG_LEVEL", "kukeond/kukettyLogLevel", "info",
 	)
 	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKEOND_KUKETTY_BOOT_SCREEN is the daemon-wide default of whether
+	// kuketty serves its boot animation to attachers while an Attachable
+	// container's setup runs ("on" or "off"), applied when a container
+	// omits the per-container Tty.BootScreen knob. Issue #1786.
+	KUKEOND_KUKETTY_BOOT_SCREEN = DefineKV(
+		"KUKEOND_KUKETTY_BOOT_SCREEN", "kukeond/kukettyBootScreen", "on",
+	)
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
 	// KUKEOND_DISK_PRESSURE_WARN_PCT is the data-volume usage percentage above
 	// which kukeond's reconcile loop emits a rate-limited WARN naming the realm
 	// and current usage. Nothing is deleted. 0 (or negative) disables the
@@ -499,6 +507,18 @@ var (
 	KUKE_ATTACH_STACK = DefineKV("KUKE_ATTACH_STACK", "kuke/attach/stack", "default")
 	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
 	KUKE_ATTACH_CONTAINER = DefineKV("KUKE_ATTACH_CONTAINER", "kuke/attach/container")
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKE_ATTACH_SCREENS turns the attach screens of `kuke attach` and `kuke
+	// run` on or off (on | off; issue #1786). ClientConfiguration
+	// spec.attach.screens; `--no-screens` turns them off for one command.
+	KUKE_ATTACH_SCREENS = DefineKV("KUKE_ATTACH_SCREENS", "kuke/attach/screens", "on")
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKE_ATTACH_SKIP_BOOT_SCREEN waits on the starting screen until a
+	// container's setup is done instead of showing kuketty's boot screen
+	// (issue #1786). ClientConfiguration spec.attach.skipBootScreen.
+	KUKE_ATTACH_SKIP_BOOT_SCREEN = DefineKV(
+		"KUKE_ATTACH_SKIP_BOOT_SCREEN", "kuke/attach/skip-boot-screen", "false",
+	)
 
 	// Exec command variables.
 

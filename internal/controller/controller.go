@@ -135,6 +135,14 @@ type Options struct {
 	// Empty falls through to the hardcoded "info" default inside the renderer.
 	// Issue #599.
 	KukettyLogLevel string
+	// KukettyBootScreen is the daemon-wide default of whether kuketty serves
+	// its boot animation during an Attachable container's setup ("on" or
+	// "off"), applied when a container omits ContainerTty.BootScreen.
+	// Surfaces via `kukeond serve --kuketty-boot-screen`,
+	// KUKEOND_KUKETTY_BOOT_SCREEN, or
+	// ServerConfiguration.Spec.KukettyBootScreen. Empty means "on".
+	// Issue #1786.
+	KukettyBootScreen string
 	// DiskPressureWarnPercent, when > 0, is the data-volume usage percentage
 	// above which the reconcile loop emits a rate-limited WARN naming the realm
 	// and current usage (no deletion). Surfaces via
@@ -162,6 +170,7 @@ func NewControllerExec(ctx context.Context, logger *slog.Logger, opts Options) *
 			KukeonGroupGID:           opts.KukeondSocketGID,
 			DefaultMemoryLimitBytes:  opts.DefaultMemoryLimitBytes,
 			KukettyLogLevel:          opts.KukettyLogLevel,
+			KukettyBootScreen:        opts.KukettyBootScreen,
 			DiskPressureBlockPercent: opts.DiskPressureBlockPercent,
 		}),
 		diskWarner: diskpressure.NewWarner(diskPressureWarnInterval),

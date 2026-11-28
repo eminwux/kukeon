@@ -60,6 +60,8 @@ func clientConfigEnvVars() []config.Var {
 		config.KUKEON_ROOT_NAMESPACE_SUFFIX,
 		config.KUKEON_ROOT_CGROUP_ROOT,
 		config.KUKEON_ROOT_SPACE_SUBNET_CIDR,
+		config.KUKE_ATTACH_SCREENS,
+		config.KUKE_ATTACH_SKIP_BOOT_SCREEN,
 	}
 }
 
@@ -204,6 +206,41 @@ func TestApplyClientConfigurationEnvOverridesConfig(t *testing.T) {
 	// the env check is per-field, not all-or-nothing.
 	if got := viper.GetString(config.KUKEON_ROOT_RUN_PATH.ViperKey); got != "/opt/kukeon-from-config" {
 		t.Errorf("RunPath: got %q, want %q", got, "/opt/kukeon-from-config")
+	}
+}
+
+// TestApplyClientConfigurationAttach layers spec.attach under the
+// KUKE_ATTACH_* env vars (issue #1786).
+func TestApplyClientConfigurationAttach(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	clearKukeEnv(t)
+	viper.Reset()
+	cmd, err := NewKukeCmd()
+	if err != nil {
+		t.Fatalf("NewKukeCmd() error = %v", err)
+	}
+	bindKukeEnv(t)
+	spec := v1beta1.ClientConfigurationSpec{
+		Attach: &v1beta1.ClientAttachSpec{Screens: v1beta1.AttachScreensOff, SkipBootScreen: true},
+	}
+	applyClientConfiguration(cmd, spec)
+	if got := viper.GetString(config.KUKE_ATTACH_SCREENS.ViperKey); got != "off" {
+		t.Errorf("screens = %q, want off from the configuration", got)
+	}
+	if !viper.GetBool(config.KUKE_ATTACH_SKIP_BOOT_SCREEN.ViperKey) {
+		t.Error("skipBootScreen not taken from the configuration")
+	}
+
+	viper.Reset()
+	cmd, err = NewKukeCmd()
+	if err != nil {
+		t.Fatalf("NewKukeCmd() error = %v", err)
+	}
+	t.Setenv(config.KUKE_ATTACH_SCREENS.EnvVar(), "on")
+	bindKukeEnv(t)
+	applyClientConfiguration(cmd, spec)
+	if got := viper.GetString(config.KUKE_ATTACH_SCREENS.ViperKey); got != "on" {
+		t.Errorf("screens = %q, want the env value on", got)
 	}
 }
 

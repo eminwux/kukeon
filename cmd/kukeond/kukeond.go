@@ -216,6 +216,20 @@ func NewKukeondCmd() (*cobra.Command, error) {
 		return nil, err
 	}
 
+	cmd.PersistentFlags().String(
+		"kuketty-boot-screen", config.KUKEOND_KUKETTY_BOOT_SCREEN.Default,
+		"Daemon-wide default of whether kuketty shows its boot animation to "+
+			"attachers while an Attachable container's repos and setup "+
+			"stages run (on, off). A per-container `spec.tty.bootScreen` "+
+			"always wins. (issue #1786)",
+	)
+	if err := viper.BindPFlag(
+		config.KUKEOND_KUKETTY_BOOT_SCREEN.ViperKey,
+		cmd.PersistentFlags().Lookup("kuketty-boot-screen"),
+	); err != nil {
+		return nil, err
+	}
+
 	diskPressureWarnDefault, _ := strconv.Atoi(config.KUKEOND_DISK_PRESSURE_WARN_PCT.Default)
 	cmd.PersistentFlags().Int(
 		"disk-pressure-warn-percent", diskPressureWarnDefault,
@@ -268,6 +282,7 @@ func bindEnvVars() {
 		config.KUKEOND_RECONCILE_INTERVAL,
 		config.KUKEOND_DEFAULT_MEMORY_LIMIT_BYTES,
 		config.KUKEOND_KUKETTY_LOG_LEVEL,
+		config.KUKEOND_KUKETTY_BOOT_SCREEN,
 		config.KUKEOND_DISK_PRESSURE_WARN_PCT,
 		config.KUKEOND_DISK_PRESSURE_BLOCK_PCT,
 	} {
@@ -328,6 +343,11 @@ func applyServerConfiguration(cmd *cobra.Command, spec v1beta1.ServerConfigurati
 		!flagChanged(cmd, "kuketty-log-level") &&
 		!envSet(config.KUKEOND_KUKETTY_LOG_LEVEL) {
 		viper.Set(config.KUKEOND_KUKETTY_LOG_LEVEL.ViperKey, spec.KukettyLogLevel)
+	}
+	if spec.KukettyBootScreen != "" &&
+		!flagChanged(cmd, "kuketty-boot-screen") &&
+		!envSet(config.KUKEOND_KUKETTY_BOOT_SCREEN) {
+		viper.Set(config.KUKEOND_KUKETTY_BOOT_SCREEN.ViperKey, spec.KukettyBootScreen)
 	}
 }
 
@@ -403,5 +423,6 @@ func currentResolvedSpec() v1beta1.ServerConfigurationSpec {
 		SpaceSubnetCIDR:           viper.GetString(config.KUKEON_ROOT_SPACE_SUBNET_CIDR.ViperKey),
 		DefaultMemoryLimitBytes:   viper.GetInt64(config.KUKEOND_DEFAULT_MEMORY_LIMIT_BYTES.ViperKey),
 		KukettyLogLevel:           viper.GetString(config.KUKEOND_KUKETTY_LOG_LEVEL.ViperKey),
+		KukettyBootScreen:         viper.GetString(config.KUKEOND_KUKETTY_BOOT_SCREEN.ViperKey),
 	}
 }

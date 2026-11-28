@@ -173,18 +173,36 @@ func runAttachLoop(
 	// same RPC.
 	dialer := kukeshared.NewTerminalDialer(client, containerDoc)
 	defer dialer.Close()
+	// The starting screen waits while the container is not attachable yet,
+	// or, with skipBootScreen, until its setup is done (issue #1786).
+	screens := kukeshared.ScreensFromCmd(cmd)
+	if err := screens.WaitUntilAttachable(cmd.Context(), client, doc, container); err != nil {
+		return false, err
+	}
 	run := resolveRun(cmd)
-	runErr := runWithPingRetry(cmd.Context(), func(ctx context.Context) (string, error) {
-		opts := attach.Options{
-			Stdin:  os.Stdin,
-			Stdout: os.Stdout,
-			Stderr: os.Stderr,
-		}
-		if err := dialer.Prepare(ctx, &opts); err != nil {
-			return "", wrapAttachGateError(err, container, doc.Metadata.Name)
-		}
-		return opts.SocketPath, run(ctx, opts)
-	})
+	attached := false
+	session := func(ctx context.Context) error {
+		return runWithPingRetry(ctx, func(ctx context.Context) (string, error) {
+			opts := attach.Options{
+				Stdin:  os.Stdin,
+				Stdout: os.Stdout,
+				Stderr: os.Stderr,
+			}
+			if err := dialer.Prepare(ctx, &opts); err != nil {
+				return "", wrapAttachGateError(err, container, doc.Metadata.Name)
+			}
+			attached = true
+			return opts.SocketPath, run(ctx, opts)
+		})
+	}
+	// A cell whose setup is still running shows kuketty's boot screen
+	// first; the session continues in the workload's terminal (#1786).
+	runErr := kukeshared.AttachAcrossBoot(cmd.Context(), dialer.SessionWasBoot, session, os.Stdout)
+	if attached {
+		hint := kukeshared.ReattachHint(doc.Metadata.Name, doc.Spec.RealmID, doc.Spec.SpaceID, doc.Spec.StackID,
+			container)
+		screens.PrintExit(cmd.Context(), client, doc, container, kukeshared.SessionEndOf(runErr), hint)
+	}
 	switch kukeshared.ClassifyAttachExit(runErr) {
 	case kukeshared.AttachExitDetached:
 		return true, nil

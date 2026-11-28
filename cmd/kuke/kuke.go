@@ -288,6 +288,8 @@ func loadConfig() error {
 	}
 
 	_ = config.KUKE_GET_OUTPUT.BindEnv()
+	_ = config.KUKE_ATTACH_SCREENS.BindEnv()
+	_ = config.KUKE_ATTACH_SKIP_BOOT_SCREEN.BindEnv()
 
 	// `--configuration` already binds this viper key via BindPFlag
 	// (SetPersistentLoggingFlags), but without an env binding the
@@ -434,6 +436,16 @@ func applyClientConfiguration(cmd *cobra.Command, spec v1beta1.ClientConfigurati
 		!flagChanged(cmd, "space-subnet-cidr") &&
 		!envSet(config.KUKEON_ROOT_SPACE_SUBNET_CIDR) {
 		viper.Set(config.KUKEON_ROOT_SPACE_SUBNET_CIDR.ViperKey, spec.SpaceSubnetCIDR)
+	}
+	// The attach screens have no flag of their own: `--no-screens` is read
+	// apart and wins over every source (issue #1786).
+	if a := spec.Attach; a != nil {
+		if a.Screens != "" && !envSet(config.KUKE_ATTACH_SCREENS) {
+			viper.Set(config.KUKE_ATTACH_SCREENS.ViperKey, a.Screens)
+		}
+		if a.SkipBootScreen && !envSet(config.KUKE_ATTACH_SKIP_BOOT_SCREEN) {
+			viper.Set(config.KUKE_ATTACH_SKIP_BOOT_SCREEN.ViperKey, true)
+		}
 	}
 }
 

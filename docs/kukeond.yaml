@@ -28,6 +28,13 @@ spec:
   # `spec.containers[].tty.logLevel` knob. Same enum as logLevel above.
   # A per-container override always wins. Issue #599.
   kukettyLogLevel: info
+  # Daemon-wide default for kuketty's boot screen: on or off. While an
+  # Attachable container's repos and runOn: create stages run, kuketty
+  # serves a boot screen on its terminal socket, so a client that attaches
+  # sees the phase and step and then continues in the workload's terminal.
+  # off restores the old behavior (nothing answers until setup is done).
+  # A container's spec.containers[].tty.bootScreen wins. Issue #1786.
+  kukettyBootScreen: "on"
   # Container image `kuke init` provisions for the kukeond system cell.
   # Read by `kuke init --server-configuration` only; the daemon ignores it.
   kukeondImage: ghcr.io/eminwux/kukeon:latest

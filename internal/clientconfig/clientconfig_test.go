@@ -112,6 +112,40 @@ metadata:
 	}
 }
 
+// TestLoadAttachScreens locks the attach.screens values (issue #1786): on,
+// off or empty load, unquoted on and off included; anything else is
+// rejected.
+func TestLoadAttachScreens(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		ok    bool
+	}{
+		{"on", true}, {"off", true}, {`"off"`, true}, {`""`, true}, {"maybe", false}, {"OFF", false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "kuke.yaml")
+			content := "apiVersion: v1beta1\nkind: ClientConfiguration\nspec:\n  attach:\n    screens: " +
+				tc.value + "\n    skipBootScreen: true\n"
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			doc, err := Load(path)
+			if !tc.ok {
+				if !errors.Is(err, errdefs.ErrClientConfigurationInvalid) {
+					t.Fatalf("Load() error = %v, want ErrClientConfigurationInvalid", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load(): %v", err)
+			}
+			if doc.Spec.Attach == nil || !doc.Spec.Attach.SkipBootScreen {
+				t.Errorf("Spec.Attach = %+v", doc.Spec.Attach)
+			}
+		})
+	}
+}
+
 // TestLoadAPIVersion locks #1633: a set apiVersion must be v1beta1, and a
 // file without one still loads.
 func TestLoadAPIVersion(t *testing.T) {
@@ -252,6 +286,9 @@ func TestWriteDefaultCreatesFileWithDefaults(t *testing.T) {
 	}
 	if doc.Spec.SpaceSubnetCIDR != "10.88.0.0/16" {
 		t.Errorf("Spec.SpaceSubnetCIDR: got %q", doc.Spec.SpaceSubnetCIDR)
+	}
+	if a := doc.Spec.Attach; a == nil || a.Screens != v1beta1.AttachScreensOn || a.SkipBootScreen {
+		t.Errorf("Spec.Attach: got %+v, want screens on, skipBootScreen false", a)
 	}
 
 	// AC: "Header comment explains each field's purpose and default."

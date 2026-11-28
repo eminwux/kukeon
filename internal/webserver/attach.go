@@ -167,8 +167,17 @@ func registerAttachRouteWith(
 			}
 			done := make(chan error, 1)
 			finished := make(chan struct{})
+			// While the container's setup runs, the socket serves kuketty's
+			// boot screen; when it closes, attach again to reach the
+			// workload's terminal in the same browser session (issue #1786).
+			wasBoot := shared.NewTerminalDialer(client, v1.ContainerDoc{
+				Metadata: v1.ContainerMetadata{Name: name},
+				Spec:     v1.ContainerSpec{ID: name, RealmID: realm, SpaceID: space, StackID: stack, CellID: cell},
+			}).SessionWasBoot
 			go func() {
-				done <- run(session, attach.Options{SocketPath: socket, Stdin: slave, Stdout: slave, Stderr: slave})
+				done <- shared.AttachAcrossBoot(session, wasBoot, func(ctx context.Context) error {
+					return run(ctx, attach.Options{SocketPath: socket, Stdin: slave, Stdout: slave, Stderr: slave})
+				}, slave)
 			}()
 			outputDone := make(chan struct{})
 			go func() {

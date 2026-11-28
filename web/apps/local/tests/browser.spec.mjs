@@ -5409,6 +5409,89 @@ test("with Auto-attach terminals on a restart reattaches by itself; off, the ter
   expect(sockets).toBe(3);
 });
 
+// #1786: a Pending cell shows the starting screen in the terminal area, at the terminal's size, and
+// attaches by itself once the screen route reports the container running.
+test("a starting cell shows the starting screen in the terminal area and attaches once it runs", async ({ page }) => {
+  const state = { value: "Pending" };
+  const { handler } = lifecycleMock(state);
+  await mock(page, handler);
+  let attaches = 0;
+  await page.routeWebSocket("**/attach", socket => { attaches++; readyAttach(socket); });
+  const screens = [];
+  await page.routeWebSocket(/\/containers\/shell\/screen\?/, socket => {
+    const entry = { url: socket.url(), messages: [], socket };
+    screens.push(entry);
+    socket.onMessage(message => entry.messages.push(message));
+    socket.send(JSON.stringify({ type: "ready" }));
+    socket.send(Buffer.from("\x1b[?1049h\x1b[2J\x1b[1;1HStarting cell api"));
+  });
+  const ready = { ...doc(["dev", "shared", "services", "api"]), spec: { realmId: "dev", spaceId: "shared", stackId: "services" }, status: { state: "Ready" } };
+  const finish = entry => { state.value = "Ready"; entry.socket.send(JSON.stringify({ type: "done", readiness: "Attachable", cell: ready })); entry.socket.close(); };
+  const connection = terminalTools(page).locator(".terminal-connection-state");
+  const screen = page.getByRole("status", { name: "Starting screen for dev / shared / services / api / shell" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  await expect(screen).toBeVisible();
+  await expect(screen.locator(".xterm-rows")).toContainText("Starting cell api");
+  await expect(connection).toContainText("Starting…");
+  await expect.poll(() => screens.length).toBe(1);
+  expect(new URL(screens[0].url).searchParams.get("motion")).toBe("full");
+  expect(new URL(screens[0].url).searchParams.get("scene")).toBe("starting");
+  // The read-only terminal sends its size like the attach does, and takes no input.
+  await expect.poll(() => screens[0].messages.filter(message => typeof message === "string" && JSON.parse(message).type === "resize").length).toBeGreaterThan(0);
+  await screen.click();
+  await page.keyboard.type("ls");
+  expect(screens[0].messages.every(message => typeof message === "string")).toBe(true);
+  // Neither the log view nor the unavailable notice shows while the cell starts.
+  await expect(page.locator("#cell-terminal .terminal-log-status")).toHaveCount(0);
+  await expect(page.locator("#cell-terminal .terminal-unavailable")).toHaveCount(0);
+  const terminal = page.locator("#cell-terminal");
+  await page.waitForTimeout(200);
+  const before = await terminal.boundingBox();
+  expect(attaches).toBe(0);
+  finish(screens[0]);
+  await expect.poll(() => attaches).toBe(1);
+  await expect(connection).toHaveText("Attached");
+  await expect(screen).toHaveCount(0);
+  await page.waitForTimeout(200);
+  expect(await terminal.boundingBox()).toEqual(before);
+
+  // Reduced motion asks for a static frame; with the screens off a starting cell shows its log as before.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  state.value = "Pending";
+  await page.reload();
+  await expect.poll(() => screens.length).toBe(2);
+  expect(new URL(screens[1].url).searchParams.get("motion")).toBe("reduced");
+  await page.evaluate(() => localStorage.setItem("kukeon-terminal-screens", "false"));
+  await page.reload();
+  await expect(page.locator("#cell-terminal .terminal-log-status")).toContainText("Cell is Pending.");
+  await page.waitForTimeout(300);
+  expect(screens.length).toBe(2);
+});
+
+// #1786: with Skip the boot screen on, a cell whose container is still setting up waits on the starting
+// screen (asked to skip the boot screen) instead of attaching to kuketty's boot terminal.
+test("Skip the boot screen waits on the starting screen while the container sets up", async ({ page }) => {
+  await seed(page, { "kukeon-terminal-skip-boot-screen": "true" });
+  const cell = "/api/realms/dev/spaces/shared/stacks/services/cells/api";
+  const setup = { state: "Ready", containers: [{ name: "shell", state: "Ready", supervisor: { phase: "Repos", current: "app" } }] };
+  await mock(page, async path => {
+    if (path.endsWith("/containers")) return { json: [{ id: "shell", attachable: true }] };
+    if (path === cell) return { json: { ...doc(["dev", "shared", "services", "api"]), status: setup } };
+    if (path.endsWith("/cells") && path.includes("/dev/")) return { json: fixture(path).map(item => ({ ...item, status: setup })) };
+  });
+  let attaches = 0;
+  await page.routeWebSocket("**/attach", socket => { attaches++; readyAttach(socket); });
+  const urls = [];
+  await page.routeWebSocket(/\/screen\?/, socket => { urls.push(socket.url()); socket.send(JSON.stringify({ type: "ready" })); });
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  await expect(page.getByRole("status", { name: /^Starting screen for/ })).toBeVisible();
+  await expect.poll(() => urls.length).toBe(1);
+  expect(new URL(urls[0]).searchParams.get("skipBoot")).toBe("true");
+  await page.waitForTimeout(300);
+  expect(attaches).toBe(0);
+});
+
 test("cell screen toasts stay clear of the title-row buttons, so Start follows Stop without dismissing the toast", async ({ page }) => {
   // Eight view × viewport passes take over half the default 30s on a single CPU.
   test.slow();
@@ -6785,9 +6868,9 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(settings.getByLabel("Mark unread after quiet for").locator("option:checked")).toHaveText("Off");
   await expect(settings.getByLabel("Unread check interval")).toHaveAccessibleDescription(/sidebar, the collapsed rail and the grid tile badges/);
   for (const group of ["Sidebar", "Workbench grid"]) await expect(settings.getByRole("region", { name: group, exact: true }).getByRole("combobox")).toHaveCount(0);
-  const switches = { "Auto-attach terminals": true, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show search in grid": true, "Show Group by in grid": true };
-  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
-  await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(1);
+  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show search in grid": true, "Show Group by in grid": true };
+  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
+  await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(3);
   await expect(settings.getByRole("region", { name: "Workbench", exact: true }).getByRole("switch")).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "Cell list" }).getByRole("radio")).toHaveCount(2);
   // Show unread bytes (#1696) follows Show terminal status in sidebar.

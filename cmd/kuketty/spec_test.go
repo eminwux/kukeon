@@ -306,10 +306,14 @@ func TestBuildTerminalSpec_MetadataDirAnchored(t *testing.T) {
 func ttyFieldsCoveredByMapping(t *testing.T) {
 	t.Helper()
 	mapperedFields := map[string]struct{}{
-		"LogFile":  {},
-		"LogLevel": {},
-		"OnInit":   {},
-		"Prompt":   {},
+		// BootScreen is deliberately not stamped onto the TerminalSpec: it
+		// selects whether kuketty serves its boot terminal during setup
+		// (bootScreenEnabled), not anything about the main terminal.
+		"BootScreen": {},
+		"LogFile":    {},
+		"LogLevel":   {},
+		"OnInit":     {},
+		"Prompt":     {},
 	}
 	typ := reflect.TypeOf(v1beta1.ContainerTty{})
 	declared := make(map[string]struct{}, typ.NumField())

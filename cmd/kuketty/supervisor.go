@@ -78,7 +78,8 @@ func readBuildVersion() string {
 var supervisorDocPath = attachableTTYDir + "/supervisor.json"
 
 // attachedTerminalID is the terminal whose workload exit becomes kuketty's
-// exit code. kuketty serves exactly one terminal today.
+// exit code. The boot terminal kuketty may serve before it is never the
+// attached terminal.
 const attachedTerminalID = "main"
 
 // supervisorDocMode is the document's file mode: readable by the kukeon group,
@@ -215,8 +216,26 @@ func (r *supervisorReporter) startTerminals() {
 		s.Status.PhaseSince = r.now()
 		s.Status.Current = ""
 		s.Status.AttachedTerminal = attachedTerminalID
-		s.Status.Terminals = []v1beta1.SupervisorTerminalStatus{{ID: attachedTerminalID}}
+		// The boot terminal, when kuketty served one during setup, stays
+		// listed ahead of the main terminal (issue #1786).
+		terminals := make([]v1beta1.SupervisorTerminalStatus, 0, 2) //nolint:mnd // boot + main
+		for _, t := range s.Status.Terminals {
+			if t.ID == bootTerminalID {
+				terminals = append(terminals, t)
+			}
+		}
+		terminals = append(terminals, v1beta1.SupervisorTerminalStatus{ID: attachedTerminalID})
+		s.Status.Terminals = terminals
 		return true
+	})
+}
+
+// observeBootTerminal records the boot terminal's status as its process
+// reports it (issue #1786).
+func (r *supervisorReporter) observeBootTerminal(st sbshapi.TerminalStatus) {
+	t := terminalStatusFromSbsh(bootTerminalID, st)
+	r.update(func(s *v1beta1.TerminalSupervisorDoc) bool {
+		return replaceTerminal(s, t)
 	})
 }
 

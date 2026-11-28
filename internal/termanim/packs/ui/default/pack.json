@@ -1,0 +1,14 @@
+{
+  "layer": "ui",
+  "name": "default",
+  "mark": "kukeon",
+  "scenes": ["starting", "exit"],
+  "palette": {
+    "primary": { "rgb": "#3b82f6", "basic": 12 },
+    "accent": { "rgb": "#22d3ee", "basic": 14 },
+    "highlight": { "rgb": "#f8fafc", "basic": 15 },
+    "text": { "rgb": "#e5e7eb", "basic": 7 },
+    "muted": { "rgb": "#6b7280", "basic": 8 },
+    "error": { "rgb": "#ef4444", "basic": 9 }
+  }
+}

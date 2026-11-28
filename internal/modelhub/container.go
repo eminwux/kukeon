@@ -143,6 +143,9 @@ type ContainerTty struct {
 	OnInit   []TtyStage
 	LogFile  string
 	LogLevel string
+	// BootScreen is "on", "off" or empty (inherit the daemon default).
+	// Issue #1786.
+	BootScreen string
 }
 
 // TtyStage mirrors the v1beta1 TtyStage payload. See the v1beta1 type for
@@ -165,6 +168,9 @@ func (t *ContainerTty) IsEmpty() bool {
 		return false
 	}
 	if t.LogLevel != "" {
+		return false
+	}
+	if t.BootScreen != "" {
 		return false
 	}
 	for _, s := range t.OnInit {

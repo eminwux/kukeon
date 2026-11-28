@@ -192,6 +192,7 @@ func NewRunCmd() *cobra.Command {
 			"so latency is bounded by the reconcile interval rather "+
 			"than firing the instant the trigger fires.")
 	_ = viper.BindPFlag(config.KUKE_RUN_RM.ViperKey, cmd.Flags().Lookup("rm"))
+	kukshared.AddNoScreensFlag(cmd)
 
 	// --file is mutually exclusive with each fused source; the from-* sources are
 	// already mutually exclusive among themselves (cell.RegisterSourceFlags). The

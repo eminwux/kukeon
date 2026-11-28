@@ -128,6 +128,14 @@ spec:
   # Default: info
   kukettyLogLevel: {{printf "%q" .KukettyLogLevel}}
 
+  # Daemon-wide default of whether kuketty shows its boot animation to
+  # attachers while an Attachable container's repos and setup stages run
+  # (on, off), applied when a container omits the per-container
+  # ` + "`spec.containers[].tty.bootScreen`" + ` knob. A per-container override
+  # always wins. With off, attaching during setup waits as before. Issue #1786.
+  # Default: on
+  kukettyBootScreen: {{printf "%q" .KukettyBootScreen}}
+
   # Period of the daemon's background cell-reconciliation loop, expressed as a
   # Go time.Duration string. The loop walks every cell and re-derives
   # ` + "`status.state`" + ` against observed container state once per tick. Zero or

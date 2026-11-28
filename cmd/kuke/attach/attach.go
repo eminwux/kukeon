@@ -70,6 +70,7 @@ func NewAttachCmd() *cobra.Command {
 	cmd.Flags().String("container", "",
 		"Container within the cell to attach to (omit to auto-pick the only non-root attachable)")
 	_ = viper.BindPFlag(config.KUKE_ATTACH_CONTAINER.ViperKey, cmd.Flags().Lookup("container"))
+	kukeshared.AddNoScreensFlag(cmd)
 
 	cmd.ValidArgsFunction = config.CompleteCellNames
 	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
@@ -98,6 +99,14 @@ func runAttach(cmd *cobra.Command, args []string) error {
 	}
 	defer func() { _ = client.Close() }()
 
+	// While the cell or its container is still starting, the starting
+	// screen waits for it instead of the checks below refusing it
+	// (issue #1786). With the screens off this returns at once.
+	screens := kukeshared.ScreensFromCmd(cmd)
+	if err = screens.WaitUntilAttachable(cmd.Context(), client, target.CellDoc(), target.Container); err != nil {
+		return err
+	}
+
 	// Cell-level liveness guard (#683, #852) then the container picker:
 	// refuse a missing / Stopped / diverged cell before the attach loop
 	// dials a now-orphan socket inode.
@@ -113,17 +122,30 @@ func runAttach(cmd *cobra.Command, args []string) error {
 	// before the attach loop takes over the terminal.
 	dialer := kukeshared.NewTerminalDialer(client, doc)
 	defer dialer.Close()
-	opts := attach.Options{
-		Stdin:  os.Stdin,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-	}
-	if err = dialer.Prepare(cmd.Context(), &opts); err != nil {
-		return kukeshared.WrapTerminalConnectError(err, doc)
+	run := resolveRun(cmd)
+	attached := false
+	session := func(ctx context.Context) error {
+		opts := attach.Options{
+			Stdin:  os.Stdin,
+			Stdout: os.Stdout,
+			Stderr: os.Stderr,
+		}
+		if prepErr := dialer.Prepare(ctx, &opts); prepErr != nil {
+			return kukeshared.WrapTerminalConnectError(prepErr, doc)
+		}
+		attached = true
+		return run(ctx, opts)
 	}
 
-	run := resolveRun(cmd)
-	runErr := run(cmd.Context(), opts)
+	// While the container's setup runs, kuketty serves its boot screen;
+	// when setup is done the session continues in the workload's terminal
+	// (issue #1786).
+	runErr := kukeshared.AttachAcrossBoot(cmd.Context(), dialer.SessionWasBoot, session, os.Stdout)
+	if attached {
+		hint := kukeshared.ReattachHint(target.Cell, target.Realm, target.Space, target.Stack, target.Container)
+		screens.PrintExit(cmd.Context(), client, target.CellDoc(), doc.Metadata.Name,
+			kukeshared.SessionEndOf(runErr), hint)
+	}
 	if runErr != nil && !kukeshared.IsCleanAttachExit(runErr) {
 		return runErr
 	}
