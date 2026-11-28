@@ -33,6 +33,8 @@ type SettingTypes = {
   showGridSearch: boolean;
   showGridGroupBy: boolean;
   autoAttach: boolean;
+  attachScreens: boolean;
+  skipBootScreen: boolean;
   refreshSeconds: RefreshSeconds;
   unreadPollSeconds: UnreadPollSeconds;
   gridScreenSeconds: GridScreenSeconds;
@@ -88,6 +90,12 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
   showGridGroupBy: switchSetting("kukeon-grid-show-group-by", "Show Group by in grid", true, defaultStyleOnly),
   // The cell terminal attaches by itself whenever the cell is started and nothing is attached (#1745).
   autoAttach: switchSetting("kukeon-terminal-auto-attach", "Auto-attach terminals", true),
+  // The starting screen (#1786): while a cell or its container is still starting, the terminal area
+  // shows what it is waiting for instead of the cell's log.
+  attachScreens: switchSetting("kukeon-terminal-screens", "Show starting screens", true),
+  // Wait on the starting screen through the container's setup instead of watching kuketty's boot screen.
+  skipBootScreen: switchSetting("kukeon-terminal-skip-boot-screen", "Skip the boot screen", false,
+    "Waits on the starting screen until the container's setup is done. Needs Show starting screens."),
   // How often the inventory is read while the tab is visible.
   refreshSeconds: {
     key: "kukeon-refresh-seconds", label: "Refresh interval", defaultValue: defaultRefreshSeconds,
@@ -127,7 +135,7 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
 // The Settings page: its groups and their settings, in order.
 export const profileGroups: readonly { title: string; settings: readonly SettingName[] }[] = [
   { title: "Appearance", settings: ["theme"] },
-  { title: "Terminal", settings: ["autoAttach"] },
+  { title: "Terminal", settings: ["autoAttach", "attachScreens", "skipBootScreen"] },
   { title: "Refresh", settings: ["refreshSeconds", "unreadPollSeconds", "gridScreenSeconds", "unreadQuietSeconds"] },
   { title: "Workbench", settings: ["showGetStarted"] },
   { title: "Cell list", settings: ["cellListStyle", "defaultGroupBy"] },

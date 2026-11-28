@@ -15,6 +15,8 @@ import { ReplayButton, ReplayPanel } from "./replay";
 import { availableLifecycleActions } from "./lifecycle-policy.js";
 import type { LifecycleAction, LifecycleFeedback } from "./lifecycle";
 import { darkAnsi, darkTerminalBackground, lightAnsi, lightTerminalBackground } from "./terminal-palette.js";
+import { useSettings } from "./settings";
+import { StartingScreen, settingUp } from "./starting-screen";
 
 type Container = { id: string; attachable?: boolean; root?: boolean };
 export type TerminalState = "connecting" | "attached" | "disconnected" | "interrupted";
@@ -409,6 +411,7 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
 // for a cell that is not.
 export function TerminalWorkspace({ scope, revision, inventory, manager, theme, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; theme: Theme; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void }) {
   const [expanded, setExpanded] = useState(false);
+  const [{ attachScreens, skipBootScreen }] = useSettings();
   const [skipAutoAttachFor, setSkipAutoAttachFor] = useState("");
   // The session id of the container whose Exec panel is open (#1432); "" when none is.
   const [execFor, setExecFor] = useState("");
@@ -464,11 +467,18 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
   const selectedEligible = eligible.some(container => container.id === selected);
   // The limits count every view's sessions: a cell attached in both views holds two connections.
   const connections = manager.sessions.filter(item => item.state === "attached" || item.state === "connecting").length;
-  const cellState = inventory.data?.rows[3].find(row => cellId(row.scope) === key)?.doc.status?.state;
+  const cellStatus = inventory.data?.rows[3].find(row => cellId(row.scope) === key)?.doc.status;
+  const cellState = cellStatus?.state;
   const unavailable = cellState && unavailableStates.has(cellState);
   const selectedListed = workloads.some(container => container.id === selected);
+  const live = current?.state === "attached" || current?.state === "connecting";
+  // The starting screen (#1786) takes the terminal's place while the cell is still starting, or, with
+  // Skip the boot screen, while the container's setup runs; attaching waits for it.
+  const selectedStatus = cellStatus?.containers?.find(container => container.name === selected || container.id === selected);
+  const starting = attachScreens && !!scope && selectedEligible && !live
+    && (cellState === "Pending" || (skipBootScreen && settingUp(selectedStatus)));
   // A live terminal needs an attachable container in a live cell; everything else that is listed shows its log.
-  const mode: "terminal" | "logs" = scope && selectedListed && (!selectedEligible || unavailable) ? "logs" : "terminal";
+  const mode: "terminal" | "logs" = scope && selectedListed && (!selectedEligible || unavailable) && !starting ? "logs" : "terminal";
   const logs = mode === "logs";
   // Exec runs in any listed container, attachable or not, of a cell that is running. The panel takes
   // the place of the terminal or log while it is open and closes when its container is deselected.
@@ -484,7 +494,7 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
   // Only cellTerminal attaches: cellRead keeps this workspace mounted so existing sessions
   // survive, but inspecting a cell must not open a new terminal session (#1566). Nothing attaches
   // while a lifecycle action on the cell is still running.
-  const canAutoAttach = autoAttach && visible && !!scope && !logs && !!inventory.data && !containers.loading && !containers.error && !!selected && selectedEligible && !unavailable && operation?.phase !== "pending" && skipAutoAttachFor !== currentId;
+  const canAutoAttach = autoAttach && visible && !!scope && !logs && !!inventory.data && !containers.loading && !containers.error && !!selected && selectedEligible && !unavailable && operation?.phase !== "pending" && skipAutoAttachFor !== currentId && !starting;
   useEffect(() => {
     if (!canAutoAttach || atLimit || current) return;
     manager.autoAttach(scope!, selected, manager.selection[key]);
@@ -493,11 +503,10 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
   const forgetReattach = useReattach(current, canAutoAttach && !reconnectLimited, session => manager.attach(session.scope, session.container));
   // With auto-attach off, an attachable container with no session waits for Attach.
   const idle = !!currentId && !current && (skipAutoAttachFor === currentId || !autoAttach);
-  const headerState = logs ? "Logs" : current?.state === "attached" ? "Attached"
+  const headerState = logs ? "Logs" : current?.state === "attached" ? "Attached" : starting ? "Starting…"
     : current?.message || (skipAutoAttachFor === currentId && currentId ? "Detached" : atLimit ? "Connection limit reached" : unavailable ? `Unavailable: ${cellState}` : containers.loading ? "Loading containers…" : containers.error ? "Container list unavailable" : !eligible.length ? "No attachable containers" : !selectedEligible ? "Container unavailable" : autoAttach ? "Connecting…" : "Detached");
   // With nothing to attach to, the terminal area carries the only (neutral) message.
   const empty = !!scope && !containers.loading && !containers.error && !workloads.length && !options.length;
-  const live = current?.state === "attached" || current?.state === "connecting";
   const limitMessage = "Terminal limit reached. Detach another terminal to free a connection or retained slot.";
   const staleContainers = containers.error && containers.data ? "Container list is stale. Refresh before attaching." : "";
   // The title row never carries these messages: the state dot's tooltip does, and the terminal area
@@ -508,13 +517,13 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
       : containers.error && !live ? `${headerState}: ${containers.error.message}`
         : staleContainers && !live ? staleContainers
           : current?.message || headerState;
-  const overlay = !scope || empty || live || logs || panelOpen ? null
+  const overlay = !scope || empty || live || logs || panelOpen || starting ? null
     : atLimit || reconnectLimited ? <p className="terminal-limit" role="status">{limitMessage}</p>
       : unavailable ? <p className="terminal-unavailable" role="status">Terminal unavailable: cell is {cellState}.</p>
         : containers.error ? <><ErrorNotice error={containers.error} kind="Containers" />{staleContainers && <p className="stale">{staleContainers}</p>}</>
           : containers.loading && !containers.data ? <p role="status">Loading containers…</p>
             : null;
-  const headerTone = logs ? "logs" : current?.state ?? (skipAutoAttachFor === currentId && currentId || atLimit || unavailable || containers.error || !eligible.length || !selectedEligible || !autoAttach ? "disconnected" : "connecting");
+  const headerTone = logs ? "logs" : current?.state ?? (starting ? "connecting" : skipAutoAttachFor === currentId && currentId || atLimit || unavailable || containers.error || !eligible.length || !selectedEligible || !autoAttach ? "disconnected" : "connecting");
   const toggleExpanded = () => { const next = !expanded; setExpanded(next); onExpandedChange(next); };
   const resume = () => { setSkipAutoAttachFor(""); forgetReattach(currentId); manager.attach(scope!, selected); };
   // Attach, Detach and Reconnect swap within one slot. A dropped session also keeps Detach so its retained slot can be released.
@@ -546,6 +555,7 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
       </div>}
       <div className="terminal-screens" id="terminal-screens" ref={screens}>
         {mainSessions.map(session => <TerminalSession key={session.id} session={session} active={!!scope && visible && !logs && !panelOpen && session.id === currentId} expanded={expanded} theme={theme} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
+        {starting && visible && <StartingScreen key={currentId} scope={scope!} container={selected} theme={theme} skipBoot={skipBootScreen} active={!panelOpen} onDone={cell => inventory.upsertCell(cell)} />}
         {/* Not mounting the log while hidden is what keeps cellRead free of log requests (#1566). */}
         {visible && logs && !panelOpen && <ContainerLog key={sessionId(scope!, selected)} scope={scope!} container={selected} attachable={selectedEligible} live={!unavailable} cellState={cellState} revision={revision} theme={theme} expanded={expanded} />}
         {/* Unmounting the panel closes its terminal's WebSocket, which is what kills the exec process. */}

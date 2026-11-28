@@ -68,6 +68,7 @@ func timedRoute(
 
 func registerResourceRoutes(mux *http.ServeMux, dial Dial) {
 	registerAttachRoute(mux, dial)
+	registerScreenRoute(mux, dial)
 	registerExecRoutes(mux, dial)
 	registerHealthRoutes(mux, dial)
 	registerCatalogRoutes(mux, dial)
