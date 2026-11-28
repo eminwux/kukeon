@@ -326,7 +326,7 @@ export function ReplayPanel({ scope, container, live, theme, expanded, onClose }
       <label className="replay-idle"><input type="checkbox" checked={idleSkip} onChange={event => setIdleSkip(event.target.checked)} />Skip idle</label>
     </div>}
     {statusText && <p className="replay-status" role="status">{statusText}</p>}
-    <div className="replay-screen" ref={screen} hidden={outdated} aria-label={`Replay for ${[...scope, container].join(" / ")}`}>
+    <div className={`replay-screen${format === "raw" ? " is-fitted" : ""}`} ref={screen} hidden={outdated} aria-label={`Replay for ${[...scope, container].join(" / ")}`}>
       <div ref={mount} className={`replay-mount${format === "raw" ? " is-fitted" : ""}`} />
     </div>
   </section>;
