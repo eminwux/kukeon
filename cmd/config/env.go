@@ -507,6 +507,18 @@ var (
 	KUKE_ATTACH_STACK = DefineKV("KUKE_ATTACH_STACK", "kuke/attach/stack", "default")
 	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
 	KUKE_ATTACH_CONTAINER = DefineKV("KUKE_ATTACH_CONTAINER", "kuke/attach/container")
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKE_ATTACH_SCREENS turns the attach screens of `kuke attach` and `kuke
+	// run` on or off (on | off; issue #1786). ClientConfiguration
+	// spec.attach.screens; `--no-screens` turns them off for one command.
+	KUKE_ATTACH_SCREENS = DefineKV("KUKE_ATTACH_SCREENS", "kuke/attach/screens", "on")
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKE_ATTACH_SKIP_BOOT_SCREEN waits on the starting screen until a
+	// container's setup is done instead of showing kuketty's boot screen
+	// (issue #1786). ClientConfiguration spec.attach.skipBootScreen.
+	KUKE_ATTACH_SKIP_BOOT_SCREEN = DefineKV(
+		"KUKE_ATTACH_SKIP_BOOT_SCREEN", "kuke/attach/skip-boot-screen", "false",
+	)
 
 	// Exec command variables.
 

@@ -172,6 +172,9 @@ func WrapTerminalConnectError(err error, doc v1beta1.ContainerDoc) error {
 // terminalCellDoc assembles the lookup CellDoc the liveness guard queries
 // via GetCell. Only the identity coordinates are needed — GetCell resolves
 // the persisted spec and the live root-task status from them.
+// CellDoc is the document that names t's cell in GetCell.
+func (t TerminalTarget) CellDoc() v1beta1.CellDoc { return terminalCellDoc(t) }
+
 func terminalCellDoc(t TerminalTarget) v1beta1.CellDoc {
 	return v1beta1.CellDoc{
 		APIVersion: v1beta1.APIVersionV1Beta1,

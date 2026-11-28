@@ -73,4 +73,28 @@ type ClientConfigurationSpec struct {
 	// ServerConfiguration.spec.spaceSubnetCIDR on the daemon side (issue
 	// #1079). Default: 10.88.0.0/16.
 	SpaceSubnetCIDR string `json:"spaceSubnetCIDR,omitempty"           yaml:"spaceSubnetCIDR,omitempty"`
+	// Attach holds the preferences of the screens `kuke attach` and `kuke
+	// run` draw around an attach session (issue #1786).
+	Attach *ClientAttachSpec `json:"attach,omitempty"                    yaml:"attach,omitempty"`
 }
+
+// ClientAttachSpec is how kuke attaches to a container's terminal.
+type ClientAttachSpec struct {
+	// Screens turns the client's attach screens on or off: a starting
+	// screen while the cell or its container is still starting, and a
+	// one-line exit screen after the session ends. AttachScreensOn (the
+	// default when empty) or AttachScreensOff. The screens are also off
+	// when stdin or stdout is not a terminal, or TERM is dumb.
+	Screens string `json:"screens,omitempty"        yaml:"screens,omitempty"`
+	// SkipBootScreen keeps the starting screen up until the container's
+	// setup is done (its supervisor reports phase Running), then attaches
+	// straight to the workload's terminal instead of showing the boot
+	// screen kuketty serves meanwhile. It needs the screens on.
+	SkipBootScreen bool `json:"skipBootScreen,omitempty" yaml:"skipBootScreen,omitempty"`
+}
+
+// ClientAttachSpec.Screens values.
+const (
+	AttachScreensOn  = "on"
+	AttachScreensOff = "off"
+)

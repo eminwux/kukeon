@@ -76,6 +76,17 @@ func Load(path string) (*v1beta1.ClientConfigurationDoc, error) {
 			)
 		}
 	}
+	if a := doc.Spec.Attach; a != nil {
+		switch a.Screens {
+		case "", v1beta1.AttachScreensOn, v1beta1.AttachScreensOff:
+		default:
+			return nil, fmt.Errorf(
+				"client configuration %q: attach.screens %q: must be %q or %q: %w",
+				path, a.Screens, v1beta1.AttachScreensOn, v1beta1.AttachScreensOff,
+				errdefs.ErrClientConfigurationInvalid,
+			)
+		}
+	}
 	return &doc, nil
 }
 
@@ -132,6 +143,18 @@ spec:
   # host's 10.88.0.0/16).
   # Default: 10.88.0.0/16
   spaceSubnetCIDR: 10.88.0.0/16
+
+  # Screens kuke attach and kuke run draw around a session: a starting screen
+  # while the cell or its container is still starting, and a one-line exit
+  # screen when the session ends. They are off when stdin or stdout is not a
+  # terminal, or TERM is dumb; --no-screens turns them off for one command.
+  attach:
+    # on | off. Default: on
+    screens: "on"
+    # Wait on the starting screen until the container's setup is done, then
+    # attach straight to the workload's terminal instead of watching the boot
+    # screen kuketty serves meanwhile. Default: false
+    skipBootScreen: false
 `
 
 // WriteDefault writes the commented default ClientConfiguration to path when
