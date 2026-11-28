@@ -1002,7 +1002,7 @@ open the Daemon tab, `#/connectors/<name>/new-identity` opens the New identity
 wizard on that connector, and `…/rotate-identity` the rotate form under
 Identities. A connector page
 opened on a scope (`#/connectors/<name>?scope=[…]`, the old **Set a default**
-link) opens that connector's scope-default editor on Identities.
+link) opens the [Defaults tab](#defaults-tab) on that scope.
 
 ### Connectors tab
 
@@ -1026,15 +1026,17 @@ connector's name.
 
 ### Identities page
 
-Identities (`#/identities`) has two tabs: **Identities**, described here, and
-[**Assignments**](#assignments-tab). The Identities tab is one table of every
+Identities (`#/identities`) has three tabs: **Identities**, described here,
+[**Assignments**](#assignments-tab) and [**Defaults**](#defaults-tab). The
+Identities tab is one table of every
 identity on the host: the
 Secrets tagged with a connector and the
 [login identities](site/concepts/connectors.md#login-identities) — the Volumes
 a harness keeps its login in, a team's own state volumes included. It reads
 `GET /api/catalog/secrets` and `GET /api/connectors/logins`, with the Config
 catalog for the Configs using a Secret. Each identity is one row; the detail
-— fields, roles, the Configs using it — is on its page (below):
+— fields, the defaults naming it, the Configs using it — is on its page
+(below). _An identity is…_ is explained once, above the table:
 
 | Column        | Content                                                                                                                                 |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1047,20 +1049,23 @@ catalog for the Configs using a Secret. Each identity is one row; the detail
 | Action        | **Log in** / **Log in again** for a login identity                                                                                      |
 
 **Connector** filters the table on one connector
-(`#/identities?connector=<name>`). **Search** narrows the rows below the pinned
-ones by name, and they are listed 25 a page. Values and logins are
+(`#/identities?connector=<name>`); filtered, the tab shows the table only.
+**Search** narrows the rows below the pinned ones by name, and they are listed
+25 a page. The filter, the search box and **New identity** share one row. Values and logins are
 write-only: only names, scopes, types, readable fields and whether a login is
 present are shown.
 
-**System defaults** are pinned first, one row per connector × method: for a
+**System defaults** are pinned first, one per connector × method: for a
 method that keeps its login in the state volume, the login identity of the
 `default` team's `agent` Config for that harness
 (`default-agent-<harness>-state`), marked **System default**, with **Log in**;
 for a token or key method, and a git-delivered connector, the Realm default of
-the `default` realm — or **Not set up** with **Create one**, which opens the
-New identity wizard at step 2 on that connector and method, storing in that
-realm. An identity pinned there is not
-listed again below. They show while the `default`
+the `default` realm. A System default with an identity is a pinned row. Those
+without one fold into a single line that names them
+(`4 methods have no system default: Claude subscription-key, …`), collapsed
+by default; expanded, each is a row marked **Not set up** with **Create one**,
+which opens the New identity wizard at step 2 on that connector and method,
+storing in that realm. An identity pinned there is not listed again below. They show while the `default`
 realm exists; `kuke init` creates it. On a realm right after `kuke team init`
 the login rows are the two `default-agent-…-state` login identities, `Empty`
 until someone logs in. A System default is a fallback a Config reaches only by
@@ -1080,8 +1085,9 @@ yet** and **Login running** badges; the connector (linked to the list filtered
 on it), the method or Secret type, what it is delivered as, its scope, the
 login status with its date, and a link to the Secret or Volume that stores it;
 the readable fields of a Secret; the connector × method it is the System
-default for and each Realm, Space or Stack default naming it; the team roles
-using it; and **Used by**, a table of the Configs using it — name linked, role
+default for and each Realm, Space or Stack default naming it, with **Set as a
+default** on a Secret, a link to the Defaults tab on the identity's scope and
+connector; and **Used by**, a table of the Configs using it — name linked, role
 and scope — with the Config and team count, in pages of 25. Its actions are
 **Log in** / **Log in again**, **Rotate**, **Delete** — which returns to the
 list — and a link to **Assignments**. An identity that does not exist says
@@ -1157,20 +1163,8 @@ On the list, rows — pinned ones included — are selected together and deleted
 in one batch; a row in `kuke-system` is skipped.
 
 A connector with Configs that resolve to no identity is listed under **Needs a
-default** with a **Set a default** link that opens the connector on the first
-affected Config's scope
-(`#/identities?connector=<name>&scope=[realm, space, stack]`). Filtered on a
-connector, the page lists those Configs, each with a link that opens the
-defaults on its scope, and the **Default identity** editor: for a chosen scope
-and each method that takes an identity, the identity that resolves there and
-the level it comes from, or **No default resolves in this scope**. Below it, a
-Level and an Identity picker set another identity as the default at any level
-the connector allows (with no identity stored, a link to the New identity
-wizard replaces the picker). **Defaults by level**, a disclosure, holds the per-level
-table with its **Clear** buttons. The deepest level wins. A change takes
-effect at once: no Config is re-rendered. A connector that can only be
-defaulted at some levels says so on the others. A method that keeps its login
-in the harness state volume has no default.
+default** with a **Set a default** link that opens the [Defaults
+tab](#defaults-tab) on the first affected Config's scope.
 
 Only whether a login is present is shown. No route returns the content of a
 login.
@@ -1216,6 +1210,34 @@ Elsewhere in the UI:
   identity or state uses it for this cell only; the Config and the defaults are not changed. The preview names the
   method and identity each connector resolved to and where it came from, and
   never any material.
+
+### Defaults tab
+
+The Identities page's third tab, **Defaults** (`#/identities/defaults`), is
+where Realm, Space and Stack defaults are read and set. One _Which cells?_
+scope picker serves the page; under it, every connector that takes an identity
+is listed with one row per method that takes one — for a git-delivered
+connector, one row for its identity: the identity that resolves in that scope
+and the level it comes from, or **No default resolves in this scope**. The tab
+reads `GET /api/connectors/defaults?<scope>` once per scope: it returns every
+connector's rows.
+
+**Change** on a row opens the default editor: the identity that resolves and
+where from, a Level and an Identity picker that set another identity as the
+default at any level the connector allows (with no identity stored, a link to
+the New identity wizard replaces the picker), and **Defaults by level**, a
+disclosure with the per-level table and its **Clear** buttons. The deepest
+level wins. A change takes effect at once: no Config is re-rendered. A
+connector that can only be defaulted at some levels says so on the others. A
+method that keeps its login in the harness state volume has no default: the
+login identity a team's roles use is set on [Assignments](#assignments-tab).
+
+Under each connector, **Needs a default** lists its Configs that resolve to no
+identity, each with a link that opens the tab on that Config's scope.
+`#/identities/defaults?connector=<name>&scope=[realm, space?, stack?]` opens
+it on a scope with that connector's rows first and its first row's editor
+open; the historical `#/identities?connector=<name>&scope=[…]` and
+`#/connectors/<name>?scope=[…]` open it the same way.
 
 ### Assignments tab
 

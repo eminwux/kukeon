@@ -39,8 +39,8 @@ export function readRoute(): Route {
     if (parts[0] === "agents" && parts[1] === "new" && parts.length === 2) return { view: "new-agent", scope: [], parent: [], document: false };
     // #/new-secret opens the New Secret page.
     if (parts[0] === "new-secret") return { view: "new-secret", scope: [], parent: [], document: false };
-    // The identity routes (#1790): #/identities lists every identity, ?connector=<name> filters it and
-    // ?scope=[realm, space, stack] opens that connector's scope-default editor on a scope;
+    // The identity routes (#1790): #/identities lists every identity, ?connector=<name> filters it, and with
+    // ?scope=[realm, space, stack] it opens the Defaults tab on that scope (#1812);
     // #/identities/assignments is the Assignments tab; #/identities/new is the New identity wizard, which the
     // historical #/identities/<name>/new-identity?scope=[…] and …/new-login?scope=[…] open on that connector;
     // …/rotate-identity?identity=[realm, space?, stack?, name] is the rotate form.
@@ -55,7 +55,9 @@ export function readRoute(): Route {
       try { identity = JSON.parse(params.get("identity") ?? "null"); } catch { identity = null; }
       const scope = Array.isArray(target) && target.every(value => typeof value === "string") ? target.slice(0, 3) : undefined;
       const action = parts[2] === "new-identity" || parts[2] === "rotate-identity" || (parts[0] === "identities" && (parts[2] === "new-login" || parts[2] === "identity" || parts[2] === "login")) ? parts[2] : undefined;
-      const identities = (connector: string | undefined, section?: string): Route => ({ view: "identities", scope: action && connector ? [connector] : [], parent: [], document: false, target: scope, action, identity: action && Array.isArray(identity) && identity.length >= 2 && identity.every(value => typeof value === "string") ? identity.slice(0, 4) : undefined, ...(connector && !action ? { connector } : {}), ...(section ? { section } : {}) });
+      // A connector opened on a scope with no action — the historical "Set a default" links,
+      // #/identities?connector=<name>&scope=[…] and #/connectors/<name>?scope=[…] — is the Defaults tab (#1812).
+      const identities = (connector: string | undefined, section?: string): Route => ({ view: "identities", scope: action && connector ? [connector] : [], parent: [], document: false, target: scope, action, identity: action && Array.isArray(identity) && identity.length >= 2 && identity.every(value => typeof value === "string") ? identity.slice(0, 4) : undefined, ...(connector && !action ? { connector } : {}), ...(section ? { section } : !action && connector && scope ? { section: "defaults" } : {}) });
       if (parts[0] === "connectors") {
         // #/connectors/<name>/new-identity, …/rotate-identity, and a connector page opened on a scope (the
         // historical "Set a default" link) are identity pages now; the rest is the catalog.
@@ -63,6 +65,9 @@ export function readRoute(): Route {
         return { view: "daemon-connectors", scope: parts.slice(1, 2), parent: [], document: false };
       }
       if (parts[1] === "assignments" && !parts[2]) return identities(undefined, "assignments");
+      // #/identities/defaults is the Defaults tab (#1812): ?scope=[…] the scope it opens on, ?connector= the
+      // connector whose rows come first.
+      if (parts[1] === "defaults" && !parts[2]) return identities(params.get("connector") || undefined, "defaults");
       // #/identities/new is the New identity wizard (#1812): ?connector= the connector it was opened on,
       // ?type=<connector>/<card> the type step 2 opens on, ?scope=[…] where the identity is stored.
       if (parts[1] === "new" && !parts[2]) {

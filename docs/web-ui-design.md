@@ -94,10 +94,13 @@ reads remain visible as partial or stale results.
 Identities follow the same shape (#1805). The Identities list has one line per
 identity — name, connector, method or type, scope, login status and a count of
 its users — with name search and pages of 25 below the pinned System defaults,
-and an identity listed once even when it is pinned. Its name opens the
-identity's page, the overview: its details, readable fields, the defaults and
-roles naming it, and a paged table of the Configs using it, with Log in,
-Rotate and Delete. A Secret and a login identity of the same name and scope
+and an identity listed once even when it is pinned. Pinned System defaults with
+no identity fold into one line that names them, so they do not read as to-dos
+above the real rows (#1812). Its name opens the identity's page, the overview:
+its details, readable fields, the defaults naming it, and a paged table of the
+Configs using it — whose Role column names the roles — with Log in, Rotate and
+Delete. Defaults are a tab of their own, not a mode of the list's connector
+filter: one scope picker for the page and a row per connector × method. A Secret and a login identity of the same name and scope
 are two pages.
 
 New identity is a wizard too (#1812), with the team wizard's step bar: step 1

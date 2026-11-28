@@ -435,7 +435,11 @@ Identities page pins first as **System default**:
   `default-agent-<harness>-state` — the one every **New agent** shares. Right
   after `kuke team init` it is `empty` until someone logs in to it;
 - for a token or key method (and `git`), the Realm default of the `default`
-  realm, or nothing (**Not set up**).
+  realm, or nothing (**Not set up**; the page folds those into one line that
+  names them).
+
+Realm, Space and Stack defaults are read and set on the Identities page's
+**Defaults** tab, for one scope at a time.
 
 Nothing points an existing team at the system default: a team that sets no
 identity keeps its own `<team>-<role>-<harness>-state`. A team, or one of its

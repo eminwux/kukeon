@@ -188,6 +188,19 @@ export function pinnedFor(pinned, row) {
   return row ? list(pinned).filter(item => item.row?.key === row.key) : [];
 }
 
+// splitPinned separates the pinned rows with an identity, shown as rows, from those without one, which fold
+// into one line (#1812). unsetText words that line: "4 methods have no system default: Claude
+// subscription-key, …", a connector without methods named by its title alone.
+export function splitPinned(pinned) {
+  const items = list(pinned);
+  return { set: items.filter(item => item?.row), unset: items.filter(item => !item?.row) };
+}
+export function unsetText(unset) {
+  const items = list(unset);
+  const names = items.map(item => [text(item?.title), text(item?.method)].filter(Boolean).join(" "));
+  return `${items.length} ${items.length === 1 ? "method has" : "methods have"} no system default: ${names.join(", ")}`;
+}
+
 // unpinnedRows drops the rows a system default pins: those are listed once, pinned first.
 export function unpinnedRows(rows, pinned) {
   const keys = new Set(list(pinned).map(item => item.row?.key).filter(Boolean));

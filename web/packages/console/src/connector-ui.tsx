@@ -37,12 +37,15 @@ export function connectorAPI(connector: string, action: "defaults" | "identities
 export function connectorCatalogLink(connector?: string): string {
   return routeHref("/daemon/connectors" + (connector ? `/${encodeURIComponent(connector)}` : ""));
 }
-// identitiesLink opens the Identities page (#1790), filtered on a connector when one is named; scope
-// opens that connector's scope-default editor on the scope.
-export function identitiesLink(connector?: string, scope?: Partial<Scope>): string {
+// identitiesLink opens the Identities page (#1790), filtered on a connector when one is named.
+export function identitiesLink(connector?: string): string {
+  return routeHref("/identities" + (connector ? `?connector=${encodeURIComponent(connector)}` : ""));
+}
+// defaultsLink opens the Identities page's Defaults tab (#1812) on a scope, with a connector's rows first.
+export function defaultsLink(connector?: string, scope?: Partial<Scope>): string {
   const parts = scopeParts(scope);
-  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", connector && parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
-  return routeHref("/identities" + (query ? `?${query}` : ""));
+  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
+  return routeHref("/identities/defaults" + (query ? `?${query}` : ""));
 }
 // newIdentityLink opens the New identity wizard (#1812), storing on the given scope. connector is the
 // connector it is opened on — step 1 shows only its cards, and Cancel returns to the list filtered on it;
@@ -441,7 +444,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
     {target && <div className="schema-fields identity-default">
       <label className="schema-check"><input type="checkbox" checked={defaultOn} disabled={pending} onChange={event => setMakeDefault(event.target.checked)} />Make this the default{where && <> in {where}</>}</label>
       {targets.length > 1 && <label className="schema-field"><span>Default for</span><select aria-label={`${title} default method`} value={target.method} disabled={pending || !defaultOn} onChange={event => { setMethod(event.target.value); setMakeDefault(undefined); }}>{targets.map(item => <option key={item.method} value={item.method}>{item.method} method</option>)}</select></label>}
-      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the {title} page.</>}</small>
+      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the Defaults tab.</>}</small>
     </div>}
     <div className="connector-actions">
       <button type="submit" disabled={pending}>{pending ? "Saving…" : existing ? "Rotate identity" : "Create identity"}</button>
@@ -558,7 +561,7 @@ export function ConnectorFixes({ status, connector, config, identities, logins =
       <div className="connector-actions">
         {identity && <LoginButton connector={status.connector} title={title} volume={identity} state={known?.state ?? status.login?.state} running={!!known?.session} method={status.method} onStarted={onChanged} />}
         {!team && <button type="button" aria-expanded={open === "pick"} aria-label={`Pick ${title} login identity for this Config`} onClick={() => setOpen(open === "pick" ? "" : "pick")}>Pick a login identity</button>}
-        <a className="document-action" href={identitiesLink(status.connector, targetScope(config))}>Manage {title} login identities</a>
+        <a className="document-action" href={identitiesLink(status.connector)}>Manage {title} login identities</a>
       </div>
       {open === "pick" && !team && <PickForConfig status={status} config={config} identities={identities} logins={logins} onChanged={onChanged} onClose={() => setOpen("")} />}
     </div>;
