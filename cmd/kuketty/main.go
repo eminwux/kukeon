@@ -45,6 +45,7 @@ import (
 	"syscall"
 
 	"github.com/eminwux/kukeon/internal/gitcred/gitplan"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/api/version"
 	sbshapi "github.com/eminwux/sbsh/pkg/api"
@@ -331,7 +332,11 @@ func run(args []string, reporter *supervisorReporter) error {
 		return err
 	}
 
-	return serveTerminal(ctx, spec, listener, logger, reporter)
+	overlays, err := newOverlayService(doc.Spec, name, true, logger)
+	if err != nil {
+		return err
+	}
+	return serveTerminal(ctx, spec, listener, logger, reporter, overlays, boot != nil)
 }
 
 // serveTerminal starts the attached terminal on the claimed control socket
@@ -339,15 +344,27 @@ func run(args []string, reporter *supervisorReporter) error {
 // entry current.
 func serveTerminal(
 	ctx context.Context, spec *sbshapi.TerminalSpec, listener net.Listener, logger *slog.Logger,
-	reporter *supervisorReporter,
+	reporter *supervisorReporter, overlays *overlayService, afterBoot bool,
 ) error {
-	// sbsh calls the reporter after every committed terminal status change
+	// sbsh calls the observer after every committed terminal status change
 	// (state, attach, detach, exit), so the supervisor document follows the
-	// terminal without polling (issue #1721).
-	srv, err := sbshserver.New(spec, logger, sbshserver.WithStatusObserver(reporter.observeTerminal))
+	// terminal without polling (issue #1721), and the overlay service sees
+	// each attach and detach (issue #1787). The Kukeon service is how
+	// kukeond asks for the stopping and OutOfSync notices.
+	srv, err := sbshserver.New(spec, logger,
+		sbshserver.WithStatusObserver(func(doc sbshapi.TerminalDoc) {
+			reporter.observeTerminal(doc)
+			overlays.observe(doc)
+		}),
+		sbshserver.WithHandlers(sbshserver.Handler{
+			Name:     kukettynotify.ServiceName,
+			Receiver: notifyRPC{overlays},
+		}),
+	)
 	if err != nil {
 		return fmt.Errorf("server.New: %w", err)
 	}
+	overlays.start(sbshOverlays{srv}, afterBoot)
 	reporter.startTerminals()
 	// The workload's exit is surfaced through kuketty's own exit code so the
 	// daemon's task-exit-code → container/cell-state derivation (#1267/#1269)

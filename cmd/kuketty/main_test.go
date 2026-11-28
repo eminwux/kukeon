@@ -420,6 +420,16 @@ func startServeTerminal(
 	ctx context.Context, t *testing.T, script string,
 ) (*supervisorReporter, string, <-chan error) {
 	t.Helper()
+	r, path, done, _ := startServeTerminalSpec(ctx, t, script)
+	return r, path, done
+}
+
+// startServeTerminalSpec is startServeTerminal that also returns the
+// terminal spec (its socket and capture paths).
+func startServeTerminalSpec(
+	ctx context.Context, t *testing.T, script string,
+) (*supervisorReporter, string, <-chan error, *sbshapi.TerminalSpec) {
+	t.Helper()
 	tmp := t.TempDir()
 	terminalDir := filepath.Join(tmp, "terminals", "main")
 	if err := os.MkdirAll(terminalDir, 0o700); err != nil {
@@ -444,9 +454,13 @@ func startServeTerminal(
 		t.Fatal(err)
 	}
 	r, path := newTestReporter(t)
+	overlays, err := newOverlayService(v1beta1.ContainerSpec{CellID: "dev"}, "work", true, discardLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
-	go func() { done <- serveTerminal(ctx, spec, listener, discardLogger(), r) }()
-	return r, path, done
+	go func() { done <- serveTerminal(ctx, spec, listener, discardLogger(), r, overlays, false) }()
+	return r, path, done, spec
 }
 
 // waitServeTerminal waits for serveTerminal to return.
