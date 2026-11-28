@@ -6,7 +6,7 @@ import type { TerminalState } from "./terminal";
 import type { CellFilter } from "./cell-filter";
 import type { CellListStyle } from "./settings";
 import { Icon } from "@kukeon/ui";
-import { activeCells, agentGroups, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, rollupState } from "./cells.mjs";
+import { activeCells, agentGroups, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, rollupState, teamGroups, type Agent, type TeamGroup } from "./cells.mjs";
 import { unreadAmount, unreadLabel } from "./unread.mjs";
 import type { Unread } from "./use-unread";
 
@@ -56,13 +56,15 @@ function CellRow({ row, selectedScope, terminalStates, showScope, showTerminalSt
   return <li><a className={`cell-link${unreadBytes ? " has-unread" : ""}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadLabel(unreadBytes, showUnreadBytes)}`} title={fullName}><span className="cell-link-name">{label ?? row.doc.metadata.name}{unreadBytes > 0 && <UnreadMark bytes={unreadBytes} showBytes={showUnreadBytes} />}</span>{label && <span className="cell-link-cell mono-id">{row.doc.metadata.name}</span>}{showScope && <span className="cell-link-scope"><ScopePath parts={row.scope.slice(0, 3)} /></span>}<StateBadge state={row.doc.status?.state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <span className={`cell-terminal-state ${terminalState}`}>Terminal {terminalState}</span>}</a></li>;
 }
 
-// The Workbench sidebar lists active cells only (#1635); the open cell stays listed whatever its state.
-// listStyle, showSearch, showGroupBy, showScope and showTerminalStatus are the Profile settings (#1652,
-// #1686). In agent style the cells are listed as agents (Configs) and their instances, and the hierarchy
-// is the grouping, so no Group by is offered. A link's title, accessible name and search keep the full
+// The Workbench sidebar lists every cell, or with showStopped off active cells only (#1635, #1817); the
+// open cell stays listed whatever its state. listStyle, showSearch, showGroupBy, showScope,
+// showTerminalStatus, showStopped and groupByTeam are the Profile settings (#1652, #1686, #1817). In
+// agent style the cells are listed as agents (Configs) and their instances, and the hierarchy is the
+// grouping, so no Group by is offered. A link's title, accessible name and search keep the full
 // scope whatever is shown. unread marks the cells with unread terminal output (#1696); an agent row is
-// marked when any of its instances is, collapsed or not.
-export function CellSidebar({ inventory, selectedScope, terminalStates, filter, listStyle = "default", showSearch = true, showGroupBy = true, showScope = true, showTerminalStatus = true, unread = {}, showUnreadBytes = false }: {
+// marked when any of its instances is, collapsed or not. With groupByTeam, agent style lists the agents
+// under one collapsible heading per team, then No team, then Other cells.
+export function CellSidebar({ inventory, selectedScope, terminalStates, filter, listStyle = "default", showSearch = true, showGroupBy = true, showScope = true, showTerminalStatus = true, unread = {}, showUnreadBytes = false, showStopped = true, groupByTeam = true }: {
   inventory: InventoryResource;
   selectedScope: string[];
   terminalStates: Record<string, TerminalState>;
@@ -74,6 +76,8 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
   showTerminalStatus?: boolean;
   unread?: Record<string, Unread>;
   showUnreadBytes?: boolean;
+  showStopped?: boolean;
+  groupByTeam?: boolean;
 }) {
   const { search, setSearch, groupBy, setGroupBy } = filter;
   const agentStyle = listStyle === "agent";
@@ -81,7 +85,7 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
   const [limits, setLimits] = useState<Record<string, number>>({});
   const [groupLimit, setGroupLimit] = useState(groupPageSize);
   const all = inventory.data?.rows[3] ?? [];
-  const cells = useMemo(() => activeCells(all, selectedScope), [all, selectedScope]);
+  const cells = useMemo(() => showStopped ? all : activeCells(all, selectedScope), [showStopped, all, selectedScope]);
   const hidden = all.length - cells.length;
   const keys = useMemo(() => groupingKeys(cells, groupBy), [cells, groupBy]);
   const filtered = useMemo(() => cells.filter(row => cellMatches(row, search)), [cells, search]);
@@ -109,10 +113,64 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
     const limit = limits[id] ?? pageSize;
     return <><ul className={className}>{rows.slice(0, limit).map(row => <CellRow key={JSON.stringify(row.scope)} row={row} {...rowOptions} />)}</ul>{rows.length > limit && <button className="cell-more" onClick={() => setLimits(old => ({ ...old, [id]: limit + pageSize }))}>Show {Math.min(pageSize, rows.length - limit)} more cells</button>}</>;
   }
-  // Agents count as groups for the 25-group paging; Other cells is the last one.
-  const agentSections = [...agents.map(agent => ({ id: agent.id, agent })), ...(others.length ? [{ id: othersId, agent: undefined }] : [])];
+  // Agents count as groups for the 25-group paging; Other cells is the last one. Grouped by team, the
+  // agents of a collapsed team take no place in it.
+  const teams = agentStyle && groupByTeam ? teamGroups(agents) : null;
+  const pagedAgents = teams ? teams.flatMap(team => collapsed.includes(team.id) ? [] : team.agents) : agents;
+  const agentSections = [...pagedAgents.map(agent => ({ id: agent.id, agent })), ...(others.length ? [{ id: othersId, agent: undefined }] : [])];
   const shownSections = agentSections.slice(0, groupLimit);
+  const shownIds = new Set(shownSections.map(section => section.id));
   const sectionCount = agentStyle ? agentSections.length : groups.length;
+  const othersSection = shownIds.has(othersId) && <section className="cell-group" key={othersId} aria-label="Other cells"><h3 className="cell-list-heading">Other cells</h3>{rowList(othersId, others)}</section>;
+  function agentSection(agent: Agent) {
+    const id = agent.id;
+    const agentUnread = unreadOf(agent.rows, unread);
+    const unreadSuffix = unreadLabel(agentUnread, showUnreadBytes);
+    const unreadClass = agentUnread ? " has-unread" : "";
+    const name = <span className="agent-name"><Icon name="agent" /><span>{agent.displayName}{agentUnread > 0 && <UnreadMark bytes={agentUnread} showBytes={showUnreadBytes} />}</span>{agent.named && <span className="agent-internal mono-id">{agent.name}</span>}{agent.context && <span className="agent-context">{agent.context}</span>}</span>;
+    const count = <small>{agent.rows.length}<span className="sr-only"> {agent.rows.length === 1 ? "instance" : "instances"}</span></small>;
+    const state = rollupState(agent.rows);
+    if (instanceCounts.get(id) === 1) {
+      // One instance: the agent row is the link to that cell.
+      const row = agent.rows[0];
+      const fullName = row.scope.join(" / ");
+      const terminalState = terminalStates[JSON.stringify(row.scope)];
+      return <section className="cell-group cell-agent" key={id} aria-label={`${agent.displayName} agent`}>
+        <a className={`agent-row agent-link${unreadClass}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`${agent.displayName}: open ${fullName} (${state || "state not reported"})${unreadSuffix}`} title={fullName}>{name}{count}<RollupDot state={state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <span className={`cell-terminal-state ${terminalState}`}>Terminal {terminalState}</span>}</a>
+      </section>;
+    }
+    const isCollapsed = collapsed.includes(id);
+    const holdsCurrent = isCollapsed && agent.rows.some(row => sameScope(row.scope, selectedScope));
+    return <section className="cell-group cell-agent" key={id} aria-label={`${agent.displayName} agent`}>
+      <button className={`cell-group-toggle agent-row${holdsCurrent ? " has-current" : ""}${unreadClass}`} aria-expanded={!isCollapsed} onClick={() => toggleGroup(id)}><span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span>{name}{holdsCurrent && <span className="sr-only">, contains the open cell</span>}{count}<RollupDot state={state} />{unreadSuffix && <span className="sr-only">{unreadSuffix}</span>}</button>
+      {!isCollapsed && rowList(id, agent.rows, "agent-instances")}
+    </section>;
+  }
+  // The team headings and the agents the paging shows under each. An expanded team is listed when one of
+  // its agents is shown; a collapsed one while no agent before it was left out by the paging.
+  const firstHidden = agentSections.findIndex(section => !shownIds.has(section.id));
+  const teamBlocks: { team: TeamGroup; shown: Agent[] }[] = [];
+  let position = 0;
+  for (const team of teams ?? []) {
+    if (collapsed.includes(team.id)) {
+      if (firstHidden < 0 || position <= firstHidden) teamBlocks.push({ team, shown: [] });
+      continue;
+    }
+    const shown = team.agents.filter(agent => shownIds.has(agent.id));
+    if (shown.length) teamBlocks.push({ team, shown });
+    position += team.agents.length;
+  }
+  function teamSection({ team, shown }: { team: TeamGroup; shown: Agent[] }) {
+    const isCollapsed = collapsed.includes(team.id);
+    const teamRows = team.agents.flatMap(agent => agent.rows);
+    const teamUnread = unreadOf(teamRows, unread);
+    const unreadSuffix = unreadLabel(teamUnread, showUnreadBytes);
+    const holdsCurrent = isCollapsed && teamRows.some(row => sameScope(row.scope, selectedScope));
+    return <section className="cell-group cell-team" key={team.id} aria-label={team.team ? `${team.label} team` : team.label}>
+      <button className={`cell-group-toggle team-row${holdsCurrent ? " has-current" : ""}${teamUnread ? " has-unread" : ""}`} aria-expanded={!isCollapsed} onClick={() => toggleGroup(team.id)}><span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span><span>{team.label}{teamUnread > 0 && <UnreadMark bytes={teamUnread} showBytes={showUnreadBytes} />}</span>{holdsCurrent && <span className="sr-only">, contains the open cell</span>}<small>{team.agents.length}<span className="sr-only"> {team.agents.length === 1 ? "agent" : "agents"}</span></small>{unreadSuffix && <span className="sr-only">{unreadSuffix}</span>}</button>
+      {!isCollapsed && shown.map(agentSection)}
+    </section>;
+  }
   return <section className="cell-navigation" aria-label="All cells">
     <div className="cell-navigation-heading"><h2>Cells</h2><span>{cells.length}</span></div>
     {(showSearch || groupByShown) && <div className="cell-navigation-controls">
@@ -128,32 +186,12 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
     </div>
     <nav className="cell-navigation-list" aria-label="Cell navigation">
       {showScope && sharedScope && <p className="cell-group-scope" title="Scope shared by every listed cell"><ScopePath parts={filtered[0].scope.slice(0, 3)} /></p>}
-      {agentStyle ? <>
+      {agentStyle ? teams ? <>
+        {teamBlocks.map(teamSection)}
+        {othersSection}
+      </> : <>
         {agents.length > 0 && <h3 className="cell-list-heading">Agents</h3>}
-        {shownSections.map(({ id, agent }) => {
-          if (!agent) return <section className="cell-group" key={id} aria-label="Other cells"><h3 className="cell-list-heading">Other cells</h3>{rowList(id, others)}</section>;
-          const agentUnread = unreadOf(agent.rows, unread);
-          const unreadSuffix = unreadLabel(agentUnread, showUnreadBytes);
-          const unreadClass = agentUnread ? " has-unread" : "";
-          const name = <span className="agent-name"><Icon name="agent" /><span>{agent.displayName}{agentUnread > 0 && <UnreadMark bytes={agentUnread} showBytes={showUnreadBytes} />}</span>{agent.named && <span className="agent-internal mono-id">{agent.name}</span>}{agent.context && <span className="agent-context">{agent.context}</span>}</span>;
-          const count = <small>{agent.rows.length}<span className="sr-only"> {agent.rows.length === 1 ? "instance" : "instances"}</span></small>;
-          const state = rollupState(agent.rows);
-          if (instanceCounts.get(id) === 1) {
-            // One instance: the agent row is the link to that cell.
-            const row = agent.rows[0];
-            const fullName = row.scope.join(" / ");
-            const terminalState = terminalStates[JSON.stringify(row.scope)];
-            return <section className="cell-group cell-agent" key={id} aria-label={`${agent.displayName} agent`}>
-              <a className={`agent-row agent-link${unreadClass}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`${agent.displayName}: open ${fullName} (${state || "state not reported"})${unreadSuffix}`} title={fullName}>{name}{count}<RollupDot state={state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <span className={`cell-terminal-state ${terminalState}`}>Terminal {terminalState}</span>}</a>
-            </section>;
-          }
-          const isCollapsed = collapsed.includes(id);
-          const holdsCurrent = isCollapsed && agent.rows.some(row => sameScope(row.scope, selectedScope));
-          return <section className="cell-group cell-agent" key={id} aria-label={`${agent.displayName} agent`}>
-            <button className={`cell-group-toggle agent-row${holdsCurrent ? " has-current" : ""}${unreadClass}`} aria-expanded={!isCollapsed} onClick={() => toggleGroup(id)}><span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span>{name}{holdsCurrent && <span className="sr-only">, contains the open cell</span>}{count}<RollupDot state={state} />{unreadSuffix && <span className="sr-only">{unreadSuffix}</span>}</button>
-            {!isCollapsed && rowList(id, agent.rows, "agent-instances")}
-          </section>;
-        })}
+        {shownSections.map(({ agent }) => agent ? agentSection(agent) : othersSection)}
       </> : groups.slice(0, groupLimit).map(({ id, label, rows }) => {
         const isCollapsed = !!groupBy && collapsed.includes(id);
         return <section className="cell-group" key={id} aria-label={groupBy ? `${label} group` : undefined}>

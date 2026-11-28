@@ -32,6 +32,17 @@ export function matchesState(state, filter) {
   return (state ?? "") === filter;
 }
 
+// Sync filter values of the Cells table (#1817), after the DriftBadge wording: "" (all), "in-sync",
+// "drift" (status.outOfSync) and "unknown" (status.outOfSyncError, the badge's Drift unknown). A cell with
+// both fields shows Drift unknown, so it matches "unknown" only; each cell matches exactly one value.
+export const syncFilters = ["in-sync", "drift", "unknown"];
+export function matchesSync(status, filter) {
+  if (!syncFilters.includes(filter)) return true;
+  const unknown = !!status?.outOfSyncError;
+  const drift = !!status?.outOfSync && !unknown;
+  return filter === "unknown" ? unknown : filter === "drift" ? drift : !unknown && !drift;
+}
+
 // screenTail returns the last `rows` lines of a terminal screen: line ends trimmed, trailing blank
 // lines dropped. Lines are never wrapped; the tile clips them on the right.
 export function screenTail(text, rows = 12) {
@@ -87,6 +98,12 @@ export const displayNameAnnotation = "kukeon.io/display-name";
 export const agentTemplateAnnotation = "kukeon.io/agent-template";
 
 const text = value => typeof value === "string" ? value.trim() : "";
+export const teamLabel = "kukeon.io/team";
+export const agentTeamAnnotation = "kukeon.io/agent-team";
+// teamOf is the team of a Config (or a cell, which carries its Config's labels): its kukeon.io/team label
+// (stampTeamLabel in internal/controller/apply.go), else the kukeon.io/agent-team annotation a New agent
+// copy names its team in (#1692), else "".
+export const teamOf = doc => text(doc?.metadata?.labels?.[teamLabel]) || text(doc?.metadata?.annotations?.[agentTeamAnnotation]);
 // isTemplate is true for a template Config, or a cell made from one (cells carry their Config's labels).
 export const isTemplate = doc => text(doc?.metadata?.labels?.[templateLabel]) === "true";
 // The display name a Config or a cell carries itself, or "".
@@ -133,7 +150,8 @@ function findConfig(configs, realm, space, stack, name) {
 // then realm; rows keep inventory order. `context` is what tells two agents of one name apart: the realm,
 // or the full Config scope when the realm is the same too. `configs` (the catalog list, optional) gives
 // each agent its displayName — the Config's display name, the agent-copy fallback or the Config name —
-// and `named` when the name is the agent's own rather than the Config name.
+// and `named` when the name is the agent's own rather than the Config name. `team` is the Config's teamOf,
+// else that of its first cell carrying one, else "" (#1817).
 export function agentGroups(rows, configs = []) {
   rows = rows.filter(row => !isTemplate(row.doc));
   const keyOf = (realm, space, stack, name) => JSON.stringify([realm, space, stack, name]);
@@ -161,13 +179,15 @@ export function agentGroups(rows, configs = []) {
       const config = findConfig(configs, ...parts);
       if (config && isTemplate(config)) continue;
       const display = configDisplayName(config);
-      agent = { id: groupId("agent", key), name: parts[3], displayName: display.name || parts[3], named: display.named, realm: parts[0], scope: parts.slice(0, 3).filter(Boolean), rows: [] };
+      agent = { id: groupId("agent", key), name: parts[3], displayName: display.name || parts[3], named: display.named, realm: parts[0], scope: parts.slice(0, 3).filter(Boolean), team: teamOf(config), rows: [] };
     }
     agent.rows.push(row);
     found.set(key, agent);
   }
   const agents = [...found.values()].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.name.localeCompare(b.name) || a.realm.localeCompare(b.realm) || a.id.localeCompare(b.id));
   for (const agent of agents) {
+    // Without its Config in the catalog list, an agent's team is the one its cells carry.
+    if (!agent.team) agent.team = agent.rows.map(item => teamOf(item.doc)).find(Boolean) ?? "";
     const sameName = agents.filter(other => other.displayName === agent.displayName);
     agent.showRealm = sameName.some(other => other.realm !== agent.realm);
     agent.context = sameName.some(other => other !== agent && other.realm === agent.realm) ? agent.scope.join(" / ") : agent.showRealm ? agent.realm : "";
@@ -184,6 +204,22 @@ export function filterAgents({ agents, others }, match) {
     agents: agents.map(agent => ({ ...agent, rows: agent.rows.filter(match) })).filter(agent => agent.rows.length),
     others: others.filter(match),
   };
+}
+
+export const noTeam = "No team";
+// teamGroups splits agents (as agentGroups sorts them) into one group per team (#1817): teams sorted by
+// name, then the agents with no team under No team. Each group keeps its agents' order; a team with no
+// agent has no group, so a searched list shows only the teams with a matching agent.
+export function teamGroups(agents) {
+  const found = new Map();
+  for (const agent of agents) {
+    const team = agent.team || null;
+    const items = found.get(team) ?? [];
+    items.push(agent);
+    found.set(team, items);
+  }
+  return [...found].sort(([a], [b]) => a === null ? 1 : b === null ? -1 : a.localeCompare(b))
+    .map(([team, items]) => ({ id: groupId("team", team), team: team ?? "", label: team ?? noTeam, agents: items }));
 }
 
 // The creation time of a cell in milliseconds, or NaN when the daemon reports none (a zero time).
@@ -220,7 +256,11 @@ export function instanceLabels(rows, configs = []) {
 }
 
 // rollupState is the one state an agent row shows: the state of the first instance that needs
-// attention, otherwise the state of the first instance.
+// attention, otherwise the state of the first instance. When the agent has an active instance, its
+// Stopped and Exited ones are left out (#1817): they are listed beside it, and needsAttention counts
+// them, so one stopped instance would otherwise turn a running agent Stopped.
 export function rollupState(rows) {
-  return (rows.find(row => needsAttention(row.doc.status)) ?? rows[0])?.doc.status?.state;
+  const active = rows.filter(row => isActiveCell(row.doc.status?.state));
+  const pool = active.length ? active : rows;
+  return (pool.find(row => needsAttention(row.doc.status)) ?? pool[0])?.doc.status?.state;
 }

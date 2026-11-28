@@ -3,6 +3,7 @@
 // and Configs using each, the scope defaults naming it, and the system default of each connector ×
 // method pinned first. No DOM, no network — unit-tested with node --test.
 
+import { teamOf } from "./cells.mjs";
 import { defaultScopeName, defaultTargets, identitiesFor, isRegistry, loginIdentitiesFor, loginMethods, refKey, refScope, secretRef } from "./connectors.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
@@ -20,12 +21,13 @@ function configRef(doc) {
   return { name: text(md.name), realm: text(md.realm), ...(text(md.space) ? { space: md.space } : {}), ...(text(md.stack) ? { stack: md.stack } : {}) };
 }
 // roleOf is a Config's team role the way the server names it (apply.RoleName): `<team>/<role>`, the
-// role alone outside a team, empty without a role. A New agent copy names its team in an annotation.
+// role alone outside a team, empty without a role. The team is teamOf: a New agent copy names it in an
+// annotation.
 export function roleOf(doc) {
   const labels = doc?.metadata?.labels ?? {};
   const role = text(labels["kukeon.io/role"]).trim();
   if (!role) return "";
-  const team = text(labels["kukeon.io/team"]).trim() || text(doc?.metadata?.annotations?.["kukeon.io/agent-team"]).trim();
+  const team = teamOf(doc);
   return team ? `${team}/${role}` : role;
 }
 // loginMethodOf is the name of the method a login identity of connector is tagged with when the
