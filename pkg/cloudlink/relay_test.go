@@ -343,6 +343,45 @@ func TestEnrollmentTokenIsOneTime(t *testing.T) {
 	}
 }
 
+func TestEnrollOverHTTPNeedsAllowHTTP(t *testing.T) {
+	relay, err := NewRelay()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(relay.Handler())
+	t.Cleanup(srv.Close)
+	token := relay.NewEnrollmentToken(0)
+	_, err = Enroll(context.Background(), EnrollOptions{RelayURL: srv.URL, Token: token})
+	if err == nil || !strings.Contains(err.Error(), "must use https") {
+		t.Fatalf("enroll over http without AllowHTTP = %v, want a refusal", err)
+	}
+	cred, err := Enroll(context.Background(), EnrollOptions{RelayURL: srv.URL, Token: token, AllowHTTP: true})
+	if err != nil {
+		t.Fatalf("enroll over http with AllowHTTP: %v", err)
+	}
+	wantLink := "wss://" + strings.TrimPrefix(srv.URL, "http://") + LinkPath
+	if cred.RelayURL != srv.URL || cred.LinkURL != wantLink {
+		t.Fatalf("credential = relay %q link %q, want %q and %q", cred.RelayURL, cred.LinkURL, srv.URL, wantLink)
+	}
+	if _, err = Enroll(context.Background(), EnrollOptions{
+		RelayURL: "ftp://relay.invalid", Token: token, AllowHTTP: true,
+	}); err == nil {
+		t.Fatal("enroll over ftp with AllowHTTP succeeded")
+	}
+}
+
+func TestDefaultLinkURLIsAlwaysWSS(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://relay.example.com":  "wss://relay.example.com" + LinkPath,
+		"https://relay.example.com/": "wss://relay.example.com" + LinkPath,
+		"http://localhost:5173":      "wss://localhost:5173" + LinkPath,
+	} {
+		if got := DefaultLinkURL(in); got != want {
+			t.Errorf("DefaultLinkURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestLinkRequiresClientCertificate(t *testing.T) {
 	_, srv, _ := testRelay(t)
 	dialer := websocket.Dialer{TLSClientConfig: srv.Client().Transport.(*http.Transport).TLSClientConfig}

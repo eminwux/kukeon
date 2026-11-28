@@ -94,6 +94,7 @@ func statusFile(cmd *cobra.Command) string {
 
 func newEnrollCmd() *cobra.Command {
 	var relayURL, caFile, hostname string
+	var allowHTTP bool
 	cmd := &cobra.Command{
 		Use:   "enroll <token>",
 		Short: "Exchange a one-time enrollment token for this host's cloud link credential",
@@ -127,7 +128,11 @@ func newEnrollCmd() *cobra.Command {
 				return err
 			}
 			cred, err := cloudlink.Enroll(ctx, cloudlink.EnrollOptions{
-				RelayURL: relayURL, Token: args[0], Hostname: hostname, ServerCA: serverCA,
+				RelayURL:  relayURL,
+				Token:     args[0],
+				Hostname:  hostname,
+				ServerCA:  serverCA,
+				AllowHTTP: allowHTTP,
 			})
 			if err != nil {
 				return err
@@ -154,6 +159,8 @@ func newEnrollCmd() *cobra.Command {
 	cmd.Flags().StringVar(&caFile, "ca-file", "",
 		"PEM CA bundle trusted for the relay's server certificate, in addition to the system roots; kept for the link")
 	cmd.Flags().StringVar(&hostname, "hostname", "", "The host name reported to the relay (default: this host's name)")
+	cmd.Flags().BoolVar(&allowHTTP, "allow-http", false,
+		"Also accept an http:// --url, for a relay under local development; the token and credential travel unencrypted")
 	return cmd
 }
 

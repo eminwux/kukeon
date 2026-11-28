@@ -145,6 +145,31 @@ func TestEnrollStoresCredentialSecret(t *testing.T) {
 	}
 }
 
+func TestEnrollOverHTTPNeedsAllowHTTP(t *testing.T) {
+	relay, err := cloudlink.NewRelay()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(relay.Handler())
+	t.Cleanup(srv.Close)
+	daemon := &fakeDaemon{}
+	statusFile := filepath.Join(t.TempDir(), cloudhost.StatusFileName)
+	token := relay.NewEnrollmentToken(0)
+
+	out, err := run(t, daemon, statusFile, "enroll", token, "--url", srv.URL)
+	if err == nil || !strings.Contains(err.Error(), "--allow-http") || daemon.writes != 0 {
+		t.Fatalf("enroll over http without --allow-http = %v (writes %d), want a refusal naming the flag:\n%s",
+			err, daemon.writes, out)
+	}
+	out, err = run(t, daemon, statusFile, "enroll", token, "--url", srv.URL, "--allow-http")
+	if err != nil {
+		t.Fatalf("enroll --allow-http: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Enrolled with "+srv.URL+" as host ") || daemon.writes != 1 {
+		t.Fatalf("enroll --allow-http output (writes %d):\n%s", daemon.writes, out)
+	}
+}
+
 func TestStatus(t *testing.T) {
 	relay, srv, caFile := startRelay(t)
 	daemon := &fakeDaemon{}
