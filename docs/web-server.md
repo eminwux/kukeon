@@ -72,7 +72,7 @@ kukeond.
 | ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | **Initialize**                | required    | `GET /api/teams` lists the `kuke` and `default` teams.                                                   | **Initialize** (see [Initialize](#initialize)).                                                               |
 | **Log in to Claude or Codex** | required    | A login identity of a harness connector is `logged in`, or a Secret tagged with one is stored (a token). | Per harness: **Log in**, which opens the identity cell's terminal, and **Use a token**, the connector's page. |
-| **Set up Git and GitHub**     | recommended | A Secret tagged with the git connector, or with a connector whose token can serve git, is stored.        | **New Git identity**: the git connector's New identity page with its three choices.                           |
+| **Set up Git and GitHub**     | recommended | A Secret tagged with the git connector, or with a connector whose token can serve git, is stored.        | **New Git identity**: the New identity wizard opened on the git connector, with its cards.                    |
 | **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the panel.                                                                         |
 | **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** (see [New agent](#new-agent)).                                                                  |
 
@@ -998,8 +998,9 @@ sidebar. Nothing on either page is written per connector — both render what
 appears with its identity form, its methods and its defaults.
 
 The historical routes keep working: `#/connectors` and `#/connectors/<name>`
-open the Daemon tab, and `#/connectors/<name>/new-identity` and
-`…/rotate-identity` open the same forms under Identities. A connector page
+open the Daemon tab, `#/connectors/<name>/new-identity` opens the New identity
+wizard on that connector, and `…/rotate-identity` the rotate form under
+Identities. A connector page
 opened on a scope (`#/connectors/<name>?scope=[…]`, the old **Set a default**
 link) opens that connector's scope-default editor on Identities.
 
@@ -1057,7 +1058,8 @@ method that keeps its login in the state volume, the login identity of the
 (`default-agent-<harness>-state`), marked **System default**, with **Log in**;
 for a token or key method, and a git-delivered connector, the Realm default of
 the `default` realm — or **Not set up** with **Create one**, which opens the
-connector's New identity page on that realm. An identity pinned there is not
+New identity wizard at step 2 on that connector and method, storing in that
+realm. An identity pinned there is not
 listed again below. They show while the `default`
 realm exists; `kuke init` creates it. On a realm right after `kuke team init`
 the login rows are the two `default-agent-…-state` login identities, `Empty`
@@ -1085,29 +1087,59 @@ and scope — with the Config and team count, in pages of 25. Its actions are
 list — and a link to **Assignments**. An identity that does not exist says
 **Identity not found** with a link back to the list.
 
-**New identity** asks for the connector first — for a connector with both a
-token or key method and a login method, which kind — then opens the
-connector's form: `#/identities/<name>/new-identity` for a Secret, or
-`#/identities/<name>/new-login` for a login identity. Filtered on a connector
-the page links them directly. The identity form: for a connector that imports
-from the host (git) it starts with three cards: **Import from this machine**
-(the import form), **Use a … token** (shown when a connector advertises
-`tokenForGit`; it opens that connector's form) and **Enter a key or
-password**. The form asks _Where can cells use it?_ — **Everywhere in realm
-`<realm>`** (preselected), **Only in one space…** or **Only in one stack…**,
-only the levels the connector accepts, with a realm select only when there is
-more than one — then shows the identity fields from the connector's descriptor
-(a token, a username and password, or an SSH key with its optional parts;
-several secret types are a described choice) and **Make this the default**,
-on when no default resolves at that scope. On a connector that advertises
-`tokenForGit` (GitHub) the form also has **Also use this token for git on
-github.com**, on by default, with an optional **Commit author** and
-**Username**. **Rotate**, on a Secret identity's page, opens
+**New identity** is a wizard of two steps, `#/identities/new`, with the team
+wizard's step bar (**1. Type**, **2. Configure**). Step 1, _What do you want
+to add?_, shows cards grouped by connector, built from `GET /api/connectors`
+only — a connector added to the catalog gets its cards with no change to the
+page:
+
+- one card per method that keeps its login in the state volume, headed
+  **Log in · `<method>`**;
+- one card per token or key method, headed by the method's name as the catalog
+  spells it (`subscription-key`, `api-key`); a connector whose token can serve
+  git (`tokenForGit`) says so on its card
+  (`also for git over HTTPS on github.com`);
+- for a connector without methods that takes an identity (git), **Import from
+  this machine** when it imports from the host, then one card per Secret type:
+  **SSH key** (_clone, push and sign_), **Username and password or token**
+  (_HTTPS_), **Author only** (_commits without push_).
+
+Each card carries the method's or type's description from the catalog. Step 2
+is the picked type's form, headed `<connector> · <type>`, with **← Back** to
+step 1; leaving the step drops whatever was typed in it. A token, key or Secret
+type opens the identity form. It asks _Where can cells use it?_ —
+**Everywhere in realm `<realm>`** (preselected), **Only in one space…** or
+**Only in one stack…**, only the levels the connector accepts, with a realm
+select only when there is more than one — then the identity fields from the
+connector's descriptor (a token, a username and password, or an SSH key with its
+optional parts) and **Make this the default**, on when no default resolves at
+that scope. The method picked in step 1 is the one it applies to, and the
+Secret type picked in step 1 is the one stored; a **Secret type** choice is
+shown only for a method whose connector accepts several. On a connector that
+advertises `tokenForGit` (GitHub) the form also has **Also use this token for
+git on github.com**, on by default, with an optional **Commit author** and
+**Username**. A login asks for a name and _Where can cells use it?_, the same
+control, and the login method when the connector has several, and offers
+**Create and log in** — the identity cell's terminal — and **Create without
+logging in**. **Import from this machine** opens the import form, with a realm
+select only when the host has more than one realm; its result shows what was
+read and from where, with a link to the imported identity's page.
+
+**Create identity** and **Create without logging in** open the new identity's
+page. **Cancel** and **← Back to Identities** return to the list with the
+connector filter the wizard was opened with, or none. Filtered on a
+connector, **New identity** opens step 1 with only that connector's cards, plus
+the card of a connector whose token serves it. The wizard's query names what it
+was opened on: `?connector=<name>` (the filter), `?type=<connector>/<card>`
+(the card step 2 opens on) and `?scope=[realm, space?, stack?]` (where it is
+stored, preset as deep as the connector stores). The historical
+`#/identities/<name>/new-identity` and `…/new-login`, with or without
+`?scope=[…]`, open the wizard on that connector: at step 2 when it has one
+type of that kind or the route names the login, else at step 1 with its
+cards. **Rotate**, on a Secret identity's page, opens
 `#/identities/<name>/rotate-identity?identity=[realm, space?, stack?, name]`,
-which replaces the value stored under that name. New login identity asks for a
-name and a scope (Realm, Space or Stack) and offers **Create and log in** and
-**Create without logging in**. Each returns to Identities, filtered on the
-connector, on success or Cancel.
+which replaces the value stored under that name and returns to Identities
+filtered on the connector.
 
 **Log in** on a login identity's row or page (**Log in again** once it holds a login):
 the server creates the Volume if needed, starts an identity cell that mounts
@@ -1133,8 +1165,8 @@ defaults on its scope, and the **Default identity** editor: for a chosen scope
 and each method that takes an identity, the identity that resolves there and
 the level it comes from, or **No default resolves in this scope**. Below it, a
 Level and an Identity picker set another identity as the default at any level
-the connector allows (with no identity stored, a link to the new-identity page
-replaces the picker). **Defaults by level**, a disclosure, holds the per-level
+the connector allows (with no identity stored, a link to the New identity
+wizard replaces the picker). **Defaults by level**, a disclosure, holds the per-level
 table with its **Clear** buttons. The deepest level wins. A change takes
 effect at once: no Config is re-rendered. A connector that can only be
 defaulted at some levels says so on the others. A method that keeps its login

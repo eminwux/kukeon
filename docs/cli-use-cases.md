@@ -541,7 +541,7 @@ kuke connector default git --clear
 - `--default` sets the Realm `spec.defaults.git.identityRef` to the imported identity, replacing any existing Realm git default, and prints the old and new (`(was none)` / `(replaces …)`). Without it the command prints the `kuke connector default git …` line to run.
 - `--dry-run` prints `Dry run: nothing is stored.`, the home, the Secret, the key path and the identity fields, and exits 0 without contacting the daemon.
 - `kuke connector default` refuses a Secret that does not exist or is not an identity of the connector; `--clear` takes no identity; a connector with several methods needs `--method`.
-- No `kuke connector` output, error or web UI response carries key material. The web UI's Import from host (`POST /api/connectors/git/import`) runs the same import as the user running `kuke serve`, and refuses key paths outside that user's home directory.
+- No `kuke connector` output, error or web UI response carries key material. The web UI's Import from this machine (`POST /api/connectors/git/import`) runs the same import as the user running `kuke serve`, and refuses key paths outside that user's home directory.
 - `kuke team init` and `kuke create team` never import or store a git identity. When a team clones a source over SSH that states no credential, and no Realm, Space or Stack default and no Config names a git identity, they print `no git identity is set; run kuke connector import git --default`.
 - A `TeamDefaults` document with `spec.git` is rejected with `spec.git was removed; store your git identity with kuke connector import git --default`.
 

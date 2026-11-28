@@ -149,16 +149,17 @@ an author-only identity (`git-author`). It turns signing on only when
 
 #### New git identity in the web UI
 
-On the Identities page, the `git` connector's **New identity** page starts with
-three choices:
+On the Identities page, **New identity** opened on the `git` connector shows
+its cards:
 
 - **Import from this machine**: the import below.
-- **Use a GitHub token**: opens the `github` connector's identity form with
-  _Also use this token for git_ checked (the connector advertises the option as
-  `tokenForGit` in `GET /api/connectors`).
-- **Enter a key or password**: the identity form. Its secret type is a
-  described choice — _SSH key — clone, push and sign_, _Username and password
-  or token — HTTPS_, _Author only — commits without push_.
+- one card per Secret type — **SSH key** (_clone, push and sign_), **Username
+  and password or token** (_HTTPS_), **Author only** (_commits without push_) —
+  each opening the identity form for that type.
+- the `github` connector's **token** card, which says _also for git over HTTPS
+  on github.com_ (the connector advertises the option as `tokenForGit` in
+  `GET /api/connectors`): its identity form with _Also use this token for git_
+  checked.
 
 **Import from this machine** takes a realm, the hosts, an optional identity
 name, an optional key and passphrase file, and a _Make it the Realm default_
@@ -216,8 +217,10 @@ In the web UI every identity on the host — the Secrets tagged with a connector
 and the [login identities](#login-identities) — is listed on the
 **Identities** page, one table with the roles and Configs using each and an
 **Unused** mark on one nothing uses; the connector catalog itself is read-only
-on the Daemon page's **Connectors** tab. **New identity** there asks for the
-connector, then opens its **New identity** page.
+on the Daemon page's **Connectors** tab. **New identity** there is a wizard:
+step 1 is a card per type of identity, grouped by connector — a login method,
+a token or key method, a git Secret type, the git import — and step 2 that
+type's form.
 _Where can cells use it?_ chooses the scope its Secret is stored in:
 **Everywhere in realm `<realm>`** (preselected), **Only in one space…** or
 **Only in one stack…** — only the levels the connector accepts are offered, and
@@ -314,7 +317,7 @@ harness image is used as is. `--image` picks another.
 without logging in, and tags an existing untagged Volume.
 
 In the web UI the connector's page lists its login identities with their status
-and the Configs using them. **New login identity** creates one; **Log in** (or
+and the Configs using them. **New identity**'s **Log in** card creates one; **Log in** (or
 **Log in again**) starts the identity cell and opens its terminal in the
 browser, and the row's status follows when the session ends.
 

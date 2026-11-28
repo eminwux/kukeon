@@ -1,22 +1,23 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { catalogDeleteAPI } from "./catalog-url.mjs";
-import { IdentityForm, IdentitySelect, LoginButton, LoginStateBadge, ScopeGroup, ScopePicker, ScopeRadio, connectorAPI, connectorCatalogLink, identitiesLink, identityPageLink, levelLabel, newIdentityLink, newLoginIdentityLink, sendJSON, startLogin, toFailure } from "./connector-ui";
+import { IdentityForm, IdentitySelect, LoginButton, LoginStateBadge, ScopeGroup, ScopePicker, connectorAPI, connectorCatalogLink, identitiesLink, identityPageLink, levelLabel, newIdentityLink, sendJSON, toFailure } from "./connector-ui";
 import { Disclosure } from "@kukeon/ui";
 import { connectorSetUp, notSetUpText } from "./onboarding.mjs";
 import {
-  allowedLevels, connectorLevels, defaultRow, defaultScopeName, defaultTargets, deliveryText, identitiesFor, importPayload, importsFromHost,
-  listedConnectors, loginBody, tokenConnectors, tokenForGit, loginIdentitiesFor, loginMethods, loginNameError, refKey, refLabel, refScope, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, scopeQuery, secretRef, sharedLoginNote, targetScope, usageFor,
+  allowedLevels, connectorLevels, defaultRow, defaultScopeName, defaultTargets, deliveryText, identitiesFor,
+  listedConnectors, refKey, refLabel, refScope, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, scopeQuery, secretRef, sharedLoginNote, targetScope, usageFor,
 } from "./connectors.mjs";
-import type { Connector, ConnectorDefault, ConnectorUsage, DefaultTarget, Identity, ImportForm, ImportResult, Scope, SecretRef } from "./connectors.mjs";
+import type { Connector, ConnectorDefault, ConnectorUsage, DefaultTarget, Identity, Scope, SecretRef } from "./connectors.mjs";
 import { BulkActions, SelectAllBox, SelectRowBox, countNoun, useSelection, type BulkAction, type BulkRow, type Selection } from "./bulk-ui";
 import { navigate, routeHref } from "./router";
 import { defaultRole, defaultTeam, filterRows, findRow, identityRows, kindLogin, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, scopeLabel, searchRows, systemDefaults, unpinnedRows, usedBySummary } from "./identities.mjs";
 import type { IdentityRow, SystemDefault } from "./identities.mjs";
 import { AssignmentsTab } from "./assignments-tab";
 import { IdentityDetailPage } from "./identity-page";
+import { NewIdentityWizard, useScope } from "./new-identity";
 
 // The Identities page (#1790): every credential a cell uses, from the connector catalog
 // (GET /api/connectors), the tagged Secrets and the login identities. A connector added as one
@@ -26,74 +27,6 @@ import { IdentityDetailPage } from "./identity-page";
 function configLink(config: { name: string; realm?: string; space?: string; stack?: string }): string {
   return routeHref("/configs/" + [config.realm, config.space, config.stack, config.name].filter((value): value is string => !!value).map(encodeURIComponent).join("/"));
 }
-function firstRealm(inventory: InventoryResource): string {
-  const realms = inventory.data?.rows[0] ?? [];
-  return (realms.find(row => row.scope[0] === defaultScopeName) ?? realms[0])?.scope[0] ?? "";
-}
-// useScope holds a scope picker's value, starting on the linked scope or, once
-// the inventory arrives, on a Realm.
-function useScope(inventory: InventoryResource, initial: Scope | undefined): [Scope, (scope: Scope) => void] {
-  const [scope, setScope] = useState<Scope>(initial ?? { realm: "" });
-  const fallback = firstRealm(inventory);
-  useEffect(() => { if (!scope.realm && fallback) setScope({ realm: fallback }); }, [scope.realm, fallback]);
-  return [scope, setScope];
-}
-
-// ImportFromHost runs the server's import of a git-delivered connector's
-// identity (#1591): the SSH key and git configuration of the account running
-// `kuke serve`, stored as one identity — the same import as
-// `kuke connector import git`. Only paths and readable fields come back.
-function ImportFromHost({ connector, inventory, initiallyOpen = false, onChanged }: { connector: Connector; inventory: InventoryResource; initiallyOpen?: boolean; onChanged: () => void }) {
-  const title = connector.title || connector.name;
-  const [open, setOpen] = useState(initiallyOpen);
-  const [scope, setScope] = useScope(inventory, undefined);
-  const [form, setForm] = useState<Omit<ImportForm, "realm">>({ hosts: "", name: "", key: "", passphraseFile: "", makeDefault: true });
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<Failure>();
-  const [result, setResult] = useState<ImportResult>();
-  const { notify } = useNotify();
-  const set = (next: Partial<typeof form>) => { setForm(old => ({ ...old, ...next })); setError(undefined); };
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (pending) return;
-    setPending(true); setError(undefined); setResult(undefined);
-    try {
-      const imported = await sendJSON<ImportResult>(connectorAPI(connector.name, "import"), importPayload({ ...form, realm: scope.realm }));
-      setResult(imported);
-      const stored = imported.secrets.find(secret => secret.name === imported.name)?.action === "updated" ? "updated" : "imported";
-      notify({ key: `identity-import:${connector.name}`, tone: "success", message: `${title} identity ${imported.name} ${stored} in ${imported.realm}${imported.default ? `; it is now the ${imported.realm} default` : ""}.` });
-      onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
-    finally { setPending(false); }
-  }
-  return <div className="connector-import">
-    <div className="connector-actions"><button type="button" className="subtle-button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "Hide import" : "Import from host"}</button></div>
-    {open && <form className="creation-form identity-form" aria-label={`Import ${title} identity from host`} method="post" autoComplete="off" onSubmit={submit}>
-      <h3>Import from this machine</h3>
-      <p className="description">Reads the SSH key and global git configuration of the account running <code>kuke serve</code> and stores them as one {title} identity: an SSH key identity when a key is found, else an author-only one. Rerunning updates it in place. Key material goes to the daemon only — it is never shown here.</p>
-      <ScopePicker label="Import" inventory={inventory} levels={[scopeLevels[0]]} value={scope} disabled={pending} onChange={setScope} />
-      <div className="schema-fields">
-        <label className="schema-field"><span>Hosts</span><input value={form.hosts} placeholder="github.com" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ hosts: event.target.value })} /><small>Comma-separated hosts or URL prefixes the key authenticates.</small></label>
-        <label className="schema-field"><span>Identity name</span><input value={form.name} placeholder="git-ssh, or git-author without a key" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
-        <label className="schema-field"><span>Key</span><input value={form.key} placeholder=".ssh/id_ed25519" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ key: event.target.value })} /><small>A file in the server account's home directory. Empty: the key git signs with, else id_ed25519, id_ecdsa, id_rsa.</small></label>
-        <label className="schema-field"><span>Passphrase file</span><input value={form.passphraseFile} placeholder=".ssh/passphrase" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ passphraseFile: event.target.value })} /><small>For a passphrase-protected key: a file in the server account's home directory.</small></label>
-        <label className="schema-check"><input type="checkbox" checked={form.makeDefault} disabled={pending} onChange={event => set({ makeDefault: event.target.checked })} />Make it the Realm default</label>
-      </div>
-      <div className="connector-actions"><button type="submit" disabled={pending || !scope.realm}>{pending ? "Importing…" : "Import identity"}</button></div>
-      {error && <ErrorNotice error={error} kind="Identity" />}
-      {result && <div className="connector-import-result" role="status" aria-label="Imported identity">
-        <dl className="details-grid">
-          <dt>Identity</dt><dd><code>{result.name}</code> <span className="description">{result.realm}</span> <span className="badge">{result.type}</span></dd>
-          <dt>Read from</dt><dd>{result.home}{result.keyPath ? <> — key <code>{result.keyPath}</code></> : <> — no SSH key: author-only</>}</dd>
-          {Object.keys(result.identity).length > 0 && <><dt>Fields</dt><dd>{Object.entries(result.identity).map(([name, value]) => <span className="badge label-badge" key={name}>{name}: {value}</span>)}</dd></>}
-          {result.default && <><dt>Realm default</dt><dd>{result.default.identity?.name}{result.default.previous && result.default.previous.name !== result.default.identity?.name && <> (replaces <code>{result.default.previous.name}</code>)</>}</dd></>}
-        </dl>
-        {!!result.notes?.length && <ul className="description">{result.notes.map(note => <li key={note}>{note}</li>)}</ul>}
-      </div>}
-    </form>}
-  </div>;
-}
-
 const identityNoun = countNoun("identity", "identities");
 function deleteKind(row: IdentityRow): "secrets" | "volumes" { return row.kind === kindLogin ? "volumes" : "secrets"; }
 function rowNoun(row: IdentityRow): string { return `${row.title} ${row.kind === kindLogin ? "login identity" : "identity"}`; }
@@ -152,7 +85,7 @@ function SystemDefaultRow({ item, connector, selection, onChanged }: { item: Sys
     <td className="scope-cell">{defaultScopeName}</td>
     <td>{login ? <span className="description">The default team is not applied: <code>kuke team init</code> applies it.</span> : <span className="description">No Realm default</span>}</td>
     <td><span className="description">—</span></td>
-    <td className="connector-row-actions">{!login && <a className="subtle-button" href={newIdentityLink(item.connector, { realm: defaultScopeName })} aria-label={`Set up the ${label}`}>Create one</a>}</td>
+    <td className="connector-row-actions">{!login && <a className="subtle-button" href={newIdentityLink(undefined, { realm: defaultScopeName }, item.method ? `${item.connector}/secret:${item.method}` : item.connector)} aria-label={`Set up the ${label}`}>Create one</a>}</td>
   </tr>;
 }
 
@@ -236,148 +169,29 @@ function IdentitiesTable({ label, rows, pinned, connectors, error, onChanged }: 
   </section>;
 }
 
-// NewLoginIdentityPage is #/identities/<name>/new-login (#1685, #1790): a name and a scope, with Create and
-// log in — the identity cell's terminal — or Create without logging in. It returns to Identities.
-function NewLoginIdentityPage({ connector, logins, target, inventory, onChanged }: { connector: Connector; logins: unknown[] | undefined; target: Scope | undefined; inventory: InventoryResource; onChanged: () => void }) {
-  const title = connector.title || connector.name;
-  const methods = loginMethods(connector);
-  const back = identitiesLink(connector.name, target);
-  const [name, setName] = useState("");
-  const [method, setMethod] = useState("");
-  const [scope, setScope] = useScope(inventory, target && scopeAt(target, scopeLevels[0]));
-  const [pending, setPending] = useState("");
-  const [error, setError] = useState<Failure>();
-  const { notify } = useNotify();
-  const problem = loginNameError(name);
-  const taken = loginIdentitiesFor(logins, connector.name).some(item => refKey(item.volume) === refKey({ name: name.trim(), ...scope }));
-  async function create(event: FormEvent, login: boolean) {
-    event.preventDefault();
-    if (pending) return;
-    if (problem || !scope.realm) { setError({ code: "invalid_request", message: problem || "Choose where the login identity is stored." }); return; }
-    setPending(login ? "login" : "create"); setError(undefined);
-    try {
-      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, method || undefined);
-      else {
-        await sendJSON(connectorAPI(connector.name, "logins"), loginBody(name, scope, method || undefined));
-        notify({ key: `login-identity:${connector.name}:${name.trim()}`, tone: "success", message: `${title} login identity ${name.trim()} created in ${scopeParts(scope).join(" / ")}.` });
-        navigate(back);
-      }
-      onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
-    finally { setPending(""); }
-  }
-  return <>
-    <div className="detail-actions"><a href={back}>← Back to {title}</a></div>
-    <section className="panel connector-identity-page" aria-label={`New ${title} login identity`}><div className="panel-body">
-      <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, false)}>
-        <p className="description">A login identity is a Volume tagged <code>{connector.name}</code>: the harness keeps its login in its state directory, and that directory is the Volume. <strong>Create and log in</strong> opens a short-lived identity cell that mounts only that Volume and runs the {title} login; the cell is deleted when the login ends. Only whether a login is present is shown — never the login itself. {sharedLoginNote}</p>
-        <ScopeGroup title="Login identity scope" description={<>Where the Volume is stored: a Realm, or a Space or Stack of it.</>}><ScopePicker label="Login identity" inventory={inventory} levels={scopeLevels} value={scope} disabled={!!pending} onChange={setScope} /></ScopeGroup>
-        <div className="schema-fields">
-          <label className="schema-field"><span>Login identity name<b aria-label="required"> *</b></span><input value={name} placeholder="personal" disabled={!!pending} autoComplete="off" spellCheck={false} aria-invalid={(!!name && !!problem) || undefined} onChange={event => { setName(event.target.value); setError(undefined); }} /><small>{taken ? "A login identity of this name already exists here: logging in logs in to it again." : "The Volume's name. It is created retained, so it outlives a purge of its scope."}</small></label>
-          {methods.length > 1 && <label className="schema-field"><span>Login method</span><select aria-label={`${title} login method`} value={method} disabled={!!pending} onChange={event => setMethod(event.target.value)}><option value="">Default</option>{methods.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}
-        </div>
-        <div className="connector-actions">
-          <button type="button" disabled={!!pending || !scope.realm || !name.trim()} onClick={event => void create(event, true)}>{pending === "login" ? "Starting…" : "Create and log in"}</button>
-          <button type="submit" className="subtle-button" disabled={!!pending || !scope.realm || !name.trim()}>{pending === "create" ? "Creating…" : "Create without logging in"}</button>
-          <a className="subtle-button" href={back}>Cancel</a>
-        </div>
-        {error && <ErrorNotice error={error} kind="Identity" />}
-      </form>
-    </div></section>
-  </>;
-}
-
-// newIdentityChoices are the ways to add an identity of a connector: a Secret for a connector with a
-// default target (a token, a key, a git identity), a login identity for one with a login method.
-function newIdentityChoices(connector: Connector): { label: string; href: (scope?: Partial<Scope>) => string }[] {
-  const title = connector.title || connector.name;
-  return [
-    ...(defaultTargets(connector).length ? [{ label: loginMethods(connector).length ? `${title} token or key` : `${title} identity`, href: (scope?: Partial<Scope>) => newIdentityLink(connector.name, scope) }] : []),
-    ...(loginMethods(connector).length ? [{ label: `${title} login identity`, href: (scope?: Partial<Scope>) => newLoginIdentityLink(connector.name, scope) }] : []),
-  ];
-}
-
-// NewIdentity asks for the connector first, then opens today's forms: the identity form (with the git
-// cards for a git-delivered connector) or New login identity. Filtered on a connector it links them.
-function NewIdentity({ connectors, connector, target }: { connectors: Connector[]; connector: Connector | undefined; target: Scope | undefined }) {
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState("");
-  if (connector) {
-    const choices = newIdentityChoices(connector);
-    return <div className="connector-actions">{choices.map((choice, i) => <a key={choice.label} className="document-action" href={choice.href(target)}>{i === 0 && defaultTargets(connector).length ? "New identity" : "New login identity"}</a>)}</div>;
-  }
-  const choices = connectors.flatMap(item => newIdentityChoices(item).map(choice => ({ ...choice, key: `${item.name}:${choice.label}` })));
-  const chosen = choices.find(choice => choice.key === picked);
-  return <div className="connector-actions new-identity">
-    <button type="button" className="document-action" aria-expanded={open} onClick={() => setOpen(value => !value)}>New identity</button>
-    {open && <form className="creation-form" aria-label="New identity" onSubmit={event => { event.preventDefault(); if (chosen) navigate(chosen.href(target)); }}>
-      <label className="schema-field"><span>Connector</span><select aria-label="New identity connector" value={picked} onChange={event => setPicked(event.target.value)}><option value="">Choose a connector…</option>{choices.map(choice => <option key={choice.key} value={choice.key}>{choice.label}</option>)}</select></label>
-      <div className="connector-actions"><button type="submit" disabled={!chosen}>Continue</button><button type="button" className="subtle-button" onClick={() => setOpen(false)}>Cancel</button></div>
-    </form>}
-  </div>;
-}
-
-// IdentityPage is #/identities/<name>/new-identity — where the identity is
-// stored, its form and, for a connector that imports from the host, the import
-// — or #/identities/<name>/rotate-identity, the rotate form of one identity.
+// RotateIdentityPage is #/identities/<name>/rotate-identity?identity=[…], the rotate form of one identity.
 // Saving or cancelling returns to the Identities page filtered on the connector.
-// The ways the New identity page of a git-delivered connector starts (#1693).
-const choiceImport = "import";
-const choiceManual = "manual";
-
-// IdentityChoices are the three ways to add an identity of a git-delivered
-// connector, as cards: discover it on the server's host, use a token another
-// connector can store for git (the GitHub token), or enter a key or password.
-function IdentityChoices({ connector, tokenConnector, target, choice, onChoose }: { connector: Connector; tokenConnector: Connector | undefined; target: Scope | undefined; choice: string; onChoose: (choice: string) => void }) {
-  const title = connector.title || connector.name;
-  const tokenTitle = tokenConnector ? tokenConnector.title || tokenConnector.name : "";
-  const card = (id: string, heading: string, text: string) => <button type="button" className={`identity-choice${choice === id ? " is-selected" : ""}`} aria-pressed={choice === id} onClick={() => onChoose(id)}><strong>{heading}</strong><span className="description">{text}</span></button>;
-  return <div className="identity-choices" role="group" aria-label={`How to add a ${title} identity`}>
-    {card(choiceImport, "Import from this machine", "The SSH key and git author of the account running kuke serve: clone, push and sign.")}
-    {tokenConnector && <a className="identity-choice" href={newIdentityLink(tokenConnector.name, target)}><strong>Use a {tokenTitle} token</strong><span className="description">One personal access token for the {tokenTitle} API and for git over HTTPS on {tokenForGit(tokenConnector)?.hosts.join(", ")}. No signing.</span></a>}
-    {card(choiceManual, "Enter a key or password", "Paste an SSH key, a username with a password or token, or store an author only.")}
-  </div>;
-}
-
-function IdentityPage({ connector, connectors, action, identity, target, identities, secrets, secretsLoading, inventory, onChanged }: {
+function RotateIdentityPage({ connector, identity, target, identities, secrets, secretsLoading, onChanged }: {
   connector: Connector;
-  connectors: Connector[];
-  action: string;
   identity: string[] | undefined;
   target: Scope | undefined;
   identities: Identity[];
   secrets: unknown[] | undefined;
   secretsLoading: boolean;
-  inventory: InventoryResource;
   onChanged: () => void;
 }) {
   const title = connector.title || connector.name;
   const back = identitiesLink(connector.name, target);
   const leave = () => { navigate(back); };
   const saved = () => { onChanged(); leave(); };
-  const levels = connectorLevels(connector);
-  const [store, setStore] = useScope(inventory, target && scopeAt(target, levels.includes(scopeLevels[0]) ? scopeLevels[0] : levels[0]));
-  const storable = !!store.realm && levels.includes(scopeLevel(store));
-  const rotate = action === "rotate-identity";
   const wanted = identity ? refKey({ name: identity.at(-1) ?? "", ...scopeFromParts(identity.slice(0, -1)) }) : "";
-  const existing = rotate ? identities.find(item => refKey(item) === wanted) : undefined;
-  const choices = importsFromHost(connector);
-  const [choice, setChoice] = useState(choices ? "" : choiceManual);
+  const existing = identities.find(item => refKey(item) === wanted);
   return <>
     <div className="detail-actions"><a href={back}>← Back to {title}</a></div>
-    <section className="panel connector-identity-page" aria-label={rotate ? `Rotate ${title} identity` : `New ${title} identity`}><div className="panel-body">
-      {rotate ? existing ? <IdentityForm key={`rotate:${refKey(existing)}`} connector={connector} scope={secretRef(existing)!} existing={existing} secrets={secrets} onSaved={saved} onCancel={leave} />
+    <section className="panel connector-identity-page" aria-label={`Rotate ${title} identity`}><div className="panel-body">
+      {existing ? <IdentityForm key={`rotate:${refKey(existing)}`} connector={connector} scope={secretRef(existing)!} existing={existing} secrets={secrets} onSaved={saved} onCancel={leave} />
         : secretsLoading ? <p role="status">Loading identities…</p>
-          : <div className="error" role="alert"><strong>Identity not found</strong><p>No {title} identity {identity?.at(-1) ? <code>{identity.at(-1)}</code> : ""} is stored{identity && identity.length > 1 ? <> in {identity.slice(0, -1).join(" / ")}</> : ""}. <a href={back}>Back to {title}</a></p></div>
-        : <>
-          {choices && <IdentityChoices connector={connector} tokenConnector={tokenConnectors(connectors).find(item => tokenForGit(item)?.connector === connector.name)} target={target} choice={choice} onChoose={setChoice} />}
-          {choice === choiceManual && <>
-            <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={setStore} />
-            {store.realm && !storable && <p className="field-error" role="alert">{title} identities are stored at {levels.join(" or ")} level.</p>}
-            <IdentityForm key={`new:${scopeParts(store).join("/")}`} connector={connector} scope={store} secrets={secrets} onSaved={saved} onCancel={leave} />
-          </>}
-          {choice === choiceImport && <ImportFromHost connector={connector} inventory={inventory} initiallyOpen onChanged={onChanged} />}
-        </>}
+          : <div className="error" role="alert"><strong>Identity not found</strong><p>No {title} identity {identity?.at(-1) ? <code>{identity.at(-1)}</code> : ""} is stored{identity && identity.length > 1 ? <> in {identity.slice(0, -1).join(" / ")}</> : ""}. <a href={back}>Back to {title}</a></p></div>}
     </div></section>
   </>;
 }
@@ -487,9 +301,10 @@ function IdentitiesNav({ current }: { current: "identities" | "assignments" }) {
 }
 
 // IdentitiesPage is #/identities, filtered on a connector with ?connector=, its Assignments tab
-// #/identities/assignments, the identity forms #/identities/<name>/new-identity, …/new-login and
-// …/rotate-identity, and the page of one identity …/identity and …/login (#1805).
-export function IdentitiesPage({ connector: filter, section, target, action, identity, revision, inventory, onChanged, onTitle }: { connector?: string; section?: string; target?: string[]; action?: string; identity?: string[]; revision: number; inventory: InventoryResource; onChanged: () => void; onTitle?: (connector: { name: string; title: string }) => void }) {
+// #/identities/assignments, the New identity wizard #/identities/new (#1812) — also opened by the historical
+// #/identities/<name>/new-identity and …/new-login — the rotate form …/rotate-identity, and the page of one
+// identity …/identity and …/login (#1805).
+export function IdentitiesPage({ connector: filter, section, target, action, identity, identityType, revision, inventory, onChanged, onTitle }: { connector?: string; section?: string; target?: string[]; action?: string; identity?: string[]; identityType?: string; revision: number; inventory: InventoryResource; onChanged: () => void; onTitle?: (connector: { name: string; title: string }) => void }) {
   const catalog = useResource<Connector[]>("/connectors", revision);
   const usage = useResource<ConnectorUsage[]>("/connectors/status", revision);
   const secrets = useResource<unknown[]>("/catalog/secrets", revision);
@@ -523,8 +338,12 @@ export function IdentitiesPage({ connector: filter, section, target, action, ide
     const pinned = hasDefaultRealm ? pinnedFor(systemDefaults({ connectors, rows, realmDefaults: realmDefaults.data }), row) : [];
     return <IdentityDetailPage key={`${action}:${filter}:${JSON.stringify(identity ?? [])}`} connector={connector} row={row} pinned={pinned} loading={!!loading} wanted={identity} revision={revision} inventory={inventory} onChanged={onChanged} />;
   }
-  if (action === "new-login" && connector && loginMethods(connector).length) return <NewLoginIdentityPage key={connector.name} connector={connector} logins={logins.data} target={scope} inventory={inventory} onChanged={onChanged} />;
-  if (action && action !== "new-login" && connector && defaultTargets(connector).length > 0) return <IdentityPage key={`${connector.name}:${action}`} connector={connector} connectors={catalog.data ?? []} action={action} identity={identity} target={scope} identities={identitiesFor(secrets.data, connector.name)} secrets={secrets.data} secretsLoading={secrets.loading && !secrets.data} inventory={inventory} onChanged={onChanged} />;
+  // The New identity wizard (#1812), and the historical …/new-identity and …/new-login routes it replaces.
+  if (section === "new" || action === "new-identity" || action === "new-login") {
+    if (!catalog.data) return catalog.error ? <ErrorNotice error={catalog.error} kind="Connector" /> : <p role="status">Loading identities…</p>;
+    return <NewIdentityWizard key={`${filter ?? ""}:${identityType ?? ""}:${action ?? ""}`} connectors={connectors} filter={filter} type={identityType} action={action} target={target} logins={logins.data} secrets={secrets.data} inventory={inventory} onChanged={onChanged} />;
+  }
+  if (action === "rotate-identity" && connector && defaultTargets(connector).length > 0) return <RotateIdentityPage key={connector.name} connector={connector} identity={identity} target={scope} identities={identitiesFor(secrets.data, connector.name)} secrets={secrets.data} secretsLoading={secrets.loading && !secrets.data} onChanged={onChanged} />;
   const shown = connector ? [connector] : filter ? [] : connectors;
   const pinned = hasDefaultRealm ? systemDefaults({ connectors: shown, rows, realmDefaults: realmDefaults.data }) : [];
   const needing = shown.map(item => ({ connector: item, missing: usageFor(usage.data, item.name).missing })).filter(item => item.missing.length);
@@ -539,7 +358,7 @@ export function IdentitiesPage({ connector: filter, section, target, action, ide
     <p className="description connectors-intro">An identity is a stored credential a cell uses: a Secret tagged with a connector, or a login identity — the Volume a harness keeps its login in. A Config picks one, or inherits a Realm, Space or Stack default. What each connector accepts is listed in the <a href={connectorCatalogLink()}>connector catalog</a>.</p>
     {catalog.data && <div className="list-controls identities-controls">
       <label className="schema-field"><span>Connector</span><select aria-label="Filter identities by connector" value={filter ?? ""} onChange={event => navigate(identitiesLink(event.target.value || undefined))}><option value="">All connectors</option>{connectors.map(item => <option key={item.name} value={item.name}>{item.title || item.name}</option>)}{unknown && <option value={filter}>{filter}</option>}</select></label>
-      <NewIdentity connectors={connectors} connector={connector} target={scope} />
+      <div className="connector-actions new-identity"><a className="document-action" href={newIdentityLink(connector?.name)}>New identity</a></div>
     </div>}
     {unknown && <div className="error" role="alert"><strong>Unknown connector</strong><p>No connector named {filter} is defined. <a href={identitiesLink()}>Show every identity</a></p></div>}
     {connector && secrets.data && logins.data && !connectorSetUp(connector, secrets.data, logins.data) && <p className="connector-not-set-up" role="note">{notSetUpText(connector)}</p>}

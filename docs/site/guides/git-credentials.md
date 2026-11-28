@@ -35,7 +35,7 @@ The git identity records where its token came from, in the identity key `kukeon.
 
 A token cannot sign. To sign commits, import an SSH key as well ([section 2](#2-import-your-git-identity)) and make it the git default instead.
 
-In the web UI, open the `github` connector's **New identity** page, or **Use a GitHub token** on the `git` connector's. Paste the token and leave **Also use this token for git on github.com** and **Make this the default** checked. **Commit author** and **Username** are optional. Saving stores the same two identities and defaults. If the second write or a default fails, the error says what was stored and what was not, and never contains the token.
+In the web UI, pick the GitHub **token** card of **New identity** (opened on the `git` connector, it is offered too). Paste the token and leave **Also use this token for git on github.com** and **Make this the default** checked. **Commit author** and **Username** are optional. Saving stores the same two identities and defaults. If the second write or a default fails, the error says what was stored and what was not, and never contains the token.
 
 ## 2. Import your git identity
 
@@ -79,7 +79,7 @@ A dry run stores nothing, makes no daemon call and never prints key material. Al
 
 ### From the web UI
 
-On the Connectors page, the `git` connector's **New identity** page starts with three choices: **Import from this machine**, **Use a GitHub token** and **Enter a key or password**. **Import from this machine** is this import: a realm, the hosts, an optional identity name, an optional key and passphrase file, and _Make it the Realm default_ (on by default). It runs the same import **as the user running `kuke serve`** — that account's `~/.ssh` and global git configuration, which under a service manager may not be your shell account. The result shows the home directory and the key path that were read. Key and passphrase file are paths inside that home directory (`.ssh/id_ed25519`); absolute paths and `..` are refused. `kuke serve` asks for the `root` login but serves plain HTTP: run it on a trusted network or loopback, or behind a TLS proxy.
+On the Identities page, **New identity** opened on the `git` connector shows its cards: **Import from this machine**, one per Secret type (**SSH key**, **Username and password or token**, **Author only**) and the GitHub **token**. **Import from this machine** is this import: a realm (asked when the host has more than one), the hosts, an optional identity name, an optional key and passphrase file, and _Make it the Realm default_ (on by default). It runs the same import **as the user running `kuke serve`** — that account's `~/.ssh` and global git configuration, which under a service manager may not be your shell account. The result shows the home directory and the key path that were read. Key and passphrase file are paths inside that home directory (`.ssh/id_ed25519`); absolute paths and `..` are refused. `kuke serve` asks for the `root` login but serves plain HTTP: run it on a trusted network or loopback, or behind a TLS proxy.
 
 ## 3. Set or clear the default
 

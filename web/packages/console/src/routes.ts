@@ -4,7 +4,7 @@ import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs
 export const kinds = ["realm", "space", "stack", "cell", "container"];
 export const titles = ["Realms", "Spaces", "Stacks", "Cells"];
 export const catalogTitles: Record<string, string> = { blueprints: "Blueprints", configs: "Configs", volumes: "Volumes", secrets: "Secrets" };
-export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; connector?: string; section?: string; extension?: string; extensionPath?: string };
+export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string };
 
 // Home is the Workbench grid (#1635); the Overview, the first Manage page, lives at #/resources.
 const HOME = (): Route => ({ view: "workbench", scope: [], parent: [], document: false });
@@ -41,8 +41,9 @@ export function readRoute(): Route {
     if (parts[0] === "new-secret") return { view: "new-secret", scope: [], parent: [], document: false };
     // The identity routes (#1790): #/identities lists every identity, ?connector=<name> filters it and
     // ?scope=[realm, space, stack] opens that connector's scope-default editor on a scope;
-    // #/identities/assignments is the Assignments tab; #/identities/<name>/new-identity?scope=[…],
-    // …/new-login?scope=[…] and …/rotate-identity?identity=[realm, space?, stack?, name] are the identity forms.
+    // #/identities/assignments is the Assignments tab; #/identities/new is the New identity wizard, which the
+    // historical #/identities/<name>/new-identity?scope=[…] and …/new-login?scope=[…] open on that connector;
+    // …/rotate-identity?identity=[realm, space?, stack?, name] is the rotate form.
     // #/identities/<name>/identity?identity=[…] and …/login?identity=[…] are the page of one Secret identity
     // and of one login identity (#1805): a connector can hold both under the same name and scope.
     // The connector catalog is the Daemon page's Connectors tab: #/daemon/connectors and
@@ -62,6 +63,13 @@ export function readRoute(): Route {
         return { view: "daemon-connectors", scope: parts.slice(1, 2), parent: [], document: false };
       }
       if (parts[1] === "assignments" && !parts[2]) return identities(undefined, "assignments");
+      // #/identities/new is the New identity wizard (#1812): ?connector= the connector it was opened on,
+      // ?type=<connector>/<card> the type step 2 opens on, ?scope=[…] where the identity is stored.
+      if (parts[1] === "new" && !parts[2]) {
+        const connector = params.get("connector") || undefined;
+        const identityType = params.get("type") || undefined;
+        return { view: "identities", scope: [], parent: [], document: false, target: scope, section: "new", ...(connector ? { connector } : {}), ...(identityType ? { identityType } : {}) };
+      }
       return identities(params.get("connector") || (action ? parts[1] : parts[1] || undefined));
     }
     // #/teams lists the stored teams; #/teams/<name> opens one team, #/teams/<name>/edit and

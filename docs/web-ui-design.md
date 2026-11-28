@@ -100,6 +100,13 @@ roles naming it, and a paged table of the Configs using it, with Log in,
 Rotate and Delete. A Secret and a login identity of the same name and scope
 are two pages.
 
+New identity is a wizard too (#1812), with the team wizard's step bar: step 1
+picks what to add from cards grouped by connector — a login method, a token or
+key method, a git Secret type, the git import — built from the connector
+catalog alone, and step 2 is that type's form, with one scope control, _Where
+can cells use it?_, for every kind. A choice made in step 1 is not asked again
+in step 2, and leaving step 2 drops what was typed in it.
+
 Teams are created and edited through a wizard, not a YAML box (#1644). New
 team (`#/new-team`, opened from the Teams list) steps through Project, Other
 sources, Roles and harnesses, Tasks and schedules, Credentials and Review;
