@@ -42,7 +42,20 @@ type Status struct {
 	Outcome Outcome
 	// Hint is a command the exit scene suggests (how to reattach).
 	Hint string
+	// Action is what the stopping scene names: ActionStopping,
+	// ActionKilling or ActionRestarting.
+	Action Action
 }
+
+// Action is the teardown the stopping scene announces.
+type Action string
+
+// Teardowns the stopping scene covers (issue #1787).
+const (
+	ActionStopping   Action = "stopping"
+	ActionKilling    Action = "killing"
+	ActionRestarting Action = "restarting"
+)
 
 // Outcome is how an attach session ended.
 type Outcome string
@@ -267,6 +280,7 @@ var sceneKinds = map[string]func(*Pack) Scene{
 	SceneFailed:   func(p *Pack) Scene { return failedScene{p} },
 	SceneStarting: func(p *Pack) Scene { return startingScene{p} },
 	SceneExit:     func(p *Pack) Scene { return exitScene{p} },
+	SceneStopping: func(p *Pack) Scene { return stoppingScene{p} },
 }
 
 // bootScene is kuketty's boot animation: the mark with a shimmer sweep, the
@@ -383,4 +397,51 @@ func exitSentence(st Status) string {
 	default:
 		return "Session with " + cell + " ended"
 	}
+}
+
+// StoppingDuration is how long the stopping scene plays. Frames at or after
+// it are its final frame: the line naming the action, without the mark.
+const StoppingDuration = time.Second
+
+// Stopping scene fade: the mark keeps its colors until stoppingDimAt, is
+// drawn muted until stoppingGoneAt, and is gone after that.
+const (
+	stoppingDimAt  = StoppingDuration * 2 / 5
+	stoppingGoneAt = StoppingDuration * 3 / 4
+)
+
+// StoppingLine is the stopping scene's final line: "stopping dev…".
+func StoppingLine(action Action, cell string) string {
+	if action == "" {
+		action = ActionStopping
+	}
+	if cell == "" {
+		return string(action) + "…"
+	}
+	return string(action) + " " + cell + "…"
+}
+
+// stoppingScene is the takeover kuketty shows every attached client before
+// a cell is stopped, killed or restarted (issue #1787): the mark fades out
+// and the frame ends on the line naming the action.
+type stoppingScene struct{ p *Pack }
+
+func (s stoppingScene) Frame(elapsed time.Duration, cols, rows int, st Status) Grid {
+	pal := s.p.Palette
+	line := StoppingLine(st.Action, st.Cell)
+	lines := []textLine{
+		{"◆ " + capitalize(line), Style{FG: pal.Text, Attr: AttrBold}},
+		{identity(st), Style{FG: pal.Muted}},
+	}
+	var color pixelColor
+	switch {
+	case elapsed < stoppingDimAt:
+		color = toneColors(pal.Primary, pal.Accent, pal.Highlight, 0, 0, 0, false)
+	case elapsed < stoppingGoneAt:
+		color = toneColors(pal.Muted, pal.Muted, pal.Muted, 0, 0, 0, false)
+	default:
+		color = func(int, int, uint8) (Color, bool) { return Color{}, false }
+	}
+	summary := textLine{"◆ " + line, Style{FG: pal.Text, Attr: AttrBold}}
+	return s.p.layout(cols, rows, lines, color, summary)
 }

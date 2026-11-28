@@ -54,6 +54,7 @@ func TestGoldenGrids(t *testing.T) {
 	scenes := []struct{ layer, scene string }{
 		{LayerSystem, SceneBoot},
 		{LayerSystem, SceneFailed},
+		{LayerSystem, SceneStopping},
 		{LayerUI, SceneStarting},
 		{LayerUI, SceneExit},
 	}
@@ -221,6 +222,64 @@ func TestExitOutcomes(t *testing.T) {
 		}
 		if c.st.Hint != "" && !strings.Contains(s, c.st.Hint) {
 			t.Errorf("%s: hint %q missing from %q", c.st.Outcome, c.st.Hint, s)
+		}
+	}
+}
+
+func TestStoppingSceneEndsOnTheAction(t *testing.T) {
+	stopping, err := MustLoadPack(LayerSystem, DefaultPack).Scene(SceneStopping)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		action Action
+		want   string
+	}{
+		{"", "stopping dev…"},
+		{ActionStopping, "stopping dev…"},
+		{ActionKilling, "killing dev…"},
+		{ActionRestarting, "restarting dev…"},
+	}
+	for _, c := range cases {
+		st := Status{Cell: "dev", Action: c.action}
+		for _, sz := range [][2]int{{80, 24}, {120, 40}, {30, 8}} {
+			final := stopping.Frame(StoppingDuration, sz[0], sz[1], st).String()
+			if !strings.Contains(strings.ToLower(final), c.want) {
+				t.Errorf("%s %dx%d: final frame does not name the action %q:\n%s",
+					c.action, sz[0], sz[1], c.want, final)
+			}
+			if strings.ContainsAny(final, "▀▄█") {
+				t.Errorf("%s %dx%d: final frame still draws the mark:\n%s", c.action, sz[0], sz[1], final)
+			}
+		}
+	}
+	first := stopping.Frame(0, 80, 24, Status{Cell: "dev"}).String()
+	if !strings.ContainsAny(first, "▀▄█") {
+		t.Errorf("first frame does not draw the mark:\n%s", first)
+	}
+}
+
+func TestStoppingSceneFollowsTheSize(t *testing.T) {
+	stopping, _ := MustLoadPack(LayerSystem, DefaultPack).Scene(SceneStopping)
+	for _, sz := range [][2]int{{80, 24}, {33, 9}, {200, 60}} {
+		g := stopping.Frame(StoppingDuration/2, sz[0], sz[1], Status{Cell: "dev"})
+		if g.Cols != sz[0] || g.Rows != sz[1] {
+			t.Errorf("frame is %dx%d, want %dx%d", g.Cols, g.Rows, sz[0], sz[1])
+		}
+	}
+}
+
+func TestNoticeWording(t *testing.T) {
+	cases := map[string]string{
+		AttachedNotice(3):               "another client attached · 3 attached",
+		DetachedNotice(1):               "a client detached · 1 attached",
+		OutOfSyncNotice("image"):        "config changed · OutOfSync: image",
+		OutOfSyncNotice(""):             "config changed · OutOfSync",
+		StoppingLine(ActionKilling, ""): "killing…",
+	}
+	for got, want := range cases {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 }
