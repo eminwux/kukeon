@@ -164,12 +164,24 @@ func TestExecContainer_PassedConnCarriesTheSession(t *testing.T) {
 	if core.peerUID == nil || *core.peerUID != os.Getuid() {
 		t.Errorf("caller uid = %v, want %d from SO_PEERCRED", core.peerUID, os.Getuid())
 	}
-	// The daemon must not keep its copy of the caller's end open.
+	// The daemon must not keep its copy of the caller's end open. The codec
+	// closes it only after the reply is on the wire, so the client can finish
+	// the session and get here first: wait for the close instead of checking
+	// once. Only net.ErrClosed counts; EPIPE means the copy is still open.
 	if len(core.handed) != 1 {
 		t.Fatalf("core handed %d connections, want 1", len(core.handed))
 	}
-	if _, err = core.handed[0].Write([]byte("x")); !errors.Is(err, net.ErrClosed) {
-		t.Errorf("daemon copy of the caller's end still open after the reply (write err %v)", err)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		_, err = core.handed[0].Write([]byte("x"))
+		if errors.Is(err, net.ErrClosed) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("daemon copy of the caller's end still open after the reply (write err %v)", err)
+			break
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
