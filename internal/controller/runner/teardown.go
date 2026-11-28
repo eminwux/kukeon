@@ -25,6 +25,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -274,7 +275,13 @@ func recordContainerExit(cell *intmodel.Cell, containerID string, es *containerd
 // anything is torn down, runs the teardown core, applies the label and
 // persists once; a failed persist is returned. The caller must hold the
 // per-cell lifecycle lock.
-func (r *Exec) operatorTeardownLocked(cell intmodel.Cell, mode cellTeardownMode) (intmodel.Cell, error) {
+//
+// notice, when set, is shown to the clients attached to the cell's terminals
+// before any task is signalled (issue #1787): at most kukettynotify.Timeout,
+// and only when a container lists attachers.
+func (r *Exec) operatorTeardownLocked(
+	cell intmodel.Cell, mode cellTeardownMode, notice kukettynotify.Event,
+) (intmodel.Cell, error) {
 	cellName := strings.TrimSpace(cell.Metadata.Name)
 	if cellName == "" {
 		return intmodel.Cell{}, errdefs.ErrCellNameRequired
@@ -308,6 +315,10 @@ func (r *Exec) operatorTeardownLocked(cell intmodel.Cell, mode cellTeardownMode)
 	// container statuses on the same value handed to the core is also what
 	// preserves the exit code of a workload that exited before this verb ran.
 	label := classifyOperatorStop(internalCell)
+
+	if notice != "" {
+		r.NotifyCellTerminals(internalCell, kukettynotify.NotifyArgs{Event: notice})
+	}
 
 	torn, err := r.teardownCellLocked(internalCell, mode)
 	if err != nil {

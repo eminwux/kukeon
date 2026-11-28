@@ -19,6 +19,7 @@ package controller
 import (
 	"fmt"
 
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -29,7 +30,15 @@ type StopCellResult struct {
 }
 
 // StopCell stops all containers in a cell and updates the cell metadata state.
+// Clients attached to the cell's terminals see the "stopping" notice first.
 func (b *Exec) StopCell(cell intmodel.Cell) (StopCellResult, error) {
+	return b.StopCellWithNotice(cell, kukettynotify.EventStopping)
+}
+
+// StopCellWithNotice is StopCell announcing notice to the clients attached to
+// the cell's terminals (issue #1787): kukettynotify.EventRestarting for
+// restart's stop. Any other value shows the "stopping" notice.
+func (b *Exec) StopCellWithNotice(cell intmodel.Cell, notice kukettynotify.Event) (StopCellResult, error) {
 	var result StopCellResult
 
 	internalCell, err := b.validateAndGetCell(cell)
@@ -43,7 +52,11 @@ func (b *Exec) StopCell(cell intmodel.Cell) (StopCellResult, error) {
 	// is the only writer of the verb's outcome: a second write here, from a
 	// snapshot taken outside the lock, could overwrite a concurrent locked
 	// writer's update (issue #1569).
-	internalCell, err = b.runner.StopCell(internalCell)
+	if notice == kukettynotify.EventRestarting {
+		internalCell, err = b.runner.StopCellNotifying(internalCell, notice)
+	} else {
+		internalCell, err = b.runner.StopCell(internalCell)
+	}
 	if err != nil {
 		return result, fmt.Errorf("failed to stop cell containers: %w", err)
 	}

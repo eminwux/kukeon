@@ -563,7 +563,7 @@ func (s *KukeonV1Service) ReadDaemonLogs(
 }
 
 func (s *KukeonV1Service) StopCell(args *kukeonv1.StopCellArgs, reply *kukeonv1.StopCellReply) error {
-	result, err := s.core.StopCell(s.ctx, args.Doc)
+	result, err := s.core.StopCell(kukeonv1.WithStopNotice(s.ctx, args.Notice), args.Doc)
 	reply.Result = result
 	reply.Err = kukeonv1.ToAPIError(err)
 	return nil

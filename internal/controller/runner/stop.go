@@ -24,6 +24,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -33,16 +34,18 @@ import (
 // root is detached from the CNI network before it is stopped, while its
 // network namespace is still valid, and the IPAM lease is purged afterwards.
 // See classifyOperatorStop for the label the cell is left with.
+//
+// Clients attached to the cell's terminals see the "stopping" notice first
+// (issue #1787); StopCellNotifying picks another.
 func (r *Exec) StopCell(cell intmodel.Cell) (intmodel.Cell, error) {
-	defer r.lockCell(cell)()
-	return r.stopCellLocked(cell)
+	return r.StopCellNotifying(cell, kukettynotify.EventStopping)
 }
 
-// stopCellLocked is the body of StopCell. The caller must hold the per-cell
-// lifecycle lock (the StopCell wrapper, or a nesting op such as RecreateCell
-// that already holds it). It must not be called without the lock held.
+// stopCellLocked is the body of StopCell, without the notice. The caller must
+// hold the per-cell lifecycle lock (a nesting op such as RecreateCell that
+// already holds it). It must not be called without the lock held.
 func (r *Exec) stopCellLocked(cell intmodel.Cell) (intmodel.Cell, error) {
-	return r.operatorTeardownLocked(cell, teardownGraceful)
+	return r.operatorTeardownLocked(cell, teardownGraceful, "")
 }
 
 // StopContainer stops a specific container in a cell.

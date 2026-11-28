@@ -37,6 +37,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apply/parser"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -600,12 +601,17 @@ func (c *Client) StartCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.Sta
 	return kukeonv1.StartCellResult{Cell: ext, Started: res.Started}, nil
 }
 
-func (c *Client) StopCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.StopCellResult, error) {
+func (c *Client) StopCell(ctx context.Context, doc v1beta1.CellDoc) (kukeonv1.StopCellResult, error) {
 	internal, version, err := apischeme.NormalizeCell(doc)
 	if err != nil {
 		return kukeonv1.StopCellResult{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
-	res, err := c.ctrl.StopCell(internal)
+	// Restart's stop shows "restarting" to attached clients (issue #1787).
+	notice := kukettynotify.EventStopping
+	if kukeonv1.StopNoticeFrom(ctx) == kukeonv1.StopNoticeRestarting {
+		notice = kukettynotify.EventRestarting
+	}
+	res, err := c.ctrl.StopCellWithNotice(internal, notice)
 	if err != nil {
 		return kukeonv1.StopCellResult{}, err
 	}
