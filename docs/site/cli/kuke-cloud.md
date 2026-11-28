@@ -3,7 +3,7 @@
 Enroll this host with a cloud relay and show the state of its cloud link.
 
 ```
-kuke cloud enroll <token> [--url URL] [--ca-file FILE] [--hostname NAME]
+kuke cloud enroll <token> [--url URL] [--ca-file FILE] [--hostname NAME] [--allow-http]
 kuke cloud status
 ```
 
@@ -42,6 +42,12 @@ does not spend it.
 | `--url <url>`       | `https://cloud.kukeon.io` | The relay's `https://` URL.                                                                                    |
 | `--ca-file <file>`  |                           | A PEM CA bundle trusted for the relay's server certificate, besides the system roots. It is kept for the link. |
 | `--hostname <name>` | this host's name          | The name reported to the relay.                                                                                |
+| `--allow-http`      | off                       | Also accept an `http://` `--url`, for a relay under local development.                                         |
+
+`--allow-http` sends the token and the issued certificate unencrypted, so use it
+only against a relay on `localhost` or a trusted network. It covers the
+enrollment exchange only: the link URL stays `wss://`, since the link
+authenticates the host with mutual TLS.
 
 On success it prints the host ID and the command that starts the link:
 

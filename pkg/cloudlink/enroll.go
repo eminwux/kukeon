@@ -42,6 +42,12 @@ import (
 // host credential, relative to the relay URL.
 const EnrollPath = "/v1/enroll"
 
+// The relay URL schemes: https, and http with EnrollOptions.AllowHTTP.
+const (
+	schemeHTTPS = "https"
+	schemeHTTP  = "http"
+)
+
 // maxEnrollResponse bounds the enrollment response body.
 const maxEnrollResponse = 1 << 20
 
@@ -186,6 +192,10 @@ func certPool(pemData []byte) (*x509.CertPool, error) {
 type EnrollOptions struct {
 	// RelayURL is the relay's https:// base URL.
 	RelayURL string
+	// AllowHTTP also accepts an http:// RelayURL, for a relay under local
+	// development. The token and the issued certificate then travel in the
+	// clear; the link itself still dials wss://.
+	AllowHTTP bool
 	// Token is the one-time enrollment token.
 	Token string
 	// Hostname is reported to the relay.
@@ -204,7 +214,7 @@ type EnrollOptions struct {
 // Enroll generates a link key on this host, sends its certificate request
 // with the token to the relay, and returns the credential.
 func Enroll(ctx context.Context, opts EnrollOptions) (*Credential, error) {
-	base, err := parseRelayURL(opts.RelayURL)
+	base, err := parseRelayURL(opts.RelayURL, opts.AllowHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -337,15 +347,20 @@ func checkIssuedFor(cred *Credential, pub *ecdsa.PublicKey) error {
 	return nil
 }
 
-// parseRelayURL accepts an https:// URL with no query or fragment and
-// returns it without a trailing slash.
-func parseRelayURL(raw string) (string, error) {
+// parseRelayURL accepts an https:// URL — or an http:// one when allowHTTP
+// is set — with no query or fragment and returns it without a trailing
+// slash.
+func parseRelayURL(raw string, allowHTTP bool) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("cloud link: relay URL %q is not an absolute URL", raw)
 	}
-	if u.Scheme != "https" {
-		return "", fmt.Errorf("cloud link: relay URL %q must use https", raw)
+	if u.Scheme != schemeHTTPS && (u.Scheme != schemeHTTP || !allowHTTP) {
+		hint := ""
+		if u.Scheme == schemeHTTP {
+			hint = " (pass --allow-http to accept http)"
+		}
+		return "", fmt.Errorf("cloud link: relay URL %q must use https%s", raw, hint)
 	}
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("cloud link: relay URL %q must not carry userinfo, a query or a fragment", raw)
@@ -354,7 +369,12 @@ func parseRelayURL(raw string) (string, error) {
 }
 
 // DefaultLinkURL is the link URL of a relay that follows the reference
-// layout: wss://<relay>/v1/link.
+// layout: wss://<relay>/v1/link. The link is always wss://, also for a relay
+// enrolled with over http://: it authenticates the host with mutual TLS.
 func DefaultLinkURL(relayURL string) string {
-	return "wss://" + strings.TrimPrefix(strings.TrimSuffix(relayURL, "/"), "https://") + LinkPath
+	host := strings.TrimSuffix(relayURL, "/")
+	for _, scheme := range []string{"https://", "http://"} {
+		host = strings.TrimPrefix(host, scheme)
+	}
+	return "wss://" + host + LinkPath
 }
