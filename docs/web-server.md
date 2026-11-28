@@ -1703,6 +1703,8 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 
 | Group          | Setting                         | Default            | Storage key                           |
 | -------------- | ------------------------------- | ------------------ | ------------------------------------- |
+| Terminal       | Show starting screens           | on                 | `kukeon-terminal-screens`             |
+| Terminal       | Skip the boot screen            | off                | `kukeon-terminal-skip-boot-screen`    |
 | Refresh        | Refresh interval                | 10 s               | `kukeon-refresh-seconds`              |
 | Refresh        | Unread check interval           | 2 s                | `kukeon-unread-poll-seconds`          |
 | Refresh        | Thumbnail refresh interval      | 5 s                | `kukeon-grid-screen-seconds`          |
@@ -1717,6 +1719,11 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 | Workbench grid | Show search in grid             | on                 | `kukeon-grid-show-search`             |
 | Workbench grid | Show Group by in grid           | on                 | `kukeon-grid-show-group-by`           |
 
+- **Show starting screens**: a Pending cell's terminal area shows the
+  [starting screen](#starting-screen-and-boot-screen) instead of its log.
+- **Skip the boot screen**: wait on the starting screen until the container's
+  setup is done, then attach straight to the workload's terminal. Needs **Show
+  starting screens**.
 - **Refresh interval** (5, 10, 30 or 60 s): how often the inventory is read
   while the tab is visible.
 - **Unread check interval** (1, 2, 5, 10 or 30 s): how often the unread marks
@@ -2175,11 +2182,12 @@ the first attachable one; containers without a terminal are marked
 **(logs)**. When no live terminal is available, the terminal area shows the
 selected container's output instead (the log view):
 
-| Selected container | Cell state                                  | View                                        |
-| ------------------ | ------------------------------------------- | ------------------------------------------- |
-| attachable         | running                                     | live terminal                               |
-| not attachable     | running                                     | log view, following new output              |
-| any                | Stopped, Stopping, Exited, Error, Failed, … | log view of the last output, with **Start** |
+| Selected container | Cell state                                  | View                                                |
+| ------------------ | ------------------------------------------- | --------------------------------------------------- |
+| attachable         | running                                     | live terminal                                       |
+| not attachable     | running                                     | log view, following new output                      |
+| attachable         | Pending                                     | starting screen (with **Show starting screens** on) |
+| any                | Stopped, Stopping, Exited, Error, Failed, … | log view of the last output, with **Start**         |
 
 The log view is a read-only terminal: it accepts no keyboard input, sends
 nothing to the container, follows the light/dark theme, resizes with the panel
@@ -2194,6 +2202,36 @@ the output names the cell state, and its **Start** button runs the same start
 action as the title row's Start. Once the cell is Ready, an attachable container
 returns to the live terminal and attaches with no further click. The cellRead
 view never reads logs.
+
+#### Starting screen and boot screen
+
+While a cell is **Pending**, its attachable container's terminal area shows a
+starting screen: the kukeon mark and what the cell is waiting for (#1786). It is
+a read-only terminal in the terminal's place, so the panel keeps its size and
+no key reaches the cell. When the container runs, the terminal attaches as it
+does for a Ready cell, with no click when **Auto-attach terminals** is on. With
+the browser's reduced-motion preference the screen is one static frame. Turn it
+off with **Show starting screens** on the Settings page; a Pending cell then
+shows its log view, as before.
+
+While the container clones its repos or runs its `runOn: create` stages, the
+terminal attaches to kuketty's boot screen, which shows the phase and the
+current repo or stage to every client. When setup is done, the server attaches
+again to the workload's terminal over the same WebSocket, so the session
+continues by itself. **Skip the boot screen** keeps the starting screen up until
+setup is done instead, and attaches straight to the workload.
+
+The screen streams over its own WebSocket,
+`GET /api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/containers/{name}/screen`.
+Its query parameters are `scene` (`starting`, the only scene), `motion` (`full`,
+the default, or `reduced`) and `skipBoot` (`true` waits through the container's
+setup too). It takes the attach route's resize messages,
+`{"type":"resize","cols":…,"rows":…}`, and sends binary terminal output drawn at
+that size. When the container no longer waits, it sends one text message,
+`{"type":"done","readiness":"Attachable"|"Refused","cell":…}` with the cell it
+read, and closes. A `{"type":"error","message":…}` reports a failure. It reads
+the cell every 500 ms and needs the same sign-in and access as the attach
+WebSocket.
 
 Choose **Expand terminal** to use the available screen space while retaining the
 cell sidebar and the same attachment. **Collapse terminal**, or Escape while

@@ -29,3 +29,15 @@ spec:
   # Cgroup root under which all realms / spaces / stacks / cells live.
   # Default: /kukeon
   cgroupRoot: /kukeon
+  # Screens `kuke attach` and `kuke run` draw around a session: a starting
+  # screen while the cell or its container is still starting, and a
+  # one-line exit screen when the session ends. They are off when stdin or
+  # stdout is not a terminal, or TERM is dumb; `--no-screens` turns them
+  # off for one command. Env: KUKE_ATTACH_SCREENS, KUKE_ATTACH_SKIP_BOOT_SCREEN.
+  attach:
+    # on | off. Default: on
+    screens: "on"
+    # Wait on the starting screen until the container's setup is done,
+    # then attach straight to the workload's terminal instead of watching
+    # kuketty's boot screen. Default: false
+    skipBootScreen: false
