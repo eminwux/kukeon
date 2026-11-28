@@ -149,12 +149,16 @@ does not attach and does not count against terminal connections.
 
 ### Cell sidebar (Workbench)
 
-The Workbench sidebar lists **active** cells: every cell whose state is not
-`Stopped` or `Exited`. Failed, Error, Degraded, Pending and Unknown cells stay
-listed because they need a look, and the open cell is always listed whatever
-its state. When cells are hidden, **Stopped · N** under the list (and under the
-grid) opens `#/cells?state=inactive`, the Cells table filtered to stopped or
-exited cells. Each link shows the parent scope and reported state, so duplicate
+The Workbench sidebar lists every cell, `Stopped` and `Exited` ones included,
+each with its state badge. With Settings → Profile → **Show stopped cells in
+sidebar** off (it is on by default) it lists **active** cells only: every cell
+whose state is not `Stopped` or `Exited`. Failed, Error, Degraded, Pending and
+Unknown cells stay listed because they need a look, and the open cell is
+always listed whatever its state. When cells are hidden, **Stopped · N** under
+the list opens `#/cells?state=inactive`, the Cells table filtered to stopped or
+exited cells; with the switch on nothing is hidden, so the sidebar shows no
+such link. The grid always lists active cells only, and its own **Stopped · N**
+link stays. Each link shows the parent scope and reported state, so duplicate
 names remain distinct; the link's tooltip and accessible name always carry the
 full scope. Settings → Profile → **Show cell scope in sidebar** hides the scope
 line, and **Show terminal status in sidebar** hides each cell's terminal
@@ -180,18 +184,34 @@ different realms are two agents, each showing its realm.
 Settings → Profile → **Cell list style** chooses how the sidebar, the collapsed
 rail and the grid list cells. **Agent**, the default, lists agents and their
 instances; **Default** lists the cells flat or by [Group by](#group-by). Which
-cells are listed is the same in both: active cells plus the open cell.
+cells are listed is the same in both: in the sidebar and the rail every cell,
+or with **Show stopped cells in sidebar** off active cells plus the open cell;
+in the grid active cells.
 
 In agent style the sidebar shows, under **Agents**, one row per agent with the
 agent glyph, the Config name, the instance count and one roll-up state dot: the
 state of the first instance that needs attention, otherwise of the first
-instance. A row with two or more instances expands and collapses, and the
+instance. When the agent has an active instance its `Stopped` and `Exited`
+instances are left out of the roll-up, so an agent with one Ready and one
+Stopped instance shows Ready. A row with two or more instances expands and collapses, and the
 collapsed state is stored in this browser; its instances are the indented rows
 below it. A row with exactly one instance is a link that opens that cell. A
 collapsed row is marked when it holds the open cell. Cells created from no
 Config come last under **Other cells**. Search lists the agents with a matching
 instance and only their matching instances. The hierarchy is the grouping, so
-neither list offers a Group by in this style. On narrow screens, open the sidebar with the menu button; it shows
+neither list offers a Group by in this style.
+
+With Settings → Profile → **Group agents by team** on (the default), the
+sidebar lists the agents under one collapsible heading per team, sorted by
+name, then **No team**, then **Other cells**. An agent's team is its Config's
+`kukeon.io/team` label, else its `kukeon.io/agent-team` annotation (a New agent
+copy names its team there), so a New agent copy of the `default` team is
+listed under `default`. A team heading shows its agent count; a collapsed one is
+marked when it holds the open cell or an agent with unread output, and its
+collapsed state is stored in this browser with the agents' (under
+`kukeon-cell-collapsed-groups`). Search lists only the teams with a matching
+agent. Switched off, or in **Default** style, the agents are one list under
+**Agents**. The collapsed rail and the grid are not grouped by team. On narrow screens, open the sidebar with the menu button; it shows
 the sidebar of the current view, and selection closes it.
 
 ### Unread terminal output
@@ -243,8 +263,9 @@ echoed. Settings → Profile → **Mark unread after quiet for** (Off by default
 the terminal has produced nothing for that long; while output keeps arriving
 the cell is not marked.
 
-The browser asks for the activity of the cells the sidebar lists, in one
-request of up to 100 cells, at once and then at Settings → Profile → **Unread
+The browser asks for the activity of the active cells and the open cell,
+whether or not the sidebar lists stopped cells (a stopped cell has no
+terminal), in one request of up to 100 cells, at once and then at Settings → Profile → **Unread
 check interval** (2 s by default), while the Workbench is the current view and
 the tab is visible; a tick is skipped while a request is in flight, so a slow
 daemon stretches the interval instead of piling up requests. That one poll
@@ -289,8 +310,8 @@ last report id shown is stored under `kukeon-health-seen`, in this browser only.
 Both sidebars carry the majordomo entry and the **Connected** section. On
 wider screens, the sidebar's collapse button reduces it to an icon rail with
 the kukeon mark, an expand button, the majordomo button, in Workbench one state
-dot per active cell (named by its full scope and state), and the connection
-dot. In [agent style](#agents-and-instances) each agent is its glyph, coloured
+dot per cell the sidebar lists (named by its full scope and state; see **Show
+stopped cells in sidebar**), and the connection dot. In [agent style](#agents-and-instances) each agent is its glyph, coloured
 by the roll-up state and named by the agent and its instance count, followed by
 its instance dots; an agent with one instance is only its glyph, which opens
 that cell. A divider separates the agents, and the dots of the other cells come
@@ -334,7 +355,16 @@ render differently; a failed read never breaks the table. In the **Cells** table
 a cell a schedule created carries a **Scheduled** badge beside its state, and a
 **State** filter offers **All states**, **Active**, **Stopped or exited**, then
 each state present; `?state=` (`active`, `inactive` or a state name)
-preselects it.
+preselects it. Beside it a **Sync** filter, in the drift badge's wording,
+offers **All**, **In sync** (neither badge), **Drift** (`status.outOfSync`) and
+**Drift unknown** (`status.outOfSyncError`; a cell with both shows and matches
+only Drift unknown); `?sync=` (`in-sync`, `drift` or `unknown`) preselects it,
+and another value reads as All. Like the other filters it combines with
+Search, Realm and State and returns to the first page. Starting a cell
+re-renders it from its Config, so to re-sync every drifted cell pick
+**Drift**, check the header box (it selects every matching cell on every page)
+and choose **Restart**: one batch, with `kuke-system` cells skipped as for any
+bulk action.
 
 A cell page's **Resource overview** has:
 
@@ -1786,7 +1816,7 @@ curl -H "Authorization: Bearer $PASSWORD" http://127.0.0.1:5129/api/realms
 ## Layout and appearance
 
 The sidebar holds the kukeon brand (a link to the Workbench grid), the
-majordomo entry, the view's own list (active cells in Workbench, the Manage
+majordomo entry, the view's own list (the cells in Workbench, the Manage
 navigation in Manage, the Settings navigation on the Settings page), and daemon connection and version information. The
 toolbar holds the **Workbench | Manage** switch, **New Cell**, **Majordomo**,
 **Refresh**, and the user menu; its breadcrumb starts at **Workbench** or
@@ -1833,6 +1863,8 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 | Sidebar        | Show unread bytes               | off                | `kukeon-show-unread-bytes`            |
 | Sidebar        | Show search in sidebar          | off                | `kukeon-sidebar-show-search`          |
 | Sidebar        | Show Group by in sidebar        | off                | `kukeon-sidebar-show-group-by`        |
+| Sidebar        | Show stopped cells in sidebar   | on                 | `kukeon-sidebar-show-stopped`         |
+| Sidebar        | Group agents by team            | on                 | `kukeon-sidebar-group-by-team`        |
 | Workbench grid | Show search in grid             | on                 | `kukeon-grid-show-search`             |
 | Workbench grid | Show Group by in grid           | on                 | `kukeon-grid-show-group-by`           |
 
@@ -1864,6 +1896,12 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 connecting / disconnected / interrupted` text on sidebar cells.
 - **Show unread bytes**: the amount of unread terminal output beside each
   unread mark; see [Unread terminal output](#unread-terminal-output).
+- **Show stopped cells in sidebar**: list `Stopped` and `Exited` cells in the
+  sidebar and the collapsed rail; off lists active cells plus the open cell,
+  with **Stopped · N**. See [Cell sidebar](#cell-sidebar-workbench).
+- **Group agents by team**: one heading per team over the sidebar's agents;
+  applies to the Agent cell list style. See
+  [Agents and instances](#agents-and-instances).
 
 ### Catalog HTTP API
 

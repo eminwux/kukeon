@@ -7028,8 +7028,9 @@ test("grid polling pauses while the browser tab is hidden", async ({ page }) => 
   await expect.poll(() => requests.length, { timeout: 8000 }).toBeGreaterThan(count);
 });
 
-test("a Stopped cell leaves the sidebar, rail and grid, and Stopped · 1 opens the filtered Cells table", async ({ page }) => {
+test("with Show stopped cells in sidebar off, a Stopped cell leaves the sidebar, rail and grid, and Stopped · 1 opens the filtered Cells table", async ({ page }) => {
   await mock(page, path => withStates(path, { "prod/api": "Stopped" }));
+  await seed(page, { "kukeon-sidebar-show-stopped": "false" });
   await page.goto(server.url);
   const cells = page.getByRole("navigation", { name: "Cell navigation" });
   await expect(cells.getByRole("link")).toHaveCount(1);
@@ -7061,6 +7062,7 @@ test("a Stopped cell leaves the sidebar, rail and grid, and Stopped · 1 opens t
 
 test("the open cell stays in the sidebar whatever its state", async ({ page }) => {
   await mock(page, path => withStates(path, { "prod/api": "Stopped" }));
+  await seed(page, { "kukeon-sidebar-show-stopped": "false" });
   await page.goto(`${server.url}#/workspace/prod/shared/services/api`);
   const cells = page.getByRole("navigation", { name: "Cell navigation" });
   await expect(cells.getByRole("link", { name: "Open prod / shared / services / api" })).toHaveAttribute("aria-current", "page");
@@ -7068,6 +7070,204 @@ test("the open cell stays in the sidebar whatever its state", async ({ page }) =
   await page.locator(".view-switch").getByRole("link", { name: "Workbench" }).click();
   await expect(cells.getByRole("link", { name: "Open prod / shared / services / api" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "All cells" }).getByRole("link", { name: "Stopped · 1" })).toBeVisible();
+});
+
+// #1817 A: the Cells table's Sync filter, and restarting every drifted cell in one batch.
+test("the Sync filter narrows the Cells table to drifted cells, ?sync= preselects it, and Restart runs on every one in one batch", async ({ page }) => {
+  const posts = [];
+  // 40 Ready cells in each of dev and kuke-system: every third drifts, the next one's comparison failed.
+  const sync = i => i % 3 === 0 ? { outOfSync: true, outOfSyncReason: "spec changed" } : i % 3 === 1 ? { outOfSyncError: "compare failed" } : {};
+  await mock(page, (path, request) => {
+    if (request.method() === "POST") { posts.push(path); return { json: {} }; }
+    if (path === "/api/realms") return { json: [doc(["dev"]), doc(["kuke-system"])] };
+    if (path.endsWith("/cells")) return { json: fixture(path, 40).map((cell, i) => ({ ...cell, status: { state: "Ready", ...sync(i) } })) };
+  });
+  await page.goto(`${server.url}#/cells?sync=drift`);
+  const list = page.getByRole("region", { name: "Cells list" });
+  const filter = list.getByLabel("Filter by sync");
+  await expect(filter).toHaveValue("drift");
+  await expect(filter.locator("option")).toHaveText(["All", "In sync", "Drift", "Drift unknown"]);
+  await expect(list.locator(".result-count")).toHaveText("28 results");
+  await expect(list.locator("tbody tr").first().locator(".drift-badge")).toContainText("Drift");
+  await expect(list.locator("tbody .drift-badge").filter({ hasText: "Drift unknown" })).toHaveCount(0);
+  // It combines with Realm, State and Search.
+  await list.getByLabel("Filter by realm").selectOption("dev");
+  await expect(list.locator(".result-count")).toHaveText("14 results");
+  await list.getByLabel("Filter by state").selectOption("inactive");
+  await expect(list.locator(".result-count")).toHaveText("0 results");
+  await list.getByLabel("Filter by state").selectOption("");
+  await listSearch(page).fill("api-0");
+  // api-00, api-03, api-06 and api-09.
+  await expect(list.locator(".result-count")).toHaveText("4 results");
+  await listSearch(page).fill("");
+  await list.getByLabel("Filter by realm").selectOption("");
+  // Changing it returns to the first page, like the other filters.
+  await list.getByRole("button", { name: "Next" }).click();
+  await expect(list.locator(".pagination")).toContainText("26–28 of 28");
+  await filter.selectOption("in-sync");
+  await expect(list.locator(".pagination")).toContainText("1–25 of 26");
+  await expect(list.locator("tbody .drift-badge")).toHaveCount(0);
+  await filter.selectOption("unknown");
+  await expect(list.locator(".result-count")).toHaveText("26 results");
+  await expect(list.locator("tbody .drift-badge").filter({ hasNotText: "Drift unknown" })).toHaveCount(0);
+  await filter.selectOption("");
+  await expect(list.locator(".result-count")).toHaveText("80 results");
+  for (const [value, count] of [["in-sync", "26"], ["unknown", "26"], ["bogus", "80"], ["drift", "28"]]) {
+    await page.goto(`${server.url}#/cells?sync=${value}`);
+    await expect(list.getByLabel("Filter by sync"), value).toHaveValue(value === "bogus" ? "" : value);
+    await expect(list.locator(".result-count"), value).toHaveText(`${count} results`);
+  }
+  // Drift, then the header box: every drifted cell on both pages, and one Restart batch over them that
+  // skips the kuke-system ones.
+  await list.getByRole("checkbox", { name: "Select all 28 cells matching" }).check();
+  const bar = list.getByRole("region", { name: "Bulk actions" });
+  await expect(bar.getByRole("status")).toHaveText("28 cells selected");
+  await bar.getByRole("button", { name: "Restart…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restart 14 cells" });
+  await expect(dialog.getByRole("list", { name: "Targets" }).getByRole("listitem")).toHaveCount(14);
+  await expect(dialog.getByRole("list", { name: "Skipped" }).getByRole("listitem")).toHaveCount(14);
+  await expect(dialog.getByRole("list", { name: "Skipped" })).toContainText("inside kuke-system, where kukeond runs");
+  await dialog.getByRole("button", { name: "Restart 14 cells" }).click();
+  await expect(toasts(page).filter({ hasText: "Restart: 14 of 14 cells done, 14 skipped." })).toBeVisible();
+  const drifted = Array.from({ length: 14 }, (_, i) => `/api/realms/dev/spaces/shared/stacks/services/cells/api-${String(i * 3).padStart(2, "0")}/restart`);
+  expect([...posts].sort()).toEqual(drifted);
+});
+
+// #1817 B: Show stopped cells in sidebar, on by default.
+test("stopped cells are listed in the sidebar and the rail by default, and Show stopped cells in sidebar off restores the active-only list", async ({ page }) => {
+  await mock(page, path => withStates(path, { "prod/api": "Stopped" }));
+  const activity = await mockActivity(page, {});
+  await page.goto(server.url);
+  const sidebar = page.getByRole("region", { name: "All cells" });
+  const cells = page.getByRole("navigation", { name: "Cell navigation" });
+  const stopped = cells.getByRole("link", { name: "Open prod / shared / services / api" });
+  const railLinks = page.getByRole("navigation", { name: "Cell shortcuts" }).getByRole("link");
+  const polled = async () => {
+    const count = activity.requests.length;
+    await expect.poll(() => activity.requests.length, { timeout: 8000 }).toBeGreaterThan(count);
+    // Unread polling covers the active cells only, whatever the switch says.
+    expect(activity.requests.at(-1)).toEqual(["dev/shared/services/api"]);
+  };
+  // On (the default), in agent style: every cell is listed with its state badge, and nothing is hidden.
+  await expect(cells.getByRole("link")).toHaveCount(2);
+  await expect(stopped).toContainText("Stopped");
+  await expect(sidebar.getByRole("link", { name: /^Stopped · / })).toHaveCount(0);
+  // The grid stays active-only, with its own Stopped · 1.
+  await expect(grid(page).locator(".cell-tile")).toHaveCount(1);
+  await expect(grid(page).getByRole("link", { name: "Stopped · 1" })).toBeVisible();
+  await polled();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(railLinks).toHaveCount(2);
+  await expect(page.getByRole("navigation", { name: "Cell shortcuts" }).getByRole("link", { name: "Open prod / shared / services / api (Stopped)" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  // Default style lists it too.
+  await page.evaluate(() => localStorage.setItem("kukeon-cell-list-style", "default"));
+  await page.reload();
+  await expect(cells.getByRole("link")).toHaveCount(2);
+  await expect(stopped).toContainText("Stopped");
+  await expect(sidebar.getByRole("link", { name: /^Stopped · / })).toHaveCount(0);
+
+  // Off: the active cells plus the open cell, and Stopped · 1, in both styles and on the rail.
+  const settings = await openSettings(page);
+  const control = settings.getByRole("region", { name: "Sidebar" }).getByRole("switch", { name: "Show stopped cells in sidebar" });
+  await expect(control).toHaveAttribute("aria-checked", "true");
+  await control.click();
+  await expect(control).toHaveAttribute("aria-checked", "false");
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-sidebar-show-stopped"))).toBe("false");
+  for (const style of ["default", "agent"]) {
+    await page.evaluate(value => localStorage.setItem("kukeon-cell-list-style", value), style);
+    await page.goto(server.url);
+    await page.reload();
+    await expect(cells.getByRole("link"), style).toHaveCount(1);
+    await expect(stopped, style).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: "Stopped · 1" }), style).toHaveAttribute("href", "#/cells?state=inactive");
+  }
+  await polled();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(railLinks).toHaveCount(1);
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  // The open cell stays listed whatever its state.
+  await page.goto(`${server.url}#/workspace/prod/shared/services/api`);
+  await expect(stopped).toHaveAttribute("aria-current", "page");
+});
+
+// #1817 C: Group agents by team, on by default in the Agent style.
+test("agent style groups the sidebar's agents by team, with No team and Other cells last, and the switch or Default style restores the flat list", async ({ page }) => {
+  const labelled = (name, config, labels = {}) => ({ ...doc(["dev", "shared", "services", name]), metadata: { name, labels: { "kukeon.io/config": config, ...labels } }, status: { state: "Ready" } });
+  const configDoc = (name, labels = {}, annotations = {}) => ({ apiVersion: "v1beta1", kind: "CellConfig", metadata: { name, realm: "dev", labels, annotations }, spec: { blueprint: { name: "demo", realm: "dev" } } });
+  await mock(page, path => {
+    if (!path.endsWith("/cells")) return;
+    if (!path.includes("/dev/")) return { json: [] };
+    // Cells carry their Config's team label; a New agent copy carries none.
+    return { json: [labelled("pm-0", "pm", { "kukeon.io/team": "kukeon" }), labelled("dev-0", "dev", { "kukeon.io/team": "kukeon" }), labelled("dev-1", "dev", { "kukeon.io/team": "kukeon" }), labelled("major-0", "major", { "kukeon.io/team": "kuke" }), labelled("copy-0", "default-agent-claude-a1b2c3"), labelled("loner-0", "loner"), { ...doc(["dev", "shared", "services", "scratch"]), status: { state: "Ready" } }] };
+  });
+  await page.route(url => url.pathname === "/api/catalog/configs", route => route.fulfill({ json: [
+    configDoc("pm", { "kukeon.io/team": "kukeon" }), configDoc("dev", { "kukeon.io/team": "kukeon" }), configDoc("major", { "kukeon.io/team": "kuke" }),
+    configDoc("default-agent-claude-a1b2c3", { "kukeon.io/role": "agent", "kukeon.io/harness": "claude" }, { "kukeon.io/agent-template": "default-agent-claude", "kukeon.io/agent-team": "default" }),
+    configDoc("loner"),
+  ] }));
+  await seed(page, { "kukeon-sidebar-show-search": "true" });
+  await page.goto(server.url);
+  const sidebar = page.getByRole("region", { name: "All cells" });
+  const cells = page.getByRole("navigation", { name: "Cell navigation" });
+  const teams = cells.locator(".cell-team");
+  // Teams by name, then No team, then Other cells; no flat Agents heading.
+  await expect(teams).toHaveCount(4);
+  expect(await teams.evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).toEqual(["default team", "kuke team", "kukeon team", "No team"]);
+  expect(await cells.locator(":scope > section").evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).toEqual(["default team", "kuke team", "kukeon team", "No team", "Other cells"]);
+  await expect(cells.getByRole("heading", { level: 3 })).toHaveText(["Other cells"]);
+  // The New agent copy (only kukeon.io/agent-team: default) is under default.
+  await expect(cells.getByRole("region", { name: "default team" }).getByRole("region", { name: /agent$/ }).locator(".agent-name")).toContainText(["Claude agent"]);
+  const kukeon = cells.getByRole("region", { name: "kukeon team" });
+  const toggle = kukeon.getByRole("button", { name: /^kukeon/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toContainText("2 agents");
+  await expect(kukeon.getByRole("region", { name: /agent$/ }).locator(".agent-name")).toHaveText(["dev", "pm"]);
+  await expect(cells.getByRole("region", { name: "No team" }).getByRole("region", { name: /agent$/ }).locator(".agent-name")).toHaveText(["loner"]);
+  await expect(cells.getByRole("region", { name: "Other cells" }).getByRole("link", { name: "Open dev / shared / services / scratch" })).toBeVisible();
+  // Collapsed state persists across reloads, in the collapsed-groups key.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(kukeon.getByRole("region", { name: /agent$/ })).toHaveCount(0);
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("kukeon-cell-collapsed-groups")))).toContain(JSON.stringify(["team", "kukeon"]));
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(kukeon.getByRole("region", { name: /agent$/ })).toHaveCount(0);
+  // Collapsed, the team says it holds the open cell.
+  await page.goto(`${server.url}#/workspace/dev/shared/services/pm-0`);
+  await expect(toggle).toHaveClass(/has-current/);
+  await expect(toggle).toContainText("contains the open cell");
+  await toggle.click();
+  await expect(kukeon.getByRole("region", { name: /agent$/ })).toHaveCount(2);
+  // Search narrows within teams and drops a team with no matching agent.
+  await sidebar.getByRole("searchbox", { name: "Search cells" }).fill("major");
+  await expect(teams).toHaveCount(1);
+  await expect(cells.getByRole("region", { name: "kuke team" })).toBeVisible();
+  await expect(cells.getByRole("region", { name: "Other cells" })).toHaveCount(0);
+  await sidebar.getByRole("searchbox", { name: "Search cells" }).fill("");
+
+  // The switch: in the Sidebar group, on, with the Agent-style note; off is the flat Agents list.
+  const settings = await openSettings(page);
+  const control = settings.getByRole("region", { name: "Sidebar" }).getByRole("switch", { name: "Group agents by team" });
+  await expect(control).toHaveAttribute("aria-checked", "true");
+  await expect(control).toHaveAccessibleDescription("Applies to the Agent cell list style.");
+  await control.click();
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-sidebar-group-by-team"))).toBe("false");
+  await page.goto(server.url);
+  await expect(teams).toHaveCount(0);
+  await expect(cells.getByRole("heading", { level: 3 })).toHaveText(["Agents", "Other cells"]);
+  await expect(cells.getByRole("region", { name: /agent$/ }).locator(".agent-name")).toContainText(["Claude agent", "dev", "loner", "major", "pm"]);
+  // On again, Default style ignores it; the rail is never grouped by team.
+  await page.evaluate(() => { localStorage.setItem("kukeon-sidebar-group-by-team", "true"); localStorage.setItem("kukeon-cell-list-style", "default"); });
+  await page.reload();
+  await expect(teams).toHaveCount(0);
+  await expect(cells.getByRole("link")).toHaveCount(7);
+  await page.evaluate(() => localStorage.setItem("kukeon-cell-list-style", "agent"));
+  await page.reload();
+  await expect(teams).toHaveCount(4);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  const rail = page.getByRole("navigation", { name: "Cell shortcuts" });
+  expect(await rail.locator(":scope > ul > li").evaluateAll(items => items.map(item => item.className))).toEqual(["rail-agent", "rail-agent", "rail-agent", "rail-agent", "rail-agent", "rail-others"]);
 });
 
 test("the grid and the sidebar search and group independently", async ({ page }) => {
@@ -7230,14 +7430,17 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(settings.getByLabel("Mark unread after quiet for").locator("option:checked")).toHaveText("Off");
   await expect(settings.getByLabel("Unread check interval")).toHaveAccessibleDescription(/sidebar, the collapsed rail and the grid tile badges/);
   for (const group of ["Sidebar", "Workbench grid"]) await expect(settings.getByRole("region", { name: group, exact: true }).getByRole("combobox")).toHaveCount(0);
-  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show search in grid": true, "Show Group by in grid": true };
-  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
+  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show stopped cells in sidebar": true, "Group agents by team": true, "Show search in grid": true, "Show Group by in grid": true };
+  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show stopped cells in sidebar": "kukeon-sidebar-show-stopped", "Group agents by team": "kukeon-sidebar-group-by-team", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
   await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(3);
   await expect(settings.getByRole("region", { name: "Workbench", exact: true }).getByRole("switch")).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "Cell list" }).getByRole("radio")).toHaveCount(2);
   // Show unread bytes (#1696) follows Show terminal status in sidebar.
   const sidebarSwitches = settings.getByRole("region", { name: "Sidebar" }).getByRole("switch");
-  await expect(sidebarSwitches).toHaveCount(5);
+  await expect(sidebarSwitches).toHaveCount(7);
+  // Show stopped cells in sidebar and Group agents by team (#1817) come last.
+  await expect(sidebarSwitches.nth(5)).toHaveAccessibleName("Show stopped cells in sidebar");
+  await expect(sidebarSwitches.nth(6)).toHaveAccessibleName("Group agents by team");
   await expect(sidebarSwitches.nth(1)).toHaveAccessibleName("Show terminal status in sidebar");
   await expect(sidebarSwitches.nth(2)).toHaveAccessibleName("Show unread bytes");
   await expect(settings.getByRole("region", { name: "Workbench grid" }).getByRole("switch")).toHaveCount(2);
@@ -7323,6 +7526,8 @@ test("at 390×844 the drawer shows the Settings navigation, and its collapsed ra
 
 test("agent style lists agents and their instances in the sidebar, with Other cells last", async ({ page }) => {
   await mock(page, agentInventory);
+  // The flat Agents list: team grouping (#1817) has its own test.
+  await seed(page, { "kukeon-sidebar-group-by-team": "false" });
   await page.goto(server.url);
   const sidebar = page.getByRole("region", { name: "All cells" });
   const cells = page.getByRole("navigation", { name: "Cell navigation" });
@@ -7392,7 +7597,8 @@ test("agent style keeps the sidebar's stopped link, search, empty states and pag
     const dev = path.includes("/dev/");
     return { json: (labelled ? result.filter(cell => cell.metadata.name !== "scratch") : result).map(cell => dev && cell.metadata.name === "dev-0" ? { ...cell, status: { state: "Stopped" } } : cell) };
   });
-  await seed(page, { "kukeon-sidebar-show-search": "true" });
+  // The active-only list of #1635 and the flat Agents list.
+  await seed(page, { "kukeon-sidebar-show-search": "true", "kukeon-sidebar-show-stopped": "false", "kukeon-sidebar-group-by-team": "false" });
   await page.goto(server.url);
   const sidebar = page.getByRole("region", { name: "All cells" });
   const cells = page.getByRole("navigation", { name: "Cell navigation" });

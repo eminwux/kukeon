@@ -6,7 +6,7 @@ import {
   type GridScreenSeconds, type RefreshSeconds, type UnreadPollSeconds, type UnreadQuietSeconds,
 } from "./settings-values.mjs";
 
-// Per-browser UI preferences (#1652, #1686, #1745, #1770). Each setting is one row of
+// Per-browser UI preferences (#1652, #1686, #1745, #1770, #1817). Each setting is one row of
 // this table: a localStorage key, a label, and a default. A missing or unreadable
 // key reads as the default, and a failed write keeps the value for this page
 // only. Nothing is stored in kukeond.
@@ -30,6 +30,8 @@ type SettingTypes = {
   showUnreadBytes: boolean;
   showSidebarSearch: boolean;
   showSidebarGroupBy: boolean;
+  showStoppedCells: boolean;
+  groupAgentsByTeam: boolean;
   showGridSearch: boolean;
   showGridGroupBy: boolean;
   autoAttach: boolean;
@@ -56,6 +58,7 @@ type Definition<T> = {
 };
 
 const defaultStyleOnly = "Applies to the Default cell list style.";
+const agentStyleOnly = "Applies to the Agent cell list style.";
 
 const switchSetting = (key: string, label: string, defaultValue: boolean, note?: string): Definition<boolean> => ({
   key, label, defaultValue, note,
@@ -86,6 +89,11 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
   showUnreadBytes: switchSetting("kukeon-show-unread-bytes", "Show unread bytes", false),
   showSidebarSearch: switchSetting("kukeon-sidebar-show-search", "Show search in sidebar", false),
   showSidebarGroupBy: switchSetting("kukeon-sidebar-show-group-by", "Show Group by in sidebar", false, defaultStyleOnly),
+  // Stopped and Exited cells in the sidebar and the collapsed rail (#1817). On by default, which reverses the
+  // active-only list of #1635; off lists active cells plus the open one, with the Stopped · N link.
+  showStoppedCells: switchSetting("kukeon-sidebar-show-stopped", "Show stopped cells in sidebar", true),
+  // The sidebar's agents under one heading per team (#1817).
+  groupAgentsByTeam: switchSetting("kukeon-sidebar-group-by-team", "Group agents by team", true, agentStyleOnly),
   showGridSearch: switchSetting("kukeon-grid-show-search", "Show search in grid", true),
   showGridGroupBy: switchSetting("kukeon-grid-show-group-by", "Show Group by in grid", true, defaultStyleOnly),
   // The cell terminal attaches by itself whenever the cell is started and nothing is attached (#1745).
@@ -139,7 +147,7 @@ export const profileGroups: readonly { title: string; settings: readonly Setting
   { title: "Refresh", settings: ["refreshSeconds", "unreadPollSeconds", "gridScreenSeconds", "unreadQuietSeconds"] },
   { title: "Workbench", settings: ["showGetStarted"] },
   { title: "Cell list", settings: ["cellListStyle", "defaultGroupBy"] },
-  { title: "Sidebar", settings: ["showCellScope", "showTerminalStatus", "showUnreadBytes", "showSidebarSearch", "showSidebarGroupBy"] },
+  { title: "Sidebar", settings: ["showCellScope", "showTerminalStatus", "showUnreadBytes", "showSidebarSearch", "showSidebarGroupBy", "showStoppedCells", "groupAgentsByTeam"] },
   { title: "Workbench grid", settings: ["showGridSearch", "showGridGroupBy"] },
 ];
 

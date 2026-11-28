@@ -4,7 +4,7 @@ import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs
 export const kinds = ["realm", "space", "stack", "cell", "container"];
 export const titles = ["Realms", "Spaces", "Stacks", "Cells"];
 export const catalogTitles: Record<string, string> = { blueprints: "Blueprints", configs: "Configs", volumes: "Volumes", secrets: "Secrets" };
-export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string };
+export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; sync?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string };
 
 // Home is the Workbench grid (#1635); the Overview, the first Manage page, lives at #/resources.
 const HOME = (): Route => ({ view: "workbench", scope: [], parent: [], document: false });
@@ -104,9 +104,10 @@ export function readRoute(): Route {
     if (parts[0] === "resource") return { view: "resource", scope: parts.slice(1, 6), parent: [], document: params.has("document") };
     if (titles.some(title => title.toLowerCase() === parts[0])) {
       const parent: unknown = JSON.parse(params.get("parent") ?? "[]");
-      // ?state= preselects the Cells table's State filter (#1635).
+      // ?state= and ?sync= preselect the Cells table's State and Sync filters (#1635, #1817).
       const state = params.get("state") ?? undefined;
-      return { view: parts[0], scope: [], parent: Array.isArray(parent) && parent.every(p => typeof p === "string") ? parent.slice(0, 4) : [], document: false, ...(state ? { state } : {}) };
+      const sync = params.get("sync") ?? undefined;
+      return { view: parts[0], scope: [], parent: Array.isArray(parent) && parent.every(p => typeof p === "string") ? parent.slice(0, 4) : [], document: false, ...(state ? { state } : {}), ...(sync ? { sync } : {}) };
     }
     // Historical hierarchy bookmarks have no /resource prefix.
     return { view: "resource", scope: parts.slice(0, 5), parent: [], document: false };

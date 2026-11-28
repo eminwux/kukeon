@@ -112,15 +112,16 @@ export function VersionRows({ info }: { info: ReturnType<typeof versionInfo> }) 
   </div>;
 }
 
-// Collapsed icon rail: brand mark, expand button, majordomo, then in Workbench one state dot per cell,
+// Collapsed icon rail: brand mark, expand button, majordomo, then in Workbench one state dot per listed cell,
 // then the connection dot. In Manage and Settings the rail carries no per-kind icons (#1635): collapsing
 // there is only a way to get the width back. In agent style (#1686) each agent is its glyph, toned by the
 // roll-up state, followed by one dot per instance; a single-instance agent is only its glyph, which links
 // to that cell. Dividers separate the agents, and the dots of the other cells come last. A cell with unread
 // terminal output (#1696) gets a ring on its dot, and an agent glyph when any instance has one; the rail
 // shows no amount, only its tooltips and accessible names carry it with Show unread bytes on.
-export function SidebarRail({ view, inventory, selectedScope, connection, onExpand, majordomo, listStyle = "default", unread = {}, showUnreadBytes = false }: {
+export function SidebarRail({ view, inventory, selectedScope, connection, onExpand, majordomo, listStyle = "default", unread = {}, showUnreadBytes = false, showStopped = true }: {
   view: View;
+  showStopped?: boolean;
   unread?: Record<string, Unread>;
   showUnreadBytes?: boolean;
   listStyle?: CellListStyle;
@@ -130,8 +131,10 @@ export function SidebarRail({ view, inventory, selectedScope, connection, onExpa
   connection: { status: string; tone: string; info: ReturnType<typeof versionInfo> };
   onExpand: () => void;
 }): ReactNode {
-  // Like the Workbench sidebar, the rail lists active cells and the open one (#1635).
-  const cells = activeCells(inventory.data?.rows[3] ?? [], selectedScope);
+  // Like the Workbench sidebar, the rail lists every cell, or with showStopped off active cells and the
+  // open one (#1635, #1817). It is not grouped by team.
+  const all = inventory.data?.rows[3] ?? [];
+  const cells = showStopped ? all : activeCells(all, selectedScope);
   const configs = inventory.data?.configs;
   const { agents, others } = agentGroups(cells, configs);
   // Instance labels (#1692) are counted over every cell, like the sidebar's.

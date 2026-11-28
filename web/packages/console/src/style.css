@@ -960,6 +960,12 @@ button.cell-tile { border: 1px solid var(--line); background: var(--panel); }
 .agent-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: 6px 7px 6px 23px; }
 .agent-link .state-badge, .agent-link .cell-terminal-state { font-size: var(--font-sm); }
 .agent-instances { padding-left: 22px; }
+/* A team heading (#1817): a toggle over its agents, in the muted section-heading weight. */
+.team-row { margin-top: 6px; font-weight: 600; border-radius: 6px; }
+.team-row small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.team-row:hover, .team-row.has-current { background: var(--selected); }
+.team-row.has-current, .team-row.has-unread { color: var(--text); }
+.team-row.has-unread { font-weight: 800; }
 .rail-agent, .rail-others { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
 .rail-cells .rail-agent > ul, .rail-cells .rail-others > ul { padding: 0; }
 .rail-cells li + .rail-agent, .rail-cells li + .rail-others { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }

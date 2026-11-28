@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeCells, agentGroups, attentionFirst, cellMatches, configDisplayName, displayNameError, filterAgents, groupCells, groupingKeys, instanceLabels, isActiveCell, matchesState, needsAttention, rollupState, screenTail } from "./cells.mjs";
+import { activeCells, agentGroups, attentionFirst, cellMatches, configDisplayName, displayNameError, filterAgents, groupCells, groupingKeys, instanceLabels, isActiveCell, matchesState, matchesSync, needsAttention, noTeam, rollupState, screenTail, teamGroups, teamOf } from "./cells.mjs";
 
 const row = (name, state, extra = {}) => ({ scope: ["r", "s", "k", name], doc: { metadata: { name, labels: extra.labels }, status: { state, ...extra.status } } });
 const names = rows => rows.map(item => item.doc.metadata.name);
@@ -40,6 +40,31 @@ test("matchesState handles all, active, inactive and exact filters", () => {
   assert.equal(matchesState("Failed", "Failed"), true);
   assert.equal(matchesState("Ready", "Failed"), false);
   assert.equal(matchesState(undefined, "Ready"), false);
+});
+
+test("matchesSync puts each cell under exactly one Sync filter, after the DriftBadge wording", () => {
+  const statuses = {
+    neither: { state: "Ready" },
+    falseFlags: { state: "Ready", outOfSync: false, outOfSyncError: "" },
+    drift: { state: "Ready", outOfSync: true, outOfSyncReason: "spec changed" },
+    unknown: { state: "Ready", outOfSyncError: "compare failed" },
+    both: { state: "Ready", outOfSync: true, outOfSyncError: "compare failed" },
+  };
+  const expected = {
+    neither: { "": true, "in-sync": true, drift: false, unknown: false },
+    falseFlags: { "": true, "in-sync": true, drift: false, unknown: false },
+    drift: { "": true, "in-sync": false, drift: true, unknown: false },
+    unknown: { "": true, "in-sync": false, drift: false, unknown: true },
+    both: { "": true, "in-sync": false, drift: false, unknown: true },
+  };
+  for (const [name, status] of Object.entries(statuses)) {
+    for (const [filter, match] of Object.entries(expected[name])) assert.equal(matchesSync(status, filter), match, `${name} / ${filter || "all"}`);
+  }
+  // A cell with no status is in sync; an unknown filter value filters nothing.
+  assert.equal(matchesSync(undefined, "in-sync"), true);
+  assert.equal(matchesSync(undefined, "drift"), false);
+  assert.equal(matchesSync(undefined, "unknown"), false);
+  assert.equal(matchesSync(statuses.drift, "bogus"), true);
 });
 
 test("screenTail on an empty string", () => {
@@ -148,6 +173,48 @@ test("rollupState is the first instance that needs attention, else the first ins
   assert.equal(rollupState([cell("dev", "a", { state: "Ready" }), cell("dev", "b", { state: "Ready" })]), "Ready");
   assert.equal(rollupState([cell("dev", "a"), cell("dev", "b", { status: { outOfSync: true } })]), "Ready");
   assert.equal(rollupState([]), undefined);
+});
+
+test("rollupState leaves out Stopped and Exited instances when the agent has an active one", () => {
+  assert.equal(rollupState([cell("dev", "a", { state: "Stopped" }), cell("dev", "b", { state: "Ready" })]), "Ready");
+  assert.equal(rollupState([cell("dev", "a", { state: "Exited" }), cell("dev", "b", { state: "Ready" }), cell("dev", "c", { state: "Failed" })]), "Failed");
+  // An active instance that needs attention still wins over a quiet one.
+  assert.equal(rollupState([cell("dev", "a", { state: "Stopped" }), cell("dev", "b"), cell("dev", "c", { status: { outOfSync: true } })]), "Ready");
+  // With no active instance the stopped ones roll up as before.
+  assert.equal(rollupState([cell("dev", "a", { state: "Exited" }), cell("dev", "b", { state: "Stopped" })]), "Exited");
+});
+
+test("teamOf reads the team label, else the agent-team annotation, else none", () => {
+  assert.equal(teamOf({ metadata: { labels: { "kukeon.io/team": " kukeon " }, annotations: { "kukeon.io/agent-team": "default" } } }), "kukeon");
+  assert.equal(teamOf({ metadata: { labels: { "kukeon.io/team": "  " }, annotations: { "kukeon.io/agent-team": "default" } } }), "default");
+  assert.equal(teamOf({ metadata: { annotations: { "kukeon.io/agent-team": "default" } } }), "default");
+  assert.equal(teamOf({ metadata: { labels: { "kukeon.io/role": "dev" } } }), "");
+  assert.equal(teamOf({}), "");
+  assert.equal(teamOf(undefined), "");
+});
+
+test("agentGroups gives each agent its Config's team, else its cells', and teamGroups groups them", () => {
+  const teamConfig = (name, { team, agentTeam } = {}) => ({ metadata: { name, realm: "dev", space: "s", stack: "k", labels: team ? { "kukeon.io/team": team } : {}, annotations: agentTeam ? { "kukeon.io/agent-team": agentTeam } : {} } });
+  // A New agent copy has no team label, only the annotation; "web" is known only from its cell's labels.
+  const configs = [teamConfig("pm", { team: "kukeon" }), teamConfig("dev", { team: "kukeon" }), teamConfig("major", { team: "kuke" }), teamConfig("default-agent-claude-a1b2c3", { agentTeam: "default" }), teamConfig("loner")];
+  const rows = [bound("p", "pm"), bound("d", "dev"), bound("m", "major"), bound("c", "default-agent-claude-a1b2c3"), bound("l", "loner"), bound("w", "web-dev", { labels: { "kukeon.io/team": "web" } }), cell("dev", "x")];
+  const { agents, others } = agentGroups(rows, configs);
+  assert.deepEqual(agents.map(agent => [agent.name, agent.team]), [["default-agent-claude-a1b2c3", "default"], ["dev", "kukeon"], ["loner", ""], ["major", "kuke"], ["pm", "kukeon"], ["web-dev", "web"]]);
+  assert.deepEqual(names(others), ["x"]);
+  const groups = teamGroups(agents);
+  assert.deepEqual(groups.map(group => [group.label, group.team, group.agents.map(agent => agent.name)]), [
+    ["default", "default", ["default-agent-claude-a1b2c3"]],
+    ["kuke", "kuke", ["major"]],
+    ["kukeon", "kukeon", ["dev", "pm"]],
+    ["web", "web", ["web-dev"]],
+    [noTeam, "", ["loner"]],
+  ]);
+  assert.equal(new Set(groups.map(group => group.id)).size, groups.length);
+  assert.ok(groups.every(group => !agents.some(agent => agent.id === group.id)));
+  // A searched list shows only the teams with a matching agent.
+  const searched = filterAgents({ agents, others }, item => item.doc.metadata.name === "p");
+  assert.deepEqual(teamGroups(searched.agents).map(group => group.label), ["kukeon"]);
+  assert.deepEqual(teamGroups([]), []);
 });
 
 // Display names (#1692). A Config in realm dev / s / k; `copy` makes it an agent copy of a template.
