@@ -951,6 +951,12 @@ var (
 	// this — those are the supported `kukeon`-group rootless-client path.
 	ErrMustRunAsRoot = errors.New("command must run as root")
 
+	// ErrIptablesNotFound is returned by kuke init's preflight when no
+	// iptables binary is on PATH. Every space installs its own egress
+	// admission chain through iptables (#1076), so init cannot finish
+	// without it and must fail before writing any state.
+	ErrIptablesNotFound = errors.New("iptables not found on PATH")
+
 	// kuke daemon lifecycle errors.
 
 	// ErrHostNotInitialized fires from every `kuke daemon` read/write verb
