@@ -447,8 +447,10 @@ func ParseIdentity(value, realm string) (SecretRef, error) {
 		}
 		ref.Realm, ref.Space, ref.Stack = parts[0], parts[1], parts[2]
 	}
-	if !ValidName(ref.Name) || !ValidName(ref.Realm) || (ref.Space != "" && !ValidName(ref.Space)) ||
-		(ref.Stack != "" && (!ValidName(ref.Stack) || ref.Space == "")) {
+	// The Secret's own name keeps '.'; its realm/space/stack coordinates name
+	// scopes, so they follow the scope rule (issue #1739).
+	if !ValidName(ref.Name) || !ValidScopeName(ref.Realm) || (ref.Space != "" && !ValidScopeName(ref.Space)) ||
+		(ref.Stack != "" && (!ValidScopeName(ref.Stack) || ref.Space == "")) {
 		return SecretRef{}, fmt.Errorf("want name[@realm[/space[/stack]]], got %q", value)
 	}
 	return ref, nil
