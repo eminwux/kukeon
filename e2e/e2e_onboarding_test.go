@@ -96,7 +96,11 @@ func TestOnboarding_WebUI(t *testing.T) {
 	// spec runs from the app that holds it.
 	workspace := filepath.Join(binDir, "web")
 	if _, statErr := os.Stat(filepath.Join(workspace, "node_modules")); statErr != nil {
-		t.Fatalf("%s has no node_modules; run 'npm ci' there (make e2e-onboarding does): %v", workspace, statErr)
+		t.Fatalf(
+			"%s has no node_modules; run 'npm ci' in web, then 'npx playwright install chromium' "+
+				"in web/apps/local (see docs/pre-push-checks.md § make e2e-onboarding): %v",
+			workspace, statErr,
+		)
 	}
 	frontend := filepath.Join(workspace, "apps", "local")
 
