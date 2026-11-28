@@ -279,12 +279,16 @@ button:disabled { cursor: default; opacity: .4; }
 .replay-idle input { width: auto; margin: 0; }
 .replay-notice, .replay-status { flex: 0 0 auto; margin: 0; padding: 6px 16px; font-size: var(--font-sm); color: var(--muted); }
 .replay-notice[role="alert"] { color: var(--text); }
-.replay-screen { display: flex; height: min(62dvh, 680px); min-height: 360px; padding: 10px; overflow: hidden; background: var(--terminal-bg); }
+/* Only the terminal's rectangle has the terminal background; the area a scaled recording leaves free is a
+   step towards the text colour, so it reads as not terminal in both themes (#1815). A raw recording fills it. */
+.replay-screen { display: flex; height: min(62dvh, 680px); min-height: 360px; padding: 10px; overflow: hidden; background: color-mix(in srgb, var(--terminal-bg) 88%, var(--text)); }
+.replay-screen.is-fitted { background: var(--terminal-bg); }
 .replay-screen[hidden] { display: none; }
-.replay-mount { flex: 0 0 auto; align-self: flex-start; transform-origin: top left; }
+.replay-mount { flex: 0 0 auto; align-self: flex-start; transform-origin: top left; background: var(--terminal-bg); }
 .replay-mount.is-fitted { flex: 1; align-self: stretch; min-width: 0; min-height: 0; overflow: hidden; }
-.replay-panel.is-expanded { flex: 1; min-height: 0; }
-.replay-panel.is-expanded .replay-screen { height: auto; min-height: 0; flex: 1; }
+/* Replay fills the space the live terminal has wherever the terminal fills its workspace: Expand and the cell screen. */
+.replay-panel.is-expanded, .cell-terminal-view .replay-panel { flex: 1; min-height: 0; }
+.replay-panel.is-expanded .replay-screen, .cell-terminal-view .replay-screen { height: auto; min-height: 0; flex: 1; }
 .terminal-screens { min-width: 0; }
 .cell-link .state-badge.drift-badge { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
 .cell-terminal-state { grid-column: 1 / -1; font-size: var(--font-sm); color: var(--muted); }

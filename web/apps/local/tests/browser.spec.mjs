@@ -9428,6 +9428,57 @@ test("Replay is offered only for attachable containers, in every cell state, and
   await expect.poll(() => panel.locator(".xterm-viewport").evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe("rgb(248, 250, 252)");
 });
 
+// #1815: on the cell screen Replay takes all of the live terminal's space, keeps its terminal at the
+// top-left and scales a large recording until it reaches an edge; what the terminal leaves free is
+// visibly not terminal.
+test("Replay fills the cell screen's workspace and leaves the area outside its terminal visibly not terminal", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1400 });
+  await mockRecording(page, { segments: castSegments(), live: 4, state: "Exited" });
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  await terminalTools(page).getByRole("button", { name: "Replay" }).click();
+  const panel = replayPanel(page);
+  const screen = panel.locator(".replay-screen");
+  await panel.getByLabel("Position").focus();
+  await page.keyboard.press("End");
+  await expect(replayRows(page)).toContainText("second run green");
+  await expect(replayRows(page).locator(":scope > div")).toHaveCount(20);
+  // The panel's bottom edge is the workspace's, so the Replay area is taller than the fixed 680 px.
+  const workspace = await page.locator("#cell-terminal").boundingBox();
+  await expect.poll(async () => { const box = await panel.boundingBox(); return Math.abs(box.y + box.height - (workspace.y + workspace.height)); }).toBeLessThanOrEqual(2);
+  const area = await screen.boundingBox();
+  expect(area.height).toBeGreaterThan(680);
+  // The 90x20 terminal sits at the top-left, inside the padding.
+  const xterm = await panel.locator(".xterm").boundingBox();
+  expect(Math.abs(xterm.x - (area.x + 10))).toBeLessThanOrEqual(1);
+  expect(Math.abs(xterm.y - (area.y + 10))).toBeLessThanOrEqual(1);
+  // Each colour resolved to pixels, so color-mix() and rgb() compare.
+  const colours = () => page.evaluate(([x, y]) => {
+    const pixel = css => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1; const context = canvas.getContext("2d"); context.fillStyle = css; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    return { outside: pixel(getComputedStyle(document.elementFromPoint(x, y)).backgroundColor), terminal: pixel(getComputedStyle(document.querySelector(".replay-panel .xterm-viewport")).backgroundColor) };
+  }, [area.x + area.width - 20, area.y + area.height - 20]);
+  const distance = ({ outside, terminal }) => outside.reduce((sum, value, index) => sum + Math.abs(value - terminal[index]), 0);
+  await expect.poll(async () => distance(await colours())).toBeGreaterThan(30);
+  await setAppearance(page, "Dark");
+  await expect.poll(() => panel.locator(".xterm-viewport").evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe("rgb(248, 250, 252)");
+  await expect.poll(async () => distance(await colours())).toBeGreaterThan(30);
+
+  // A recording larger than the area is scaled until it reaches the bottom or the right edge, still at the top-left.
+  await page.unroute("**/api/realms**");
+  await mockRecording(page, { segments: { 0: Buffer.from(castLine({ version: 2, width: 240, height: 90, timestamp: 1700000000 }) + castLine([0.1, "o", "large recording\r\n"])) }, live: 0, state: "Exited" });
+  await page.reload();
+  await terminalTools(page).getByRole("button", { name: "Replay" }).click();
+  await panel.getByLabel("Position").focus();
+  await page.keyboard.press("End");
+  await expect(replayRows(page)).toContainText("large recording");
+  await expect(replayRows(page).locator(":scope > div")).toHaveCount(90);
+  const large = await screen.boundingBox();
+  await expect.poll(async () => {
+    const box = await panel.locator(".xterm").boundingBox();
+    const right = large.x + large.width - 10 - (box.x + box.width), bottom = large.y + large.height - 10 - (box.y + box.height);
+    return right >= -1 && bottom >= -1 && Math.min(right, bottom) <= 1 && Math.abs(box.x - (large.x + 10)) <= 1 && Math.abs(box.y - (large.y + 10)) <= 1;
+  }).toBe(true);
+});
+
 // sbsh's retention limit: 8 closed segments of 8 MiB and a full live one. The page keeps answering
 // while the recording loads and while a seek to its end writes all of it.
 test("Replay stays usable while a recording at sbsh's retention limit loads and seeks", async ({ page }) => {
