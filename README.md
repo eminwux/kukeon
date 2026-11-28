@@ -19,6 +19,8 @@ Get kukeon running on a single Linux host in minutes.
 
 - Linux with cgroups v2
 - [containerd](https://containerd.io/) running at `/run/containerd/containerd.sock`
+- iptables (required by `kuke init`)
+- git (needed only for `kuke team init`)
 
 Release binaries are published for `amd64` and `arm64`.
 

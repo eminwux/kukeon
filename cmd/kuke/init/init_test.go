@@ -22,6 +22,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1468,4 +1469,65 @@ func ownerUID(t *testing.T, info os.FileInfo) int {
 		t.Fatalf("no syscall.Stat_t for %s", info.Name())
 	}
 	return int(st.Uid)
+}
+
+// TestRunInit_MissingIptablesFailsBeforeWritingState pins the iptables
+// preflight: on a host without iptables, init returns ErrIptablesNotFound
+// naming the package to install, and leaves the run path empty — no
+// instance marker, no realm metadata, nothing a retry would trip over.
+func TestRunInit_MissingIptablesFailsBeforeWritingState(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	restoreEuid := kukshared.SetGeteuidForTesting(func() int { return 0 })
+	t.Cleanup(restoreEuid)
+	var looked []string
+	restoreLookPath := initpkg.SetLookPathForTesting(func(file string) (string, error) {
+		looked = append(looked, file)
+		return "", errors.New("executable file not found in $PATH")
+	})
+	t.Cleanup(restoreLookPath)
+
+	// A real socket file so the containerd preflight passes.
+	sockDir := t.TempDir()
+	listener, err := net.Listen("unix", filepath.Join(sockDir, "c.sock"))
+	if err != nil {
+		t.Fatalf("listen on fake containerd socket: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	runPath := t.TempDir()
+	tmp := t.TempDir()
+	viper.Set(config.KUKEON_ROOT_RUN_PATH.ViperKey, runPath)
+	viper.Set(config.KUKEON_ROOT_CONTAINERD_SOCKET.ViperKey, filepath.Join(sockDir, "c.sock"))
+	viper.Set(config.KUKEOND_CONFIGURATION.ViperKey, filepath.Join(tmp, "missing.yaml"))
+	viper.Set(config.KUKEON_ROOT_NAMESPACE_SUFFIX.ViperKey, config.KUKEON_ROOT_NAMESPACE_SUFFIX.Default)
+	viper.Set(config.KUKEON_ROOT_CGROUP_ROOT.ViperKey, config.KUKEON_ROOT_CGROUP_ROOT.Default)
+
+	cmd := &cobra.Command{Use: "init"}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cmd.SetContext(context.WithValue(context.Background(), types.CtxLogger, logger))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+
+	err = RunInit(cmd)
+	if !errors.Is(err, errdefs.ErrIptablesNotFound) {
+		t.Fatalf("RunInit error = %v, want ErrIptablesNotFound", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "install the iptables package") ||
+		!strings.Contains(msg, "iptables-nft") {
+		t.Errorf("error %q does not say how to install iptables", msg)
+	}
+	if len(looked) != 1 || looked[0] != "iptables" {
+		t.Errorf("looked up %v, want [iptables]", looked)
+	}
+	entries, err := os.ReadDir(runPath)
+	if err != nil {
+		t.Fatalf("read run path: %v", err)
+	}
+	if len(entries) != 0 {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Errorf("run path has %v after the iptables preflight failed, want it empty", names)
+	}
 }

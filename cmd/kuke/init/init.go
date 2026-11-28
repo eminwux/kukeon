@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -306,27 +307,46 @@ func preflightContainerdSocket(path string) error {
 	return nil
 }
 
+// lookPath is indirected via a package var so unit tests can simulate a
+// host without iptables.
+//
+//nolint:gochecknoglobals // test seam for the production PATH lookup
+var lookPath = exec.LookPath
+
+// SetLookPathForTesting replaces the PATH lookup preflightIptables uses with
+// f and returns a restore function. Intended only for unit tests.
+func SetLookPathForTesting(f func(string) (string, error)) func() {
+	prev := lookPath
+	lookPath = f
+	return func() { lookPath = prev }
+}
+
+// preflightIptables fails fast when no iptables binary is on PATH. Every
+// space gets its own egress admission chain (#1076), installed through
+// iptables even when the space has no egress policy, so without the binary
+// init would fail partway through provisioning the first space. Checking
+// here, before instance.VerifyOrWrite, keeps a host that lacks iptables
+// free of any kukeon state.
+func preflightIptables() error {
+	if _, err := lookPath("iptables"); err != nil {
+		return fmt.Errorf(
+			"%w: `kuke init` needs iptables for per-space egress admission — "+
+				"install the iptables package (or the iptables-nft shim on nftables-only hosts) "+
+				"and re-run `kuke init`: %w",
+			errdefs.ErrIptablesNotFound, err,
+		)
+	}
+	return nil
+}
+
 // installForwardAdmission installs the kukeon-owned FORWARD admission chain
 // so cells reach the network on hosts where `iptables -P FORWARD DROP` is
 // the default (Docker, firewalld, ufw, hardened distros). Idempotent —
 // re-running `kuke init` on a healthy host produces no rule churn.
 //
-// On hosts without an iptables binary on PATH (minimal containers,
-// nftables-only distros that lack the iptables-nft compat shim), this
-// logs a WARN and continues: every runner call would otherwise fail and
-// abort bring-up. The host owner has implicitly opted out of
-// kukeon-managed FORWARD admission and is expected to provide whatever
-// equivalent the host needs (or run with FORWARD ACCEPT).
+// runInit calls preflightIptables first, so iptables is on PATH by the time
+// this runs; a missing binary aborts init before any state is written.
 func installForwardAdmission(ctx context.Context, logger *slog.Logger) error {
-	if !firewall.IsIptablesAvailable() {
-		logger.WarnContext(
-			ctx,
-			"iptables not found on PATH; skipping forward admission chain — kukeon-bridge traffic may be blocked if FORWARD default policy is DROP",
-			"chain",
-			firewall.ForwardChainName,
-		)
-		return nil
-	}
 	if err := firewall.NewInstaller(logger).Install(ctx); err != nil {
 		return fmt.Errorf("install forward admission chain: %w", err)
 	}
@@ -637,6 +657,9 @@ func runInit(cmd *cobra.Command, _ []string) error {
 		containerdSocket = defaultContainerdSocket
 	}
 	if err = preflightContainerdSocket(containerdSocket); err != nil {
+		return err
+	}
+	if err = preflightIptables(); err != nil {
 		return err
 	}
 

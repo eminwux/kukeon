@@ -10,7 +10,8 @@
 #
 # Collapses the multi-step manual install (download → chmod → install →
 # hardlink → init → kuke team init → web UI service) into a single invocation.
-# Checks but never installs host prerequisites (containerd, cgroups v2) —
+# Checks but never installs host prerequisites (containerd, cgroups v2,
+# iptables; git as a warning) —
 # auto-installing those has too much blast radius on arbitrary user systems;
 # surface a distro-aware hint instead. After install, `sudo kuke update` keeps
 # the host on its channel.
@@ -248,8 +249,11 @@ check_cgroupv2() {
     ok "cgroups v2 mounted at /sys/fs/cgroup"
 }
 
+# CONTAINERD_SOCK is overridable for scripts/install-test.sh only.
+CONTAINERD_SOCK=/run/containerd/containerd.sock
+
 check_containerd() {
-    local sock=/run/containerd/containerd.sock
+    local sock="$CONTAINERD_SOCK"
     if [ ! -S "$sock" ]; then
         fail "containerd socket not found at ${sock}"
         printf '    Install containerd:\n' >&2
@@ -280,6 +284,58 @@ check_containerd() {
     ok "containerd socket present at ${sock}"
 }
 
+# iptables is a hard requirement: `kuke init` installs a per-space egress
+# admission chain for every space, even one with no egress policy (#1076),
+# and `kuke init` fails its own preflight without it. nftables-only hosts
+# need the iptables-nft shim, which the distro iptables package provides.
+#
+# iptables lives in /usr/sbin, which is not on a non-root user's PATH on
+# Debian, while `kuke init` runs under sudo, whose secure_path has it. So the
+# sbin directories are checked too; IPTABLES_SBIN_DIRS is overridable for
+# scripts/install-test.sh only.
+IPTABLES_SBIN_DIRS="/usr/local/sbin /usr/sbin /sbin"
+
+find_iptables() {
+    local dir
+    if command -v iptables 2>/dev/null; then
+        return 0
+    fi
+    for dir in $IPTABLES_SBIN_DIRS; do
+        if [ -x "${dir}/iptables" ]; then
+            echo "${dir}/iptables"
+            return 0
+        fi
+    done
+    return 1
+}
+
+check_iptables() {
+    local path
+    if ! path="$(find_iptables)"; then
+        fail "iptables not found"
+        printf '    kuke init needs iptables for per-space egress admission. Install it:\n' >&2
+        install_hint iptables >&2
+        printf '    (on nftables-only hosts this provides the iptables-nft shim)\n' >&2
+        PREREQ_FAILURES=$((PREREQ_FAILURES + 1))
+        return 1
+    fi
+    ok "iptables found (${path})"
+}
+
+# git is needed only by `kuke team init`, which runs after the install. A
+# missing git is a warning, not a failure: the install still completes and
+# run_team_step reports the skipped team step and exits EXIT_TEAM_INIT_FAILED
+# (issue #1694).
+check_git() {
+    if ! command -v git >/dev/null 2>&1; then
+        warn "git not found on PATH — \`kuke team init\` will be skipped after the install"
+        printf '    Install git to compose the kuke team:\n' >&2
+        install_hint git >&2
+        return 0
+    fi
+    ok "git found ($(command -v git))"
+}
+
 # CNI plugins are deliberately NOT checked on the host: kukeond's container
 # image bundles them at /opt/cni/bin (Dockerfile cni-plugins stage), and
 # `kukeondCellDoc` (internal/controller/bootstrap.go) only bind-mounts CNI
@@ -293,6 +349,8 @@ run_prereqs() {
     step "Checking prerequisites"
     check_cgroupv2 || true
     check_containerd || true
+    check_iptables || true
+    check_git || true
     if [ "$PREREQ_FAILURES" -gt 0 ]; then
         printf '\n' >&2
         fail "${PREREQ_FAILURES} prerequisite check(s) failed — see hints above."

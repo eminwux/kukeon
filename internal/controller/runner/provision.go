@@ -30,7 +30,6 @@ import (
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/internal/util/naming"
@@ -217,12 +216,6 @@ func (r *Exec) ensureSpaceCNIConfig(space intmodel.Space) (intmodel.Space, error
 		return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrInitCniManager, err)
 	}
 
-	// Convert to external model for other operations (CNIConfigPath handling)
-	spaceDoc, err := apischeme.BuildSpaceExternalFromInternal(space, apischeme.VersionV1Beta1)
-	if err != nil {
-		return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
-	}
-
 	networkName, err := naming.BuildSpaceNetworkName(space.Spec.RealmName, space.Metadata.Name)
 	if err != nil {
 		return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrCheckNetworkExists, err)
@@ -265,45 +258,17 @@ func (r *Exec) ensureSpaceCNIConfig(space intmodel.Space) (intmodel.Space, error
 			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrCreateNetwork, writeErr)
 		}
 	}
-	specUpdated := spaceDoc.Spec.CNIConfigPath != confPath
-	if specUpdated {
-		spaceDoc.Spec.CNIConfigPath = confPath
-		// Convert back to internal model for UpdateSpaceMetadata
-		// Note: CNIConfigPath will be lost in internal model, but UpdateSpaceMetadata
-		// converts to external which will have CNIConfigPath from spaceDoc
-		// Actually, we need to preserve CNIConfigPath, so we'll convert spaceDoc which has it
-		updatedSpace, err := apischeme.ConvertSpaceDocToInternal(spaceDoc)
-		if err != nil {
-			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
-		}
-		// Preserve any internal-only fields that might have been set
-		updatedSpace.Status.CgroupPath = space.Status.CgroupPath
-		// This path bypasses UpdateSpaceMetadata (CNIConfigPath would be
-		// dropped through the internal-model conversion), so apply the
-		// same lifecycle-timestamp invariants here — otherwise UpdatedAt
-		// would not advance on this persist. See #419, #418.
-		stampSpaceLifecycle(&updatedSpace, r.nowUTC())
-		// UpdateSpaceMetadata will convert to external, but CNIConfigPath is not in internal model
-		// So we need to ensure it's preserved. Since UpdateSpaceMetadata converts internal->external,
-		// and CNIConfigPath is not in internal, we need to handle this differently.
-		// Solution: Call UpdateSpaceMetadata with spaceDoc directly converted, but that requires
-		// changing UpdateSpaceMetadata signature... Actually, we can build external from the
-		// updatedSpace and then manually set CNIConfigPath before saving.
-		spaceDocForSave, err := apischeme.BuildSpaceExternalFromInternal(updatedSpace, apischeme.VersionV1Beta1)
-		if err != nil {
-			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
-		}
-		// Preserve CNIConfigPath from the original spaceDoc
-		spaceDocForSave.Spec.CNIConfigPath = spaceDoc.Spec.CNIConfigPath
-		// Now save using the external model directly
-		metadataFilePath := fs.SpaceMetadataPath(
-			r.opts.RunPath,
-			spaceDocForSave.Spec.RealmID,
-			spaceDocForSave.Metadata.Name,
-		)
-		if updateErr := metadata.WriteMetadata(r.ctx, r.logger, spaceDocForSave, metadataFilePath); updateErr != nil {
+	if space.Spec.CNIConfigPath != confPath {
+		// Persist through the generation-aware writer: a CNIConfigPath change
+		// is a spec change, so it bumps the generation. Refresh the in-memory
+		// token afterwards and return this space, so the cgroup writes that
+		// follow in EnsureSpace carry the persisted path and the current
+		// generation instead of reverting the path or failing as stale.
+		space.Spec.CNIConfigPath = confPath
+		if updateErr := r.UpdateSpaceMetadata(space); updateErr != nil {
 			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrUpdateSpaceMetadata, updateErr)
 		}
+		r.refreshSpaceGeneration(&space)
 	}
 	r.logger.InfoContext(
 		r.ctx,

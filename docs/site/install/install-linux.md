@@ -2,7 +2,7 @@
 
 Kukeon (beta) ships a single static binary per platform. The same binary behaves as `kuke` (the CLI) or `kukeond` (the daemon) depending on the name it is invoked under: you install the binary once and create a hard link for the second name. The one-line installer below does both for you.
 
-Before installing, confirm cgroups v2 and containerd are in place — see [Prerequisites](prerequisites.md). The installer also checks them and exits with a distro-aware hint on any miss.
+Before installing, confirm cgroups v2, containerd and iptables are in place, and git if you want the kuke team — see [Prerequisites](prerequisites.md). The installer also checks them and exits with a distro-aware hint on a missing cgroups v2, containerd or iptables; a missing git only prints a warning.
 
 ## One-line install (recommended)
 

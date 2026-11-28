@@ -1,13 +1,15 @@
 # Prerequisites
 
-Kukeon (v0.6.0 beta) runs on a single Linux host and relies on two things being present before you install the binary:
+Kukeon (v0.6.0 beta) runs on a single Linux host and relies on these being present before you install the binary:
 
 1. A kernel with **cgroups v2** enabled
 2. A running **containerd** daemon
+3. **iptables** on the host (required by `kuke init`)
+4. **git** (needed only for `kuke team init`)
 
 CNI plugins are bundled inside the `kukeond` container image, so the standard daemon-mediated install path does **not** need them on the host. If you plan to run a promotable caller in in-process mode (`kuke get <kind> --no-daemon`, `kuke purge ... --no-daemon`, or any promotable caller — `get *`, `purge *`, `log`, `refresh`, `restart`, `start`, `stop`, `doctor cgroups` — run with `KUKEON_NO_DAEMON=true` or an explicit `--run-path`), see the [host-CNI note below](#cni-plugins-for-in-process-mode-only).
 
-The [one-line installer](install-linux.md) checks both prereqs for you before touching the system; the notes below cover the same checks for operators driving the install manually or debugging a failed installer run.
+The [one-line installer](install-linux.md) checks all four for you before touching the system — a missing cgroups v2, containerd or iptables stops it, while a missing git is only a warning; the notes below cover the same checks for operators driving the install manually or debugging a failed installer run.
 
 ## Linux with cgroups v2
 
@@ -51,6 +53,39 @@ sudo ctr version
 
 Kukeon uses its own containerd namespaces (one per realm: `<realm>.kukeon.io`). `kuke init` provisions two by default — `default.kukeon.io` for user workloads and `kuke-system.kukeon.io` for the `kukeond` daemon. Kukeon does not interfere with existing containerd namespaces used by Docker, nerdctl, or other tools.
 
+## iptables
+
+Every space gets its own egress admission chain in the host firewall, even a space with no egress policy, and `kuke init` installs one for each space it provisions. Kukeon manages those chains with the `iptables` binary, so `kuke init` fails before writing any state when iptables is not installed. On nftables-only hosts the distro `iptables` package provides the `iptables-nft` shim, which is what Kukeon needs.
+
+```bash
+# Debian/Ubuntu
+sudo apt-get install -y iptables
+
+# Fedora
+sudo dnf install -y iptables
+
+# Arch
+sudo pacman -S iptables
+
+# Verify
+sudo iptables --version
+```
+
+## git
+
+`kuke team init` fetches the kukeon team sources with git. Nothing else needs it: without git the installer still installs and initializes Kukeon, skips `kuke team init`, reports it in the summary and exits with status 3. Install git and run `sudo kuke team init` afterwards.
+
+```bash
+# Debian/Ubuntu
+sudo apt-get install -y git
+
+# Fedora
+sudo dnf install -y git
+
+# Arch
+sudo pacman -S git
+```
+
 ## Raspberry Pi
 
 arm64 is a first-class release target: every release ships `kuke-linux-arm64`, `kukeond-linux-arm64`, and `kukepause-linux-arm64` binaries plus multi-arch (`linux/amd64`, `linux/arm64`) container images, and the [one-line installer](install-linux.md) auto-detects `aarch64`/`arm64` via `uname -m` — no Pi-specific install flags needed.
@@ -63,6 +98,7 @@ sudo systemctl enable --now containerd
 ```
 
 !!! warning "Untested on real hardware — verify with `kuke doctor cgroups`"
+
     The boot-parameter steps below are documented from upstream Raspberry Pi OS conventions and have **not** been verified on a physical Pi. Raspberry Pi OS historically ships with the cgroup **memory controller disabled** by default. If `sudo kuke doctor cgroups` reports `memory` missing from the delegated controllers, append the following to the single line in `/boot/firmware/cmdline.txt` (`/boot/cmdline.txt` on older releases) and reboot:
 
     ```
@@ -99,13 +135,13 @@ See [Getting Started → Daily use without sudo](../getting-started.md#daily-use
 
 ## Disk paths kukeon touches
 
-| Path                        | Purpose                                                                                                   |
-| --------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `/opt/kukeon`               | Default run path. Stores per-realm/space/stack metadata and runtime state. Configurable via `--run-path`. |
-| `/run/kukeon/kukeond.sock`  | Default daemon socket. Configurable via `--socket` (kukeond) and `--host` (kuke).                         |
-| `/run/kukeon/kukeond.pid`   | Daemon PID file.                                                                                          |
-| `/etc/cni/net.d`            | Generated CNI conflists for each space.                                                                   |
-| `/sys/fs/cgroup/kukeon/...` | Kukeon's cgroup subtree.                                                                                  |
+| Path                              | Purpose                                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `/opt/kukeon`                     | Default run path. Stores per-realm/space/stack metadata and runtime state. Configurable via `--run-path`.                                 |
+| `/run/kukeon/kukeond.sock`        | Default daemon socket. Configurable via `--socket` (kukeond) and `--host` (kuke).                                                         |
+| `/run/kukeon/kukeond.pid`         | Daemon PID file.                                                                                                                          |
+| `/etc/cni/net.d`                  | Generated CNI conflists for each space.                                                                                                   |
+| `/sys/fs/cgroup/kukeon/...`       | Kukeon's cgroup subtree.                                                                                                                  |
 | `/var/lib/kukebuild/<namespace>/` | BuildKit build cache, written by `kuke build` — one subdirectory per realm containerd namespace. Swept per-namespace by `kuke uninstall`. |
 
 Nothing is written outside the paths in this table without an explicit flag.

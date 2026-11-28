@@ -154,6 +154,17 @@ func (r *Exec) refreshCellGeneration(cell *intmodel.Cell) {
 	}
 }
 
+// refreshSpaceGeneration is the Space counterpart of refreshCellGeneration:
+// it syncs space.Metadata.Generation to the persisted value after a
+// spec-bumping write, so a follow-up status persist on the same in-memory
+// space carries the current token. A read failure leaves the token unchanged.
+func (r *Exec) refreshSpaceGeneration(space *intmodel.Space) {
+	path := fs.SpaceMetadataPath(r.opts.RunPath, space.Spec.RealmName, space.Metadata.Name)
+	if onDisk, err := r.readSpaceInternal(path); err == nil {
+		space.Metadata.Generation = onDisk.Metadata.Generation
+	}
+}
+
 // jsonEqual reports whether two values serialise to identical JSON. The
 // writers compare spec sub-documents through it rather than reflect.DeepEqual
 // so the comparison matches the persisted form exactly — the prior doc is
