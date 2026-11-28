@@ -1098,7 +1098,7 @@ func WithFreshProcessEnv(spec intmodel.ContainerSpec, runPath string) oci.SpecOp
 				envSecrets = append(envSecrets, secret)
 			}
 		}
-		resolved, err := resolveSecrets(spec.ContainerdID, envSecrets, "", runPath)
+		resolved, err := resolveSecrets(envSecrets, "", runPath)
 		if err != nil {
 			return fmt.Errorf("resolve reused container env secrets: %w", err)
 		}

@@ -630,15 +630,15 @@ func (c *client) CreateContainerFromSpec(
 	// on the host at 0400 and added as read-only bind mounts. The daemon's
 	// RunPath (forwarded via WithSecretRunPath) lets a secretRef resolve from
 	// the referenced scope's secrets tree (issue #623).
-	containerdID := containerSpec.ContainerdID
-	if containerdID == "" {
-		containerdID = containerSpec.ID
-	}
 	var bo buildOpts
 	for _, apply := range opts {
 		apply(&bo)
 	}
-	resolved, err := resolveSecrets(containerdID, containerSpec.Secrets, bo.secretsStagingDir, bo.runPath)
+	stagingDir, err := ContainerStagingDir(containerSpec, bo.secretsStagingDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve secrets staging directory: %w", err)
+	}
+	resolved, err := resolveSecrets(containerSpec.Secrets, stagingDir, bo.runPath)
 	if err != nil {
 		c.logger.ErrorContext(
 			c.ctx,

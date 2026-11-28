@@ -67,7 +67,7 @@ func TestResolveSecrets_RejectsTypedSecretRef(t *testing.T) {
 
 	for _, mountPath := range []string{"", "/etc/secrets/forge"} {
 		stagingDir := t.TempDir()
-		got, err := resolveSecrets("cntr-typed", []intmodel.ContainerSecret{{
+		got, err := resolveSecrets([]intmodel.ContainerSecret{{
 			Name:      "FORGE_TOKEN",
 			SecretRef: &intmodel.ContainerSecretRef{Name: "forge-token", Realm: "default"},
 			MountPath: mountPath,
@@ -87,20 +87,38 @@ func TestResolveSecrets_RejectsTypedSecretRef(t *testing.T) {
 func TestContainerGitStagingDir(t *testing.T) {
 	t.Parallel()
 
-	got := ContainerGitStagingDir(intmodel.ContainerSpec{ID: "work", ContainerdID: "s_st_c_work"}, "")
-	if want := filepath.Join(DefaultSecretsStagingDir, "s_st_c_work", "git"); got != want {
+	spec := intmodel.ContainerSpec{RealmName: "default", ID: "work", ContainerdID: "s_st_c_work"}
+	got, err := ContainerGitStagingDir(spec, "")
+	if err != nil {
+		t.Fatalf("ContainerGitStagingDir: %v", err)
+	}
+	if want := filepath.Join(DefaultSecretsStagingDir, "default_s_st_c_work", "git"); got != want {
 		t.Errorf("ContainerGitStagingDir = %q, want %q", got, want)
 	}
 	// Falls back to the container ID when no containerd ID is assigned yet.
-	got = ContainerGitStagingDir(intmodel.ContainerSpec{ID: "work"}, "")
-	if want := filepath.Join(DefaultSecretsStagingDir, "work", "git"); got != want {
+	got, err = ContainerGitStagingDir(intmodel.ContainerSpec{RealmName: "default", ID: "work"}, "")
+	if err != nil {
+		t.Fatalf("ContainerGitStagingDir (no containerd id): %v", err)
+	}
+	if want := filepath.Join(DefaultSecretsStagingDir, "default_work", "git"); got != want {
 		t.Errorf("ContainerGitStagingDir (no containerd id) = %q, want %q", got, want)
 	}
 	// A daemon on another socket stages beside that socket.
 	root := SecretsStagingDir("/run/kukeon-dev/kukeond.sock")
-	got = ContainerGitStagingDir(intmodel.ContainerSpec{ID: "work", ContainerdID: "s_st_c_work"}, root)
-	if want := "/run/kukeon-dev/secrets/s_st_c_work/git"; got != want {
+	got, err = ContainerGitStagingDir(spec, root)
+	if err != nil {
+		t.Fatalf("ContainerGitStagingDir (staging root %q): %v", root, err)
+	}
+	if want := "/run/kukeon-dev/secrets/default_s_st_c_work/git"; got != want {
 		t.Errorf("ContainerGitStagingDir (staging root %q) = %q, want %q", root, got, want)
+	}
+	// The git bundle sits inside the same per-container folder file secrets use.
+	dir, err := ContainerStagingDir(spec, root)
+	if err != nil {
+		t.Fatalf("ContainerStagingDir: %v", err)
+	}
+	if want := filepath.Join(dir, "git"); got != want {
+		t.Errorf("ContainerGitStagingDir = %q, want %q inside ContainerStagingDir", got, want)
 	}
 }
 
@@ -129,6 +147,7 @@ func TestStageContainerGit_StagingRoot(t *testing.T) {
 	runPath := t.TempDir()
 	root := filepath.Join(t.TempDir(), "secrets")
 	spec := intmodel.ContainerSpec{
+		RealmName:    "default",
 		ID:           "work",
 		ContainerdID: "s_st_c_work",
 		Git:          &intmodel.ContainerGit{Author: &intmodel.GitIdentity{Name: "Dev", Email: "dev@example.com"}},
@@ -140,7 +159,7 @@ func TestStageContainerGit_StagingRoot(t *testing.T) {
 	if mount == nil {
 		t.Fatal("StageContainerGit returned no mount for a git block")
 	}
-	if want := filepath.Join(root, "s_st_c_work", "git"); mount.Source != want {
+	if want := filepath.Join(root, "default_s_st_c_work", "git"); mount.Source != want {
 		t.Errorf("mount source = %q, want %q", mount.Source, want)
 	}
 	if _, statErr := os.Stat(mount.Source); statErr != nil {
@@ -154,6 +173,7 @@ func TestStageContainerGit_NoGitNoMount(t *testing.T) {
 	t.Parallel()
 
 	spec := intmodel.ContainerSpec{
+		RealmName:    "default",
 		ID:           "work",
 		ContainerdID: uniqueContainerdID(t),
 		Repos:        []intmodel.ContainerRepo{{Name: "src", URL: "https://example.com/o/r.git"}},
@@ -165,7 +185,7 @@ func TestStageContainerGit_NoGitNoMount(t *testing.T) {
 	if mount != nil {
 		t.Errorf("mount = %+v, want nil for a container with no git block", mount)
 	}
-	if _, statErr := os.Stat(ContainerGitStagingDir(spec, "")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(mustGitStagingDir(t, spec, "")); !os.IsNotExist(statErr) {
 		t.Errorf("staging dir exists for a container with no git block (err=%v)", statErr)
 	}
 }
@@ -176,6 +196,7 @@ func TestStageContainerGit_MissingSecretStagesNothing(t *testing.T) {
 	t.Parallel()
 
 	spec := intmodel.ContainerSpec{
+		RealmName:    "default",
 		ID:           "work",
 		ContainerdID: uniqueContainerdID(t),
 		Git: &intmodel.ContainerGit{Credentials: []intmodel.GitCredential{{
@@ -190,7 +211,7 @@ func TestStageContainerGit_MissingSecretStagesNothing(t *testing.T) {
 	if mount != nil {
 		t.Errorf("mount = %+v, want nil on error", mount)
 	}
-	if _, statErr := os.Stat(ContainerGitStagingDir(spec, "")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(mustGitStagingDir(t, spec, "")); !os.IsNotExist(statErr) {
 		t.Errorf("staging dir exists after a failed render (err=%v)", statErr)
 	}
 }
@@ -214,6 +235,7 @@ func TestStageContainerGit_StagesBundle(t *testing.T) {
 		BasicAuth: &intmodel.SecretBasicAuth{Username: "x-access-token", Token: material},
 	})
 	spec := intmodel.ContainerSpec{
+		RealmName:    "default",
 		ID:           "work",
 		ContainerdID: uniqueContainerdID(t),
 		Git: &intmodel.ContainerGit{
@@ -224,7 +246,7 @@ func TestStageContainerGit_StagesBundle(t *testing.T) {
 			}},
 		},
 	}
-	dir := ContainerGitStagingDir(spec, "")
+	dir := mustGitStagingDir(t, spec, "")
 	t.Cleanup(func() {
 		_ = os.RemoveAll(filepath.Dir(dir))
 		if !rootExisted {
@@ -302,6 +324,15 @@ func TestStageContainerGit_StagesBundle(t *testing.T) {
 
 // uniqueContainerdID returns an ID no real container uses, so a test that
 // computes (or, as root, writes) a staging path can never collide with one.
+func mustGitStagingDir(t *testing.T, spec intmodel.ContainerSpec, stagingRoot string) string {
+	t.Helper()
+	dir, err := ContainerGitStagingDir(spec, stagingRoot)
+	if err != nil {
+		t.Fatalf("ContainerGitStagingDir: %v", err)
+	}
+	return dir
+}
+
 func uniqueContainerdID(t *testing.T) string {
 	t.Helper()
 	var b [8]byte
