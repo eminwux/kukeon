@@ -35,7 +35,8 @@ import (
 // what gets persisted and what `kuke get container -o yaml` displays.
 func (r *Exec) CreateContainer(cell intmodel.Cell, container intmodel.ContainerSpec) (intmodel.Cell, error) {
 	trimmedID := strings.TrimSpace(container.ID)
-	if err := naming.ValidateHierarchyName("container", trimmedID); err != nil {
+	// "root" is reserved for the cell's root container (issue #1739).
+	if err := naming.ValidateContainerName(trimmedID, container.Root); err != nil {
 		return intmodel.Cell{}, err
 	}
 	container.ID = trimmedID

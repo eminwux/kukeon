@@ -220,7 +220,7 @@ func ValidateTeam(team *Team) error {
 	if !ValidName(team.Metadata.Name) {
 		return errors.New("metadata.name: require a valid team name")
 	}
-	if !ValidName(team.Metadata.Realm) {
+	if !ValidScopeName(team.Metadata.Realm) {
 		return errors.New("metadata.realm: require a valid realm name")
 	}
 	return nil
@@ -230,7 +230,7 @@ func validateTeamBody(team *Team) error {
 	if version.Check(team.APIVersion) != nil || team.Kind != KindTeam {
 		return errors.New("team: require v1beta1 Team")
 	}
-	if team.Metadata.Realm != "" && !ValidName(team.Metadata.Realm) {
+	if team.Metadata.Realm != "" && !ValidScopeName(team.Metadata.Realm) {
 		return errors.New("metadata.realm: require a valid realm name")
 	}
 	if err := validateTeamSources(&team.Spec); err != nil {

@@ -346,7 +346,7 @@ func normalizeScope(s Scope) (Scope, error) {
 	if s.Stack == "" {
 		s.Stack = defaultScope
 	}
-	if !config.ValidName(s.Realm) || !config.ValidName(s.Space) || !config.ValidName(s.Stack) {
+	if !config.ValidScopeName(s.Realm) || !config.ValidScopeName(s.Space) || !config.ValidScopeName(s.Stack) {
 		return Scope{}, errors.New("scope: require valid realm, space, and stack names")
 	}
 	return s, nil

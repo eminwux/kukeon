@@ -107,12 +107,14 @@ func normalizeCellInputs(cell *intmodel.Cell) (string, string, string, string, e
 	// Validate container names embedded in the cell spec so a malformed
 	// container ID is rejected at the cell-create boundary, before
 	// provisionNewCell would build a containerd ID with an embedded "_".
+	// "root" is reserved for the cell's root container (issue #1739).
+	rootID := strings.TrimSpace(cell.Spec.RootContainerID)
 	for i := range cell.Spec.Containers {
 		id := strings.TrimSpace(cell.Spec.Containers[i].ID)
 		if id == "" {
 			return "", "", "", "", errdefs.ErrContainerNameRequired
 		}
-		if err := naming.ValidateHierarchyName("container", id); err != nil {
+		if err := naming.ValidateContainerName(id, cell.Spec.Containers[i].Root || id == rootID); err != nil {
 			return "", "", "", "", err
 		}
 		cell.Spec.Containers[i].ID = id

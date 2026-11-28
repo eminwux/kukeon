@@ -188,7 +188,9 @@ func validateManualCellInput(input manualCellRequest) error {
 			return err
 		}
 		containerID := strings.TrimSpace(container.ID)
-		if err := naming.ValidateHierarchyName("container", containerID); err != nil {
+		// "root" is reserved for the cell's root container (issue #1739).
+		isRoot := container.Root || containerID == strings.TrimSpace(input.Spec.RootContainerID)
+		if err := naming.ValidateContainerName(containerID, isRoot); err != nil {
 			return fmt.Errorf("%w: container %d: %w", errdefs.ErrConfig, i+1, err)
 		}
 		if _, exists := seenContainers[containerID]; exists {

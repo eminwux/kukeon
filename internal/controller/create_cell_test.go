@@ -1477,6 +1477,9 @@ func TestCreateCell_RejectsInvalidContainerCharacters(t *testing.T) {
 	}{
 		{name: "underscore in container ID", containerName: "my_container"},
 		{name: "slash in container ID", containerName: "my/container"},
+		{name: "dot in container ID", containerName: "my.container"},
+		// Issue #1739: "root" is reserved for the cell's root container.
+		{name: "reserved root container name", containerName: "root"},
 	}
 
 	for _, tt := range tests {

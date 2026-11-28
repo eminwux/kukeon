@@ -192,24 +192,25 @@ func validateVolumeLookup(md intmodel.VolumeMetadata) error {
 	if stack != "" && space == "" {
 		return fmt.Errorf("%w (stack set without space)", errdefs.ErrVolumeScopeIncomplete)
 	}
-	for _, seg := range []struct{ field, value string }{
+	for i, seg := range []struct{ field, value string }{
 		{"metadata.name", name},
 		{"metadata.realm", realm},
 		{"metadata.space", space},
 		{"metadata.stack", stack},
 	} {
-		if err := validateVolumeSegment(seg.value); err != nil {
+		if err := validateVolumeSegment(seg.value, i > 0); err != nil {
 			return fmt.Errorf("%w (%s)", err, seg.field)
 		}
 	}
 	return nil
 }
 
-// validateVolumeSegment rejects a set volume name or scope coordinate that
-// fails the shared name rule (naming.NamePattern, issue #1719); an empty value
-// is an unset coordinate and passes.
-func validateVolumeSegment(value string) error {
-	if !naming.IsValidSegment(value) {
+// validateVolumeSegment rejects a set volume name that fails the shared name
+// rule (naming.NamePattern, issue #1719), or, when scope is set, a scope
+// coordinate that fails the scope rule (naming.ScopeNamePattern, issue #1739);
+// an empty value is an unset coordinate and passes.
+func validateVolumeSegment(value string, scope bool) error {
+	if (scope && !naming.IsValidScopeSegment(value)) || (!scope && !naming.IsValidSegment(value)) {
 		return errdefs.ErrVolumeCoordUnsafe
 	}
 	return nil
@@ -238,7 +239,7 @@ func validateVolumeScopeFilter(realm, space, stack string) error {
 		{"space", space},
 		{"stack", stack},
 	} {
-		if err := validateVolumeSegment(seg.value); err != nil {
+		if err := validateVolumeSegment(seg.value, true); err != nil {
 			return fmt.Errorf("%w (%s)", err, seg.field)
 		}
 	}

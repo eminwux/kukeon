@@ -262,7 +262,7 @@ func StoreConfig(ctx context.Context, c kukeonv1.Client, req Request, opts Optio
 		if nameErr != nil {
 			return empty, nameErr
 		}
-		if err = naming.ValidateHierarchyName("config", name); err != nil {
+		if err = naming.ValidateName("config", name); err != nil {
 			return empty, fmt.Errorf("%w: %w", errdefs.ErrConfig, err)
 		}
 		doc := NewConfig(template, name, scope, displayName)

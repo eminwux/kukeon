@@ -18,6 +18,7 @@ package initialize
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"sort"
@@ -35,8 +36,10 @@ import (
 // becomes a path segment: the name and scope coordinates of the document's own
 // metadata and of every reference to a stored Blueprint, Secret or Volume, and
 // container ids (each container gets its own metadata directory). Blueprint
-// template placeholders are skipped.
-func collectPathNames(node any, parentKey string, out map[string]string) {
+// template placeholders are skipped. Names in a scope position (a realm, space,
+// stack or cell coordinate, or a container id) are also recorded in scope,
+// which must satisfy the stricter scope rule (issue #1739).
+func collectPathNames(node any, parentKey string, out, scope map[string]string) {
 	switch v := node.(type) {
 	case map[string]any:
 		switch parentKey {
@@ -46,20 +49,24 @@ func collectPathNames(node any, parentKey string, out map[string]string) {
 				// that materializes it, not stored as a name.
 				if s, ok := v[field].(string); ok && s != "" && !strings.Contains(s, "${") {
 					out[s] = parentKey + "." + field
+					if field != "name" {
+						scope[s] = parentKey + "." + field
+					}
 				}
 			}
 		}
 		if parentKey == "containers" {
 			if id, ok := v["id"].(string); ok && id != "" {
 				out[id] = "container id"
+				scope[id] = "container id"
 			}
 		}
 		for key, child := range v {
-			collectPathNames(child, key, out)
+			collectPathNames(child, key, out, scope)
 		}
 	case []any:
 		for _, child := range v {
-			collectPathNames(child, parentKey, out)
+			collectPathNames(child, parentKey, out, scope)
 		}
 	}
 }
@@ -68,7 +75,9 @@ func collectPathNames(node any, parentKey string, out map[string]string) {
 // rejects nothing kukeon itself creates: the default realms and the daemon's
 // scope, the web UI's admin cell, generated cell names, and every name the
 // shipped kuketeam.yaml composes into Blueprints, Configs, tasks, Sources and
-// Secret references.
+// Secret references. Since #1739 every realm, space, stack, cell and container
+// name among them — including the cell names generated from each composed
+// Config's and Blueprint's prefix — must also pass the scope rule.
 func TestBuiltInNamesPassSharedRule(t *testing.T) {
 	names := map[string]string{
 		"default":      "default realm",
@@ -83,6 +92,10 @@ func TestBuiltInNamesPassSharedRule(t *testing.T) {
 			t.Fatal(err)
 		}
 		names[generated] = "naming.GenerateCellName"
+	}
+	scope := map[string]string{}
+	for name, what := range names {
+		scope[name] = what
 	}
 
 	raw, err := os.ReadFile("../../../kuketeam.yaml")
@@ -133,7 +146,8 @@ func TestBuiltInNamesPassSharedRule(t *testing.T) {
 		if err = stream.Decode(&doc); err != nil {
 			t.Fatal(err)
 		}
-		collectPathNames(doc, "", names)
+		collectPathNames(doc, "", names, scope)
+		collectGeneratedCellName(t, doc, scope)
 	}
 
 	keys := make([]string, 0, len(names))
@@ -150,4 +164,38 @@ func TestBuiltInNamesPassSharedRule(t *testing.T) {
 			t.Errorf("%s %q fails the shared name rule %s", names[name], name, naming.NamePattern)
 		}
 	}
+	if len(scope) < 10 {
+		t.Fatalf("collected only %d scope names, want the composed team's too: %v", len(scope), scope)
+	}
+	for name, what := range scope {
+		if !naming.IsValidScopeName(name) {
+			t.Errorf("%s %q fails the scope rule %s", what, name, naming.ScopeNamePattern)
+		}
+	}
+}
+
+// collectGeneratedCellName records, for a composed CellConfig or
+// CellBlueprint, a cell name generated from its prefix (spec.prefix, else
+// metadata.name) the way materialization does.
+func collectGeneratedCellName(t *testing.T, doc any, scope map[string]string) {
+	t.Helper()
+	m, ok := doc.(map[string]any)
+	if !ok || (m["kind"] != "CellConfig" && m["kind"] != "CellBlueprint") {
+		return
+	}
+	prefix := ""
+	if spec, isMap := m["spec"].(map[string]any); isMap {
+		prefix, _ = spec["prefix"].(string)
+	}
+	if md, isMap := m["metadata"].(map[string]any); isMap && prefix == "" {
+		prefix, _ = md["name"].(string)
+	}
+	if prefix == "" || strings.Contains(prefix, "${") {
+		return
+	}
+	generated, err := naming.GenerateCellName(prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope[generated] = fmt.Sprintf("cell generated from %s prefix %q", m["kind"], prefix)
 }

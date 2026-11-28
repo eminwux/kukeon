@@ -43,7 +43,7 @@ func validateSourceRef(name, realm string) error {
 	if !config.ValidName(name) {
 		return fmt.Errorf("%w: invalid source name %q", errdefs.ErrInvalidSource, name)
 	}
-	if !config.ValidName(realm) {
+	if !config.ValidScopeName(realm) {
 		return fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidSource, realm)
 	}
 	return nil
@@ -74,7 +74,7 @@ func (b *Exec) GetSource(name, realm string) (SourceRecord, bool, error) {
 // realm is empty, sorted by realm and name.
 func (b *Exec) ListSources(realm string) ([]SourceRecord, error) {
 	realm = strings.TrimSpace(realm)
-	if realm != "" && !config.ValidName(realm) {
+	if realm != "" && !config.ValidScopeName(realm) {
 		return nil, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidSource, realm)
 	}
 	sources, err := b.runner.ListSources(realm)

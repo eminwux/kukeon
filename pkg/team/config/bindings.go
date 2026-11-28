@@ -34,6 +34,12 @@ func ValidName(value string) bool {
 	return naming.IsValidName(value)
 }
 
+// ValidScopeName is ValidName for a realm, space, stack or cell coordinate:
+// it names a scope, so '.' is refused (naming.ScopeNamePattern, issue #1739).
+func ValidScopeName(value string) bool {
+	return naming.IsValidScopeName(value)
+}
+
 // SafePath permits absolute Unix paths suitable for unquoted template paths.
 func SafePath(value string) bool {
 	return path.IsAbs(value) && path.Clean(value) == value &&
@@ -75,9 +81,9 @@ func DefaultSecretBinding(name, realm string) (SecretBinding, error) {
 
 func validateSecret(field string, binding SecretBinding) error {
 	ref := binding.SecretRef
-	if !ValidName(binding.Name) || !ValidName(ref.Name) || !ValidName(ref.Realm) ||
-		(ref.Space != "" && !ValidName(ref.Space)) || (ref.Stack != "" && !ValidName(ref.Stack)) ||
-		(ref.Cell != "" && !ValidName(ref.Cell)) {
+	if !ValidName(binding.Name) || !ValidName(ref.Name) || !ValidScopeName(ref.Realm) ||
+		(ref.Space != "" && !ValidScopeName(ref.Space)) || (ref.Stack != "" && !ValidScopeName(ref.Stack)) ||
+		(ref.Cell != "" && !ValidScopeName(ref.Cell)) {
 		return fmt.Errorf("%s: require valid requirement, secret name, and scope", field)
 	}
 	if (ref.Stack != "" && ref.Space == "") || (ref.Cell != "" && ref.Stack == "") {

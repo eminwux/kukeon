@@ -23,16 +23,17 @@ import (
 	"github.com/eminwux/kukeon/internal/util/naming"
 )
 
-// validateScopeSegments rejects, with sentinel, a resource name or scope
-// coordinate that fails the shared name rule (naming.NamePattern, issue #1719)
-// before a lookup joins it into a path under <RunPath>/data. Values are
+// validateScopeSegments rejects, with sentinel, a resource name that fails the
+// shared name rule (naming.NamePattern, issue #1719) or a scope coordinate that
+// fails the scope rule (naming.ScopeNamePattern, issue #1739) before a lookup
+// joins it into a path under <RunPath>/data. Values are
 // trimmed, matching the lookup validators' required-field checks; empty values
 // are unset and pass, since whether a value is required is the caller's
 // concern. coords are the scope coordinates outermost first (realm, space, ...).
 func validateScopeSegments(sentinel error, name string, coords ...string) error {
 	for i, value := range append([]string{name}, coords...) {
 		value = strings.TrimSpace(value)
-		if naming.IsValidSegment(value) {
+		if (i == 0 && naming.IsValidSegment(value)) || (i > 0 && naming.IsValidScopeSegment(value)) {
 			continue
 		}
 		fields := [...]string{"name", "realm", "space", "stack", "cell"}

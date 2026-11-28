@@ -80,7 +80,7 @@ func (b *Exec) StageGitFetch(
 	realm, address string, identityRef *v1beta1.ContainerSecretRef, uid int,
 ) (GitFetchStage, error) {
 	realm = teamRealm(realm)
-	if !config.ValidName(realm) {
+	if !config.ValidScopeName(realm) {
 		return GitFetchStage{}, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrGitFetchStaging, realm)
 	}
 	if uid < 0 {

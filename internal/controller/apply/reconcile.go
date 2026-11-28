@@ -317,12 +317,14 @@ func validateCellIdentity(desired intmodel.Cell) error {
 	if err := naming.ValidateHierarchyName("stack", desired.Spec.StackName); err != nil {
 		return err
 	}
+	// "root" is reserved for the cell's root container (issue #1739).
+	rootID := strings.TrimSpace(desired.Spec.RootContainerID)
 	for i := range desired.Spec.Containers {
 		id := strings.TrimSpace(desired.Spec.Containers[i].ID)
 		if id == "" {
 			return errdefs.ErrContainerNameRequired
 		}
-		if err := naming.ValidateHierarchyName("container", id); err != nil {
+		if err := naming.ValidateContainerName(id, desired.Spec.Containers[i].Root || id == rootID); err != nil {
 			return err
 		}
 	}
