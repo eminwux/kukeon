@@ -385,6 +385,9 @@ type StartCellResult struct {
 
 type StopCellArgs struct {
 	Doc v1beta1.CellDoc
+	// Notice is the notice attached clients see before the stop (issue
+	// #1787); empty is the default "stopping". Set from WithStopNotice.
+	Notice StopNotice `json:",omitempty"`
 }
 
 type StopCellReply struct {

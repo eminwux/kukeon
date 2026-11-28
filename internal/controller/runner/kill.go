@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -30,17 +31,20 @@ import (
 // including tasks that had already exited. It differs from StopCell only in
 // the first signal, so both verbs leave the same container end state (#1557).
 // See classifyOperatorStop for the label the cell is left with.
+//
+// Clients attached to the cell's terminals see the "killing" notice first
+// (issue #1787).
 func (r *Exec) KillCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	defer r.lockCell(cell)()
-	return r.killCellLocked(cell)
+	return r.operatorTeardownLocked(cell, teardownKill, kukettynotify.EventKilling)
 }
 
-// killCellLocked is the body of KillCell. The caller must hold the per-cell
-// lifecycle lock (the KillCell wrapper, or a nesting op such as StartCell's
-// failure cleanup or ReconcileCell's auto-delete that already holds it). It
-// must not be called without the lock held.
+// killCellLocked is the body of KillCell, without the notice. The caller must
+// hold the per-cell lifecycle lock (a nesting op such as StartCell's failure
+// cleanup or ReconcileCell's auto-delete that already holds it). It must not
+// be called without the lock held.
 func (r *Exec) killCellLocked(cell intmodel.Cell) (intmodel.Cell, error) {
-	return r.operatorTeardownLocked(cell, teardownKill)
+	return r.operatorTeardownLocked(cell, teardownKill, "")
 }
 
 // KillContainer immediately force-kills a specific container in a cell.

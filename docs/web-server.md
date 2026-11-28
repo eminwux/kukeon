@@ -1852,6 +1852,7 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 | -------------- | ------------------------------- | ------------------ | ------------------------------------- |
 | Terminal       | Show starting screens           | on                 | `kukeon-terminal-screens`             |
 | Terminal       | Skip the boot screen            | off                | `kukeon-terminal-skip-boot-screen`    |
+| Terminal       | Show system notices             | on                 | `kukeon-system-notices`               |
 | Refresh        | Refresh interval                | 10 s               | `kukeon-refresh-seconds`              |
 | Refresh        | Unread check interval           | 2 s                | `kukeon-unread-poll-seconds`          |
 | Refresh        | Thumbnail refresh interval      | 5 s                | `kukeon-grid-screen-seconds`          |
@@ -1873,6 +1874,8 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 - **Skip the boot screen**: wait on the starting screen until the container's
   setup is done, then attach straight to the workload's terminal. Needs **Show
   starting screens**.
+- **Show system notices**: show the [system notices](#system-notices) of the
+  terminals this browser has attached as toasts.
 - **Refresh interval** (5, 10, 30 or 60 s): how often the inventory is read
   while the tab is visible.
 - **Unread check interval** (1, 2, 5, 10 or 30 s): how often the unread marks
@@ -2387,6 +2390,31 @@ that size. When the container no longer waits, it sends one text message,
 read, and closes. A `{"type":"error","message":…}` reports a failure. It reads
 the cell every 500 ms and needs the same sign-in and access as the attach
 WebSocket.
+
+#### System notices
+
+kuketty draws system notices as overlays inside the terminal stream for `kuke
+attach` (see [kuke attach](site/cli/kuke-attach.md#system-notices)): another
+client attaching or detaching, the cell stopping, being killed or restarting,
+and the cell becoming OutOfSync. The attach WebSocket always opts out of them,
+so the browser terminal never receives overlay bytes and shows exactly the
+workload's output. The web UI shows the same notices as toasts instead, with the
+same wording (#1787):
+
+| Event                       | Toast                                                                             | Read from                                                              |
+| --------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Another client attaches     | `another client attached · N attached`, 4 s                                       | the container's `status.supervisor.terminals[].attachers`              |
+| A client detaches           | `a client detached · N attached`, 4 s                                             | the same                                                               |
+| The cell stops or is killed | `stopping <cell>…`, or `killing <cell>…` when a container ended by `SIGKILL`, 6 s | the cell state going from Ready to Stopped, Exited, Error or Failed    |
+| The cell restarts           | `restarting <cell>…`, 6 s                                                         | the cell staying Ready while its containers' earliest start time moves |
+| The cell becomes OutOfSync  | `config changed · OutOfSync: <reason>`, 6 s                                       | `status.outOfSync` going from false to true                            |
+
+Toasts are shown only for the terminals this browser has attached, and the
+browser's own attach and detach are not announced. The browser compares each
+inventory refresh with the previous one, so a toast appears up to one
+**Refresh interval** after the event, and a stop and start that both happen
+between two refreshes show nothing. Turn the toasts off with **Show system
+notices** on the Settings page.
 
 Choose **Expand terminal** to use the available screen space while retaining the
 cell sidebar and the same attachment. **Collapse terminal**, or Escape while

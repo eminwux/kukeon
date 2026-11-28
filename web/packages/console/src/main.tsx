@@ -38,6 +38,7 @@ import { useSpaceSubnets } from "./space-subnets";
 import { DaemonHealthPage, DaemonLogsPage } from "./daemon";
 import { CellLifecycleControls, CellRowActions, type LifecycleAction, type LifecycleFeedback, type PurgeOptions } from "./lifecycle";
 import { InventoryIndicator, NotificationProvider, useNotify } from "./notifications";
+import { SystemNotices } from "./system-notice-toasts";
 import { availableLifecycleActions, cellRemovalConfirmed, cellsWithin, deleteOperationComplete, descendantCounts, parentActionsAllowed, purgeOperationComplete, requestedPurgeOptions } from "./lifecycle-policy.js";
 import { BulkActions, SelectAllBox, SelectRowBox, countNoun, useSelection, type BulkAction, type BulkRow } from "./bulk-ui";
 import { ParentRowActions, type ParentAction } from "./scope-actions";
@@ -869,6 +870,7 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
         <TopBarStart />
         <span className="toolbar-connectivity" role="status" aria-label={`Daemon: ${daemonStatus}`} title={`Daemon: ${daemonStatus}`}><span className={`dot ${daemonTone}`} aria-hidden="true" /></span>
         <InventoryIndicator inventory={inventory} />
+        <SystemNotices inventory={inventory} />
         <nav className="view-switch" aria-label="View">
           <a href={homeLink()} aria-current={view === "workbench" ? "true" : undefined}><Icon name="terminal" /><span className="view-switch-label">Workbench</span></a>
           <a href={overviewLink()} aria-current={view === "manage" ? "true" : undefined} aria-label={attention.length ? `Manage: ${attention.join("; ")}` : undefined} title={attention.length ? attention.join("; ") : undefined}><Icon name="manage" /><span className="view-switch-label">Manage</span>{attention.length > 0 && <span className="view-switch-dot" aria-hidden="true" />}</a>

@@ -80,7 +80,9 @@ func Restart(ctx context.Context, client kukeonv1.Client, doc v1beta1.CellDoc) (
 
 	switch pre.Cell.Status.State {
 	case v1beta1.CellStateReady:
-		if _, stopErr := client.StopCell(ctx, doc); stopErr != nil {
+		// Attached clients see "restarting", not "stopping" (issue #1787).
+		stopCtx := kukeonv1.WithStopNotice(ctx, kukeonv1.StopNoticeRestarting)
+		if _, stopErr := client.StopCell(stopCtx, doc); stopErr != nil {
 			return RestartResult{}, &PhaseError{Phase: PhaseStopping, Err: stopErr}
 		}
 		startResult, startErr := client.StartCell(ctx, doc)

@@ -37,6 +37,7 @@ type SettingTypes = {
   autoAttach: boolean;
   attachScreens: boolean;
   skipBootScreen: boolean;
+  systemNotices: boolean;
   refreshSeconds: RefreshSeconds;
   unreadPollSeconds: UnreadPollSeconds;
   gridScreenSeconds: GridScreenSeconds;
@@ -104,6 +105,10 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
   // Wait on the starting screen through the container's setup instead of watching kuketty's boot screen.
   skipBootScreen: switchSetting("kukeon-terminal-skip-boot-screen", "Skip the boot screen", false,
     "Waits on the starting screen until the container's setup is done. Needs Show starting screens."),
+  // System notices (#1787): toasts for the terminals this browser has attached, in place of the overlays
+  // kuketty draws for kuke attach.
+  systemNotices: switchSetting("kukeon-system-notices", "Show system notices", true,
+    "Toasts when another client attaches to or detaches from a terminal you have open, when its cell stops, is killed or restarts, and when it becomes OutOfSync."),
   // How often the inventory is read while the tab is visible.
   refreshSeconds: {
     key: "kukeon-refresh-seconds", label: "Refresh interval", defaultValue: defaultRefreshSeconds,
@@ -143,7 +148,7 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
 // The Settings page: its groups and their settings, in order.
 export const profileGroups: readonly { title: string; settings: readonly SettingName[] }[] = [
   { title: "Appearance", settings: ["theme"] },
-  { title: "Terminal", settings: ["autoAttach", "attachScreens", "skipBootScreen"] },
+  { title: "Terminal", settings: ["autoAttach", "attachScreens", "skipBootScreen", "systemNotices"] },
   { title: "Refresh", settings: ["refreshSeconds", "unreadPollSeconds", "gridScreenSeconds", "unreadQuietSeconds"] },
   { title: "Workbench", settings: ["showGetStarted"] },
   { title: "Cell list", settings: ["cellListStyle", "defaultGroupBy"] },

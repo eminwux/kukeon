@@ -290,6 +290,7 @@ func loadConfig() error {
 	_ = config.KUKE_GET_OUTPUT.BindEnv()
 	_ = config.KUKE_ATTACH_SCREENS.BindEnv()
 	_ = config.KUKE_ATTACH_SKIP_BOOT_SCREEN.BindEnv()
+	_ = config.KUKE_ATTACH_OVERLAYS.BindEnv()
 
 	// `--configuration` already binds this viper key via BindPFlag
 	// (SetPersistentLoggingFlags), but without an env binding the
@@ -445,6 +446,9 @@ func applyClientConfiguration(cmd *cobra.Command, spec v1beta1.ClientConfigurati
 		}
 		if a.SkipBootScreen && !envSet(config.KUKE_ATTACH_SKIP_BOOT_SCREEN) {
 			viper.Set(config.KUKE_ATTACH_SKIP_BOOT_SCREEN.ViperKey, true)
+		}
+		if a.Overlays != "" && !envSet(config.KUKE_ATTACH_OVERLAYS) {
+			viper.Set(config.KUKE_ATTACH_OVERLAYS.ViperKey, a.Overlays)
 		}
 	}
 }

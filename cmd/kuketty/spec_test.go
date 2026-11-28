@@ -313,7 +313,10 @@ func ttyFieldsCoveredByMapping(t *testing.T) {
 		"LogFile":    {},
 		"LogLevel":   {},
 		"OnInit":     {},
-		"Prompt":     {},
+		// Overlays is not stamped either: it gates kuketty's own system
+		// notices (overlaysEnabled), which sbsh draws on request.
+		"Overlays": {},
+		"Prompt":   {},
 	}
 	typ := reflect.TypeOf(v1beta1.ContainerTty{})
 	declared := make(map[string]struct{}, typ.NumField())

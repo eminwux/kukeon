@@ -30,6 +30,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
+	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
 const testSockPath = "/run/kukeon/kukeond.sock"
@@ -201,3 +202,51 @@ func TestUnixClientCancelDuringCallIsRaceFree(t *testing.T) {
 type pingDaemon struct{}
 
 func (*pingDaemon) Ping(_ *PingArgs, reply *PingReply) error { reply.Version = "test"; return nil }
+
+type stopNoticeDaemon struct{ got chan StopNotice }
+
+func (d *stopNoticeDaemon) StopCell(args *StopCellArgs, reply *StopCellReply) error {
+	d.got <- args.Notice
+	reply.Result.Stopped = true
+	return nil
+}
+
+// TestUnixClientStopCellSendsNotice pins issue #1787's restart notice: a
+// StopCell made under WithStopNotice sends it as StopCellArgs.Notice, and a
+// plain one sends none.
+func TestUnixClientStopCellSendsNotice(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "d.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	d := &stopNoticeDaemon{got: make(chan StopNotice, 2)}
+	srv := rpc.NewServer()
+	if regErr := srv.RegisterName(ServiceName, d); regErr != nil {
+		t.Fatal(regErr)
+	}
+	go func() {
+		for {
+			conn, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go srv.ServeCodec(jsonrpc.NewServerCodec(conn))
+		}
+	}()
+	for _, want := range []StopNotice{StopNoticeRestarting, ""} {
+		c := NewUnixClient(sock)
+		ctx := context.Background()
+		if want != "" {
+			ctx = WithStopNotice(ctx, want)
+		}
+		if _, err = c.StopCell(ctx, v1beta1.CellDoc{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		if got := <-d.got; got != want {
+			t.Errorf("notice sent = %q, want %q", got, want)
+		}
+	}
+}

@@ -12,7 +12,7 @@ require (
 	github.com/containernetworking/cni v1.3.1
 	github.com/creack/pty v1.1.24
 	github.com/distribution/reference v0.6.0
-	github.com/eminwux/sbsh v0.16.0
+	github.com/eminwux/sbsh v0.17.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/hinshun/vt10x v0.0.0-20220301184237-5011da428d02
 	github.com/jsimonetti/rtnetlink/v2 v2.0.1

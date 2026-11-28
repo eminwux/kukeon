@@ -115,6 +115,11 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		return bsErr
 	}
 
+	kukettyOverlays := viper.GetString(config.KUKEOND_KUKETTY_OVERLAYS.ViperKey)
+	if ovErr := apischeme.ValidateOverlays("kukettyOverlays", kukettyOverlays); ovErr != nil {
+		return ovErr
+	}
+
 	diskPressureWarnPct := viper.GetInt(config.KUKEOND_DISK_PRESSURE_WARN_PCT.ViperKey)
 	diskPressureBlockPct := viper.GetInt(config.KUKEOND_DISK_PRESSURE_BLOCK_PCT.ViperKey)
 
@@ -145,6 +150,9 @@ func runServe(cmd *cobra.Command, _ []string) error {
 			// Daemon-wide kuketty boot-screen default (issue #1786); a
 			// per-container tty.bootScreen wins.
 			KukettyBootScreen: kukettyBootScreen,
+			// Daemon-wide kuketty system-notice default (issue #1787); a
+			// per-container tty.overlays wins.
+			KukettyOverlays: kukettyOverlays,
 			// Data-volume disk-pressure observability (reconcile-loop WARN) and
 			// the CreateCell guard (issue #1035). Both are observation-only —
 			// the guard refuses new cell creation but never deletes data.

@@ -5854,6 +5854,50 @@ test("Skip the boot screen waits on the starting screen while the container sets
   expect(attaches).toBe(0);
 });
 
+// #1787: the browser's attach opts out of kuketty's overlays and shows the system notices as toasts
+// instead, for the terminals it has attached; Show system notices off turns them off.
+test("system notices show as toasts for an attached terminal, and Show system notices turns them off", async ({ page }) => {
+  const cell = "/api/realms/dev/spaces/shared/stacks/services/cells/api";
+  const shell = (attachers, extra = {}) => ({ name: "shell", state: "Ready", startTime: "2026-11-28T10:00:00Z", supervisor: { phase: "Running", terminals: [{ id: "main", attachers }] }, ...extra });
+  const status = { value: { state: "Ready", containers: [shell(["web"])] } };
+  await mock(page, async path => {
+    if (path.endsWith("/containers")) return { json: [{ id: "shell", attachable: true }] };
+    if (path === cell) return { json: { ...doc(["dev", "shared", "services", "api"]), status: status.value } };
+    if (path.endsWith("/cells") && path.includes("/dev/")) return { json: fixture(path).map(item => ({ ...item, status: status.value })) };
+  });
+  await page.routeWebSocket("**/attach", readyAttach);
+  const refresh = page.getByRole("button", { name: "Refresh" });
+  const refreshed = async () => {
+    await refresh.click();
+    await expect(refresh).toHaveAttribute("aria-busy", "false");
+  };
+  const toasts = page.getByRole("region", { name: "Notifications" });
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
+  await refreshed();
+  await expect(toasts.locator(".toast")).toHaveCount(0);
+
+  status.value = { state: "Ready", containers: [shell(["web", "cli"])] };
+  await refreshed();
+  await expect(toasts).toContainText("another client attached · 2 attached");
+  status.value = { state: "Ready", outOfSync: true, outOfSyncReason: "spec differs: image", containers: [shell(["web", "cli"])] };
+  await refreshed();
+  await expect(toasts).toContainText("config changed · OutOfSync: spec differs: image");
+  status.value = { state: "Stopped", outOfSync: true, containers: [shell([], { state: "Stopped", exitSignal: "SIGKILL" })] };
+  await refreshed();
+  await expect(toasts).toContainText("killing api…");
+
+  await page.evaluate(() => localStorage.setItem("kukeon-system-notices", "false"));
+  status.value = { state: "Ready", containers: [shell(["web"])] };
+  await page.reload();
+  await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
+  await refreshed();
+  status.value = { state: "Ready", containers: [shell(["web", "cli"])] };
+  await refreshed();
+  await page.waitForTimeout(300);
+  await expect(toasts.locator(".toast")).toHaveCount(0);
+});
+
 test("cell screen toasts stay clear of the title-row buttons, so Start follows Stop without dismissing the toast", async ({ page }) => {
   // Eight view × viewport passes take over half the default 30s on a single CPU.
   test.slow();
@@ -7430,9 +7474,9 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(settings.getByLabel("Mark unread after quiet for").locator("option:checked")).toHaveText("Off");
   await expect(settings.getByLabel("Unread check interval")).toHaveAccessibleDescription(/sidebar, the collapsed rail and the grid tile badges/);
   for (const group of ["Sidebar", "Workbench grid"]) await expect(settings.getByRole("region", { name: group, exact: true }).getByRole("combobox")).toHaveCount(0);
-  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show stopped cells in sidebar": true, "Group agents by team": true, "Show search in grid": true, "Show Group by in grid": true };
-  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show stopped cells in sidebar": "kukeon-sidebar-show-stopped", "Group agents by team": "kukeon-sidebar-group-by-team", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
-  await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(3);
+  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show system notices": true, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show stopped cells in sidebar": true, "Group agents by team": true, "Show search in grid": true, "Show Group by in grid": true };
+  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show system notices": "kukeon-system-notices", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show stopped cells in sidebar": "kukeon-sidebar-show-stopped", "Group agents by team": "kukeon-sidebar-group-by-team", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
+  await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(4);
   await expect(settings.getByRole("region", { name: "Workbench", exact: true }).getByRole("switch")).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "Cell list" }).getByRole("radio")).toHaveCount(2);
   // Show unread bytes (#1696) follows Show terminal status in sidebar.

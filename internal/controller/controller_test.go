@@ -30,6 +30,7 @@ import (
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -112,6 +113,8 @@ type fakeRunner struct {
 	EnsureCellFn              func(cell intmodel.Cell) (intmodel.Cell, error)
 	StartCellFn               func(cell intmodel.Cell) (intmodel.Cell, error)
 	StopCellFn                func(cell intmodel.Cell) (intmodel.Cell, error)
+	StopCellNotifyingFn       func(cell intmodel.Cell, notice kukettynotify.Event) (intmodel.Cell, error)
+	NotifyCellTerminalsFn     func(cell intmodel.Cell, args kukettynotify.NotifyArgs)
 	KillCellFn                func(cell intmodel.Cell) (intmodel.Cell, error)
 	DeleteCellFn              func(cell intmodel.Cell) error
 	ExistsCellRootContainerFn func(cell intmodel.Cell) (bool, error)
@@ -610,6 +613,19 @@ func (f *fakeRunner) StopCell(cell intmodel.Cell) (intmodel.Cell, error) {
 		return f.StopCellFn(cell)
 	}
 	return intmodel.Cell{}, errors.New("unexpected call to StopCell")
+}
+
+func (f *fakeRunner) StopCellNotifying(cell intmodel.Cell, notice kukettynotify.Event) (intmodel.Cell, error) {
+	if f.StopCellNotifyingFn != nil {
+		return f.StopCellNotifyingFn(cell, notice)
+	}
+	return intmodel.Cell{}, errors.New("unexpected call to StopCellNotifying")
+}
+
+func (f *fakeRunner) NotifyCellTerminals(cell intmodel.Cell, args kukettynotify.NotifyArgs) {
+	if f.NotifyCellTerminalsFn != nil {
+		f.NotifyCellTerminalsFn(cell, args)
+	}
 }
 
 func (f *fakeRunner) KillCell(cell intmodel.Cell) (intmodel.Cell, error) {

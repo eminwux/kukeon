@@ -146,6 +146,33 @@ func TestLoadAttachScreens(t *testing.T) {
 	}
 }
 
+// TestLoadAttachOverlays locks the attach.overlays values (issue #1787): on,
+// off or empty load; anything else is rejected.
+func TestLoadAttachOverlays(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		ok    bool
+	}{
+		{"on", true}, {"off", true}, {`"off"`, true}, {`""`, true}, {"maybe", false}, {"OFF", false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "kuke.yaml")
+			content := "apiVersion: v1beta1\nkind: ClientConfiguration\nspec:\n  attach:\n    overlays: " +
+				tc.value + "\n"
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(path)
+			if tc.ok && err != nil {
+				t.Fatalf("Load(): %v", err)
+			}
+			if !tc.ok && !errors.Is(err, errdefs.ErrClientConfigurationInvalid) {
+				t.Fatalf("Load() error = %v, want ErrClientConfigurationInvalid", err)
+			}
+		})
+	}
+}
+
 // TestLoadAPIVersion locks #1633: a set apiVersion must be v1beta1, and a
 // file without one still loads.
 func TestLoadAPIVersion(t *testing.T) {
@@ -287,8 +314,9 @@ func TestWriteDefaultCreatesFileWithDefaults(t *testing.T) {
 	if doc.Spec.SpaceSubnetCIDR != "10.88.0.0/16" {
 		t.Errorf("Spec.SpaceSubnetCIDR: got %q", doc.Spec.SpaceSubnetCIDR)
 	}
-	if a := doc.Spec.Attach; a == nil || a.Screens != v1beta1.AttachScreensOn || a.SkipBootScreen {
-		t.Errorf("Spec.Attach: got %+v, want screens on, skipBootScreen false", a)
+	if a := doc.Spec.Attach; a == nil || a.Screens != v1beta1.AttachScreensOn || a.SkipBootScreen ||
+		a.Overlays != v1beta1.AttachOverlaysOn {
+		t.Errorf("Spec.Attach: got %+v, want screens on, skipBootScreen false, overlays on", a)
 	}
 
 	// AC: "Header comment explains each field's purpose and default."

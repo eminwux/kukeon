@@ -5,8 +5,9 @@ import { Icon } from "@kukeon/ui";
 
 // Toasts carry transient results of user actions. They sit in a fixed overlay so a message appearing or
 // going away never reflows the page, which on cellTerminal would resize the attached PTY.
-export type ToastTone = "pending" | "success" | "warning" | "error";
-export type ToastInput = { key: string; tone: ToastTone; message: string; title?: string; link?: { href: string; label: string } };
+export type ToastTone = "pending" | "info" | "success" | "warning" | "error";
+// ttlMs dismisses a toast of any tone after that long (a success toast goes after autoDismissMs anyway).
+export type ToastInput = { key: string; tone: ToastTone; message: string; title?: string; link?: { href: string; label: string }; ttlMs?: number };
 type Toast = ToastInput & { revision: number };
 type Notifier = { notify: (toast: ToastInput) => void; dismiss: (key: string) => void };
 
@@ -24,13 +25,14 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (key: string
   const remaining = useRef(autoDismissMs);
   // Each state change restarts the countdown; hover and focus pause it without resetting. Hover counts
   // only once the pointer moves over the toast: one that appears under a resting pointer still dismisses.
-  useEffect(() => { remaining.current = autoDismissMs; }, [toast.revision]);
+  const ttl = toast.ttlMs ?? (toast.tone === "success" ? autoDismissMs : 0);
+  useEffect(() => { remaining.current = ttl; }, [toast.revision, ttl]);
   useEffect(() => {
-    if (toast.tone !== "success" || hovered || focused) return;
+    if (!ttl || hovered || focused) return;
     const started = Date.now();
     const timer = window.setTimeout(() => onDismiss(toast.key), remaining.current);
     return () => { window.clearTimeout(timer); remaining.current = Math.max(0, remaining.current - (Date.now() - started)); };
-  }, [toast.key, toast.tone, toast.revision, hovered, focused, onDismiss]);
+  }, [toast.key, ttl, toast.revision, hovered, focused, onDismiss]);
   return <div
     className={`toast ${toast.tone}`}
     data-toast={toast.key}

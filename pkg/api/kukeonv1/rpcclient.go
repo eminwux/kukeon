@@ -779,7 +779,7 @@ func (c *UnixClient) ReadContainerLog(
 
 // StopCell implements Client.
 func (c *UnixClient) StopCell(ctx context.Context, doc v1beta1.CellDoc) (StopCellResult, error) {
-	args := &StopCellArgs{Doc: doc}
+	args := &StopCellArgs{Doc: doc, Notice: StopNoticeFrom(ctx)}
 	reply := &StopCellReply{}
 	if err := c.call(ctx, MethodStopCell, args, reply); err != nil {
 		return StopCellResult{}, err

@@ -30,13 +30,14 @@ import (
 type restartClient struct {
 	kukeonv1.FakeClient
 
-	state     v1beta1.CellState
-	exists    bool
-	getErr    error
-	stopErr   error
-	startErr  error
-	calls     []string
-	resultDoc v1beta1.CellDoc
+	state      v1beta1.CellState
+	exists     bool
+	getErr     error
+	stopErr    error
+	startErr   error
+	calls      []string
+	resultDoc  v1beta1.CellDoc
+	stopNotice kukeonv1.StopNotice
 }
 
 func (c *restartClient) GetCell(_ context.Context, _ v1beta1.CellDoc) (kukeonv1.GetCellResult, error) {
@@ -47,8 +48,9 @@ func (c *restartClient) GetCell(_ context.Context, _ v1beta1.CellDoc) (kukeonv1.
 	}, c.getErr
 }
 
-func (c *restartClient) StopCell(_ context.Context, _ v1beta1.CellDoc) (kukeonv1.StopCellResult, error) {
+func (c *restartClient) StopCell(ctx context.Context, _ v1beta1.CellDoc) (kukeonv1.StopCellResult, error) {
 	c.calls = append(c.calls, "stop")
+	c.stopNotice = kukeonv1.StopNoticeFrom(ctx)
 	return kukeonv1.StopCellResult{}, c.stopErr
 }
 
@@ -137,5 +139,16 @@ func TestRestartMissingCellIsNotFound(t *testing.T) {
 	}
 	if len(client.calls) != 1 || client.calls[0] != "get" {
 		t.Fatalf("calls = %v, want only get", client.calls)
+	}
+}
+
+// Restart's stop asks the daemon for the "restarting" notice (issue #1787).
+func TestRestartStopCarriesRestartingNotice(t *testing.T) {
+	client := &restartClient{state: v1beta1.CellStateReady, exists: true}
+	if _, err := Restart(context.Background(), client, v1beta1.CellDoc{}); err != nil {
+		t.Fatal(err)
+	}
+	if client.stopNotice != kukeonv1.StopNoticeRestarting {
+		t.Fatalf("stop notice = %q, want %q", client.stopNotice, kukeonv1.StopNoticeRestarting)
 	}
 }

@@ -67,6 +67,13 @@ type Screens struct {
 	pack     *termanim.Pack
 }
 
+// OverlaysDisabled reports whether attach.overlays (KUKE_ATTACH_OVERLAYS) is
+// off: kuke attach and kuke run then pass attach.Options.DisableOverlays, and
+// kuketty sends the session no system notices (issue #1787).
+func OverlaysDisabled() bool {
+	return strings.EqualFold(viper.GetString(config.KUKE_ATTACH_OVERLAYS.ViperKey), v1beta1.AttachOverlaysOff)
+}
+
 // ScreensFromCmd resolves the screens for cmd: on unless cmd has
 // --no-screens set, attach.screens (KUKE_ATTACH_SCREENS) is off, stdin or
 // stdout is not a terminal, or TERM is dumb. A command without the flag

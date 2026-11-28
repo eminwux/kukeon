@@ -94,6 +94,8 @@ const (
 // defaulting of its own. Spec.Tty.BootScreen is deliberately not mapped: it
 // decides whether kuketty serves its boot terminal before this one
 // (bootScreenEnabled, issue #1786), not anything about this terminal.
+// Spec.Tty.Overlays is not mapped either: it gates kuketty's own system
+// notices (overlaysEnabled, issue #1787), which sbsh draws on request.
 func buildTerminalSpec(
 	ctx context.Context,
 	logger *slog.Logger,

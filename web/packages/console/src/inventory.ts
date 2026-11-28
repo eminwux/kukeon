@@ -11,7 +11,8 @@ export type RuntimeStatus = {
   createdAt?: string; updatedAt?: string; startTime?: string; finishTime?: string; restartTime?: string;
   containers?: RuntimeStatus[]; repos?: SetupStatus[]; stages?: SetupStatus[];
   // A container's terminal supervisor (#1711): its phase tells setup from the workload (#1786).
-  supervisor?: { phase?: string; current?: string; exit?: { code: number } };
+  // terminals lists who is attached to each of its terminals (#1787).
+  supervisor?: { phase?: string; current?: string; exit?: { code: number }; terminals?: { id: string; attachers?: string[] }[] };
 };
 export type Doc = { metadata: { name: string; labels?: Record<string, string>; annotations?: Record<string, string>; realm?: string; space?: string; stack?: string }; status?: RuntimeStatus; apiVersion?: string; kind?: string; [key: string]: unknown };
 export type Row = { doc: Doc; scope: string[] };

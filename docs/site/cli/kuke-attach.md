@@ -63,6 +63,38 @@ spec:
 
 The colors follow the terminal: 24-bit when `COLORTERM` is `truecolor` or `24bit`, 256 colors when `TERM` names `256color`, 16 colors otherwise, and none when `NO_COLOR` is set.
 
+## System notices
+
+While you are attached, kuketty draws system notices over the session. They reach every client attached to the container, whether it attached with `kuke attach`, `kuke run` or `--host ssh://`:
+
+| Event                                                       | Notice                                                                                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Another client attaches                                     | Toast `another client attached · N attached` for 4 s, on every client except the new one                                                |
+| A client detaches                                           | Toast `a client detached · N attached` for 4 s, on the clients still attached                                                           |
+| `kuke stop`, `kuke kill` or `kuke restart` runs on the cell | The `stopping` screen for at most 1 s, ending on `stopping <cell>…`, `killing <cell>…` or `restarting <cell>…`, before the session ends |
+| The cell becomes OutOfSync                                  | Toast `config changed · OutOfSync: <reason>` for 6 s, once per change                                                                   |
+
+Toasts are drawn in the top-right corner over the workload's output. Your keystrokes still reach the workload, and `^]^]` still detaches. While the `stopping` screen is up, keystrokes are dropped. Afterwards the screen is redrawn as it was. The notices are never written to the workload's terminal, so `kuke log`, the recording and the terminal's screenshot never contain them. While the container's setup runs and the boot screen is up, there are no notices.
+
+`kuke stop`, `kuke kill` and `kuke restart` wait for the `stopping` screen for at most 1.5 s, and only when a client is attached. A container with nobody attached costs nothing. They never fail because a notice could not be shown, for example when the container's kuketty predates the notices.
+
+Turn the notices off:
+
+- for your own sessions: `spec.attach.overlays: off` in the client configuration, or `KUKE_ATTACH_OVERLAYS=off`. The terminal then sends your client no overlay bytes, and the other clients still get theirs;
+- for one container: `spec.containers[].tty.overlays: off` ([ContainerTty](../manifests/container.md#containertty));
+- for the whole daemon: `kukettyOverlays: off` in the ServerConfiguration (`KUKEOND_KUKETTY_OVERLAYS`, `--kuketty-overlays`). The container's value wins.
+
+```yaml
+# ~/.kuke/kuke.yaml
+apiVersion: v1beta1
+kind: ClientConfiguration
+spec:
+  attach:
+    overlays: "off" # on | off
+```
+
+The web UI never receives overlay bytes. It shows the same notices as its own toasts (see `systemNotices` in its settings).
+
 ## Detaching
 
 Press `^]^]` (two consecutive `Ctrl-]` keystrokes) to detach cleanly. The cell keeps running and you can re-attach later with the same command.

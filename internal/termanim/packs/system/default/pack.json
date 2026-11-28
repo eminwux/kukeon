@@ -2,7 +2,7 @@
   "layer": "system",
   "name": "default",
   "mark": "kukeon",
-  "scenes": ["boot", "failed"],
+  "scenes": ["boot", "failed", "stopping"],
   "palette": {
     "primary": { "rgb": "#3b82f6", "basic": 12 },
     "accent": { "rgb": "#22d3ee", "basic": 14 },

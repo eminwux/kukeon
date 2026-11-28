@@ -28,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/controller/apply"
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -748,7 +749,7 @@ func persistCellOutOfSync(
 		return false, nil
 	}
 
-	written := false
+	written, becameOutOfSync := false, false
 	err := r.PatchCellMetadata(cell, func(fresh *intmodel.Cell) bool {
 		if fresh.Metadata.Generation != cell.Metadata.Generation ||
 			!maps.Equal(fresh.Metadata.Annotations, cell.Metadata.Annotations) {
@@ -773,6 +774,7 @@ func persistCellOutOfSync(
 			}
 			fresh.Metadata.Annotations = annotations
 		}
+		becameOutOfSync = !fresh.Status.OutOfSync && desired.OutOfSync
 		fresh.Status.OutOfSync = desired.OutOfSync
 		fresh.Status.OutOfSyncReason = desired.Reason
 		fresh.Status.OutOfSyncError = desired.Err
@@ -784,6 +786,15 @@ func persistCellOutOfSync(
 	}
 	if err != nil {
 		return false, fmt.Errorf("persist OutOfSync status: %w", err)
+	}
+	if becameOutOfSync {
+		// Tell the attached clients once, on the false → true change the
+		// write above recorded (issue #1787). Later ticks find the cell
+		// already OutOfSync and stay quiet. The notice runs on its own
+		// goroutine so the reconcile tick never waits on a kuketty.
+		go r.NotifyCellTerminals(cell, kukettynotify.NotifyArgs{
+			Event: kukettynotify.EventOutOfSync, Reason: desired.Reason,
+		})
 	}
 	return written, nil
 }

@@ -99,6 +99,10 @@ func TestAttachBridge(t *testing.T) {
 			if opts.SocketPath != "/daemon/resolved" {
 				return errors.New("wrong socket")
 			}
+			// The browser shows notices as HTML toasts (issue #1787).
+			if !opts.DisableOverlays {
+				return errors.New("web attach did not opt out of overlays")
+			}
 			state, err := term.MakeRaw(int(opts.Stdin.Fd()))
 			if err != nil {
 				return err

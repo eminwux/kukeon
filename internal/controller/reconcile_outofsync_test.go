@@ -32,12 +32,14 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -833,5 +835,56 @@ func TestReconcileCells_OutOfSync_TargetScopedCellStaysSynced(t *testing.T) {
 	}
 	if res.CellsErrored != 0 || len(res.Errors) != 0 {
 		t.Errorf("synced pass surfaced errors: %+v", res)
+	}
+}
+
+// TestReconcileCells_OutOfSync_NotifiesOncePerChange pins issue #1787's
+// OutOfSync notice: the tick that flips a cell from Synced to OutOfSync asks
+// the runner to notify its attached terminals once, with the reason; a later
+// tick that finds the cell already OutOfSync, even with a new reason, says
+// nothing.
+func TestReconcileCells_OutOfSync_NotifiesOncePerChange(t *testing.T) {
+	live := materializeSampleCell(t)
+	live.Spec.Containers[0].Image = "drifted-image:v2"
+
+	notices := make(chan kukettynotify.NotifyArgs, 4)
+	newMock := func() *fakeRunner {
+		mock := stubLineageRunner(
+			func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+				return configCarrier(t, sampleConfig()), nil
+			},
+			func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+				return blueprintCarrier(t, sampleReferencedBlueprint()), nil
+			},
+			nil,
+		)
+		mock.NotifyCellTerminalsFn = func(_ intmodel.Cell, args kukettynotify.NotifyArgs) { notices <- args }
+		return mock
+	}
+
+	_, captured := runOutOfSyncHarness(t, live, newMock())
+	if captured == nil || !captured.Status.OutOfSync {
+		t.Fatalf("first tick did not persist OutOfSync: %+v", captured)
+	}
+	select {
+	case got := <-notices:
+		if got.Event != kukettynotify.EventOutOfSync || got.Reason != captured.Status.OutOfSyncReason {
+			t.Errorf("notice %+v, want outOfSync with reason %q", got, captured.Status.OutOfSyncReason)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the false → true change sent no notice")
+	}
+
+	// Later ticks: already OutOfSync, once with the same reason and once with
+	// a stale one the tick rewrites.
+	for _, reason := range []string{captured.Status.OutOfSyncReason, "lineage Config deleted"} {
+		again := *captured
+		again.Status.OutOfSyncReason = reason
+		runOutOfSyncHarness(t, again, newMock())
+	}
+	select {
+	case got := <-notices:
+		t.Errorf("a later tick sent another notice: %+v", got)
+	case <-time.After(200 * time.Millisecond):
 	}
 }

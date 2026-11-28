@@ -184,9 +184,10 @@ func runAttachLoop(
 	session := func(ctx context.Context) error {
 		return runWithPingRetry(ctx, func(ctx context.Context) (string, error) {
 			opts := attach.Options{
-				Stdin:  os.Stdin,
-				Stdout: os.Stdout,
-				Stderr: os.Stderr,
+				Stdin:           os.Stdin,
+				Stdout:          os.Stdout,
+				Stderr:          os.Stderr,
+				DisableOverlays: kukeshared.OverlaysDisabled(),
 			}
 			if err := dialer.Prepare(ctx, &opts); err != nil {
 				return "", wrapAttachGateError(err, container, doc.Metadata.Name)

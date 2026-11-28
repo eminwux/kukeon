@@ -681,6 +681,7 @@ func convertContainerTtyToInternal(in *ext.ContainerTty) *intmodel.ContainerTty 
 		LogFile:    in.LogFile,
 		LogLevel:   in.LogLevel,
 		BootScreen: in.BootScreen,
+		Overlays:   in.Overlays,
 	}
 	if len(in.OnInit) > 0 {
 		out.OnInit = make([]intmodel.TtyStage, len(in.OnInit))
@@ -702,6 +703,7 @@ func buildContainerTtyExternalFromInternal(in *intmodel.ContainerTty) *ext.Conta
 		LogFile:    in.LogFile,
 		LogLevel:   in.LogLevel,
 		BootScreen: in.BootScreen,
+		Overlays:   in.Overlays,
 	}
 	if len(in.OnInit) > 0 {
 		out.OnInit = make([]ext.TtyStage, len(in.OnInit))
@@ -755,6 +757,9 @@ func validateContainerTty(spec ext.ContainerSpec) error {
 		return fmt.Errorf("container %q: %w", spec.ID, err)
 	}
 	if err := ValidateBootScreen("tty.bootScreen", spec.Tty.BootScreen); err != nil {
+		return fmt.Errorf("container %q: %w", spec.ID, err)
+	}
+	if err := ValidateOverlays("tty.overlays", spec.Tty.Overlays); err != nil {
 		return fmt.Errorf("container %q: %w", spec.ID, err)
 	}
 	for i, s := range spec.Tty.OnInit {
@@ -988,6 +993,17 @@ func ValidateBootScreen(field, value string) error {
 		return nil
 	}
 	return fmt.Errorf("%s %q: must be %q or %q", field, value, ext.BootScreenOn, ext.BootScreenOff)
+}
+
+// ValidateOverlays accepts the empty string (inherit, or on for the
+// daemon-wide default) or one of "on" and "off". field names the setting in
+// the error: tty.overlays or kukettyOverlays. Issue #1787.
+func ValidateOverlays(field, value string) error {
+	switch value {
+	case "", ext.OverlaysOn, ext.OverlaysOff:
+		return nil
+	}
+	return fmt.Errorf("%s %q: must be %q or %q", field, value, ext.OverlaysOn, ext.OverlaysOff)
 }
 
 // validateTtyStageRunOn accepts the empty string (treated as "start"

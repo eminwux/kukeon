@@ -604,6 +604,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .toast-dismiss:hover, .toast-dismiss:focus-visible { color: var(--text); background: var(--hover); }
 .toast.pending { border-left-color: var(--status-pending); }
 .toast.pending .toast-icon { color: var(--status-pending); animation: toast-pulse 1.2s ease-in-out infinite; }
+.toast.info { border-left-color: var(--accent); }
+.toast.info .toast-icon { color: var(--accent); }
 .toast.success { border-left-color: var(--status-ok); }
 .toast.success .toast-icon { color: var(--status-ok); }
 .toast.warning { border-left-color: var(--status-warning); }

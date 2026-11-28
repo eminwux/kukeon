@@ -42,6 +42,7 @@ const (
 	SceneFailed   = "failed"
 	SceneStarting = "starting"
 	SceneExit     = "exit"
+	SceneStopping = "stopping"
 )
 
 // DefaultPack is the name of the pack each layer ships.

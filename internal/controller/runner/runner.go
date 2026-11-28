@@ -25,6 +25,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/netpolicy"
 	"github.com/eminwux/kukeon/internal/util/diskpressure"
@@ -103,6 +104,12 @@ type Runner interface {
 	EnsureCell(cell intmodel.Cell) (intmodel.Cell, error)
 	StartCell(cell intmodel.Cell) (intmodel.Cell, error)
 	StopCell(cell intmodel.Cell) (intmodel.Cell, error)
+	// StopCellNotifying is StopCell announcing notice to attached clients
+	// (restart's stop shows "restarting"). Issue #1787.
+	StopCellNotifying(cell intmodel.Cell, notice kukettynotify.Event) (intmodel.Cell, error)
+	// NotifyCellTerminals shows a system notice to the clients attached to
+	// the cell's terminals, within kukettynotify.Timeout. Issue #1787.
+	NotifyCellTerminals(cell intmodel.Cell, args kukettynotify.NotifyArgs)
 	StartContainer(cell intmodel.Cell, containerID string) (intmodel.Cell, error)
 	StopContainer(cell intmodel.Cell, containerID string) error
 	KillCell(cell intmodel.Cell) (intmodel.Cell, error)
@@ -424,6 +431,10 @@ type Exec struct {
 	// regress #131's collision-on-10.88.0.1 bug.
 	subnetAllocator *cni.SubnetAllocator
 
+	// notifyTerminal calls Kukeon.Notify on a kuketty control socket (issue
+	// #1787). nil uses kukettynotify.Notify; tests inject a fake.
+	notifyTerminal terminalNotifier
+
 	// netPolicy applies and removes space egress policies on the host
 	// firewall. nil behaves as a NoopEnforcer so unit tests and read-only
 	// clients never touch iptables.
@@ -515,6 +526,10 @@ type Options struct {
 	// screen ("on" or "off"), threaded down from controller.Options into
 	// resolveTtyBootScreen. Empty means "on". Issue #1786.
 	KukettyBootScreen string
+	// KukettyOverlays is the daemon-wide default of kuketty's system notices
+	// ("on" or "off"), threaded down from controller.Options into
+	// resolveTtyOverlays. Empty means "on". Issue #1787.
+	KukettyOverlays string
 	// DiskPressureBlockPercent, when > 0, is the data-volume usage percentage
 	// at or above which CreateCell refuses to provision a new cell — failing
 	// fast with errdefs.ErrDiskPressure instead of creating a snapshot that
