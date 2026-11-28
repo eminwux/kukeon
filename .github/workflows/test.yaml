@@ -714,9 +714,9 @@ jobs:
           test -x /usr/local/bin/kukepause
           /usr/local/bin/kuke version
 
-  # Negative path: minimal container with no containerd installed, which is
-  # why this check keeps a job of its own. The script
-  # must report which prereq is missing, print a distro-aware hint, and exit
+  # Negative path: minimal container with no containerd or iptables
+  # installed, which is why this check keeps a job of its own. The script
+  # must report every prereq that is missing, print a distro-aware hint, and exit
   # non-zero. Validates AC: "On a fresh host without containerd, the script
   # exits with a distro-aware install hint and non-zero status."
   installer-no-containerd:
@@ -746,6 +746,12 @@ jobs:
           # missing" output would defeat the AC.
           if ! echo "$out" | grep -q 'containerd'; then
             echo "::error::expected the failure message to reference containerd"
+            exit 1
+          fi
+          # The image has no iptables either: the same run must report it
+          # next to containerd (issue #1822).
+          if ! echo "$out" | grep -q 'iptables not found'; then
+            echo "::error::expected the same run to report the missing iptables"
             exit 1
           fi
           # No files should be touched on the prereq-failure path.

@@ -10,7 +10,10 @@
 #   - KUKE_SKIP_WEB_UI=1 installs no unit, and a systemd-less host skips it;
 #   - a failed `kuke team init` (a stub that fails, or a host without git)
 #     prints the ✗ line with the reason and the retry command, and the
-#     installer exits 3; KUKE_SKIP_TEAM_INIT=1 exits 0.
+#     installer exits 3; KUKE_SKIP_TEAM_INIT=1 exits 0;
+#   - the prerequisite pass fails on a host without iptables (with an install
+#     hint), only warns on a host without git, and reports containerd and
+#     iptables together when both are missing (issue #1822).
 #
 # It sources install.sh with KUKE_INSTALL_LIB=1, which defines the installer's
 # functions without running it, and calls them with stubs for `kuke`,
@@ -190,6 +193,57 @@ else
     flunk "a host without systemd gets no unit" "$out"
 fi
 expect_text "a host without systemd is told so" "$out" "systemd not detected"
+
+# --- Prerequisites: iptables and git -------------------------------------------
+# The private PATH has no iptables or git, and IPTABLES_SBIN_DIRS points the
+# sbin fallback at the case's own directory, so the host's /usr/sbin/iptables
+# is never found by accident.
+prereq_counts='printf "rc=%s PREREQ_FAILURES=%s\n" "$rc" "$PREREQ_FAILURES"'
+
+new_case iptables-absent
+hint="$(in_installer 'install_hint iptables')"
+out="$(in_installer "IPTABLES_SBIN_DIRS='${CASE_DIR}/sbin'; rc=0; check_iptables || rc=\$?; $prereq_counts")"
+expect_text "a host without iptables fails the iptables check" "$out" "✗ iptables not found"
+expect_line "a host without iptables gets the install hint" "$out" "$hint"
+expect_line "a host without iptables counts one prereq failure" "$out" "rc=1 PREREQ_FAILURES=1"
+
+new_case iptables-on-path
+stub "$CASE_BIN" iptables 'exit 0'
+out="$(in_installer "IPTABLES_SBIN_DIRS='${CASE_DIR}/sbin'; rc=0; check_iptables || rc=\$?; $prereq_counts")"
+expect_text "iptables on PATH passes the iptables check" "$out" "✓ iptables found (${CASE_BIN}/iptables)"
+expect_line "iptables on PATH counts no prereq failure" "$out" "rc=0 PREREQ_FAILURES=0"
+
+# Debian keeps /usr/sbin off a non-root user's PATH; `kuke init` runs under
+# sudo, which has it.
+new_case iptables-in-sbin
+mkdir -p "${CASE_DIR}/sbin"
+stub "${CASE_DIR}/sbin" iptables 'exit 0'
+out="$(in_installer "IPTABLES_SBIN_DIRS='${CASE_DIR}/sbin'; rc=0; check_iptables || rc=\$?; $prereq_counts")"
+expect_text "iptables in an sbin directory off PATH passes the iptables check" "$out" "✓ iptables found (${CASE_DIR}/sbin/iptables)"
+expect_line "iptables in an sbin directory counts no prereq failure" "$out" "rc=0 PREREQ_FAILURES=0"
+
+new_case git-absent
+hint="$(in_installer 'install_hint git')"
+out="$(in_installer "rc=0; check_git || rc=\$?; $prereq_counts")"
+expect_text "a host without git gets a warning" "$out" "! git not found on PATH"
+expect_text "the git warning says kuke team init will be skipped" "$out" "kuke team init\` will be skipped"
+expect_line "a host without git gets the install hint" "$out" "$hint"
+expect_line "a host without git counts no prereq failure" "$out" "rc=0 PREREQ_FAILURES=0"
+
+new_case git-on-path
+stub "$CASE_BIN" git 'exit 0'
+out="$(in_installer "rc=0; check_git || rc=\$?; $prereq_counts")"
+expect_text "git on PATH passes the git check" "$out" "✓ git found (${CASE_BIN}/git)"
+
+new_case containerd-and-iptables-absent
+set +e
+out="$(in_installer "CONTAINERD_SOCK='${CASE_DIR}/containerd.sock'; IPTABLES_SBIN_DIRS='${CASE_DIR}/sbin'; run_prereqs")"
+rc=$?
+set -e
+expect_status "missing containerd and iptables exit 1" "$rc" 1
+expect_text "missing containerd is reported" "$out" "✗ containerd socket not found at ${CASE_DIR}/containerd.sock"
+expect_text "missing iptables is reported in the same run" "$out" "✗ iptables not found"
+expect_text "the git check still runs after the failures" "$out" "git not found on PATH"
 
 # --- The team step and the exit status ----------------------------------------
 # finish needs a version for its banner and a `kuke` for the web UI login
