@@ -4878,6 +4878,8 @@ test("Identities searches the rows by name, pages more than 25, and bulk-deletes
 
 // #1805 Part 2: the page of one identity, opened from its name in the list and built from the row the list
 // computes: its fields, roles, the defaults naming it, its Configs in pages of 25, and the row actions.
+// Escapes every RegExp metacharacter, backslash included, so a URL matches literally.
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const identityHref = (connector, kind, parts) => `#/identities/${connector}/${kind}?identity=${encodeURIComponent(JSON.stringify(parts))}`;
 test("an identity page shows a Secret's fields, roles and Configs in pages of 25, and rotates and deletes it", async ({ page }) => {
   const world = await mockConnectors(page);
@@ -4889,7 +4891,7 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   await page.goto(`${server.url}#/identities`);
   const table = page.getByRole("table", { name: "Identities", exact: true });
   await table.getByRole("link", { name: "example-default", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${identityHref("example-token", "identity", ["dev", "example-default"]).replace(/[?[\]]/g, "\\$&")}$`));
+  await expect(page).toHaveURL(new RegExp(`${escapeRegExp(identityHref("example-token", "identity", ["dev", "example-default"]))}$`));
   await expect(page.locator(".page-heading h1")).toHaveText("example-default");
   await expect(page.locator(".page-heading .page-context")).toHaveText("Example");
   await expect(page.getByRole("navigation", { name: "Resource scope" }).getByRole("link", { name: "Identities" })).toHaveAttribute("href", "#/identities");
@@ -4967,7 +4969,7 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   // A login identity not created yet: listed, linked, and its page says so, with nothing to delete.
   await page.goto(`${server.url}#/identities?connector=demo`);
   await table.getByRole("link", { name: "solo-state", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${identityHref("demo", "login", ["dev", "solo-state"]).replace(/[?[\]]/g, "\\$&")}$`));
+  await expect(page).toHaveURL(new RegExp(`${escapeRegExp(identityHref("demo", "login", ["dev", "solo-state"]))}$`));
   const solo = page.getByRole("region", { name: "Demo login identity solo-state — dev" });
   await expect(solo.locator(".panel-heading .badge")).toHaveText(["Not created yet"]);
   await expect(solo).toContainText("Not created yet: Log in");
