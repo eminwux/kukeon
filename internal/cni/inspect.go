@@ -26,7 +26,7 @@ import (
 // Subnet sources reported by InspectSpaceNetwork.
 const (
 	// SubnetSourceAllocator: the subnet is persisted in the space's
-	// allocator state file (network.json).
+	// allocator state file (_network.json).
 	SubnetSourceAllocator = "allocator"
 	// SubnetSourceConflist: a legacy space created before the allocator; the
 	// subnet is read from the conflist's IPAM range and no state file exists.

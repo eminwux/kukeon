@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
 
@@ -33,29 +32,9 @@ import (
 // can no longer be written by the non-root cells that mount it.
 const volumeGroupRWX os.FileMode = 0o070
 
-// volumeScopeDepth is how many scope levels can own a volumes/ dir:
+// volumeScopeDepth is how many scope levels can own a _volumes/ dir:
 // realm, space, and stack (volumes are never cell-scoped).
 const volumeScopeDepth = 3
-
-// reservedScopeSubdir reports whether name is a per-scope resource subdir
-// rather than a child scope. Mirrors the runner's reservedScopeSubdirs
-// (internal/controller/runner/scope_children.go), which is unexported.
-func reservedScopeSubdir(name string) bool {
-	switch name {
-	case consts.KukeonSecretsSubdir,
-		consts.KukeonBlueprintsSubdir,
-		consts.KukeonConfigsSubdir,
-		consts.KukeonConfigStatusSubdir,
-		consts.KukeonVolumesSubdir,
-		consts.KukeonVolumeMetaSubdir,
-		consts.KukeonHealthReportsSubdir,
-		consts.KukeonTeamsSubdir,
-		consts.KukeonTeamDefaultsSubdir,
-		consts.KukeonSourcesSubdir:
-		return true
-	}
-	return false
-}
 
 // checkStateVolumePerms walks every <RunPath>/data/<realm>/[<space>/[<stack>/]]
 // volumes/<name> directory and WARNs on any that is missing group rwx
@@ -91,7 +70,7 @@ func checkStateVolumePerms(rc *runCtx) Result {
 		var next []string
 		for _, scope := range scopes {
 			if level > 0 {
-				c, b, e := inspectVolumesDir(filepath.Join(scope, consts.KukeonVolumesSubdir))
+				c, b, e := inspectVolumesDir(fs.ScopeVolumesDir(scope))
 				checked += c
 				bad = append(bad, b...)
 				errs = append(errs, e...)
@@ -130,7 +109,8 @@ func checkStateVolumePerms(rc *runCtx) Result {
 }
 
 // childScopes returns the child-scope directories directly under dir,
-// skipping per-scope resource subdirs. A missing dir yields no children.
+// skipping kukeon's own entries (fs.IsChildScope). A missing dir yields no
+// children.
 func childScopes(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -141,7 +121,7 @@ func childScopes(dir string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if !e.IsDir() || reservedScopeSubdir(e.Name()) {
+		if !fs.IsChildScope(e) {
 			continue
 		}
 		out = append(out, filepath.Join(dir, e.Name()))

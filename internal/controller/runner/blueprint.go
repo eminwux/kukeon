@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -39,7 +38,7 @@ const blueprintsDirMode os.FileMode = 0o755
 const blueprintFileMode os.FileMode = 0o644
 
 // WriteBlueprint persists a CellBlueprint's serialized document to
-// <RunPath>/data/<scope>/blueprints/<name>, root-owned and world-readable
+// <RunPath>/data/<scope>/_blueprints/<name>.yaml, root-owned and world-readable
 // (issue #620). The document is written atomically via a temp file + rename so
 // a reader never observes a partially-written blueprint. Returns whether the
 // file was newly created (vs. overwritten). The caller (ReconcileBlueprint) is
@@ -164,8 +163,9 @@ func (r *Exec) collectBlueprintSubtree(out *[]intmodel.CellBlueprint, realm, spa
 }
 
 // collectBlueprintsInScope appends the metadata of every CellBlueprint stored
-// directly at the given scope (realm, space, stack). The in-flight
-// ".blueprint-*.tmp" temp files WriteBlueprint creates are skipped so a
+// directly at the given scope (realm, space, stack). Each document is stored as
+// <name>.yaml (fs.DocumentFileName); any other file, such as the in-flight
+// ".blueprint-*.tmp" temp files WriteBlueprint creates, is skipped so a
 // concurrent apply never surfaces a half-written name. Each carrier's
 // Metadata.Labels is populated by parsing the document's `metadata.labels`
 // (issue #1027) — `kukeon.io/team=<team>` is the prune-apply discriminator,
@@ -185,8 +185,8 @@ func (r *Exec) collectBlueprintsInScope(out *[]intmodel.CellBlueprint, realm, sp
 		if entry.IsDir() {
 			continue
 		}
-		name := entry.Name()
-		if strings.HasPrefix(name, ".blueprint-") && strings.HasSuffix(name, ".tmp") {
+		name, ok := fs.DocumentName(entry.Name())
+		if !ok {
 			continue
 		}
 		labels := r.readLabelsFromDoc(fs.BlueprintPath(r.opts.RunPath, realm, space, stack, name))

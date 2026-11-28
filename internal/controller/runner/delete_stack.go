@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
@@ -116,7 +115,7 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 	}
 
 	// Refuse to remove the stack while cell subdirectories survive under the
-	// stack metadata dir. ListCells silently skips a cell whose metadata.json
+	// stack metadata dir. ListCells silently skips a cell whose _metadata.json
 	// is missing or unreadable (controller/runner/get.go), so the cascade
 	// loop in controller.deleteStackCascade can complete with zero handled
 	// cells while a partial cell subdir remains on disk. Removing the
@@ -156,7 +155,7 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 
 	// Remove the now-residue-free stack metadata directory. metadata.DeleteMetadata
 	// above removes the dir when empty, so this typically no-ops; surface any
-	// error so the half-deleted state (metadata.json gone, dir surviving)
+	// error so the half-deleted state (_metadata.json gone, dir surviving)
 	// reported in issue #905 can never again be silently swallowed. The
 	// reclaim honors stack-scoped volumes' reclaimPolicy (#1237): default-policy
 	// volumes go with the stack, a Retain volume survives at its coordinates.
@@ -167,11 +166,10 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 	return nil
 }
 
-// scanStackDirCellResidue returns the names of any subdirectories under
-// stackDir that look like surviving cell directories — anything that isn't
-// one of the reserved scope-bound subdirs (secrets/blueprints/configs/
-// config-status/volumes/volume-meta, see reservedScopeSubdirs) and isn't the
-// stack's own metadata.json or its lock sidecar. The names are sorted for
+// scanStackDirCellResidue returns the names of any entries under stackDir
+// that look like surviving cells — anything that isn't one of the stack's
+// own kukeon entries (its metadata file and lock sidecar, its per-scope
+// resource directories; see fs.IsKukeonEntry). The names are sorted for
 // stable error messages. A missing stackDir returns nil, nil.
 func scanStackDirCellResidue(stackDir string) ([]string, error) {
 	entries, err := os.ReadDir(stackDir)
@@ -181,18 +179,12 @@ func scanStackDirCellResidue(stackDir string) ([]string, error) {
 		}
 		return nil, err
 	}
-	metaFile := consts.KukeonMetadataFile
-	metaLock := metaFile + metadata.LockFileSuffix
 	var residue []string
 	for _, entry := range entries {
-		name := entry.Name()
-		if name == metaFile || name == metaLock {
+		if fs.IsKukeonEntry(entry.Name()) {
 			continue
 		}
-		if _, reserved := reservedScopeSubdirs[name]; reserved {
-			continue
-		}
-		residue = append(residue, name)
+		residue = append(residue, entry.Name())
 	}
 	sort.Strings(residue)
 	return residue, nil

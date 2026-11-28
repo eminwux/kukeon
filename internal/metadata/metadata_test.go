@@ -18,12 +18,14 @@ package metadata_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 )
 
@@ -100,5 +102,38 @@ func TestWriteMetadata_ChmodIsIdempotent_OnReuse(t *testing.T) {
 	}
 	if info.Mode()&os.ModeSetgid == 0 {
 		t.Errorf("setgid bit missing after self-heal: mode %v", info.Mode())
+	}
+}
+
+// TestWriteMetadata_RefusesDotDotElement locks the inline guard in the atomic
+// writer: a target path with a ".." element is refused with
+// ErrPathEscapesScope and nothing is written, while a name that only contains
+// two dots (as t.TempDir names for "/.." subtests do) is written as usual.
+func TestWriteMetadata_RefusesDotDotElement(t *testing.T) {
+	tmp := t.TempDir()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	doc := struct {
+		APIVersion string `json:"apiVersion"`
+	}{APIVersion: "v1beta1"}
+
+	refused := tmp + "/a/../b/_metadata.json"
+	err := metadata.WriteMetadataNoLock(context.Background(), logger, doc, refused)
+	if !errors.Is(err, errdefs.ErrPathEscapesScope) {
+		t.Fatalf("WriteMetadataNoLock(%q) = %v, want ErrPathEscapesScope", refused, err)
+	}
+	entries, readErr := os.ReadDir(filepath.Join(tmp, "b"))
+	if readErr != nil && !os.IsNotExist(readErr) {
+		t.Fatalf("read %q: %v", filepath.Join(tmp, "b"), readErr)
+	}
+	for _, e := range entries {
+		t.Errorf("unexpected entry %q written under the refused path's parent", e.Name())
+	}
+
+	accepted := filepath.Join(tmp, "a..b", "_metadata.json")
+	if writeErr := metadata.WriteMetadataNoLock(context.Background(), logger, doc, accepted); writeErr != nil {
+		t.Fatalf("WriteMetadataNoLock(%q) = %v, want nil", accepted, writeErr)
+	}
+	if _, statErr := os.Stat(accepted); statErr != nil {
+		t.Fatalf("stat %q: %v", accepted, statErr)
 	}
 }

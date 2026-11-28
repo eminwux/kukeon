@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 )
@@ -34,6 +35,10 @@ import (
 // no-world-access keeps the host-side path reachable for kukeon-group
 // operators without exposing it to anyone else.
 const metadataDirMode os.FileMode = os.ModeSetgid | 0o0750
+
+// dotDotElement matches a ".." element of a slash-separated path, and not a
+// name that merely contains two dots.
+var dotDotElement = regexp.MustCompile(`(^|/)\.\.(/|$)`)
 
 func existsFilePath(filepath string) bool {
 	_, err := os.Stat(filepath)
@@ -117,10 +122,21 @@ func writeMetadataFile(ctx context.Context, logger *slog.Logger, metadata any, f
 }
 
 // atomicWriteFile writes to a temp file in the same dir, fsyncs, then renames.
+// The temp file is named after the target (<file>.*.tmp): in a scope directory
+// it then starts with "_" like the metadata file, so a walker never reads it as
+// a child scope (issue #1720).
+//
+// Every caller builds file under the run path from validated scope names, none
+// of which can be "..". A path with a ".." element is refused anyway, inline so
+// the check dominates the temp and target paths, both for defense in depth and
+// for static path-injection analysis (CodeQL go/path-injection).
 func atomicWriteFile(_ context.Context, _ *slog.Logger, file string, data []byte, mode os.FileMode) error {
+	if dotDotElement.MatchString(file) {
+		return fmt.Errorf("%w: %q has a \"..\" element", errdefs.ErrPathEscapesScope, file)
+	}
 	dir := filepath.Dir(file)
 
-	f, createErr := os.CreateTemp(dir, ".meta-*.tmp")
+	f, createErr := os.CreateTemp(dir, filepath.Base(file)+".*.tmp")
 	if createErr != nil {
 		return createErr
 	}
@@ -161,7 +177,7 @@ func ReadMetadata[T any](ctx context.Context, logger *slog.Logger, file string) 
 	if !existsFilePath(file) {
 		// Debug, not Error: a missing file is routine (a probe for a
 		// resource that does not exist, or a dir created before its
-		// metadata.json lands), and callers that treat it as a failure
+		// _metadata.json lands), and callers that treat it as a failure
 		// already log or propagate ErrMissingMetadataFile (#1602).
 		logger.DebugContext(ctx, "metadata file does not exist", "file", file)
 		return zero, fmt.Errorf("metadata file does not exist: %w", errdefs.ErrMissingMetadataFile)
@@ -193,7 +209,7 @@ func ReadRaw(ctx context.Context, logger *slog.Logger, file string) ([]byte, err
 	if !existsFilePath(file) {
 		// Debug, not Error: a missing file is routine (a probe for a
 		// resource that does not exist, or a dir created before its
-		// metadata.json lands), and callers that treat it as a failure
+		// _metadata.json lands), and callers that treat it as a failure
 		// already log or propagate ErrMissingMetadataFile (#1602).
 		logger.DebugContext(ctx, "metadata file does not exist", "file", file)
 		return nil, fmt.Errorf("metadata file does not exist: %w", errdefs.ErrMissingMetadataFile)

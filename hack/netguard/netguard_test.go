@@ -261,20 +261,19 @@ func TestResolveConfigPersistedSpaces(t *testing.T) {
 	dir := t.TempDir()
 	runPath := filepath.Join(dir, "run")
 	dev := writeFile(t, filepath.Join(dir, "kukeond-dev.yaml"), serverYAML("10.89.0.0/16"))
-	root := fs.MetadataRoot(runPath)
-	conf := filepath.Join(root, "default", "default", "network.conflist")
+	conf := mustSpaceConflist(t, runPath, "default", "default")
 	if err := os.MkdirAll(filepath.Dir(conf), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := fs.WriteSpaceNetworkConfig(conf, "default-default", "10.89.0.0/24"); err != nil {
+	if err := cni.WriteSpaceNetworkConfig(conf, "default-default", "10.89.0.0/24"); err != nil {
 		t.Fatal(err)
 	}
 	// An allocator assignment whose conflist was not written yet, left by a
 	// run on the default profile.
-	writeFile(t, filepath.Join(root, "old", "space", cni.SubnetStateFileName),
+	writeFile(t, fs.SpaceSubnetStatePath(runPath, "old", "space"),
 		`{"version":"v1","subnetCIDR":"10.88.3.0/24"}`)
 	// Realm metadata without a network is not a space.
-	writeFile(t, filepath.Join(root, "default", "realm.json"), "{}")
+	writeFile(t, fs.RealmMetadataPath(runPath, "default"), "{}")
 
 	res, err := resolveConfig(envMap(nil), dev, runPath)
 	if err != nil {
@@ -293,7 +292,7 @@ func TestResolveConfigPersistedSpaces(t *testing.T) {
 		t.Fatalf("ownBridges = %v", got)
 	}
 
-	writeFile(t, filepath.Join(root, "bad", "space", cni.SubnetStateFileName), "{")
+	writeFile(t, fs.SpaceSubnetStatePath(runPath, "bad", "space"), "{")
 	if _, err = resolveConfig(envMap(nil), dev, runPath); err == nil {
 		t.Fatal("unreadable space state must fail the check")
 	}
@@ -336,11 +335,11 @@ func TestResolveConfigRunPath(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".kuke", "kuke.yaml"), clientBody)
 
 	// A space persisted under the client runPath only.
-	conf := filepath.Join(fs.MetadataRoot(clientRun), "default", "default", "network.conflist")
+	conf := mustSpaceConflist(t, clientRun, "default", "default")
 	if err := os.MkdirAll(filepath.Dir(conf), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := fs.WriteSpaceNetworkConfig(conf, "default-default", "10.89.0.0/24"); err != nil {
+	if err := cni.WriteSpaceNetworkConfig(conf, "default-default", "10.89.0.0/24"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -439,11 +438,11 @@ func TestCheck(t *testing.T) {
 	}
 
 	// Rerun: the first run's space bridge is up with its gateway address.
-	conf := filepath.Join(fs.MetadataRoot(runPath), "default", "default", "network.conflist")
+	conf := mustSpaceConflist(t, runPath, "default", "default")
 	if err := os.MkdirAll(filepath.Dir(conf), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := fs.WriteSpaceNetworkConfig(conf, "default-default", "10.89.0.0/24"); err != nil {
+	if err := cni.WriteSpaceNetworkConfig(conf, "default-default", "10.89.0.0/24"); err != nil {
 		t.Fatal(err)
 	}
 	bridge := cni.SafeBridgeName("default-default")
@@ -513,4 +512,14 @@ func TestEchoRequest(t *testing.T) {
 	if !isEchoReply(reply, 0x1234, 2) || isEchoReply(reply, 0x1234, 3) || isEchoReply(msg, 0x1234, 2) {
 		t.Fatal("isEchoReply matched the wrong message")
 	}
+}
+
+// mustSpaceConflist returns the space's conflist path (fs.SpaceNetworkConfigPath).
+func mustSpaceConflist(t *testing.T, runPath, realm, space string) string {
+	t.Helper()
+	conf, err := fs.SpaceNetworkConfigPath(runPath, realm, space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conf
 }

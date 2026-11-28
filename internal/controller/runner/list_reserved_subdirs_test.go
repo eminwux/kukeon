@@ -37,10 +37,11 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
-// reservedScopeSubdirNames mirrors runner.reservedScopeSubdirs; every name
-// here is a per-scope resource dir that must never be listed as a child
-// space, stack, or cell.
-func reservedScopeSubdirNames() []string {
+// kukeonScopeEntryNames lists kukeon's per-scope resource dirs, which must
+// never be listed as a child space, stack, or cell, plus an unregistered
+// "_"-prefixed name: the walkers skip kukeon's entries by prefix (issue
+// #1720), so a future entry needs no registration.
+func kukeonScopeEntryNames() []string {
 	return []string{
 		consts.KukeonSecretsSubdir,
 		consts.KukeonBlueprintsSubdir,
@@ -51,6 +52,8 @@ func reservedScopeSubdirNames() []string {
 		consts.KukeonHealthReportsSubdir,
 		consts.KukeonTeamsSubdir,
 		consts.KukeonTeamDefaultsSubdir,
+		consts.KukeonSourcesSubdir,
+		consts.KukeonOwnedEntryPrefix + "future-entry",
 	}
 }
 
@@ -103,7 +106,7 @@ func seedReservedScopeTree(t *testing.T) string {
 		fs.StackMetadataDir(runPath, realm, space, stack),
 	}
 	for _, dir := range scopeDirs {
-		for _, name := range reservedScopeSubdirNames() {
+		for _, name := range kukeonScopeEntryNames() {
 			if err := os.MkdirAll(filepath.Join(dir, name, "nested"), 0o750); err != nil {
 				t.Fatalf("mkdir reserved subdir: %v", err)
 			}
@@ -123,7 +126,7 @@ func assertNoReservedSubdirRead(t *testing.T, out string) {
 	if strings.Contains(out, "metadata file does not exist") {
 		t.Errorf("listing tripped 'metadata file does not exist':\n%s", out)
 	}
-	for _, name := range reservedScopeSubdirNames() {
+	for _, name := range kukeonScopeEntryNames() {
 		if strings.Contains(out, string(filepath.Separator)+name+string(filepath.Separator)) {
 			t.Errorf("listing read reserved subdir %q as a resource:\n%s", name, out)
 		}

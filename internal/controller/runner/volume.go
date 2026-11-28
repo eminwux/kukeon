@@ -65,7 +65,7 @@ func volumeDirInitialPerms(kukeonGroupGID int) (os.FileMode, int) {
 }
 
 // WriteVolume provisions a Volume's directory at
-// <RunPath>/data/<scope>/volumes/<name>, root-owned and container-writable
+// <RunPath>/data/<scope>/_volumes/<name>, root-owned and container-writable
 // (issue #1018). The per-scope volumes/ container dir is created world-
 // traversable; the volume dir itself is created setgid root:kukeon (group-
 // writable) when the kukeon GID is configured, root:root 0o770 otherwise.

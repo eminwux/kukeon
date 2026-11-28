@@ -1400,19 +1400,23 @@ func TestHealRootOnlyScopeSubdirs_RestoresWidenedModes(t *testing.T) {
 		t.Fatalf("chmod %s: %v", volumeDir, err)
 	}
 
-	// Cell metadata: "cell" declares no container named secrets; "other"
-	// declares one, so its secrets/ is a container dir, not a secrets dir.
-	if err := os.WriteFile(filepath.Join(cell, consts.KukeonMetadataFile),
-		[]byte(`{"spec":{"containers":[{"id":"root"}]}}`), 0o640); err != nil {
-		t.Fatalf("write cell metadata: %v", err)
-	}
-	containerDir := filepath.Join(otherCell, consts.KukeonSecretsSubdir)
+	// "other" declares a container named secrets: its container dir
+	// (other/secrets/) sits beside the cell's own _secrets/ and keeps the
+	// regular sweep modes (issue #1720: the prefix keeps the two apart).
+	containerDir := filepath.Join(otherCell, "secrets")
 	if err := os.MkdirAll(containerDir, 0o700); err != nil {
 		t.Fatalf("mkdir %s: %v", containerDir, err)
 	}
-	if err := os.WriteFile(filepath.Join(otherCell, consts.KukeonMetadataFile),
-		[]byte(`{"spec":{"containers":[{"id":"root"},{"id":"secrets"}]}}`), 0o640); err != nil {
-		t.Fatalf("write other cell metadata: %v", err)
+	otherSecrets := filepath.Join(otherCell, consts.KukeonSecretsSubdir)
+	if err := os.MkdirAll(otherSecrets, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", otherSecrets, err)
+	}
+	if err := os.Chmod(otherSecrets, widened); err != nil {
+		t.Fatalf("chmod %s: %v", otherSecrets, err)
+	}
+	dirs = append(dirs, otherSecrets)
+	if err := os.WriteFile(filepath.Join(otherSecrets, "item"), []byte("root-only"), 0o640); err != nil {
+		t.Fatalf("write item: %v", err)
 	}
 	containerLog := filepath.Join(containerDir, "log")
 	if err := os.WriteFile(containerLog, []byte("out"), 0o600); err != nil {

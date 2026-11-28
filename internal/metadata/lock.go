@@ -36,7 +36,7 @@ const lockFilePerm os.FileMode = 0o644
 
 // LockFileSuffix is appended to a metadata file path to derive its
 // sidecar lock file. Exported so callers that iterate directories
-// containing metadata.json files (list/walk paths) can filter out the
+// containing _metadata.json files (list/walk paths) can filter out the
 // sidecar instead of mis-treating it as another metadata document.
 const LockFileSuffix = ".lock"
 

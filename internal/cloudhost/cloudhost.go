@@ -124,7 +124,7 @@ func WriteStatus(path string, status Status) error {
 	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+StatusFileName+"-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+StatusFileName+"-*.tmp")
 	if err != nil {
 		return err
 	}

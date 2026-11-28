@@ -749,7 +749,7 @@ func (r *Exec) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcom
 	// tick was blocked on the per-cell lock leaves us holding a pre-delete
 	// snapshot whose ReadyObserved latch is still true — the cgroup-heal
 	// branch below (#855) would then "heal" the missing cgroup and rewrite
-	// the just-deleted metadata.json, silently resurrecting the cell. The
+	// the just-deleted _metadata.json, silently resurrecting the cell. The
 	// lock the #714 work added serializes the mutations but never re-read
 	// disk after acquiring it; re-read now and short-circuit when the
 	// metadata is gone. The post-reboot heal (#855) is unaffected: on a

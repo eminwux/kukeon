@@ -379,7 +379,7 @@ fi
 # bind-mounts its own /opt/kukeon or kuke binary into the cell ro — fails in
 # seconds with the mount named, instead of after the full build as
 # `ln: ... Device or resource busy` (make install-dev) or
-# `open .../metadata.json.lock: read-only file system` (kuke daemon reset).
+# `open .../_metadata.json.lock: read-only file system` (kuke daemon reset).
 #
 # INSTALL_PREFIX mirrors the Makefile default; `make dev-init INSTALL_PREFIX=…`
 # exports a command-line override into this script's environment, and the

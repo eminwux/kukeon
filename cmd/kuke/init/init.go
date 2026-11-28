@@ -18,7 +18,6 @@ package init
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -58,7 +57,7 @@ const (
 	// would mark JSON metadata files as executable, which has no purpose.
 	// Dirs need execute (traverse) for the kukeon group, so they stay
 	// 0o750. The SGID bit is set on directories (mode 2750) so that files
-	// the daemon writes later (metadata.json, CNI state, etc.) inherit
+	// the daemon writes later (_metadata.json, CNI state, etc.) inherit
 	// the kukeon group instead of landing as root:root and breaking
 	// `--no-daemon` reads for non-root operators.
 	kukeonRunPathDirMode  os.FileMode = os.ModeSetgid | 0o750
@@ -361,7 +360,7 @@ func installForwardAdmission(ctx context.Context, logger *slog.Logger) error {
 // The RunPath sweep is a recursive denylist ("chown everything, prune what
 // the runner owns"), not an allowlist of init-created paths. The allowlist
 // redesign proposed in issue #1416 was considered and declined: the scope
-// tree (realm/space/stack/cell dirs and their metadata.json files) is created
+// tree (realm/space/stack/cell dirs and their _metadata.json files) is created
 // by the runner on every `kuke create`/`kuke apply`, not by init, so an
 // allowlist of "paths init itself creates" would stop healing exactly the
 // tree the sweep exists to keep traversable for the kukeon group (non-root
@@ -422,7 +421,7 @@ const (
 // sysuser.ChownTreeAndChmodSkip: it prunes every path whose ownership and
 // mode belong to the runner rather than to init — live per-container kuketty
 // state (skipLiveCellState) and the per-scope runner-owned resource subdirs
-// (isRunnerOwnedScopeSubdir: volumes/, volume-meta/, secrets/).
+// (isRunnerOwnedScopeSubdir: _volumes/, _volume-meta/, _secrets/).
 func initSweepSkip(runPath string) func(path string, info os.FileInfo) bool {
 	dataRoot := fs.MetadataRoot(runPath)
 	return func(path string, info os.FileInfo) bool {
@@ -487,18 +486,18 @@ const (
 // subdir the init sweep must leave to the runner and, if so, the deepest
 // scope depth it can sit at.
 //
-//   - volumes/ (realm/space/stack): WriteVolume sets volumes/ to 0o755 and
+//   - _volumes/ (realm/space/stack): WriteVolume sets _volumes/ to 0o755 and
 //     each volume dir to root:kukeon setgid 0o770, volumePostCreateChown hands
 //     the volume dir to the mounting container's uid, and the workload creates
 //     files inside under its own uid. The sweep reset all of it to
 //     root:kukeon 2750/0640, stripping group-write and the container-uid owner
 //     so every running non-root cell lost write access to its volumes on each
 //     `make dev-init` (issue #1415). Pruned and left untouched.
-//   - volume-meta/ (realm/space/stack): root-only reclaim manifests, dir
+//   - _volume-meta/ (realm/space/stack): root-only reclaim manifests, dir
 //     0o700 / files 0o600 (runner volume_meta.go). The sweep widened them to
 //     kukeon-group-readable 2750/0640 (issue #1416). Pruned from the sweep,
 //     then restored by healRootOnlyScopeSubdirs.
-//   - secrets/ (realm/space/stack/cell): root-only secret bytes, dir 0o700 /
+//   - _secrets/ (realm/space/stack/cell): root-only secret bytes, dir 0o700 /
 //     files 0o600 (runner secret.go, issue #619). The sweep widened them to
 //     2750/0640, letting every kukeon-group member read every secret
 //     (issue #1416). Secrets are consumed only by root (the daemon, or
@@ -524,9 +523,9 @@ func runnerOwnedScopeSubdirMaxDepth(name string) (int, bool) {
 // The match is structural (scope depth under the metadata root) rather than
 // by basename alone, so an unrelated directory that happens to share one of
 // these names elsewhere under RunPath is still swept. At cell depth the
-// per-container dirs are siblings of the cell-scope secrets/ dir, so a
-// secrets/ there is only matched when the cell does not declare a container
-// of that name (cellScopeSecretsDir).
+// per-container dirs are siblings of the cell-scope _secrets/ dir, but a
+// container name cannot start with "_" (issue #1720), so a _secrets/ there is
+// always the cell's.
 func isRunnerOwnedScopeSubdir(dataRoot, path string, info os.FileInfo) bool {
 	if !info.IsDir() {
 		return false
@@ -540,18 +539,12 @@ func isRunnerOwnedScopeSubdir(dataRoot, path string, info os.FileInfo) bool {
 		return false
 	}
 	depth := len(strings.Split(rel, string(filepath.Separator)))
-	if depth < realmScopeSubdirDepth || depth > maxDepth {
-		return false
-	}
-	if depth == cellScopeSubdirDepth {
-		return cellScopeSecretsDir(path)
-	}
-	return true
+	return depth >= realmScopeSubdirDepth && depth <= maxDepth
 }
 
 // isRootOnlyScopeSubdir reports whether path is a runner-owned scope subdir
-// (isRunnerOwnedScopeSubdir) whose contract is root-only — secrets/ or
-// volume-meta/ — and so is restored by healRootOnlyScopeSubdirs.
+// (isRunnerOwnedScopeSubdir) whose contract is root-only — _secrets/ or
+// _volume-meta/ — and so is restored by healRootOnlyScopeSubdirs.
 func isRootOnlyScopeSubdir(dataRoot, path string, info os.FileInfo) bool {
 	switch info.Name() {
 	case consts.KukeonSecretsSubdir, consts.KukeonVolumeMetaSubdir:
@@ -559,32 +552,6 @@ func isRootOnlyScopeSubdir(dataRoot, path string, info os.FileInfo) bool {
 	default:
 		return false
 	}
-}
-
-// cellScopeSecretsDir reports whether a cell-depth secrets/ dir is the
-// cell-scope secrets dir rather than the metadata dir of a container named
-// "secrets" (fs.ContainerMetadataDir puts container dirs alongside it, and
-// ValidateHierarchyName does not reserve the name). It reads the cell's
-// metadata.json and returns false when the cell declares a container with
-// that ID, or when the document cannot be read or parsed — an unknown cell
-// leaves the dir to the main sweep, the pre-#1416 behavior, rather than
-// locking a possible container dir to root-only.
-func cellScopeSecretsDir(path string) bool {
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(path), consts.KukeonMetadataFile))
-	if err != nil {
-		return false
-	}
-	var cell v1beta1.CellDoc
-	if err = json.Unmarshal(data, &cell); err != nil {
-		return false
-	}
-	name := filepath.Base(path)
-	for _, c := range cell.Spec.Containers {
-		if c.ID == name {
-			return false
-		}
-	}
-	return true
 }
 
 // skipLiveCellState reports whether the recursive `kuke init` ownership sweep

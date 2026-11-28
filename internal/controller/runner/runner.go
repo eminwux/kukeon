@@ -423,7 +423,7 @@ type Exec struct {
 	cniConf *cni.Conf
 
 	// subnetAllocator hands out per-space /24 chunks of 10.88.0.0/16 and
-	// persists each assignment under <RunPath>/<realm>/<space>/network.json.
+	// persists each assignment under <RunPath>/data/<realm>/<space>/_network.json.
 	// Built eagerly in NewRunner (and in test fixtures) so the per-instance
 	// mutex inside *cni.SubnetAllocator is the single arbiter across all
 	// concurrent gRPC requests — a lazy init under no lock would let two

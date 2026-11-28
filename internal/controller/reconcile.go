@@ -200,7 +200,7 @@ func (b *Exec) ReconcileCells() (ReconcileResult, error) {
 					// Vanished cells (#1251) short-circuit the same way: the
 					// metadata is already gone, so re-deriving OutOfSync and
 					// persisting it would rewrite the just-deleted
-					// metadata.json — the very resurrection the post-lock
+					// _metadata.json — the very resurrection the post-lock
 					// recheck exists to prevent. Unlike Deleted, a Vanished
 					// outcome is left out of CellsDeleted (the reconciler
 					// observed an external delete, it did not perform one).

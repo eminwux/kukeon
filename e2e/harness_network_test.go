@@ -35,6 +35,7 @@ import (
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/hostnet"
 	"github.com/eminwux/kukeon/internal/netpolicy"
+	"github.com/eminwux/kukeon/internal/util/fs"
 )
 
 // Each suite owns the checked pool exclusively; each run path gets a /20
@@ -475,7 +476,7 @@ func TestE2ENetworkConfiguredSubnet(t *testing.T) {
 	runReturningBinary(t, nil, kuke, args...)
 	args = append(buildKukeDaemonArgs(host), "create", "space", space, "--realm", realm)
 	runReturningBinary(t, nil, kuke, args...)
-	data, err := os.ReadFile(filepath.Join(runPath, "data", realm, space, "network.json"))
+	data, err := os.ReadFile(fs.SpaceSubnetStatePath(runPath, realm, space))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,27 +6,32 @@ Kukeon keeps its own authoritative state on disk, rooted at a single **run path*
 
 ```
 /opt/kukeon/
-├── data/                                       (metadata root)
+├── data/                                       (metadata root: realm directories only)
 │   ├── <realm>/
-│   │   ├── metadata.json                       (Realm manifest + status)
-│   │   ├── secrets/                            (also under a space, stack or cell)
-│   │   ├── blueprints/                         (also under a space or stack)
-│   │   ├── configs/                            (also under a space or stack)
-│   │   ├── config-status/                      (also under a space or stack)
-│   │   ├── volumes/                            (also under a space or stack)
-│   │   ├── volume-meta/                        (also under a space or stack)
-│   │   ├── teams/                              (realm only)
-│   │   ├── team-defaults/                      (realm only)
-│   │   ├── sources/                            (realm only)
+│   │   ├── _metadata.json                      (Realm manifest + status)
+│   │   ├── _metadata.json.lock                 (lock sidecar of _metadata.json)
+│   │   ├── _secrets/                           (also under a space, stack or cell)
+│   │   ├── _blueprints/<name>.yaml             (also under a space or stack)
+│   │   ├── _configs/<name>.yaml                (also under a space or stack)
+│   │   ├── _config-status/<name>.yaml          (also under a space or stack)
+│   │   ├── _volumes/<name>/                    (also under a space or stack)
+│   │   ├── _volume-meta/<name>.json            (also under a space or stack)
+│   │   ├── _teams/<name>.yaml                  (realm only)
+│   │   ├── _team-defaults/default.yaml         (realm only)
+│   │   ├── _sources/<name>.yaml                (realm only)
 │   │   └── <space>/
-│   │       ├── metadata.json                   (Space manifest + status)
-│   │       ├── network.conflist                (space CNI conflist cache)
+│   │       ├── _metadata.json                  (Space manifest + status)
+│   │       ├── _metadata.json.lock
+│   │       ├── _network.conflist               (space CNI conflist cache)
+│   │       ├── _network.json                   (the space's subnet allocation)
 │   │       └── <stack>/
-│   │           ├── metadata.json               (Stack manifest + status)
+│   │           ├── _metadata.json              (Stack manifest + status)
+│   │           ├── _metadata.json.lock
 │   │           └── <cell>/
-│   │               ├── metadata.json           (Cell manifest + status, containers included)
-│   │               ├── etc-hosts               (the cell's /etc/hosts)
-│   │               ├── etc-hostname            (the cell's /etc/hostname)
+│   │               ├── _metadata.json          (Cell manifest + status, containers included)
+│   │               ├── _metadata.json.lock
+│   │               ├── _etc-hosts              (the cell's /etc/hosts)
+│   │               ├── _etc-hostname           (the cell's /etc/hostname)
 │   │               └── <container>/
 │   │                   ├── container.log       (stdout/stderr of a non-attachable container)
 │   │                   ├── container.json      (attachable: the ContainerDoc kuketty reads)
@@ -39,18 +44,26 @@ Kukeon keeps its own authoritative state on disk, rooted at a single **run path*
 │   │                               ├── capture.cast  (the terminal's asciicast recording; `kuke log`)
 │   │                               └── terminal.json (sbsh's terminal metadata)
 │   └── kuke-system/                            (system realm; structure identical to above)
-│       ├── healthreports/                      (system realm only)
+│       ├── _healthreports/<name>.yaml          (system realm only)
 │       └── kukeon/
 │           └── kukeon/
 │               └── kukeond/
-│                   ├── metadata.json
+│                   ├── _metadata.json
 │                   └── kukeond/
 │                       └── container.log
 ├── locks/                                      (space network lock files)
 └── s/                                          (short symlinks to container tty sockets)
 ```
 
-Every `metadata.json` is JSON. The combined doc (spec + status) is what the controller reconciles against containerd, CNI, and cgroups.
+Every `_metadata.json` is JSON. The combined doc (spec + status) is what the controller reconciles against containerd, CNI, and cgroups.
+
+### Kukeon's entries and child scopes
+
+Inside a realm, space, stack or cell directory, **every entry kukeon itself creates starts with `_`**: the metadata file and its `.lock` sidecar, the per-scope resource directories, the space's `_network.conflist` and `_network.json`, and the cell's `_etc-hosts` and `_etc-hostname` (temp files kukeon writes there while replacing one of them start with `_` too). **Every other entry is a child scope**: a space in a realm, a stack in a space, a cell in a stack, a container in a cell.
+
+No realm, space, stack, cell or container name can contain `_`, so a child scope never shares a directory with one of kukeon's entries: a space named `secrets` lives in `<realm>/secrets/`, apart from the realm's `<realm>/_secrets/`. Every walker that lists child scopes skips the `_` entries by that one prefix check, so a new kukeon entry needs no registration.
+
+Inside the resource directories, each resource is one entry named after it. Stored documents (CellBlueprints, CellConfigs, schedule status, HealthReports, Teams, TeamDefaults and Sources) are `<name>.yaml` files; `kuke get` and `kuke delete` take the name without the extension. Volumes are `<name>/` directories, their reclaim manifests `<name>.json`, and secrets `<name>` files. Kukeon's own sidecars there start with `.` (`.types/`, `.meta/`, and in-flight `.<kind>-*.tmp` temp files), which no resource name can.
 
 ## The socket path
 
@@ -79,7 +92,7 @@ Each space writes a conflist into the system CNI config directory:
 
 The path is `<realm>-<space>.conflist` by default. It can be overridden with `spec.cniConfigPath` on the space manifest.
 
-Kukeon keeps a **copy** of the active conflist under `/opt/kukeon/data/<realm>/<space>/network.conflist` so the state is self-contained per realm. The authoritative one for CNI plugin invocation is still the file in `/etc/cni/net.d`.
+Kukeon keeps a **copy** of the active conflist under `/opt/kukeon/data/<realm>/<space>/_network.conflist` so the state is self-contained per realm. The authoritative one for CNI plugin invocation is still the file in `/etc/cni/net.d`.
 
 ## cgroup tree
 

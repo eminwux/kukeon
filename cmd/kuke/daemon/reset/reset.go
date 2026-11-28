@@ -41,6 +41,7 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/firewall"
 	"github.com/eminwux/kukeon/internal/netpolicy"
+	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
@@ -185,7 +186,7 @@ func runReset(cmd *cobra.Command, _ []string) error {
 	}
 
 	if purgeSystem {
-		systemDir := filepath.Join(runPath, consts.KukeonMetadataSubdir, consts.KukeSystemRealmName)
+		systemDir := fs.RealmMetadataDir(runPath, consts.KukeSystemRealmName)
 		// The space metadata is what lets a later purge find each space's
 		// egress chain, so remove the chains before wiping it.
 		if firewall.IsIptablesAvailable() {
@@ -238,7 +239,7 @@ func removeSystemSpaceEgress(
 		return
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !fs.IsChildScope(entry) {
 			continue
 		}
 		if rmErr := enforcer.Remove(ctx, consts.KukeSystemRealmName, entry.Name()); rmErr != nil {

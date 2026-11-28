@@ -1775,7 +1775,7 @@ func BuildCellExternalFromInternal(in intmodel.Cell, apiVersion ext.Version) (ex
 				Requires:            cloneStringSlice(in.Spec.Requires),
 				// RuntimeEnv is deliberately NOT copied on the
 				// internal → external direction (issue #834). The
-				// v1beta1 metadata.json on disk is JSON-marshaled from
+				// v1beta1 _metadata.json on disk is JSON-marshaled from
 				// this doc — persisting RuntimeEnv would pollute the
 				// stored spec across restarts, defeating the
 				// per-invocation contract that the divergent-spec check
