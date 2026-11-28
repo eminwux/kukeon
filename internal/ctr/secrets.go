@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/consts"
@@ -33,6 +34,10 @@ import (
 // directory lives under /run so contents are ephemeral across reboots on
 // typical deployments.
 const DefaultSecretsStagingDir = "/run/kukeon/" + consts.KukeonSecretsStagingSubdir
+
+// dotDotElement matches a ".." element of a slash-separated path, and not a
+// name that merely contains two dots.
+var dotDotElement = regexp.MustCompile(`(^|/)\.\.(/|$)`)
 
 // SecretsStagingDir returns the staging directory of a daemon serving on
 // socketPath: the secrets directory beside its socket. kukeond runs in a cell
@@ -219,7 +224,15 @@ func readSecretRefValue(ref intmodel.ContainerSecretRef, runPath, name string) (
 // writeSecretFile writes the secret value atomically with 0400 perms so the
 // final file is never briefly world-readable. The caller is responsible for
 // the parent directory's creation and permissions.
+//
+// The caller builds path with filepath.Join, which leaves no ".." element in
+// an absolute path. A path with one is refused anyway, inline so the check
+// dominates the temp and target paths, both for defense in depth and for
+// static path-injection analysis (CodeQL go/path-injection).
 func writeSecretFile(path, value string) error {
+	if dotDotElement.MatchString(path) {
+		return fmt.Errorf("%w: %q has a \"..\" element", errdefs.ErrPathEscapesScope, path)
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".secret-*.tmp")
 	if err != nil {
 		return err

@@ -81,7 +81,7 @@ func assertTreeUnchanged(t *testing.T, root string, before map[string]string) {
 }
 
 // seedNameTestTree is a host with two realms, kuke-system and alpha, alpha
-// holding space s, stack st and cell c, and a stray <RunPath>/data/metadata.json
+// holding space s, stack st and cell c, and a stray <RunPath>/data/_metadata.json
 // plus <RunPath>/_metadata.json standing in for what a ".." space or realm
 // create used to write (so a Get of ".." finds something to act on).
 func seedNameTestTree(t *testing.T, r *Exec) {

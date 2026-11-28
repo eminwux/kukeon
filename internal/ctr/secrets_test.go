@@ -351,3 +351,37 @@ func TestResolveSecretsRejectsRefPlusOtherSource(t *testing.T) {
 		t.Fatalf("want ErrSecretMultipleSources, got %v", err)
 	}
 }
+
+// TestWriteSecretFileRefusesDotDotElement locks the inline guard in the secret
+// staging writer: a path with a ".." element is refused with
+// ErrPathEscapesScope before any temp file is created, while a directory name
+// that only contains two dots is written as usual.
+func TestWriteSecretFileRefusesDotDotElement(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "a..b")
+	if err := os.MkdirAll(filepath.Join(parent, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	refused := parent + "/sub/../token"
+	err := writeSecretFile(refused, "value")
+	if !errors.Is(err, errdefs.ErrPathEscapesScope) {
+		t.Fatalf("writeSecretFile(%q) = %v, want ErrPathEscapesScope", refused, err)
+	}
+	entries, readErr := os.ReadDir(parent)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	for _, e := range entries {
+		if e.Name() != "sub" {
+			t.Errorf("unexpected entry %q written under the refused path's parent", e.Name())
+		}
+	}
+
+	accepted := filepath.Join(parent, "token")
+	if writeErr := writeSecretFile(accepted, "value"); writeErr != nil {
+		t.Fatalf("writeSecretFile(%q) = %v, want nil", accepted, writeErr)
+	}
+	if got, gotErr := os.ReadFile(accepted); gotErr != nil || string(got) != "value" {
+		t.Fatalf("read %q = %q, %v; want \"value\"", accepted, got, gotErr)
+	}
+}
