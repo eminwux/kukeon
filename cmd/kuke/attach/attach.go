@@ -113,17 +113,23 @@ func runAttach(cmd *cobra.Command, args []string) error {
 	// before the attach loop takes over the terminal.
 	dialer := kukeshared.NewTerminalDialer(client, doc)
 	defer dialer.Close()
-	opts := attach.Options{
-		Stdin:  os.Stdin,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-	}
-	if err = dialer.Prepare(cmd.Context(), &opts); err != nil {
-		return kukeshared.WrapTerminalConnectError(err, doc)
+	run := resolveRun(cmd)
+	session := func(ctx context.Context) error {
+		opts := attach.Options{
+			Stdin:  os.Stdin,
+			Stdout: os.Stdout,
+			Stderr: os.Stderr,
+		}
+		if prepErr := dialer.Prepare(ctx, &opts); prepErr != nil {
+			return kukeshared.WrapTerminalConnectError(prepErr, doc)
+		}
+		return run(ctx, opts)
 	}
 
-	run := resolveRun(cmd)
-	runErr := run(cmd.Context(), opts)
+	// While the container's setup runs, kuketty serves its boot screen;
+	// when setup is done the session continues in the workload's terminal
+	// (issue #1786).
+	runErr := kukeshared.AttachAcrossBoot(cmd.Context(), dialer.SessionWasBoot, session, os.Stdout)
 	if runErr != nil && !kukeshared.IsCleanAttachExit(runErr) {
 		return runErr
 	}

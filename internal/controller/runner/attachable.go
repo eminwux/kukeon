@@ -373,6 +373,9 @@ func (r *Exec) writeKukettyDoc(
 		extSpec.Tty = &extmodel.ContainerTty{}
 	}
 	extSpec.Tty.LogLevel = resolvedLevel
+	// Same chain for the boot screen: the container's own value over the
+	// daemon-wide default over on, stamped so kuketty reads it verbatim.
+	extSpec.Tty.BootScreen = resolveTtyBootScreen(spec.Tty, r.opts.KukettyBootScreen)
 
 	// Phase C2 (#737) render-time gate: clear Script on any runOn: create
 	// stage whose content hash matches a prior State == "done" record so
@@ -429,6 +432,20 @@ func resolveTtyLogLevel(t *intmodel.ContainerTty, serverConfigLevel string) stri
 		return serverConfigLevel
 	}
 	return "info"
+}
+
+// resolveTtyBootScreen returns whether kuketty serves its boot screen: the
+// container's Tty.BootScreen when set, else the daemon-wide
+// kukettyBootScreen, else on. The result is always "on" or "off", so kuketty
+// applies no defaulting of its own. Issue #1786.
+func resolveTtyBootScreen(t *intmodel.ContainerTty, serverConfigValue string) string {
+	if t != nil && t.BootScreen != "" {
+		return t.BootScreen
+	}
+	if serverConfigValue == extmodel.BootScreenOff {
+		return extmodel.BootScreenOff
+	}
+	return extmodel.BootScreenOn
 }
 
 // kukettyMetadataLabels stamps the cell-context identity on the rendered

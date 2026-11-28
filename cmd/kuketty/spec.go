@@ -91,7 +91,9 @@ const (
 // resolved and stamped into the doc — the resolved workload argv in
 // Spec.Command/Spec.Args, the kukeon-group GID in Spec.KukeonGroupGID, and the
 // resolved log level in Spec.Tty.LogLevel. kuketty applies no daemon-side
-// defaulting of its own.
+// defaulting of its own. Spec.Tty.BootScreen is deliberately not mapped: it
+// decides whether kuketty serves its boot terminal before this one
+// (bootScreenEnabled, issue #1786), not anything about this terminal.
 func buildTerminalSpec(
 	ctx context.Context,
 	logger *slog.Logger,

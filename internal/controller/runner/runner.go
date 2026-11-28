@@ -511,6 +511,10 @@ type Options struct {
 	// fixtures that build the runner directly with zero-value Options).
 	// Issue #599.
 	KukettyLogLevel string
+	// KukettyBootScreen is the daemon-wide default of the kuketty boot
+	// screen ("on" or "off"), threaded down from controller.Options into
+	// resolveTtyBootScreen. Empty means "on". Issue #1786.
+	KukettyBootScreen string
 	// DiskPressureBlockPercent, when > 0, is the data-volume usage percentage
 	// at or above which CreateCell refuses to provision a new cell — failing
 	// fast with errdefs.ErrDiskPressure instead of creating a snapshot that

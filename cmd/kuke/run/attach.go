@@ -174,17 +174,22 @@ func runAttachLoop(
 	dialer := kukeshared.NewTerminalDialer(client, containerDoc)
 	defer dialer.Close()
 	run := resolveRun(cmd)
-	runErr := runWithPingRetry(cmd.Context(), func(ctx context.Context) (string, error) {
-		opts := attach.Options{
-			Stdin:  os.Stdin,
-			Stdout: os.Stdout,
-			Stderr: os.Stderr,
-		}
-		if err := dialer.Prepare(ctx, &opts); err != nil {
-			return "", wrapAttachGateError(err, container, doc.Metadata.Name)
-		}
-		return opts.SocketPath, run(ctx, opts)
-	})
+	session := func(ctx context.Context) error {
+		return runWithPingRetry(ctx, func(ctx context.Context) (string, error) {
+			opts := attach.Options{
+				Stdin:  os.Stdin,
+				Stdout: os.Stdout,
+				Stderr: os.Stderr,
+			}
+			if err := dialer.Prepare(ctx, &opts); err != nil {
+				return "", wrapAttachGateError(err, container, doc.Metadata.Name)
+			}
+			return opts.SocketPath, run(ctx, opts)
+		})
+	}
+	// A cell whose setup is still running shows kuketty's boot screen
+	// first; the session continues in the workload's terminal (#1786).
+	runErr := kukeshared.AttachAcrossBoot(cmd.Context(), dialer.SessionWasBoot, session, os.Stdout)
 	switch kukeshared.ClassifyAttachExit(runErr) {
 	case kukeshared.AttachExitDetached:
 		return true, nil

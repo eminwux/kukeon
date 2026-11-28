@@ -43,6 +43,11 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(askpass(file, prompt, os.Stdout))
 	}
+	// The boot terminal re-executes the test binary (os.Executable) as its
+	// process and its workload.
+	if code, ok := runSubcommand(os.Args[1:]); ok {
+		os.Exit(code)
+	}
 	os.Exit(m.Run())
 }
 

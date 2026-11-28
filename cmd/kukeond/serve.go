@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/config"
+	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/daemon"
 	"github.com/eminwux/kukeon/internal/instance"
@@ -109,6 +110,11 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		kukettyLogLevel = config.KUKEOND_KUKETTY_LOG_LEVEL.Default
 	}
 
+	kukettyBootScreen := viper.GetString(config.KUKEOND_KUKETTY_BOOT_SCREEN.ViperKey)
+	if bsErr := apischeme.ValidateBootScreen("kukettyBootScreen", kukettyBootScreen); bsErr != nil {
+		return bsErr
+	}
+
 	diskPressureWarnPct := viper.GetInt(config.KUKEOND_DISK_PRESSURE_WARN_PCT.ViperKey)
 	diskPressureBlockPct := viper.GetInt(config.KUKEOND_DISK_PRESSURE_BLOCK_PCT.ViperKey)
 
@@ -136,6 +142,9 @@ func runServe(cmd *cobra.Command, _ []string) error {
 			// trip sbsh's NewFileLogger inside the container at attach time
 			// (issue #599), so the empty-resolved case above pins "info".
 			KukettyLogLevel: kukettyLogLevel,
+			// Daemon-wide kuketty boot-screen default (issue #1786); a
+			// per-container tty.bootScreen wins.
+			KukettyBootScreen: kukettyBootScreen,
 			// Data-volume disk-pressure observability (reconcile-loop WARN) and
 			// the CreateCell guard (issue #1035). Both are observation-only —
 			// the guard refuses new cell creation but never deletes data.

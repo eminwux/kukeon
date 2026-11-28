@@ -261,6 +261,62 @@ func TestWriteKukettyDoc_LogLevelResolution(t *testing.T) {
 	}
 }
 
+// TestWriteKukettyDoc_BootScreenResolution locks the per-container →
+// server-config → "on" precedence of the kuketty boot screen (issue #1786).
+// The resolved value is always "on" or "off" on Spec.Tty.BootScreen, so
+// kuketty applies no defaulting; "off" is what restores the pre-#1786
+// attach-during-setup behavior inside kuketty.
+func TestWriteKukettyDoc_BootScreenResolution(t *testing.T) {
+	cases := []struct {
+		name         string
+		tty          *intmodel.ContainerTty
+		serverConfig string
+		want         string
+	}{
+		{"on by default", nil, "", extmodel.BootScreenOn},
+		{"daemon off turns it off", nil, extmodel.BootScreenOff, extmodel.BootScreenOff},
+		{"daemon on keeps it on", nil, extmodel.BootScreenOn, extmodel.BootScreenOn},
+		{
+			"container off wins over daemon on",
+			&intmodel.ContainerTty{BootScreen: extmodel.BootScreenOff},
+			extmodel.BootScreenOn, extmodel.BootScreenOff,
+		},
+		{
+			"container on wins over daemon off",
+			&intmodel.ContainerTty{BootScreen: extmodel.BootScreenOn},
+			extmodel.BootScreenOff, extmodel.BootScreenOn,
+		},
+		{
+			"container off with empty daemon value",
+			&intmodel.ContainerTty{BootScreen: extmodel.BootScreenOff},
+			"", extmodel.BootScreenOff,
+		},
+		{
+			"empty container value inherits daemon off",
+			&intmodel.ContainerTty{Prompt: "x> "},
+			extmodel.BootScreenOff, extmodel.BootScreenOff,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRunner(t)
+			r.opts.KukettyBootScreen = tc.serverConfig
+			path := filepath.Join(t.TempDir(), "container.json")
+			spec := intmodel.ContainerSpec{ID: "c1", Tty: tc.tty}
+			if err := r.writeKukettyDoc(path, spec, 0, []string{"/bin/sh"}, nil); err != nil {
+				t.Fatalf("writeKukettyDoc: %v", err)
+			}
+			doc := readDoc(t, path)
+			if doc.Spec.Tty == nil {
+				t.Fatalf("Spec.Tty is nil; want the resolved boot screen")
+			}
+			if doc.Spec.Tty.BootScreen != tc.want {
+				t.Errorf("Spec.Tty.BootScreen = %q, want %q", doc.Spec.Tty.BootScreen, tc.want)
+			}
+		})
+	}
+}
+
 // TestWriteKukettyDoc_LogFileOverridePreserved confirms the daemon carries an
 // operator-pinned Tty.LogFile through to the doc verbatim (kuketty applies the
 // override at transform time). The default (no Tty) leaves LogFile empty in the

@@ -677,9 +677,10 @@ func convertContainerTtyToInternal(in *ext.ContainerTty) *intmodel.ContainerTty 
 		return nil
 	}
 	out := &intmodel.ContainerTty{
-		Prompt:   in.Prompt,
-		LogFile:  in.LogFile,
-		LogLevel: in.LogLevel,
+		Prompt:     in.Prompt,
+		LogFile:    in.LogFile,
+		LogLevel:   in.LogLevel,
+		BootScreen: in.BootScreen,
 	}
 	if len(in.OnInit) > 0 {
 		out.OnInit = make([]intmodel.TtyStage, len(in.OnInit))
@@ -697,9 +698,10 @@ func buildContainerTtyExternalFromInternal(in *intmodel.ContainerTty) *ext.Conta
 		return nil
 	}
 	out := &ext.ContainerTty{
-		Prompt:   in.Prompt,
-		LogFile:  in.LogFile,
-		LogLevel: in.LogLevel,
+		Prompt:     in.Prompt,
+		LogFile:    in.LogFile,
+		LogLevel:   in.LogLevel,
+		BootScreen: in.BootScreen,
 	}
 	if len(in.OnInit) > 0 {
 		out.OnInit = make([]ext.TtyStage, len(in.OnInit))
@@ -750,6 +752,9 @@ func validateContainerTty(spec ext.ContainerSpec) error {
 		return nil
 	}
 	if err := validateTtyLogLevel(spec.Tty.LogLevel); err != nil {
+		return fmt.Errorf("container %q: %w", spec.ID, err)
+	}
+	if err := ValidateBootScreen("tty.bootScreen", spec.Tty.BootScreen); err != nil {
 		return fmt.Errorf("container %q: %w", spec.ID, err)
 	}
 	for i, s := range spec.Tty.OnInit {
@@ -972,6 +977,17 @@ func validateTtyLogLevel(level string) error {
 		return nil
 	}
 	return fmt.Errorf("tty.logLevel %q: must be one of debug, info, warn, error", level)
+}
+
+// ValidateBootScreen accepts the empty string (inherit, or on for the
+// daemon-wide default) or one of "on" and "off". field names the setting in
+// the error: tty.bootScreen or kukettyBootScreen. Issue #1786.
+func ValidateBootScreen(field, value string) error {
+	switch value {
+	case "", ext.BootScreenOn, ext.BootScreenOff:
+		return nil
+	}
+	return fmt.Errorf("%s %q: must be %q or %q", field, value, ext.BootScreenOn, ext.BootScreenOff)
 }
 
 // validateTtyStageRunOn accepts the empty string (treated as "start"

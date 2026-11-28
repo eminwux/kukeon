@@ -154,6 +154,19 @@ const (
 	// today: its files live in tty/terminals/main/.
 	KukeonContainerMainTerminal = "main"
 
+	// KukeonContainerBootTerminal is the ID of the terminal kuketty serves on
+	// the main terminal's control socket while the container's setup (repos,
+	// runOn: create stages) runs: it shows the boot screen (issue #1786). Its
+	// files live in tty/terminals/boot/ and are removed when it hands over to
+	// the main terminal.
+	KukeonContainerBootTerminal = "boot"
+
+	// KukeonTerminalLabel is the sbsh terminal label that names which of a
+	// container's terminals a client reached: KukeonContainerBootTerminal for
+	// the boot terminal. A client that attached to the boot terminal and sees
+	// it close attaches again to reach the main terminal (issue #1786).
+	KukeonTerminalLabel = "kukeon.io/terminal"
+
 	// KukeonContainerSocketFile is the basename of a terminal's sbsh control
 	// socket inside its terminal directory (tty/terminals/<id>/). The
 	// container sees the same inode at /run/kukeon/tty/terminals/main/

@@ -187,11 +187,11 @@ type ContainerTty struct {
 	// Prompt is the literal prompt expression sbsh stamps onto
 	// TerminalSpec.Prompt and flips SetPrompt on for. Empty leaves
 	// SetPrompt off (sbsh's wrapper skips PS1 injection).
-	Prompt string `json:"prompt,omitempty"   yaml:"prompt,omitempty"`
+	Prompt string `json:"prompt,omitempty"     yaml:"prompt,omitempty"`
 	// OnInit are scripts run once when the wrapped shell starts, in
 	// order. Forwarded to TerminalSpec.Stages.OnInit via sbsh's
 	// WithOnInit; an empty slice leaves Stages.OnInit zero.
-	OnInit []TtyStage `json:"onInit,omitempty"   yaml:"onInit,omitempty"`
+	OnInit []TtyStage `json:"onInit,omitempty"     yaml:"onInit,omitempty"`
 	// LogFile is an optional operator override for the in-container path
 	// the kuketty wrapper writes its slog output to. Empty (the default)
 	// makes kuketty write ctr.AttachableSupervisorLogPath
@@ -206,7 +206,7 @@ type ContainerTty struct {
 	// AttachableLogFileMode and the kukeon-group GID, gated on the
 	// kukeon group being configured (matches socket/capture treatment).
 	// Issue #599.
-	LogFile string `json:"logFile,omitempty"  yaml:"logFile,omitempty"`
+	LogFile string `json:"logFile,omitempty"    yaml:"logFile,omitempty"`
 	// LogLevel controls the verbosity of the kuketty wrapper's own slog
 	// output. Accepted values: "debug", "info", "warn", "error". Empty
 	// falls through to the daemon-wide kuketty.logLevel set on
@@ -216,8 +216,24 @@ type ContainerTty struct {
 	// fs.ContainerSupervisorLogPath); operators only pick the verbosity.
 	// Validation rejects unknown values at apply time rather than
 	// silently coercing. Issue #599.
-	LogLevel string `json:"logLevel,omitempty" yaml:"logLevel,omitempty"`
+	LogLevel string `json:"logLevel,omitempty"   yaml:"logLevel,omitempty"`
+	// BootScreen selects whether kuketty serves its boot animation to
+	// attachers while the container's repos and runOn: create stages run:
+	// BootScreenOn or BootScreenOff. Empty inherits the daemon-wide
+	// kukettyBootScreen (ServerConfigurationSpec), which defaults to on. With
+	// off, an attach during setup waits for the workload terminal as before.
+	// Issue #1786.
+	BootScreen string `json:"bootScreen,omitempty" yaml:"bootScreen,omitempty"`
 }
+
+// ContainerTty.BootScreen and ServerConfigurationSpec.KukettyBootScreen
+// values. Empty inherits (container) or means BootScreenOn (daemon).
+const (
+	// BootScreenOn serves the boot animation during setup.
+	BootScreenOn = "on"
+	// BootScreenOff serves nothing until the workload terminal starts.
+	BootScreenOff = "off"
+)
 
 // TtyStage is a single onInit script entry. Wrapped in a struct rather than
 // a bare string so future stage knobs (timeout, etc.) can land without
@@ -259,6 +275,9 @@ func (t *ContainerTty) IsEmpty() bool {
 		return false
 	}
 	if t.LogLevel != "" {
+		return false
+	}
+	if t.BootScreen != "" {
 		return false
 	}
 	for _, s := range t.OnInit {

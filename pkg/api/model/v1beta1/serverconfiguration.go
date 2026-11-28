@@ -56,6 +56,11 @@ type ServerConfigurationSpec struct {
 	// as "info" by the daemon. Lets operators flip every attachable cell
 	// on the host to "debug" without editing each cell YAML. Issue #599.
 	KukettyLogLevel string `json:"kukettyLogLevel,omitempty"           yaml:"kukettyLogLevel,omitempty"`
+	// KukettyBootScreen is the daemon-wide default of whether kuketty serves
+	// its boot animation to attachers while an Attachable container's repos
+	// and runOn: create stages run: "on" (the default when empty) or "off".
+	// A per-container ContainerTty.BootScreen always wins. Issue #1786.
+	KukettyBootScreen string `json:"kukettyBootScreen,omitempty"         yaml:"kukettyBootScreen,omitempty"`
 	// ReconcileInterval is the period of the daemon's background cell
 	// reconciliation loop, expressed as a Go time.Duration string (e.g.
 	// "30s", "1m"). Empty falls back to the in-binary default. A zero or

@@ -145,6 +145,9 @@ func main() {
 		}
 		os.Exit(askpass(file, prompt, os.Stdout))
 	}
+	if code, ok := runSubcommand(os.Args[1:]); ok {
+		os.Exit(code)
+	}
 	// The supervisor document (issue #1711) records every exit path: the
 	// code is recorded immediately before os.Exit, so kukeond can tell a
 	// setup failure from a workload exit and from a kill.
@@ -154,6 +157,24 @@ func main() {
 	code := exitCode(err, os.Stderr)
 	reporter.exit(code)
 	os.Exit(code)
+}
+
+// runSubcommand runs the boot terminal's process or its workload (issue
+// #1786), kuketty re-executed with argv[1] naming which, and returns its exit
+// code. ok is false for kuketty's own invocation. Neither writes the
+// supervisor document.
+func runSubcommand(args []string) (int, bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch args[0] {
+	case subcmdBootTerminal:
+		return bootTerminalMain(), true
+	case subcmdBootScreen:
+		return bootScreenMain(args[1:], os.Stderr), true
+	default:
+		return 0, false
+	}
 }
 
 // exitCode maps run()'s terminating cause to kuketty's exit code, printing the
@@ -286,7 +307,27 @@ func run(args []string, reporter *supervisorReporter) error {
 	stopAgent := startGitAgent(ctx, gitPlan, logger)
 	defer stopAgent()
 
-	if err = runSetup(ctx, doc.Spec, gitPlan, logger, reporter); err != nil {
+	// The boot terminal (issue #1786) serves the boot screen on the control
+	// socket while setup runs. It takes the listener; kuketty claims a new
+	// one for the main terminal once it stopped.
+	var boot *bootTerminal
+	if bootScreenEnabled(doc.Spec) {
+		boot, err = startBootTerminal(ctx, spec, configPath, attachableBootTerminalDir, listener, logger, reporter)
+		if err != nil {
+			// The boot screen is a convenience: setup runs without it.
+			logger.Warn("boot screen unavailable", "error", err)
+			boot = nil
+		}
+	}
+
+	err = runSetup(ctx, doc.Spec, gitPlan, logger, reporter)
+	if boot != nil {
+		boot.finish(ctx, err)
+		if err == nil {
+			listener, err = claimSocketListener(ctx, spec.SocketFile, spec.SocketMode, spec.SocketGID)
+		}
+	}
+	if err != nil {
 		return err
 	}
 

@@ -157,6 +157,14 @@ var (
 		"KUKEOND_KUKETTY_LOG_LEVEL", "kukeond/kukettyLogLevel", "info",
 	)
 	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKEOND_KUKETTY_BOOT_SCREEN is the daemon-wide default of whether
+	// kuketty serves its boot animation to attachers while an Attachable
+	// container's setup runs ("on" or "off"), applied when a container
+	// omits the per-container Tty.BootScreen knob. Issue #1786.
+	KUKEOND_KUKETTY_BOOT_SCREEN = DefineKV(
+		"KUKEOND_KUKETTY_BOOT_SCREEN", "kukeond/kukettyBootScreen", "on",
+	)
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
 	// KUKEOND_DISK_PRESSURE_WARN_PCT is the data-volume usage percentage above
 	// which kukeond's reconcile loop emits a rate-limited WARN naming the realm
 	// and current usage. Nothing is deleted. 0 (or negative) disables the
