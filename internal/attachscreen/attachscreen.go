@@ -110,8 +110,9 @@ func containerSpec(cell v1beta1.CellDoc, container string) (v1beta1.ContainerSpe
 }
 
 // Assess says whether container (from Container; empty when unknown) of the
-// cell in get can be attached to. A Pending cell, and a container that has
-// no running task yet, are Waiting. With skipBoot, a container whose
+// cell in get can be attached to. A Pending cell, and a declared container
+// that has no running task yet, are Waiting; a container the cell does not
+// declare is Refused. With skipBoot, a container whose
 // supervisor is still setting up (phases Config, Repos and Stages) is
 // Waiting too, so the client attaches straight to the workload's terminal.
 func Assess(get kukeonv1.GetCellResult, container string, skipBoot bool) Readiness {
@@ -136,6 +137,12 @@ func Assess(get kukeonv1.GetCellResult, container string, skipBoot bool) Readine
 	}
 	cs, ok := containerStatus(get.Cell, container)
 	if !ok {
+		// No status yet is still starting only for a container the cell
+		// declares; an unknown name is the client's picker's error to report,
+		// not something to wait on.
+		if _, declared := containerSpec(get.Cell, container); !declared {
+			return Refused
+		}
 		return Waiting
 	}
 	switch cs.State {

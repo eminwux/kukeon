@@ -65,16 +65,29 @@ func TestContainer(t *testing.T) {
 func TestAssess(t *testing.T) {
 	ready := v1beta1.ContainerStatus{Name: "work", State: v1beta1.ContainerStateReady}
 	cases := []struct {
-		name     string
-		get      kukeonv1.GetCellResult
-		skipBoot bool
-		want     Readiness
+		name      string
+		get       kukeonv1.GetCellResult
+		container string // "work" when empty
+		skipBoot  bool
+		want      Readiness
 	}{
 		{name: "missing cell", get: kukeonv1.GetCellResult{}, want: Refused},
 		{name: "pending cell", get: cellWith(v1beta1.CellStatePending), want: Waiting},
 		{name: "stopped cell", get: cellWith(v1beta1.CellStateStopped), want: Refused},
 		{name: "exited cell", get: cellWith(v1beta1.CellStateExited), want: Refused},
 		{name: "no container status yet", get: cellWith(v1beta1.CellStateReady), want: Waiting},
+		{
+			name:      "container not in the cell",
+			get:       cellWith(v1beta1.CellStateReady),
+			container: "wrok",
+			want:      Refused,
+		},
+		{
+			name:      "container not in the cell, another running",
+			get:       cellWith(v1beta1.CellStateReady, ready),
+			container: "wrok",
+			want:      Refused,
+		},
 		{
 			name: "container not created",
 			get: cellWith(v1beta1.CellStateReady,
@@ -115,7 +128,11 @@ func TestAssess(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Assess(tc.get, "work", tc.skipBoot); got != tc.want {
+			container := tc.container
+			if container == "" {
+				container = "work"
+			}
+			if got := Assess(tc.get, container, tc.skipBoot); got != tc.want {
 				t.Errorf("Assess = %v, want %v", got, tc.want)
 			}
 		})
