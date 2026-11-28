@@ -17,6 +17,8 @@
 package ctr
 
 import (
+	"path/filepath"
+
 	"github.com/eminwux/kukeon/internal/gitcred"
 	"github.com/eminwux/kukeon/internal/gitcred/gitplan"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -24,19 +26,18 @@ import (
 )
 
 // ContainerGitStagingDir returns the host directory a container's rendered git
-// bundle is staged in. It sits under the secrets staging root — a tmpfs on a
-// standard host — so key material never reaches persistent storage outside the
-// daemon's own secrets tree. stagingRoot is that root (SecretsStagingDir);
-// empty means DefaultSecretsStagingDir.
-func ContainerGitStagingDir(spec intmodel.ContainerSpec, stagingRoot string) string {
-	containerdID := spec.ContainerdID
-	if containerdID == "" {
-		containerdID = spec.ID
+// bundle is staged in: the gitcred.StagingSubdir of the container's staging
+// directory (ContainerStagingDir), so the git bundle and file secrets of one
+// container share one realm-qualified folder. It sits under the secrets
+// staging root — a tmpfs on a standard host — so key material never reaches
+// persistent storage outside the daemon's own secrets tree. stagingRoot is
+// that root (SecretsStagingDir); empty means DefaultSecretsStagingDir.
+func ContainerGitStagingDir(spec intmodel.ContainerSpec, stagingRoot string) (string, error) {
+	dir, err := ContainerStagingDir(spec, stagingRoot)
+	if err != nil {
+		return "", err
 	}
-	if stagingRoot == "" {
-		stagingRoot = DefaultSecretsStagingDir
-	}
-	return gitcred.StagingDir(stagingRoot, containerdID)
+	return filepath.Join(dir, gitcred.StagingSubdir), nil
 }
 
 // StageContainerGit renders the container's git block (identity, stored
@@ -57,7 +58,10 @@ func StageContainerGit(spec intmodel.ContainerSpec, runPath, stagingRoot string)
 	if err != nil {
 		return nil, err
 	}
-	dir := ContainerGitStagingDir(spec, stagingRoot)
+	dir, err := ContainerGitStagingDir(spec, stagingRoot)
+	if err != nil {
+		return nil, err
+	}
 	if err = gitcred.Stage(dir, bundle); err != nil {
 		return nil, err
 	}

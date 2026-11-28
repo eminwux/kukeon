@@ -25,6 +25,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/gitcred/gitplan"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
@@ -693,5 +695,56 @@ func TestVolume_LoginStatusSymlink(t *testing.T) {
 	link := intmodel.Volume{Metadata: md, Spec: intmodel.VolumeSpec{Connector: "claude", LoginMarker: "marker"}}
 	if status := r.VolumeLoginStatus(link); status == nil || status.State != "logged in" {
 		t.Errorf("marker that is a link = %+v, want logged in (the link exists in the volume)", status)
+	}
+}
+
+// TestGitPostCreate_StagesAtCreatePath locks #1723: the re-stage on start
+// (gitPostCreate) writes the git bundle to the same realm-qualified folder the
+// create path mounts (CreateContainerFromSpec calls ctr.StageContainerGit with
+// the daemon's SecretsStagingDir, via daemonDefaultBuildOpts), so a reused
+// container's bind mount still points at fresh content after a re-stage.
+func TestGitPostCreate_StagesAtCreatePath(t *testing.T) {
+	t.Parallel()
+
+	runPath := t.TempDir()
+	root := filepath.Join(t.TempDir(), "secrets")
+	spec := intmodel.ContainerSpec{
+		ID:           "main",
+		ContainerdID: "default_app_api_main",
+		RealmName:    "prod",
+		Git:          &intmodel.ContainerGit{Author: &intmodel.GitIdentity{Name: "Dev", Email: "dev@example.com"}},
+	}
+
+	// Create path: the mount CreateContainerFromSpec adds to the spec.
+	createMount, err := ctr.StageContainerGit(spec, runPath, root)
+	if err != nil {
+		t.Fatalf("StageContainerGit (create): %v", err)
+	}
+	if createMount == nil {
+		t.Fatal("StageContainerGit (create) returned no mount")
+	}
+	if err = os.RemoveAll(root); err != nil { // a reboot empties the tmpfs
+		t.Fatal(err)
+	}
+
+	// Start path: re-stage through the runner with the same daemon options.
+	exec := newVolumeChownExec(runPath, 0, 0)
+	exec.opts.SecretsStagingDir = root
+	if err = exec.gitPostCreate("prod.kukeon.io", spec); err != nil {
+		t.Fatalf("gitPostCreate: %v", err)
+	}
+
+	if want := filepath.Join(root, "prod_default_app_api_main", "git"); createMount.Source != want {
+		t.Errorf("create mount source = %q, want %q", createMount.Source, want)
+	}
+	if _, err = os.Stat(filepath.Join(createMount.Source, gitplan.ConfigFile)); err != nil {
+		t.Errorf("re-stage did not write the bundle at the create path: %v", err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatalf("read staging root: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "prod_default_app_api_main" {
+		t.Errorf("staging root entries = %v, want only prod_default_app_api_main", entries)
 	}
 }

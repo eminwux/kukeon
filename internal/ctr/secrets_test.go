@@ -20,9 +20,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/gitcred/gitplan"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
@@ -54,7 +56,7 @@ func TestResolveSecretsFromFileEnvInjection(t *testing.T) {
 		{Name: "ANTHROPIC_API_KEY", FromFile: secretPath},
 	}
 
-	got, err := resolveSecrets("cntr-1", secrets, filepath.Join(dir, "staging"), "")
+	got, err := resolveSecrets(secrets, filepath.Join(dir, "staging"), "")
 	if err != nil {
 		t.Fatalf("resolveSecrets: %v", err)
 	}
@@ -73,7 +75,7 @@ func TestResolveSecretsFromEnvInjection(t *testing.T) {
 		{Name: "GITHUB_TOKEN", FromEnv: "KUKEON_TEST_SCOPED_TOKEN"},
 	}
 
-	got, err := resolveSecrets("cntr-2", secrets, t.TempDir(), "")
+	got, err := resolveSecrets(secrets, t.TempDir(), "")
 	if err != nil {
 		t.Fatalf("resolveSecrets: %v", err)
 	}
@@ -100,7 +102,7 @@ func TestResolveSecretsFileMountMode(t *testing.T) {
 		},
 	}
 
-	got, err := resolveSecrets("cntr-3", secrets, stagingDir, "")
+	got, err := resolveSecrets(secrets, stagingDir, "")
 	if err != nil {
 		t.Fatalf("resolveSecrets: %v", err)
 	}
@@ -111,7 +113,7 @@ func TestResolveSecretsFileMountMode(t *testing.T) {
 		t.Fatalf("expected 1 mount add, got %d", len(got.MountAdds))
 	}
 	mount := got.MountAdds[0]
-	wantSource := filepath.Join(stagingDir, "cntr-3", "tls.crt")
+	wantSource := filepath.Join(stagingDir, "tls.crt")
 	if mount.Source != wantSource {
 		t.Fatalf("mount source = %q want %q", mount.Source, wantSource)
 	}
@@ -145,7 +147,7 @@ func TestResolveSecretsMissingFileErrors(t *testing.T) {
 		{Name: "MISSING", FromFile: "/nonexistent/path/secret"},
 	}
 
-	_, err := resolveSecrets("cntr-4", secrets, t.TempDir(), "")
+	_, err := resolveSecrets(secrets, t.TempDir(), "")
 	if err == nil {
 		t.Fatalf("expected error for missing file")
 	}
@@ -164,7 +166,7 @@ func TestResolveSecretsMissingEnvErrors(t *testing.T) {
 		{Name: "MISSING", FromEnv: "KUKEON_TEST_MISSING_SECRET_VAR"},
 	}
 
-	_, err := resolveSecrets("cntr-5", secrets, t.TempDir(), "")
+	_, err := resolveSecrets(secrets, t.TempDir(), "")
 	if err == nil {
 		t.Fatalf("expected error for missing env var")
 	}
@@ -180,7 +182,7 @@ func TestResolveSecretsRejectsMultipleSources(t *testing.T) {
 		{Name: "BOTH", FromFile: "/tmp/x", FromEnv: "Y"},
 	}
 
-	_, err := resolveSecrets("cntr-6", secrets, t.TempDir(), "")
+	_, err := resolveSecrets(secrets, t.TempDir(), "")
 	if !errors.Is(err, errdefs.ErrSecretMultipleSources) {
 		t.Fatalf("want ErrSecretMultipleSources, got %v", err)
 	}
@@ -191,7 +193,7 @@ func TestResolveSecretsRejectsMissingSource(t *testing.T) {
 
 	secrets := []intmodel.ContainerSecret{{Name: "NOSRC"}}
 
-	_, err := resolveSecrets("cntr-7", secrets, t.TempDir(), "")
+	_, err := resolveSecrets(secrets, t.TempDir(), "")
 	if !errors.Is(err, errdefs.ErrSecretSourceRequired) {
 		t.Fatalf("want ErrSecretSourceRequired, got %v", err)
 	}
@@ -204,7 +206,7 @@ func TestResolveSecretsRejectsRelativeMountPath(t *testing.T) {
 		{Name: "X", FromEnv: "HOME", MountPath: "relative/path"},
 	}
 
-	_, err := resolveSecrets("cntr-8", secrets, t.TempDir(), "")
+	_, err := resolveSecrets(secrets, t.TempDir(), "")
 	if !errors.Is(err, errdefs.ErrSecretMountPathNotAbsolute) {
 		t.Fatalf("want ErrSecretMountPathNotAbsolute, got %v", err)
 	}
@@ -213,7 +215,7 @@ func TestResolveSecretsRejectsRelativeMountPath(t *testing.T) {
 func TestResolveSecretsEmptySliceIsNoop(t *testing.T) {
 	t.Parallel()
 
-	got, err := resolveSecrets("cntr-9", nil, "", "")
+	got, err := resolveSecrets(nil, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -236,7 +238,7 @@ func TestResolveSecretsMixesEnvAndMountModes(t *testing.T) {
 		{Name: "tls.crt", FromFile: certPath, MountPath: "/run/secrets/tls.crt"},
 	}
 
-	got, err := resolveSecrets("cntr-10", secrets, stagingDir, "")
+	got, err := resolveSecrets(secrets, stagingDir, "")
 	if err != nil {
 		t.Fatalf("resolveSecrets: %v", err)
 	}
@@ -263,7 +265,7 @@ func TestResolveSecretsFromSecretRefEnvInjection(t *testing.T) {
 		},
 	}
 
-	got, err := resolveSecrets("cntr-ref-1", secrets, t.TempDir(), runPath)
+	got, err := resolveSecrets(secrets, t.TempDir(), runPath)
 	if err != nil {
 		t.Fatalf("resolveSecrets: %v", err)
 	}
@@ -296,7 +298,7 @@ func TestResolveSecretsFromSecretRefMountMode(t *testing.T) {
 		},
 	}
 
-	got, err := resolveSecrets("cntr-ref-2", secrets, stagingDir, runPath)
+	got, err := resolveSecrets(secrets, stagingDir, runPath)
 	if err != nil {
 		t.Fatalf("resolveSecrets: %v", err)
 	}
@@ -306,7 +308,7 @@ func TestResolveSecretsFromSecretRefMountMode(t *testing.T) {
 	if len(got.MountAdds) != 1 {
 		t.Fatalf("expected 1 mount add, got %d", len(got.MountAdds))
 	}
-	wantSource := filepath.Join(stagingDir, "cntr-ref-2", "tls.crt")
+	wantSource := filepath.Join(stagingDir, "tls.crt")
 	if got.MountAdds[0].Source != wantSource {
 		t.Fatalf("mount source = %q want %q", got.MountAdds[0].Source, wantSource)
 	}
@@ -329,7 +331,7 @@ func TestResolveSecretsSecretRefMissingErrors(t *testing.T) {
 		},
 	}
 
-	_, err := resolveSecrets("cntr-ref-3", secrets, t.TempDir(), t.TempDir())
+	_, err := resolveSecrets(secrets, t.TempDir(), t.TempDir())
 	if !errors.Is(err, errdefs.ErrSecretRefNotFound) {
 		t.Fatalf("want ErrSecretRefNotFound, got %v", err)
 	}
@@ -346,7 +348,7 @@ func TestResolveSecretsRejectsRefPlusOtherSource(t *testing.T) {
 		},
 	}
 
-	_, err := resolveSecrets("cntr-ref-4", secrets, t.TempDir(), t.TempDir())
+	_, err := resolveSecrets(secrets, t.TempDir(), t.TempDir())
 	if !errors.Is(err, errdefs.ErrSecretMultipleSources) {
 		t.Fatalf("want ErrSecretMultipleSources, got %v", err)
 	}
@@ -383,5 +385,200 @@ func TestWriteSecretFileRefusesDotDotElement(t *testing.T) {
 	}
 	if got, gotErr := os.ReadFile(accepted); gotErr != nil || string(got) != "value" {
 		t.Fatalf("read %q = %q, %v; want \"value\"", accepted, got, gotErr)
+	}
+}
+
+// realmPairSpecs returns two container specs that differ only in RealmName:
+// the same space, stack, cell and container in realms prod and dev, which is
+// the normal shape of a host whose realms run copies of the same cells.
+func realmPairSpecs() (intmodel.ContainerSpec, intmodel.ContainerSpec) {
+	base := intmodel.ContainerSpec{
+		ID:           "main",
+		ContainerdID: "default_app_api_main",
+		SpaceName:    "default",
+		StackName:    "app",
+		CellName:     "api",
+	}
+	prod, dev := base, base
+	prod.RealmName = "prod"
+	dev.RealmName = "dev"
+	return prod, dev
+}
+
+func TestContainerStagingDir(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	prod, dev := realmPairSpecs()
+
+	got, err := ContainerStagingDir(prod, root)
+	if err != nil {
+		t.Fatalf("ContainerStagingDir: %v", err)
+	}
+	if want := filepath.Join(root, "prod_default_app_api_main"); got != want {
+		t.Errorf("ContainerStagingDir = %q, want %q", got, want)
+	}
+	devDir, err := ContainerStagingDir(dev, root)
+	if err != nil {
+		t.Fatalf("ContainerStagingDir(dev): %v", err)
+	}
+	if devDir == got {
+		t.Errorf("realms prod and dev share staging folder %q", got)
+	}
+
+	// An empty root means the daemon's default staging root.
+	got, err = ContainerStagingDir(prod, " ")
+	if err != nil {
+		t.Fatalf("ContainerStagingDir (default root): %v", err)
+	}
+	if want := filepath.Join(DefaultSecretsStagingDir, "prod_default_app_api_main"); got != want {
+		t.Errorf("ContainerStagingDir (default root) = %q, want %q", got, want)
+	}
+
+	// Falls back to the container ID when no containerd ID is assigned yet.
+	noCtrdID := prod
+	noCtrdID.ContainerdID = ""
+	got, err = ContainerStagingDir(noCtrdID, root)
+	if err != nil {
+		t.Fatalf("ContainerStagingDir (no containerd id): %v", err)
+	}
+	if want := filepath.Join(root, "prod_main"); got != want {
+		t.Errorf("ContainerStagingDir (no containerd id) = %q, want %q", got, want)
+	}
+
+	noID := noCtrdID
+	noID.ID = ""
+	if _, err = ContainerStagingDir(noID, root); !errors.Is(err, errdefs.ErrEmptyContainerID) {
+		t.Errorf("ContainerStagingDir (no id) err = %v, want ErrEmptyContainerID", err)
+	}
+}
+
+// TestContainerStagingDir_EmptyRealm locks that a spec with no realm never
+// falls back to a realm-free (shared) folder: the builder errors, and neither
+// staging path writes anything under the staging root.
+func TestContainerStagingDir_EmptyRealm(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "secrets")
+	spec, _ := realmPairSpecs()
+	spec.RealmName = ""
+
+	if _, err := ContainerStagingDir(spec, root); !errors.Is(err, errdefs.ErrEmptyRealmID) {
+		t.Fatalf("ContainerStagingDir err = %v, want ErrEmptyRealmID", err)
+	}
+	if _, err := ContainerGitStagingDir(spec, root); !errors.Is(err, errdefs.ErrEmptyRealmID) {
+		t.Fatalf("ContainerGitStagingDir err = %v, want ErrEmptyRealmID", err)
+	}
+	spec.Git = &intmodel.ContainerGit{Author: &intmodel.GitIdentity{Name: "Dev", Email: "dev@example.com"}}
+	mount, err := StageContainerGit(spec, t.TempDir(), root)
+	if !errors.Is(err, errdefs.ErrEmptyRealmID) {
+		t.Fatalf("StageContainerGit err = %v, want ErrEmptyRealmID", err)
+	}
+	if mount != nil {
+		t.Errorf("StageContainerGit mount = %+v, want nil", mount)
+	}
+	if _, statErr := os.Stat(root); !os.IsNotExist(statErr) {
+		t.Errorf("staging root %s was written for a realm-less spec (err=%v)", root, statErr)
+	}
+}
+
+// TestResolveSecrets_NoContainerDirRefusesFileMount locks that a file-mounted
+// secret with no container staging directory fails rather than being written
+// somewhere shared (the env-only reuse path passes "").
+func TestResolveSecrets_NoContainerDirRefusesFileMount(t *testing.T) {
+	t.Parallel()
+
+	source := filepath.Join(t.TempDir(), "tok")
+	if err := os.WriteFile(source, []byte("v"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := resolveSecrets([]intmodel.ContainerSecret{
+		{Name: "TOKEN", FromFile: source, MountPath: "/run/secrets/token"},
+	}, "", "")
+	if !errors.Is(err, errdefs.ErrSecretStagingFailed) {
+		t.Fatalf("err = %v, want ErrSecretStagingFailed", err)
+	}
+}
+
+// TestStaging_RealmsDoNotShare is the #1723 regression: two containers that
+// differ only in realm get different file-secret mount sources and different
+// git staging folders, and staging one leaves the other's files untouched.
+func TestStaging_RealmsDoNotShare(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "secrets")
+	runPath := t.TempDir()
+	sources := t.TempDir()
+	prod, dev := realmPairSpecs()
+
+	stage := func(spec intmodel.ContainerSpec, value, email string) (string, string) {
+		t.Helper()
+		source := filepath.Join(sources, spec.RealmName)
+		if err := os.WriteFile(source, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dir, err := ContainerStagingDir(spec, root)
+		if err != nil {
+			t.Fatalf("ContainerStagingDir(%s): %v", spec.RealmName, err)
+		}
+		resolved, err := resolveSecrets([]intmodel.ContainerSecret{
+			{Name: "TOKEN", FromFile: source, MountPath: "/run/secrets/token"},
+		}, dir, "")
+		if err != nil {
+			t.Fatalf("resolveSecrets(%s): %v", spec.RealmName, err)
+		}
+		if len(resolved.MountAdds) != 1 {
+			t.Fatalf("resolveSecrets(%s) mounts = %+v, want 1", spec.RealmName, resolved.MountAdds)
+		}
+		spec.Git = &intmodel.ContainerGit{Author: &intmodel.GitIdentity{Name: spec.RealmName, Email: email}}
+		gitMount, err := StageContainerGit(spec, runPath, root)
+		if err != nil {
+			t.Fatalf("StageContainerGit(%s): %v", spec.RealmName, err)
+		}
+		if gitMount == nil {
+			t.Fatalf("StageContainerGit(%s) returned no mount", spec.RealmName)
+		}
+		return resolved.MountAdds[0].Source, gitMount.Source
+	}
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		return string(data)
+	}
+
+	prodSecret, prodGit := stage(prod, "prod-value", "prod@example.com")
+	prodConfig := read(filepath.Join(prodGit, gitplan.ConfigFile))
+	devSecret, devGit := stage(dev, "dev-value", "dev@example.com")
+
+	if prodSecret == devSecret {
+		t.Errorf("file-secret mount source shared across realms: %s", prodSecret)
+	}
+	if prodGit == devGit {
+		t.Errorf("git staging folder shared across realms: %s", prodGit)
+	}
+	if got := read(prodSecret); got != "prod-value" {
+		t.Errorf("prod file secret = %q after staging dev, want %q", got, "prod-value")
+	}
+	if got := read(devSecret); got != "dev-value" {
+		t.Errorf("dev file secret = %q, want %q", got, "dev-value")
+	}
+	if got := read(filepath.Join(prodGit, gitplan.ConfigFile)); got != prodConfig {
+		t.Errorf("prod gitconfig changed after staging dev:\n%s", got)
+	}
+	if strings.Contains(prodConfig, "dev@example.com") || !strings.Contains(prodConfig, "prod@example.com") {
+		t.Errorf("prod gitconfig carries the wrong identity:\n%s", prodConfig)
+	}
+	if got := read(filepath.Join(devGit, gitplan.ConfigFile)); !strings.Contains(got, "dev@example.com") {
+		t.Errorf("dev gitconfig lacks its identity:\n%s", got)
+	}
+
+	// File secrets and the git bundle of one container share one folder.
+	for _, pair := range [][2]string{{prodSecret, prodGit}, {devSecret, devGit}} {
+		if filepath.Dir(pair[0]) != filepath.Dir(pair[1]) {
+			t.Errorf("file secret %s and git bundle %s are in different container folders", pair[0], pair[1])
+		}
 	}
 }

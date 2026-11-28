@@ -55,6 +55,37 @@ func SecretsStagingDir(socketPath string) string {
 	return filepath.Join(filepath.Dir(socketPath), consts.KukeonSecretsStagingSubdir)
 }
 
+// ContainerStagingDir returns the host directory a container's file secrets
+// and git bundle are staged in: <stagingRoot>/<realm>_<containerd ID>. The
+// containerd ID (<space>_<stack>_<cell>_<container>) leaves out the realm —
+// containerd keeps realms apart by namespace — but the staging root is one
+// host-wide directory, so the realm must be part of the name or two realms
+// with the same space, stack, cell and container names share one folder and
+// each other's credentials. No name may contain "_", so the joined name is
+// unique per container across the host. This is the only place the staging
+// root is joined with a container's name.
+//
+// The containerd ID falls back to spec.ID when unset. An empty stagingRoot
+// means DefaultSecretsStagingDir. An empty realm or container ID is an error,
+// never a shared folder.
+func ContainerStagingDir(spec intmodel.ContainerSpec, stagingRoot string) (string, error) {
+	realm := strings.TrimSpace(spec.RealmName)
+	if realm == "" {
+		return "", errdefs.ErrEmptyRealmID
+	}
+	containerdID := strings.TrimSpace(spec.ContainerdID)
+	if containerdID == "" {
+		containerdID = strings.TrimSpace(spec.ID)
+	}
+	if containerdID == "" {
+		return "", errdefs.ErrEmptyContainerID
+	}
+	if strings.TrimSpace(stagingRoot) == "" {
+		stagingRoot = DefaultSecretsStagingDir
+	}
+	return filepath.Join(stagingRoot, realm+"_"+containerdID), nil
+}
+
 // secretFileMode is the mode applied to staged secret files that are bind-
 // mounted into containers. Fixed at 0400 per the Container-secret contract.
 const secretFileMode os.FileMode = 0o400
@@ -74,27 +105,25 @@ type resolvedSecrets struct {
 // mounts for file mode. Resolved values never appear in the returned strings
 // beyond the env entries themselves; callers must not log EnvAdds.
 //
-// stagingDir is the host directory under which per-container secret files
-// are written (mode 0400). The directory is created on demand. runPath is the
-// daemon's RunPath, used to locate secretRef material under the referenced
-// scope's secrets tree (the same <RunPath>/data/<scope>/_secrets/<name> layout
-// the storage primitive writes — issue #619); callers that declare no
-// secretRef may pass "".
+// containerDir is the container's own staging directory (ContainerStagingDir)
+// that file-mounted secrets are written into (mode 0400). It is created on
+// demand, only when a file-mounted secret is declared; a caller that passes
+// only env secrets may pass "", and a file-mounted secret then fails rather
+// than landing in a shared directory. runPath is the daemon's RunPath, used to
+// locate secretRef material under the referenced scope's secrets tree (the
+// same <RunPath>/data/<scope>/_secrets/<name> layout the storage primitive
+// writes — issue #619); callers that declare no secretRef may pass "".
 func resolveSecrets(
-	containerdID string,
 	secrets []intmodel.ContainerSecret,
-	stagingDir string,
+	containerDir string,
 	runPath string,
 ) (resolvedSecrets, error) {
 	var out resolvedSecrets
 	if len(secrets) == 0 {
 		return out, nil
 	}
-	if strings.TrimSpace(stagingDir) == "" {
-		stagingDir = DefaultSecretsStagingDir
-	}
 
-	var perContainerDir string
+	dirReady := false
 	for i, s := range secrets {
 		name := strings.TrimSpace(s.Name)
 		fromFile := strings.TrimSpace(s.FromFile)
@@ -144,17 +173,23 @@ func resolveSecrets(
 			continue
 		}
 
-		if perContainerDir == "" {
-			perContainerDir = filepath.Join(stagingDir, containerdID)
-			if mkErr := os.MkdirAll(perContainerDir, 0o700); mkErr != nil {
+		if !dirReady {
+			if strings.TrimSpace(containerDir) == "" {
+				return resolvedSecrets{}, fmt.Errorf(
+					"%w (secrets[%d] %q): no container staging directory",
+					errdefs.ErrSecretStagingFailed, i, name,
+				)
+			}
+			if mkErr := os.MkdirAll(containerDir, 0o700); mkErr != nil {
 				return resolvedSecrets{}, fmt.Errorf(
 					"%w (secrets[%d] %q): %w",
 					errdefs.ErrSecretStagingFailed, i, name, mkErr,
 				)
 			}
+			dirReady = true
 		}
 
-		stagedPath := filepath.Join(perContainerDir, name)
+		stagedPath := filepath.Join(containerDir, name)
 		if writeErr := writeSecretFile(stagedPath, value); writeErr != nil {
 			return resolvedSecrets{}, fmt.Errorf(
 				"%w (secrets[%d] %q): %w",

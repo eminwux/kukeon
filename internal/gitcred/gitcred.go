@@ -53,8 +53,8 @@ import (
 const (
 	dirMode    os.FileMode = 0o700
 	secretMode os.FileMode = 0o600
-	// StagingSubdir is the per-container directory under the secrets staging
-	// root that holds the rendered bundle.
+	// StagingSubdir is the directory, inside a container's staging directory
+	// (ctr.ContainerStagingDir), that holds the rendered bundle.
 	StagingSubdir = "git"
 )
 
@@ -86,11 +86,6 @@ func Needed(spec intmodel.ContainerSpec) bool {
 		}
 	}
 	return false
-}
-
-// StagingDir returns the host directory a container's bundle is staged in.
-func StagingDir(stagingRoot, containerdID string) string {
-	return filepath.Join(stagingRoot, containerdID, StagingSubdir)
 }
 
 type configEntry = gitplan.ConfigEntry
