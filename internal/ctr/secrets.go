@@ -67,7 +67,8 @@ func SecretsStagingDir(socketPath string) string {
 //
 // The containerd ID falls back to spec.ID when unset. An empty stagingRoot
 // means DefaultSecretsStagingDir. An empty realm or container ID is an error,
-// never a shared folder.
+// never a shared folder, and so is a name that is not a single local path
+// element (ErrPathEscapesScope).
 func ContainerStagingDir(spec intmodel.ContainerSpec, stagingRoot string) (string, error) {
 	realm := strings.TrimSpace(spec.RealmName)
 	if realm == "" {
@@ -83,7 +84,20 @@ func ContainerStagingDir(spec intmodel.ContainerSpec, stagingRoot string) (strin
 	if strings.TrimSpace(stagingRoot) == "" {
 		stagingRoot = DefaultSecretsStagingDir
 	}
-	return filepath.Join(stagingRoot, realm+"_"+containerdID), nil
+	// The name is one path element directly under the staging root. Refuse a
+	// separator (it would nest inside, or collide with, another container's
+	// folder) and anything filepath.IsLocal rejects (a ".." or absolute name
+	// would escape the root). The checks sit inline, ahead of the Join, so
+	// they dominate every file operation on the result — the barrier CodeQL
+	// go/path-injection needs for names that arrive in API requests.
+	name := realm + "_" + containerdID
+	if strings.ContainsAny(name, `/\`) {
+		return "", fmt.Errorf("%w: staging folder name %q has a path separator", errdefs.ErrPathEscapesScope, name)
+	}
+	if !filepath.IsLocal(name) {
+		return "", fmt.Errorf("%w: staging folder name %q is not local", errdefs.ErrPathEscapesScope, name)
+	}
+	return filepath.Join(stagingRoot, name), nil
 }
 
 // secretFileMode is the mode applied to staged secret files that are bind-

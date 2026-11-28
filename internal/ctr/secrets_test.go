@@ -453,6 +453,40 @@ func TestContainerStagingDir(t *testing.T) {
 	}
 }
 
+// TestContainerStagingDir_RefusesNonLocalName locks that a realm or container
+// ID that would put the staging folder outside the staging root, or inside
+// another container's folder, is refused rather than joined.
+func TestContainerStagingDir_RefusesNonLocalName(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	base, _ := realmPairSpecs()
+	cases := map[string]func(*intmodel.ContainerSpec){
+		"realm with dotdot":       func(s *intmodel.ContainerSpec) { s.RealmName = "../../etc" },
+		"containerd id dotdot":    func(s *intmodel.ContainerSpec) { s.ContainerdID = "x/../../../etc" },
+		"containerd id separator": func(s *intmodel.ContainerSpec) { s.ContainerdID = "a/git" },
+		"realm backslash":         func(s *intmodel.ContainerSpec) { s.RealmName = `prod\x` },
+		"id fallback dotdot": func(s *intmodel.ContainerSpec) {
+			s.ContainerdID = ""
+			s.ID = "../x"
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spec := base
+			mutate(&spec)
+			got, err := ContainerStagingDir(spec, root)
+			if !errors.Is(err, errdefs.ErrPathEscapesScope) {
+				t.Fatalf("ContainerStagingDir = (%q, %v), want ErrPathEscapesScope", got, err)
+			}
+			if _, gitErr := ContainerGitStagingDir(spec, root); !errors.Is(gitErr, errdefs.ErrPathEscapesScope) {
+				t.Errorf("ContainerGitStagingDir err = %v, want ErrPathEscapesScope", gitErr)
+			}
+		})
+	}
+}
+
 // TestContainerStagingDir_EmptyRealm locks that a spec with no realm never
 // falls back to a realm-free (shared) folder: the builder errors, and neither
 // staging path writes anything under the staging root.
