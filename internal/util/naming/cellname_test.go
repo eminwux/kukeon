@@ -50,6 +50,22 @@ func TestGenerateCellName_TrimsPrefix(t *testing.T) {
 	}
 }
 
+// TestGenerateCellName_DottedPrefix is issue #1739's AC: a dotted CellConfig
+// or CellBlueprint name used as the prefix still yields a cell name that
+// satisfies the scope rule.
+func TestGenerateCellName_DottedPrefix(t *testing.T) {
+	got, err := naming.GenerateCellName("my.app")
+	if err != nil {
+		t.Fatalf("GenerateCellName: %v", err)
+	}
+	if !strings.HasPrefix(got, "my-app-") || !generatedShape.MatchString(got) {
+		t.Errorf("GenerateCellName(%q) = %q, want my-app-<6hex>", "my.app", got)
+	}
+	if err = naming.ValidateHierarchyName("cell", got); err != nil {
+		t.Errorf("GenerateCellName(%q) = %q fails the scope rule: %v", "my.app", got, err)
+	}
+}
+
 // uniqueSamples and maxUniqueDuplicates bound TestGenerateCellName_Unique.
 // The suffix has only 2^24 values (DefaultCellNameSuffixBytes = 3), so a
 // correct generator hits about 256·255/2 / 2^24 ≈ 0.002 colliding pairs per

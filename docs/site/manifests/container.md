@@ -61,7 +61,7 @@ See [Concepts → Container](../concepts/container.md) for what a container is.
 
 | Field                   | Type                       | Required | Description                                                                                                                                                                                                                         |
 | ----------------------- | -------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | string                     | yes      | Container identifier (matches `metadata.name`)                                                                                                                                                                                      |
+| `id`                    | string                     | yes      | Container identifier (matches `metadata.name`). Lowercase letters, digits and hyphens. `root` is reserved for the root container — see [Root container](#root-container).                                                           |
 | `containerdId`          | string                     | no       | Populated by Kukeon with the containerd-level container id                                                                                                                                                                          |
 | `realmId`               | string                     | yes      | Realm that owns the container                                                                                                                                                                                                       |
 | `spaceId`               | string                     | yes      | Space that owns the container                                                                                                                                                                                                       |
@@ -99,6 +99,8 @@ A container with `root: true` (or the one named by the cell's `spec.rootContaine
 So the root must be a long-lived pause-style process (`sleep infinity`, kukepause). Workloads — anything that needs the network at startup, or that can exit — belong in non-root containers, which start after the attach and join the root's namespaces.
 
 The easy default is to mark no container `root: true`: the daemon then builds the root itself, a kukepause process on `docker.io/library/busybox:latest` with the `kukepause` binary bind-mounted in. [`docs/examples/hello-world.yaml`](https://github.com/eminwux/kukeon/blob/main/docs/examples/hello-world.yaml) is written that way.
+
+The name `root` is reserved for the root container: the root's containerd ID is `<space>_<stack>_<cell>_root`, so a non-root container named `root` would collide with it and is refused on apply and create. Name the root `root` (with `root: true`) or anything else; when no container is marked root, the daemon builds one named `root`.
 
 ### Restart policy
 

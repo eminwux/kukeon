@@ -572,9 +572,12 @@ var (
 	// a "." or ".." element, or a NUL byte would let filepath.Join escape the
 	// secrets tree (issue #673). Shared by both validateSecretRef and
 	// validateSecretScope so the whole secret subsystem is covered.
-	// Since issue #1719 the check is the shared name rule (naming.NamePattern).
+	// Since issue #1719 the name check is the shared name rule
+	// (naming.NamePattern); since #1739 a coordinate follows the scope rule
+	// (naming.ScopeNamePattern).
 	ErrSecretCoordUnsafe = errors.New(
-		"secret name and scope coordinates must be lower-case letters and digits, with '.' or '-' only between them",
+		"secret name must be lower-case letters and digits, with '.' or '-' only between them, " +
+			"and its scope coordinates with '-' only",
 	)
 
 	// ContainerSecret.secretRef source errors (issue #623).

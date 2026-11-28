@@ -106,6 +106,21 @@ func TestReconcileCell_InvalidIdentity_NoParentSideEffects(t *testing.T) {
 			func(c *intmodel.Cell) { c.Spec.Containers[0].ID = "bad_ctr" },
 			errdefs.ErrInvalidName,
 		},
+		{"dotted cell name", func(c *intmodel.Cell) { c.Metadata.Name = "memory.max" }, errdefs.ErrInvalidName},
+		{"dotted realm", func(c *intmodel.Cell) { c.Spec.RealmName = "default.dev" }, errdefs.ErrInvalidRealmName},
+		{"dotted space", func(c *intmodel.Cell) { c.Spec.SpaceName = "a.b" }, errdefs.ErrInvalidName},
+		{"dotted stack", func(c *intmodel.Cell) { c.Spec.StackName = "a.b" }, errdefs.ErrInvalidName},
+		{
+			// Issue #1739: "root" is reserved for the cell's root container.
+			"workload container named root",
+			func(c *intmodel.Cell) {
+				c.Spec.Containers = []intmodel.ContainerSpec{
+					{ID: "pause", Root: true, Image: "busybox:latest"},
+					{ID: "root", Image: "busybox:latest"},
+				}
+			},
+			errdefs.ErrInvalidName,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

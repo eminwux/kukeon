@@ -618,7 +618,7 @@ func validateTeamDefaults(doc *Document) *ValidationError {
 	case err != nil:
 	case defaults.Metadata.Name != config.DefaultsName:
 		err = fmt.Errorf("metadata.name: a realm has one TeamDefaults, named %q", config.DefaultsName)
-	case !config.ValidName(defaults.Metadata.Realm):
+	case !config.ValidScopeName(defaults.Metadata.Realm):
 		err = errors.New("metadata.realm: require a valid realm name")
 	}
 	if err != nil {
@@ -641,7 +641,7 @@ func validateSource(doc *Document) *ValidationError {
 	err := config.ValidateSource(md.Name, doc.SourceDoc.Spec)
 	switch {
 	case err != nil:
-	case !config.ValidName(md.Realm):
+	case !config.ValidScopeName(md.Realm):
 		err = errors.New("metadata.realm: require a valid realm name")
 	default:
 		if _, urlErr := gitremote.URL(doc.SourceDoc.Spec.URL); urlErr != nil {
@@ -698,9 +698,11 @@ func validateSecretSpec(doc v1beta1.SecretDoc) error {
 //
 // Non-empty segments must satisfy the shared name rule (naming.NamePattern,
 // issue #1719), which excludes all of the above plus a leading dot, so a name
-// can never shadow the secrets sidecars (.types/, .meta/, .secret-*.tmp).
-func validateSecretSegment(value string) error {
-	if !naming.IsValidSegment(value) {
+// can never shadow the secrets sidecars (.types/, .meta/, .secret-*.tmp). A
+// scope coordinate (scope set) must satisfy the scope rule
+// (naming.ScopeNamePattern, issue #1739).
+func validateSecretSegment(value string, scope bool) error {
+	if (scope && !naming.IsValidScopeSegment(value)) || (!scope && !naming.IsValidSegment(value)) {
 		return errdefs.ErrSecretCoordUnsafe
 	}
 	return nil
@@ -899,13 +901,13 @@ func validateVolumeScope(md v1beta1.VolumeMetadata) error {
 	if stack != "" && space == "" {
 		return fmt.Errorf("%w (stack set without space)", errdefs.ErrVolumeScopeIncomplete)
 	}
-	for _, seg := range []struct{ field, value string }{
+	for i, seg := range []struct{ field, value string }{
 		{"metadata.name", strings.TrimSpace(md.Name)},
 		{"metadata.realm", realm},
 		{"metadata.space", space},
 		{"metadata.stack", stack},
 	} {
-		if err := validateVolumeSegment(seg.value); err != nil {
+		if err := validateVolumeSegment(seg.value, i > 0); err != nil {
 			return fmt.Errorf("%w (%s)", err, seg.field)
 		}
 	}
@@ -919,9 +921,10 @@ func validateVolumeScope(md v1beta1.VolumeMetadata) error {
 // empty name is rejected separately), so this only guards non-empty segments.
 // Mirrors validateSecretSegment (#673).
 // Non-empty segments must satisfy the shared name rule (naming.NamePattern,
-// issue #1719).
-func validateVolumeSegment(value string) error {
-	if !naming.IsValidSegment(value) {
+// issue #1719); a scope coordinate (scope set) the scope rule
+// (naming.ScopeNamePattern, issue #1739).
+func validateVolumeSegment(value string, scope bool) error {
+	if (scope && !naming.IsValidScopeSegment(value)) || (!scope && !naming.IsValidSegment(value)) {
 		return errdefs.ErrVolumeCoordUnsafe
 	}
 	return nil
@@ -1116,13 +1119,14 @@ func validateConfigScope(md v1beta1.CellConfigMetadata) error {
 // rule. Empty coordinates are unset and pass; whether they are required is the
 // caller's concern.
 func validateScopeSegments(sentinel error, name, realm, space, stack string) error {
-	for _, seg := range []struct{ field, value string }{
+	for i, seg := range []struct{ field, value string }{
 		{"metadata.name", name},
 		{"metadata.realm", realm},
 		{"metadata.space", space},
 		{"metadata.stack", stack},
 	} {
-		if !naming.IsValidSegment(seg.value) {
+		// The name keeps the shared rule; a coordinate names a scope (#1739).
+		if (i == 0 && !naming.IsValidSegment(seg.value)) || (i > 0 && !naming.IsValidScopeSegment(seg.value)) {
 			return fmt.Errorf("%w (%s %q)", sentinel, seg.field, seg.value)
 		}
 	}
@@ -1176,14 +1180,14 @@ func validateSecretScope(md v1beta1.SecretMetadata) error {
 		return fmt.Errorf("%w (stack set without space)", errdefs.ErrSecretScopeIncomplete)
 	}
 	// Reject any name or coordinate that would escape the secrets tree.
-	for _, seg := range []struct{ field, value string }{
+	for i, seg := range []struct{ field, value string }{
 		{"metadata.name", strings.TrimSpace(md.Name)},
 		{"metadata.realm", realm},
 		{"metadata.space", space},
 		{"metadata.stack", stack},
 		{"metadata.cell", cell},
 	} {
-		if err := validateSecretSegment(seg.value); err != nil {
+		if err := validateSecretSegment(seg.value, i > 0); err != nil {
 			return fmt.Errorf("%w (%s)", err, seg.field)
 		}
 	}
@@ -1290,14 +1294,14 @@ func validateSecretRef(ref v1beta1.ContainerSecretRef, i int, name string) error
 		)
 	}
 	// Reject any referenced name or coordinate that would escape the secrets tree.
-	for _, seg := range []struct{ field, value string }{
+	for i, seg := range []struct{ field, value string }{
 		{"secretRef.name", strings.TrimSpace(ref.Name)},
 		{"secretRef.realm", realm},
 		{"secretRef.space", space},
 		{"secretRef.stack", stack},
 		{"secretRef.cell", cell},
 	} {
-		if err := validateSecretSegment(seg.value); err != nil {
+		if err := validateSecretSegment(seg.value, i > 0); err != nil {
 			return fmt.Errorf("%w (secrets[%d] %q %s)", err, i, name, seg.field)
 		}
 	}

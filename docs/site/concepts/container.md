@@ -50,6 +50,7 @@ See [Manifest Reference → Container](../manifests/container.md) for the comple
 
 ## Root vs. non-root containers
 
+- The name `root` is reserved for the root container; a non-root container named `root` is refused, because its containerd ID would be the root's (`<space>_<stack>_<cell>_root`).
 - Exactly one container in a cell is the root. Set `spec.root: true` in the manifest, or let Kukeon pick the first container if none is explicit.
 - The root container's network namespace becomes the cell's network namespace.
 - Non-root containers inherit the network namespace from the root. They do not get their own IP; they share the cell IP.

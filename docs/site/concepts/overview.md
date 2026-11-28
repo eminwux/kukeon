@@ -19,6 +19,10 @@ Each layer maps to a concrete Linux primitive. There are no hidden layers and no
 | [Cell](cell.md)           | Network namespace (one root container owns it) | Co-located containers           |
 | [Container](container.md) | OCI container via containerd                   | The actual workload             |
 
+## Names
+
+Realm, space, stack, cell and container names use lowercase letters, digits and hyphens, with a hyphen only between letters or digits. They cannot contain a dot, because each name becomes part of a Linux primitive: a realm name is part of its containerd namespace (`<realm>.kukeon.io`) and every scope name is a cgroup directory, where names such as `memory.max` are the kernel's. Within a cell, the container name `root` is reserved for the [root container](container.md#root-vs-non-root-containers). Other stored resources (Secrets, Volumes, Blueprints, Configs, Teams, Sources) may also use dots; see [`metadata.name`](../manifests/overview.md#metadataname).
+
 ## Why five layers?
 
 Docker has one layer (the container). Kubernetes has many (namespaces, workloads, services, ingress, nodes). Kukeon sits between: enough layers to carve real isolation boundaries on a single host, but few enough that each one has a single, clear job.

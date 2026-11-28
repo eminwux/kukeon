@@ -67,7 +67,7 @@ func validateTeamRef(name, realm string) error {
 	if !config.ValidName(name) {
 		return fmt.Errorf("%w: invalid team name %q", errdefs.ErrInvalidTeam, name)
 	}
-	if !config.ValidName(realm) {
+	if !config.ValidScopeName(realm) {
 		return fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidTeam, realm)
 	}
 	return nil
@@ -106,7 +106,7 @@ func (b *Exec) GetTeam(name, realm string) (TeamRecord, bool, error) {
 // is empty, sorted by realm and name.
 func (b *Exec) ListTeams(realm string) ([]TeamRecord, error) {
 	realm = strings.TrimSpace(realm)
-	if realm != "" && !config.ValidName(realm) {
+	if realm != "" && !config.ValidScopeName(realm) {
 		return nil, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidTeam, realm)
 	}
 	teams, err := b.runner.ListTeams(realm)
@@ -142,7 +142,7 @@ func (b *Exec) ListTeams(realm string) ([]TeamRecord, error) {
 // no error, when the realm stores none.
 func (b *Exec) GetTeamDefaults(realm string) (intmodel.TeamDefaults, bool, error) {
 	realm = teamRealm(realm)
-	if !config.ValidName(realm) {
+	if !config.ValidScopeName(realm) {
 		return intmodel.TeamDefaults{}, false, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidTeam, realm)
 	}
 	got, err := b.runner.GetTeamDefaults(intmodel.TeamDefaults{

@@ -65,7 +65,10 @@ func TestValidateRealmName(t *testing.T) {
 		{name: "backslash rejected", input: `a\b`, wantErr: errdefs.ErrInvalidRealmName},
 		{name: "NUL rejected", input: "a\x00b", wantErr: errdefs.ErrInvalidRealmName},
 		{name: "trailing dash rejected", input: "a-", wantErr: errdefs.ErrInvalidRealmName},
-		{name: "inner dot legal", input: "a.b", wantValid: true},
+		// Issue #1739: the scope rule refuses '.'.
+		{name: "inner dot rejected", input: "a.b", wantErr: errdefs.ErrInvalidRealmName},
+		{name: "instance-suffix dot rejected", input: "default.dev", wantErr: errdefs.ErrInvalidRealmName},
+		{name: "cgroup control file rejected", input: "memory.max", wantErr: errdefs.ErrInvalidRealmName},
 	}
 
 	for _, tt := range tests {

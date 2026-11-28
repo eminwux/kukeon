@@ -94,7 +94,12 @@ func validateDisplayNameTarget(target DisplayNameTarget) error {
 		if !filepath.IsLocal(s.value) || strings.ContainsAny(s.value, `/\`) || s.value != strings.TrimSpace(s.value) {
 			return fmt.Errorf("%w: unsafe %s name %q", errdefs.ErrConfig, s.kind, s.value)
 		}
-		if err := naming.ValidateHierarchyName(s.kind, s.value); err != nil {
+		validate := naming.ValidateHierarchyName
+		if i == 0 && target.Kind == DisplayNameConfig {
+			// A Config keeps the general name rule; its scope does not (#1739).
+			validate = naming.ValidateName
+		}
+		if err := validate(s.kind, s.value); err != nil {
 			return fmt.Errorf("%w: %w", errdefs.ErrConfig, err)
 		}
 	}

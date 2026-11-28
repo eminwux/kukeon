@@ -25,10 +25,12 @@ import (
 
 // ValidateRealmName rejects realm names that would corrupt downstream
 // resources or escape the metadata tree once joined into a path. The name must
-// satisfy the shared NamePattern (issue #1719): besides path traversal ("." and
-// "..") it excludes "_", which collides with the containerd container-ID
-// separator ({space}_{stack}_{cell}_{container}), and "/", which would inject
-// extra path components into the cgroup path (/kukeon/{realm}/{space}/...).
+// satisfy ScopeNamePattern (issues #1719, #1739): besides path traversal and
+// any "." (which would let one instance's realm share another instance's
+// containerd namespace) it excludes "_", which collides with the containerd
+// container-ID separator ({space}_{stack}_{cell}_{container}), and "/", which
+// would inject extra path components into the cgroup path
+// (/kukeon/{realm}/{space}/...).
 //
 // Empty names are also rejected for callers that want a single entrypoint;
 // callers that need a separate "required" error should keep using
@@ -38,8 +40,8 @@ func ValidateRealmName(name string) error {
 	if trimmed == "" {
 		return errdefs.ErrRealmNameRequired
 	}
-	if !IsValidName(trimmed) {
-		return fmt.Errorf("%w: %q %s", errdefs.ErrInvalidRealmName, trimmed, nameRuleHint)
+	if !IsValidScopeName(trimmed) {
+		return fmt.Errorf("%w: %q %s", errdefs.ErrInvalidRealmName, trimmed, scopeNameRuleHint)
 	}
 	return nil
 }

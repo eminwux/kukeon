@@ -176,3 +176,40 @@ func TestStoredKinds_RejectInvalidNames(t *testing.T) {
 		}
 	}
 }
+
+// TestStoredKinds_DottedScopeCoordinates is #1739's split: a stored kind's own
+// name keeps the shared rule, so "a.b" reaches the runner, but its scope
+// coordinates name a realm, space or stack and must pass the scope rule.
+func TestStoredKinds_DottedScopeCoordinates(t *testing.T) {
+	for _, bad := range []string{"a.b", "default.dev", "memory.max"} {
+		ctrl := setupTestController(t, touchedRunner(t))
+		_, err := ctrl.GetSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{Name: "x", Realm: bad}})
+		if !errors.Is(err, errdefs.ErrSecretCoordUnsafe) {
+			t.Errorf("GetSecret(realm %q) = %v, want ErrSecretCoordUnsafe", bad, err)
+		}
+		_, err = ctrl.GetConfig(intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{
+			Name: "x", Realm: "alpha", Space: bad,
+		}})
+		if !errors.Is(err, errdefs.ErrConfigCoordUnsafe) {
+			t.Errorf("GetConfig(space %q) = %v, want ErrConfigCoordUnsafe", bad, err)
+		}
+		_, err = ctrl.GetBlueprint(intmodel.CellBlueprint{Metadata: intmodel.CellBlueprintMetadata{
+			Name: "x", Realm: bad,
+		}})
+		if !errors.Is(err, errdefs.ErrBlueprintCoordUnsafe) {
+			t.Errorf("GetBlueprint(realm %q) = %v, want ErrBlueprintCoordUnsafe", bad, err)
+		}
+	}
+
+	reached := false
+	ctrl := setupTestController(t, &fakeRunner{
+		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
+			reached = true
+			return c, nil
+		},
+	})
+	_, err := ctrl.GetConfig(intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{Name: "my.app", Realm: "alpha"}})
+	if errors.Is(err, errdefs.ErrConfigCoordUnsafe) || !reached {
+		t.Errorf("GetConfig(name my.app) = %v (runner reached %v), want the dotted name accepted", err, reached)
+	}
+}

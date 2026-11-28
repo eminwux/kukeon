@@ -66,3 +66,29 @@ func TestIsValidSegment(t *testing.T) {
 		}
 	}
 }
+
+// TestIsValidScopeName pins the scope rule (issue #1739): NamePattern without
+// '.', and ScopeNameFrom's '.' -> '-' mapping onto it.
+func TestIsValidScopeName(t *testing.T) {
+	valid := []string{"a", "0", "default", "kuke-system", "kukeon", "kukeond", "web-ui-admin", "a-b-c", "a--b"}
+	invalid := []string{
+		"", "a.b", "a..b", "default.dev", "memory.max", "cpu.weight", "cgroup.procs", "v1.2.3",
+		".", "..", ".x", "x.", "-x", "x-", "A", "a b", "a_b", "a/b", `a\b`, "a\x00b",
+	}
+	for _, name := range valid {
+		if !naming.IsValidScopeName(name) {
+			t.Errorf("IsValidScopeName(%q) = false, want true", name)
+		}
+	}
+	for _, name := range invalid {
+		if naming.IsValidScopeName(name) {
+			t.Errorf("IsValidScopeName(%q) = true, want false", name)
+		}
+	}
+	for in, want := range map[string]string{"my.app": "my-app", "a.b.c": "a-b-c", "a.-b": "a--b", "plain": "plain"} {
+		got := naming.ScopeNameFrom(in)
+		if got != want || !naming.IsValidScopeName(got) {
+			t.Errorf("ScopeNameFrom(%q) = %q (scope-valid %v), want %q", in, got, naming.IsValidScopeName(got), want)
+		}
+	}
+}

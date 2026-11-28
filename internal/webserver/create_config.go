@@ -136,7 +136,7 @@ func draftConfig(input createFromBlueprintRequest) (v1beta1.CellConfigDoc, error
 	if err != nil {
 		return empty, err
 	}
-	if err = naming.ValidateHierarchyName("config", md.Name); err != nil {
+	if err = naming.ValidateName("config", md.Name); err != nil {
 		return empty, fmt.Errorf("%w: %w", errdefs.ErrConfig, err)
 	}
 	spec := input.Spec

@@ -36,12 +36,15 @@ const MaxCellNameAllocAttempts = 64
 // inline `<prefix>-<6hex>`, the config StableName pin, and the clone
 // `<src>-<N>` counter). Callers resolve prefix from Spec.Prefix with a
 // metadata.name fallback (see cellconfig.Prefix / cellblueprint.Prefix).
+// That prefix can be a dotted CellConfig or CellBlueprint name, so it is passed
+// through ScopeNameFrom first: a cell name satisfies ScopeNamePattern (issue
+// #1739), and "my.app" yields "my-app-<6hex>".
 func GenerateCellName(prefix string) (string, error) {
 	suffix, err := RandomHexSuffix(DefaultCellNameSuffixBytes)
 	if err != nil {
 		return "", fmt.Errorf("generate cell-name suffix for prefix %q: %w", strings.TrimSpace(prefix), err)
 	}
-	return strings.TrimSpace(prefix) + "-" + suffix, nil
+	return ScopeNameFrom(strings.TrimSpace(prefix)) + "-" + suffix, nil
 }
 
 // AllocCellName resolves the final name for a cell about to be materialized

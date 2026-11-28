@@ -29,9 +29,12 @@ import (
 )
 
 // badNames are the names #1719's acceptance criteria require every hierarchy
-// entry point to reject. The empty name is covered separately: it fails with
-// each entry point's own "required" sentinel.
-func badNames() []string { return []string{".", "..", ".x", "A", "a b", `a\b`, "a_b", "a/b"} }
+// entry point to reject, plus the dotted names #1739's scope rule refuses (an
+// instance-suffix collision and a cgroup control file). The empty name is
+// covered separately: it fails with each entry point's own "required" sentinel.
+func badNames() []string {
+	return []string{".", "..", ".x", "A", "a b", `a\b`, "a_b", "a/b", "a.b", "default.dev", "memory.max"}
+}
 
 // snapshotTree records every path under root with its size and mode, so a test
 // can assert a refused call neither wrote nor removed anything.
@@ -273,6 +276,27 @@ func TestHierarchyEntryPoints_RejectInvalidNames(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestReservedRootContainerName is #1739's AC at the runner boundary: a
+// workload container named "root" is refused on cell and container create,
+// before anything is written, since its containerd ID would be the root
+// container's (<space>_<stack>_<cell>_root).
+func TestReservedRootContainerName(t *testing.T) {
+	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	seedNameTestTree(t, r)
+	before := snapshotTree(t, r.opts.RunPath)
+
+	cell := cellReq("st", "fresh")
+	cell.Spec.Containers = []intmodel.ContainerSpec{{ID: "pause", Root: true}, {ID: "root"}}
+	if _, err := r.CreateCell(cell); !errors.Is(err, errdefs.ErrInvalidName) {
+		t.Fatalf("CreateCell with a workload container named root = %v, want ErrInvalidName", err)
+	}
+	if _, err := r.CreateContainer(cellReq("st", "c"), intmodel.ContainerSpec{ID: "root"}); !errors.Is(
+		err, errdefs.ErrInvalidName) {
+		t.Fatalf("CreateContainer(root) = %v, want ErrInvalidName", err)
+	}
+	assertTreeUnchanged(t, r.opts.RunPath, before)
 }
 
 // TestDeleteSpaceDotDot_LeavesTreeIntact reproduces #1719's first Context case:

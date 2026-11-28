@@ -61,7 +61,7 @@ func Validate(cfg *TeamDefaults) error {
 	if cfg.Metadata.Name != "" && cfg.Metadata.Name != DefaultsName {
 		return fmt.Errorf("metadata.name: a realm has one TeamDefaults, named %q", DefaultsName)
 	}
-	if cfg.Metadata.Realm != "" && !ValidName(cfg.Metadata.Realm) {
+	if cfg.Metadata.Realm != "" && !ValidScopeName(cfg.Metadata.Realm) {
 		return errors.New("metadata.realm: require a valid realm name")
 	}
 	if err := validateBindings(&cfg.Spec); err != nil {
@@ -95,7 +95,7 @@ func ValidateStoredDefaults(cfg *TeamDefaults) error {
 	if cfg.Metadata.Name != "" && cfg.Metadata.Name != DefaultsName {
 		return fmt.Errorf("metadata.name: a realm has one TeamDefaults, named %q", DefaultsName)
 	}
-	if cfg.Metadata.Realm != "" && !ValidName(cfg.Metadata.Realm) {
+	if cfg.Metadata.Realm != "" && !ValidScopeName(cfg.Metadata.Realm) {
 		return errors.New("metadata.realm: require a valid realm name")
 	}
 	if err := validateBindings(&cfg.Spec); err != nil {
@@ -199,9 +199,9 @@ func validateSigning(field string, signing *GitSigning, sign []string) error {
 }
 
 func validateSecretRef(field string, ref SecretRef) error {
-	if !ValidName(ref.Name) || !ValidName(ref.Realm) ||
-		(ref.Space != "" && !ValidName(ref.Space)) || (ref.Stack != "" && !ValidName(ref.Stack)) ||
-		(ref.Cell != "" && !ValidName(ref.Cell)) {
+	if !ValidName(ref.Name) || !ValidScopeName(ref.Realm) ||
+		(ref.Space != "" && !ValidScopeName(ref.Space)) || (ref.Stack != "" && !ValidScopeName(ref.Stack)) ||
+		(ref.Cell != "" && !ValidScopeName(ref.Cell)) {
 		return fmt.Errorf("%s: require a valid secret name and scope", field)
 	}
 	if (ref.Stack != "" && ref.Space == "") || (ref.Cell != "" && ref.Stack == "") {
@@ -447,8 +447,10 @@ func ParseIdentity(value, realm string) (SecretRef, error) {
 		}
 		ref.Realm, ref.Space, ref.Stack = parts[0], parts[1], parts[2]
 	}
-	if !ValidName(ref.Name) || !ValidName(ref.Realm) || (ref.Space != "" && !ValidName(ref.Space)) ||
-		(ref.Stack != "" && (!ValidName(ref.Stack) || ref.Space == "")) {
+	// The Secret's own name keeps '.'; its realm/space/stack coordinates name
+	// scopes, so they follow the scope rule (issue #1739).
+	if !ValidName(ref.Name) || !ValidScopeName(ref.Realm) || (ref.Space != "" && !ValidScopeName(ref.Space)) ||
+		(ref.Stack != "" && (!ValidScopeName(ref.Stack) || ref.Space == "")) {
 		return SecretRef{}, fmt.Errorf("want name[@realm[/space[/stack]]], got %q", value)
 	}
 	return ref, nil

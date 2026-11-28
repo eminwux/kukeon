@@ -48,7 +48,13 @@ If you're moving from v0.3.0 or v0.4.0, the per-kind pages below are the source 
 
 Required, string. Unique within its parent. The name is also what you use as `realmId`, `spaceId`, `stackId`, or `cellId` in child resources.
 
-Every name kukeon stores — realm, space, stack, cell, container, Secret, CellBlueprint, CellConfig, Volume, Team and Source — uses lowercase letters and digits, with dots or hyphens allowed only between them (`^[a-z0-9]+([a-z0-9.-]*[a-z0-9])?$`). Upper case, `_`, `/`, `\`, whitespace, `.`, `..` and a leading dot are refused on create, get and delete, and so are scope coordinates that break the rule.
+Realm, space, stack, cell and container names use lowercase letters and digits, with hyphens allowed only between them (`^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$`). They cannot contain a dot: a realm name is part of its containerd namespace (`<realm>.kukeon.io`), so realm `default.dev` would share the namespace of realm `default` on an instance whose suffix is `dev.kukeon.io`, and every scope name is a cgroup directory, where names such as `memory.max` belong to the kernel.
+
+Secret, CellBlueprint, CellConfig, Volume, Team and Source names follow the same rule but also allow dots between letters and digits (`^[a-z0-9]+([a-z0-9.-]*[a-z0-9])?$`). A cell name generated from a dotted CellConfig or CellBlueprint name turns each dot into a hyphen: Config `my.app` creates cells named `my-app-<6hex>`.
+
+A scope coordinate (`metadata.realm`, `metadata.space`, `secretRef.stack` and the like) names a realm, space, stack or cell, so it follows the scope rule whatever the kind: a Secret may be named `gh.token`, but not stored in realm `a.b`.
+
+Upper case, `_`, `/`, `\`, whitespace, `.`, `..` and a leading dot are refused on create, get and delete, and so are scope coordinates that break the rule. The container name `root` is reserved for the cell's root container: a container named `root` must be the root (`root: true`, or the container `spec.rootContainerId` names), and any other container named `root` is refused.
 
 ### `metadata.labels`
 

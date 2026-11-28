@@ -43,9 +43,11 @@ func (r *Exec) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 
 	// Validate any container IDs embedded in the cell spec, mirroring the
 	// controller-side check so a malformed container ID is rejected here too.
+	// "root" is reserved for the cell's root container (issue #1739).
+	rootID := strings.TrimSpace(cell.Spec.RootContainerID)
 	for i := range cell.Spec.Containers {
 		id := strings.TrimSpace(cell.Spec.Containers[i].ID)
-		if err := naming.ValidateHierarchyName("container", id); err != nil {
+		if err := naming.ValidateContainerName(id, cell.Spec.Containers[i].Root || id == rootID); err != nil {
 			return intmodel.Cell{}, err
 		}
 		cell.Spec.Containers[i].ID = id
