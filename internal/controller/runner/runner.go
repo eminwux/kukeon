@@ -526,6 +526,10 @@ type Options struct {
 	// screen ("on" or "off"), threaded down from controller.Options into
 	// resolveTtyBootScreen. Empty means "on". Issue #1786.
 	KukettyBootScreen string
+	// KukettyOverlays is the daemon-wide default of kuketty's system notices
+	// ("on" or "off"), threaded down from controller.Options into
+	// resolveTtyOverlays. Empty means "on". Issue #1787.
+	KukettyOverlays string
 	// DiskPressureBlockPercent, when > 0, is the data-volume usage percentage
 	// at or above which CreateCell refuses to provision a new cell — failing
 	// fast with errdefs.ErrDiskPressure instead of creating a snapshot that

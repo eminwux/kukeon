@@ -61,6 +61,12 @@ type ServerConfigurationSpec struct {
 	// and runOn: create stages run: "on" (the default when empty) or "off".
 	// A per-container ContainerTty.BootScreen always wins. Issue #1786.
 	KukettyBootScreen string `json:"kukettyBootScreen,omitempty"         yaml:"kukettyBootScreen,omitempty"`
+	// KukettyOverlays is the daemon-wide default of whether kuketty shows
+	// system notices (attach and detach toasts, the stopping screen, the
+	// OutOfSync toast) to the clients attached to an Attachable container's
+	// terminal: "on" (the default when empty) or "off". A per-container
+	// ContainerTty.Overlays always wins. Issue #1787.
+	KukettyOverlays string `json:"kukettyOverlays,omitempty"           yaml:"kukettyOverlays,omitempty"`
 	// ReconcileInterval is the period of the daemon's background cell
 	// reconciliation loop, expressed as a Go time.Duration string (e.g.
 	// "30s", "1m"). Empty falls back to the in-binary default. A zero or

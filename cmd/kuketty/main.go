@@ -332,7 +332,7 @@ func run(args []string, reporter *supervisorReporter) error {
 		return err
 	}
 
-	overlays, err := newOverlayService(doc.Spec, name, true, logger)
+	overlays, err := newOverlayService(doc.Spec, name, overlaysEnabled(doc.Spec), logger)
 	if err != nil {
 		return err
 	}

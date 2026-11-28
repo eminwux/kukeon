@@ -224,6 +224,14 @@ type ContainerTty struct {
 	// off, an attach during setup waits for the workload terminal as before.
 	// Issue #1786.
 	BootScreen string `json:"bootScreen,omitempty" yaml:"bootScreen,omitempty"`
+	// Overlays selects whether kuketty shows system notices to the clients
+	// attached to this container's terminal: toasts when another client
+	// attaches or detaches and when the cell becomes OutOfSync, and the
+	// stopping screen before a stop, kill or restart. OverlaysOn or
+	// OverlaysOff. Empty inherits the daemon-wide kukettyOverlays
+	// (ServerConfigurationSpec), which defaults to on. Overlays never reach
+	// the workload, its log or its recording. Issue #1787.
+	Overlays string `json:"overlays,omitempty"   yaml:"overlays,omitempty"`
 }
 
 // ContainerTty.BootScreen and ServerConfigurationSpec.KukettyBootScreen
@@ -233,6 +241,15 @@ const (
 	BootScreenOn = "on"
 	// BootScreenOff serves nothing until the workload terminal starts.
 	BootScreenOff = "off"
+)
+
+// ContainerTty.Overlays and ServerConfigurationSpec.KukettyOverlays values.
+// Empty inherits (container) or means OverlaysOn (daemon).
+const (
+	// OverlaysOn shows system notices to attached clients.
+	OverlaysOn = "on"
+	// OverlaysOff shows none.
+	OverlaysOff = "off"
 )
 
 // TtyStage is a single onInit script entry. Wrapped in a struct rather than
@@ -278,6 +295,9 @@ func (t *ContainerTty) IsEmpty() bool {
 		return false
 	}
 	if t.BootScreen != "" {
+		return false
+	}
+	if t.Overlays != "" {
 		return false
 	}
 	for _, s := range t.OnInit {

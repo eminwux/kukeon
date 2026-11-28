@@ -230,6 +230,20 @@ func NewKukeondCmd() (*cobra.Command, error) {
 		return nil, err
 	}
 
+	cmd.PersistentFlags().String(
+		"kuketty-overlays", config.KUKEOND_KUKETTY_OVERLAYS.Default,
+		"Daemon-wide default of whether kuketty shows system notices (attach "+
+			"and detach toasts, the stopping screen, the OutOfSync toast) to "+
+			"the clients attached to an Attachable container (on, off). A "+
+			"per-container `spec.tty.overlays` always wins. (issue #1787)",
+	)
+	if err := viper.BindPFlag(
+		config.KUKEOND_KUKETTY_OVERLAYS.ViperKey,
+		cmd.PersistentFlags().Lookup("kuketty-overlays"),
+	); err != nil {
+		return nil, err
+	}
+
 	diskPressureWarnDefault, _ := strconv.Atoi(config.KUKEOND_DISK_PRESSURE_WARN_PCT.Default)
 	cmd.PersistentFlags().Int(
 		"disk-pressure-warn-percent", diskPressureWarnDefault,
@@ -283,6 +297,7 @@ func bindEnvVars() {
 		config.KUKEOND_DEFAULT_MEMORY_LIMIT_BYTES,
 		config.KUKEOND_KUKETTY_LOG_LEVEL,
 		config.KUKEOND_KUKETTY_BOOT_SCREEN,
+		config.KUKEOND_KUKETTY_OVERLAYS,
 		config.KUKEOND_DISK_PRESSURE_WARN_PCT,
 		config.KUKEOND_DISK_PRESSURE_BLOCK_PCT,
 	} {
@@ -348,6 +363,11 @@ func applyServerConfiguration(cmd *cobra.Command, spec v1beta1.ServerConfigurati
 		!flagChanged(cmd, "kuketty-boot-screen") &&
 		!envSet(config.KUKEOND_KUKETTY_BOOT_SCREEN) {
 		viper.Set(config.KUKEOND_KUKETTY_BOOT_SCREEN.ViperKey, spec.KukettyBootScreen)
+	}
+	if spec.KukettyOverlays != "" &&
+		!flagChanged(cmd, "kuketty-overlays") &&
+		!envSet(config.KUKEOND_KUKETTY_OVERLAYS) {
+		viper.Set(config.KUKEOND_KUKETTY_OVERLAYS.ViperKey, spec.KukettyOverlays)
 	}
 }
 
@@ -424,5 +444,6 @@ func currentResolvedSpec() v1beta1.ServerConfigurationSpec {
 		DefaultMemoryLimitBytes:   viper.GetInt64(config.KUKEOND_DEFAULT_MEMORY_LIMIT_BYTES.ViperKey),
 		KukettyLogLevel:           viper.GetString(config.KUKEOND_KUKETTY_LOG_LEVEL.ViperKey),
 		KukettyBootScreen:         viper.GetString(config.KUKEOND_KUKETTY_BOOT_SCREEN.ViperKey),
+		KukettyOverlays:           viper.GetString(config.KUKEOND_KUKETTY_OVERLAYS.ViperKey),
 	}
 }

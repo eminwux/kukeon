@@ -143,6 +143,13 @@ type Options struct {
 	// ServerConfiguration.Spec.KukettyBootScreen. Empty means "on".
 	// Issue #1786.
 	KukettyBootScreen string
+	// KukettyOverlays is the daemon-wide default of whether kuketty shows
+	// system notices to the clients attached to an Attachable container
+	// ("on" or "off"), applied when a container omits ContainerTty.Overlays.
+	// Surfaces via `kukeond serve --kuketty-overlays`,
+	// KUKEOND_KUKETTY_OVERLAYS, or ServerConfiguration.Spec.KukettyOverlays.
+	// Empty means "on". Issue #1787.
+	KukettyOverlays string
 	// DiskPressureWarnPercent, when > 0, is the data-volume usage percentage
 	// above which the reconcile loop emits a rate-limited WARN naming the realm
 	// and current usage (no deletion). Surfaces via
@@ -171,6 +178,7 @@ func NewControllerExec(ctx context.Context, logger *slog.Logger, opts Options) *
 			DefaultMemoryLimitBytes:  opts.DefaultMemoryLimitBytes,
 			KukettyLogLevel:          opts.KukettyLogLevel,
 			KukettyBootScreen:        opts.KukettyBootScreen,
+			KukettyOverlays:          opts.KukettyOverlays,
 			DiskPressureBlockPercent: opts.DiskPressureBlockPercent,
 		}),
 		diskWarner: diskpressure.NewWarner(diskPressureWarnInterval),

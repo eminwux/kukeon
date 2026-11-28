@@ -165,6 +165,14 @@ var (
 		"KUKEOND_KUKETTY_BOOT_SCREEN", "kukeond/kukettyBootScreen", "on",
 	)
 	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKEOND_KUKETTY_OVERLAYS is the daemon-wide default of whether kuketty
+	// shows system notices to the clients attached to an Attachable
+	// container's terminal ("on" or "off"), applied when a container omits
+	// the per-container Tty.Overlays knob. Issue #1787.
+	KUKEOND_KUKETTY_OVERLAYS = DefineKV(
+		"KUKEOND_KUKETTY_OVERLAYS", "kukeond/kukettyOverlays", "on",
+	)
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
 	// KUKEOND_DISK_PRESSURE_WARN_PCT is the data-volume usage percentage above
 	// which kukeond's reconcile loop emits a rate-limited WARN naming the realm
 	// and current usage. Nothing is deleted. 0 (or negative) disables the

@@ -1703,6 +1703,7 @@ func TestContainerTtyRejectedWithoutAttachable(t *testing.T) {
 		{"logFile only", &ext.ContainerTty{LogFile: "/run/kukeon/tty/log"}},
 		{"logLevel only", &ext.ContainerTty{LogLevel: "debug"}},
 		{"bootScreen only", &ext.ContainerTty{BootScreen: ext.BootScreenOff}},
+		{"overlays only", &ext.ContainerTty{Overlays: ext.OverlaysOff}},
 		{"all set", &ext.ContainerTty{
 			Prompt:   `"\u\$ "`,
 			OnInit:   []ext.TtyStage{{Script: "echo"}},
@@ -1829,6 +1830,56 @@ func TestContainerTtyBootScreenValidation(t *testing.T) {
 	if err := apischeme.ValidateBootScreen("kukettyBootScreen", "maybe"); err == nil ||
 		!strings.Contains(err.Error(), "kukettyBootScreen") {
 		t.Errorf("ValidateBootScreen error = %v, want one naming kukettyBootScreen", err)
+	}
+}
+
+// TestContainerTtyOverlaysValidation enforces that Tty.Overlays accepts only
+// the empty string (inherit the daemon-wide kukettyOverlays), "on" or "off",
+// and that a valid value survives the external → internal → external round
+// trip. Issue #1787.
+func TestContainerTtyOverlaysValidation(t *testing.T) {
+	doc := func(value string) ext.ContainerDoc {
+		return ext.ContainerDoc{
+			APIVersion: ext.APIVersionV1Beta1,
+			Kind:       ext.KindContainer,
+			Metadata:   ext.ContainerMetadata{Name: "c"},
+			Spec: ext.ContainerSpec{
+				ID:      "c",
+				RealmID: "r", SpaceID: "s", StackID: "st", CellID: "cl",
+				Image:      "alpine:latest",
+				Attachable: true,
+				Tty:        &ext.ContainerTty{Overlays: value, LogLevel: "info"},
+			},
+		}
+	}
+	for _, value := range []string{"", ext.OverlaysOn, ext.OverlaysOff} {
+		t.Run("accepted/"+value, func(t *testing.T) {
+			internal, _, err := apischeme.NormalizeContainer(doc(value))
+			if err != nil {
+				t.Fatalf("NormalizeContainer rejected overlays %q: %v", value, err)
+			}
+			if internal.Spec.Tty.Overlays != value {
+				t.Errorf("internal overlays = %q, want %q", internal.Spec.Tty.Overlays, value)
+			}
+			out, err := apischeme.BuildContainerExternalFromInternal(internal, ext.APIVersionV1Beta1)
+			if err != nil {
+				t.Fatalf("BuildContainerExternalFromInternal: %v", err)
+			}
+			if out.Spec.Tty == nil || out.Spec.Tty.Overlays != value {
+				t.Errorf("round-trip tty = %+v, want overlays %q", out.Spec.Tty, value)
+			}
+		})
+	}
+	for _, value := range []string{"ON", "true", "auto"} {
+		t.Run("rejected/"+value, func(t *testing.T) {
+			if _, _, err := apischeme.NormalizeContainer(doc(value)); err == nil {
+				t.Fatalf("NormalizeContainer accepted overlays %q; want validation error", value)
+			}
+		})
+	}
+	if err := apischeme.ValidateOverlays("kukettyOverlays", "maybe"); err == nil ||
+		!strings.Contains(err.Error(), "kukettyOverlays") {
+		t.Errorf("ValidateOverlays error = %v, want one naming kukettyOverlays", err)
 	}
 }
 

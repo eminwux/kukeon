@@ -376,6 +376,8 @@ func (r *Exec) writeKukettyDoc(
 	// Same chain for the boot screen: the container's own value over the
 	// daemon-wide default over on, stamped so kuketty reads it verbatim.
 	extSpec.Tty.BootScreen = resolveTtyBootScreen(spec.Tty, r.opts.KukettyBootScreen)
+	// And for the system notices (issue #1787).
+	extSpec.Tty.Overlays = resolveTtyOverlays(spec.Tty, r.opts.KukettyOverlays)
 
 	// Phase C2 (#737) render-time gate: clear Script on any runOn: create
 	// stage whose content hash matches a prior State == "done" record so
@@ -446,6 +448,20 @@ func resolveTtyBootScreen(t *intmodel.ContainerTty, serverConfigValue string) st
 		return extmodel.BootScreenOff
 	}
 	return extmodel.BootScreenOn
+}
+
+// resolveTtyOverlays returns whether kuketty shows system notices to the
+// clients attached to the container: the container's Tty.Overlays when set,
+// else the daemon-wide kukettyOverlays, else on. The result is always "on"
+// or "off". Issue #1787.
+func resolveTtyOverlays(t *intmodel.ContainerTty, serverConfigValue string) string {
+	if t != nil && t.Overlays != "" {
+		return t.Overlays
+	}
+	if serverConfigValue == extmodel.OverlaysOff {
+		return extmodel.OverlaysOff
+	}
+	return extmodel.OverlaysOn
 }
 
 // kukettyMetadataLabels stamps the cell-context identity on the rendered

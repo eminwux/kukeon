@@ -35,6 +35,13 @@ spec:
   # off restores the old behavior (nothing answers until setup is done).
   # A container's spec.containers[].tty.bootScreen wins. Issue #1786.
   kukettyBootScreen: "on"
+  # Daemon-wide default for kuketty's system notices: on or off. kuketty
+  # shows the clients attached to an Attachable container a toast when
+  # another client attaches or detaches or the cell becomes OutOfSync, and
+  # a short stopping screen before a stop, kill or restart. Notices never
+  # reach the workload, kuke log or the recording.
+  # A container's spec.containers[].tty.overlays wins. Issue #1787.
+  kukettyOverlays: "on"
   # Container image `kuke init` provisions for the kukeond system cell.
   # Read by `kuke init --server-configuration` only; the daemon ignores it.
   kukeondImage: ghcr.io/eminwux/kukeon:latest

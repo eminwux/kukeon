@@ -112,6 +112,12 @@ type overlayService struct {
 	takeover sync.Mutex
 }
 
+// overlaysEnabled reports whether kuketty shows system notices for cspec: the
+// daemon stamps the resolved Tty.Overlays, and only "off" turns them off.
+func overlaysEnabled(cspec v1beta1.ContainerSpec) bool {
+	return cspec.Tty == nil || cspec.Tty.Overlays != v1beta1.OverlaysOff
+}
+
 // newOverlayService returns the overlay service for the container cspec,
 // named name. enabled false (overlays off by config) makes every event a
 // no-op.

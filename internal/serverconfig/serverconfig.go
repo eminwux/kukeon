@@ -136,6 +136,16 @@ spec:
   # Default: on
   kukettyBootScreen: {{printf "%q" .KukettyBootScreen}}
 
+  # Daemon-wide default of whether kuketty shows system notices to the
+  # clients attached to an Attachable container's terminal (on, off): a toast
+  # when another client attaches or detaches or the cell becomes OutOfSync,
+  # and the stopping screen before a stop, kill or restart. Applied when a
+  # container omits the per-container ` + "`spec.containers[].tty.overlays`" + `
+  # knob; a per-container override always wins. Notices never reach the
+  # workload, its log or its recording. Issue #1787.
+  # Default: on
+  kukettyOverlays: {{printf "%q" .KukettyOverlays}}
+
   # Period of the daemon's background cell-reconciliation loop, expressed as a
   # Go time.Duration string. The loop walks every cell and re-derives
   # ` + "`status.state`" + ` against observed container state once per tick. Zero or

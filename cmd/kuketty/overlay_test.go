@@ -132,6 +132,23 @@ func termDoc(attachers ...string) sbshapi.TerminalDoc {
 	return sbshapi.TerminalDoc{Status: sbshapi.TerminalStatus{Attachers: attachers}}
 }
 
+func TestOverlaysEnabled(t *testing.T) {
+	cases := []struct {
+		tty  *v1beta1.ContainerTty
+		want bool
+	}{
+		{nil, true},
+		{&v1beta1.ContainerTty{}, true},
+		{&v1beta1.ContainerTty{Overlays: v1beta1.OverlaysOn}, true},
+		{&v1beta1.ContainerTty{Overlays: v1beta1.OverlaysOff}, false},
+	}
+	for _, c := range cases {
+		if got := overlaysEnabled(v1beta1.ContainerSpec{Tty: c.tty}); got != c.want {
+			t.Errorf("tty %+v: got %v, want %v", c.tty, got, c.want)
+		}
+	}
+}
+
 func TestDiffAttachers(t *testing.T) {
 	cases := []struct {
 		name         string

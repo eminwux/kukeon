@@ -317,6 +317,51 @@ func TestWriteKukettyDoc_BootScreenResolution(t *testing.T) {
 	}
 }
 
+// TestWriteKukettyDoc_OverlaysResolved pins issue #1787's resolution chain
+// for kuketty's system notices: the container's tty.overlays over the
+// daemon-wide kukettyOverlays over on, always stamped as "on" or "off".
+func TestWriteKukettyDoc_OverlaysResolved(t *testing.T) {
+	cases := []struct {
+		name         string
+		tty          *intmodel.ContainerTty
+		serverConfig string
+		want         string
+	}{
+		{"no tty and no daemon value defaults on", nil, "", extmodel.OverlaysOn},
+		{"daemon off applies to a container without a value", nil, extmodel.OverlaysOff, extmodel.OverlaysOff},
+		{
+			"container on wins over daemon off",
+			&intmodel.ContainerTty{Overlays: extmodel.OverlaysOn},
+			extmodel.OverlaysOff, extmodel.OverlaysOn,
+		},
+		{
+			"container off wins over daemon on",
+			&intmodel.ContainerTty{Overlays: extmodel.OverlaysOff},
+			extmodel.OverlaysOn, extmodel.OverlaysOff,
+		},
+		{
+			"empty container value inherits daemon off",
+			&intmodel.ContainerTty{Prompt: "x> "},
+			extmodel.OverlaysOff, extmodel.OverlaysOff,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTestRunner(t)
+			r.opts.KukettyOverlays = tc.serverConfig
+			path := filepath.Join(t.TempDir(), "container.json")
+			spec := intmodel.ContainerSpec{ID: "c1", Tty: tc.tty}
+			if err := r.writeKukettyDoc(path, spec, 0, []string{"/bin/sh"}, nil); err != nil {
+				t.Fatalf("writeKukettyDoc: %v", err)
+			}
+			doc := readDoc(t, path)
+			if doc.Spec.Tty == nil || doc.Spec.Tty.Overlays != tc.want {
+				t.Errorf("Spec.Tty = %+v, want Overlays %q", doc.Spec.Tty, tc.want)
+			}
+		})
+	}
+}
+
 // TestWriteKukettyDoc_LogFileOverridePreserved confirms the daemon carries an
 // operator-pinned Tty.LogFile through to the doc verbatim (kuketty applies the
 // override at transform time). The default (no Tty) leaves LogFile empty in the
