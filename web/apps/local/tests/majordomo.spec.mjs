@@ -622,8 +622,12 @@ test("each majordomo cell is a tab ordered by creation; switching keeps every se
   await expect(tabs(page).nth(0)).toBeFocused();
   await tabs(page).nth(0).press("End");
   await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs(page).nth(1)).toBeFocused();
   await tabs(page).nth(1).press("Home");
   await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  // The tab list moves focus to the selected tab in the next animation frame: wait for it, or that frame
+  // can pull focus back from the Refresh button below between its focus and its Enter.
+  await expect(tabs(page).nth(0)).toBeFocused();
   expect(state.sockets).toHaveLength(2);
   expect(state.sockets.map(socket => socket.closed)).toEqual([false, false]);
 

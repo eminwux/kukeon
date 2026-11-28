@@ -809,6 +809,9 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   expect(reads).toEqual({ network: 1, cgroup: 1 });
   await page.keyboard.press("Space");
   await expect(cgroupPanel.locator(".panel-body")).toBeHidden();
+  // The body hides as soon as <details> loses "open", but the choice is stored by the toggle event, which
+  // the browser queues as a later task: wait for it before reloading.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("kukeon-disclosures") ?? "{}")["cell-cgroup"])).not.toBe(true);
 
   // The choice is remembered per section across a reload.
   await page.reload();
@@ -1398,6 +1401,8 @@ test("the user menu names the user, opens Settings and signs out from the keyboa
   await page.goto(server.url);
   const toolbar = page.locator(".toolbar-actions");
   const buttons = toolbar.getByRole("button");
+  // evaluateAll does not wait: let the toolbar render (it follows the session read) before reading its order.
+  await expect(userButton(page)).toBeVisible();
   const names = await buttons.evaluateAll(list => list.map(button => button.getAttribute("aria-label") ?? button.textContent));
   expect(names.indexOf("User menu: root")).toBe(names.indexOf("Refresh") + 1);
   const button = userButton(page);
@@ -3710,7 +3715,7 @@ test("Daemon logs read the latest bounded output, follow and pause explicitly, a
   await mockDaemon(page, { logs: url => {
     const offset = Number(url.searchParams.get("offset"));
     requests.push(offset);
-    if (offset < 0) return { json: { source: "/opt/kukeon/kuke-system/kukeon/kukeon/kukeond/kukeond/log", data: "time=t1 level=INFO msg=started\nplain line\n", start: 100, next: 140, size: 140, truncated: true } };
+    if (offset < 0) return { json: { source: "/opt/kukeon/kuke-system/kukeon/kukeon/kukeond/kukeond/container.log", data: "time=t1 level=INFO msg=started\nplain line\n", start: 100, next: 140, size: 140, truncated: true } };
     const data = offset === 140 ? appended : "";
     return { json: { source: "/opt/kukeon/log", data, start: offset, next: offset + data.length, size: offset + data.length } };
   } });
@@ -3721,7 +3726,7 @@ test("Daemon logs read the latest bounded output, follow and pause explicitly, a
   const logs = page.getByRole("region", { name: "Daemon logs" });
   const output = logs.getByLabel("kukeond log output");
   await expect(output).toHaveText("time=t1 level=INFO msg=started\nplain line");
-  await expect(logs).toContainText("/opt/kukeon/kuke-system/kukeon/kukeon/kukeond/kukeond/log");
+  await expect(logs).toContainText("/opt/kukeon/kuke-system/kukeon/kukeon/kukeond/kukeond/container.log");
   await expect(logs).toContainText("Earlier output is not shown.");
   await expect(logs).toContainText("at most 2,000 lines");
   // Paused by default, like `kuke daemon logs` without -f: no polling.
