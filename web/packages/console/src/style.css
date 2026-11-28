@@ -771,6 +771,38 @@ a.subtle-button { display: inline-flex; align-items: center; min-height: var(--t
 .identity-choice:hover { background: var(--hover); }
 .identity-choice.is-selected { border-color: var(--accent); background: var(--selected); }
 .identity-choice .description { font-size: var(--font-sm); }
+/* The Assignments grid (#1812): teams as header rows with their roles indented under them, each cell the
+   result it resolves to with a Change button, one editor and one pending change at a time, and the
+   pending change's actions kept in view while the grid scrolls. */
+.assignment-grid { width: 100%; }
+.assignment-grid td, .assignment-grid th { vertical-align: top; }
+.assignment-defaults th, .assignment-team th { background: var(--code); }
+.assignment-defaults > *, .assignment-team > * { border-top: 1px solid var(--line); }
+.assignment-team-name { font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; }
+.assignment-role { display: inline-block; padding-left: 20px; font-weight: 400; color: var(--text); text-transform: none; letter-spacing: 0; font-size: var(--font-sm); }
+.assignment-cell { min-width: 14rem; }
+.assignment-cell.is-pending { background: var(--status-pending-bg); }
+.assignment-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.assignment-identity { font-size: var(--font-sm); overflow-wrap: anywhere; }
+.assignment-rule { font-size: var(--font-sm); }
+.assignment-count { margin: 0; }
+.assignment-pending { color: var(--status-pending); border-color: var(--status-pending-line); background: var(--status-pending-bg); }
+.assignment-change-button, .assignment-login { padding: 2px 8px; }
+.assignment-editor { display: grid; gap: 6px; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 18rem; }
+.assignment-editor legend { padding: 0 4px; font-size: var(--font-sm); font-weight: 600; }
+.assignment-choice { display: grid; gap: 4px; }
+.assignment-choice select { margin-left: 26px; max-width: calc(100% - 26px); }
+.assignment-state { display: flex; align-items: center; gap: 6px; margin-left: 26px; font-size: var(--font-sm); color: var(--muted); }
+.assignment-state select { margin-left: 0; }
+.assignment-folded td { padding-left: 36px; }
+.assignment-summary { display: grid; gap: 2px; margin: 12px 0 0; }
+.assignment-summary-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: var(--font-sm); }
+.assignment-filters { padding: 12px 0; border-bottom: 0; }
+/* .panel clips with overflow: hidden, which would make it the sticky bar's scroll container; clip does not. */
+.identity-assignments.panel { overflow: clip; }
+.assignment-change { position: sticky; bottom: 0; z-index: 2; margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--status-pending-line); border-radius: 8px; background: var(--panel); box-shadow: 0 -4px 12px rgb(0 0 0 / 8%); }
+.assignment-change p { margin: 0 0 6px; }
+.assignment-previews { display: grid; gap: 12px; margin: 12px 0 0; }
 fieldset.connector-store, fieldset.secret-type-choice { min-width: 0; margin-inline: 0; }
 fieldset.connector-store legend { padding: 0 4px; font-weight: 600; font-size: var(--font-md); }
 fieldset.secret-type-choice { display: grid; gap: 6px; margin-block: 0; padding: 0; border: 0; grid-column: 1 / -1; }
