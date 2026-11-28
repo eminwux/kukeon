@@ -91,7 +91,7 @@ test("packaged browser reads real daemon documents and unavailable socket", asyn
     const logs = await request.get(`${server.url}/api/daemon/logs?maxBytes=4096`);
     expect(logs.ok(), "kukeond must run in its kuke-system cell so its log file exists").toBeTruthy();
     const chunk = await logs.json();
-    expect(chunk.source).toMatch(/kukeond\/kukeond\/log$/);
+    expect(chunk.source).toMatch(/kukeond\/kukeond\/container\.log$/);
     expect(chunk.next).toBeGreaterThanOrEqual(chunk.start);
     expect(chunk.data.length).toBeLessThanOrEqual(4096);
     const forward = await (await request.get(`${server.url}/api/daemon/logs?offset=${chunk.next}`)).json();
