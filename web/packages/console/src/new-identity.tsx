@@ -1,0 +1,197 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ErrorNotice, type Failure } from "./request";
+import { useNotify } from "./notifications";
+import type { InventoryResource } from "./inventory";
+import { IdentityForm, ScopePicker, ScopeRadio, connectorAPI, identitiesLink, identityPageLink, newIdentityLink, sendJSON, startLogin, toFailure } from "./connector-ui";
+import {
+  connectorLevels, defaultScopeName, importPayload, loginBody, loginIdentitiesFor, loginMethods, loginNameError, refKey, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, sharedLoginNote,
+} from "./connectors.mjs";
+import type { Connector, ImportForm, ImportResult, Scope } from "./connectors.mjs";
+import { kindImport, kindLogin, wizardStart } from "./identity-types.mjs";
+import type { TypeCard } from "./identity-types.mjs";
+import { navigate } from "./router";
+
+// The New identity wizard (#1812), #/identities/new: step 1 picks what to add — a card per login method,
+// token or key method, git Secret type and import, built from the connector catalog alone — and step 2 is
+// that type's form. The historical #/identities/<name>/new-identity and …/new-login open it on their
+// connector. Secret material lives only in step 2's form: leaving the step unmounts it.
+
+function firstRealm(inventory: InventoryResource): string {
+  const realms = inventory.data?.rows[0] ?? [];
+  return (realms.find(row => row.scope[0] === defaultScopeName) ?? realms[0])?.scope[0] ?? "";
+}
+// useScope holds a scope picker's value, starting on the linked scope or, once the inventory arrives, on a
+// Realm.
+export function useScope(inventory: InventoryResource, initial: Scope | undefined): [Scope, (scope: Scope) => void] {
+  const [scope, setScope] = useState<Scope>(initial ?? { realm: "" });
+  const fallback = firstRealm(inventory);
+  useEffect(() => { if (!scope.realm && fallback) setScope({ realm: fallback }); }, [scope.realm, fallback]);
+  return [scope, setScope];
+}
+
+// ImportFromHost runs the server's import of a git-delivered connector's identity (#1591): the SSH key and
+// git configuration of the account running `kuke serve`, stored as one identity — the same import as
+// `kuke connector import git`. Only paths and readable fields come back. Its realm is asked only when the
+// host has more than one.
+export function ImportFromHost({ connector, inventory, onChanged }: { connector: Connector; inventory: InventoryResource; onChanged: () => void }) {
+  const title = connector.title || connector.name;
+  const [scope, setScope] = useScope(inventory, undefined);
+  const [form, setForm] = useState<Omit<ImportForm, "realm">>({ hosts: "", name: "", key: "", passphraseFile: "", makeDefault: true });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<Failure>();
+  const [result, setResult] = useState<ImportResult>();
+  const { notify } = useNotify();
+  const realms = inventory.data?.rows[0] ?? [];
+  const set = (next: Partial<typeof form>) => { setForm(old => ({ ...old, ...next })); setError(undefined); };
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true); setError(undefined); setResult(undefined);
+    try {
+      const imported = await sendJSON<ImportResult>(connectorAPI(connector.name, "import"), importPayload({ ...form, realm: scope.realm }));
+      setResult(imported);
+      const stored = imported.secrets.find(secret => secret.name === imported.name)?.action === "updated" ? "updated" : "imported";
+      notify({ key: `identity-import:${connector.name}`, tone: "success", message: `${title} identity ${imported.name} ${stored} in ${imported.realm}${imported.default ? `; it is now the ${imported.realm} default` : ""}.` });
+      onChanged();
+    } catch (caught) { setError(toFailure(caught)); }
+    finally { setPending(false); }
+  }
+  return <form className="creation-form identity-form connector-import" aria-label={`Import ${title} identity from host`} method="post" autoComplete="off" onSubmit={submit}>
+    <p className="description">Reads the SSH key and global git configuration of the account running <code>kuke serve</code> and stores them as one {title} identity: an SSH key identity when a key is found, else an author-only one. Rerunning updates it in place. Key material goes to the daemon only — it is never shown here.</p>
+    {realms.length > 1 && <ScopePicker label="Import" inventory={inventory} levels={[scopeLevels[0]]} value={scope} disabled={pending} onChange={setScope} />}
+    <div className="schema-fields">
+      <label className="schema-field"><span>Hosts</span><input value={form.hosts} placeholder="github.com" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ hosts: event.target.value })} /><small>Comma-separated hosts or URL prefixes the key authenticates.</small></label>
+      <label className="schema-field"><span>Identity name</span><input value={form.name} placeholder="git-ssh, or git-author without a key" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
+      <label className="schema-field"><span>Key</span><input value={form.key} placeholder=".ssh/id_ed25519" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ key: event.target.value })} /><small>A file in the server account's home directory. Empty: the key git signs with, else id_ed25519, id_ecdsa, id_rsa.</small></label>
+      <label className="schema-field"><span>Passphrase file</span><input value={form.passphraseFile} placeholder=".ssh/passphrase" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ passphraseFile: event.target.value })} /><small>For a passphrase-protected key: a file in the server account's home directory.</small></label>
+      <label className="schema-check"><input type="checkbox" checked={form.makeDefault} disabled={pending} onChange={event => set({ makeDefault: event.target.checked })} />Make it the Realm default</label>
+    </div>
+    <div className="connector-actions"><button type="submit" disabled={pending || !scope.realm}>{pending ? "Importing…" : "Import identity"}</button></div>
+    {error && <ErrorNotice error={error} kind="Identity" />}
+    {result && <div className="connector-import-result" role="status" aria-label="Imported identity">
+      <dl className="details-grid">
+        <dt>Identity</dt><dd><a className="resource-name" href={identityPageLink(connector.name, "identity", { name: result.name, realm: result.realm })}><code>{result.name}</code></a> <span className="description">{result.realm}</span> <span className="badge">{result.type}</span></dd>
+        <dt>Read from</dt><dd>{result.home}{result.keyPath ? <> — key <code>{result.keyPath}</code></> : <> — no SSH key: author-only</>}</dd>
+        {Object.keys(result.identity).length > 0 && <><dt>Fields</dt><dd>{Object.entries(result.identity).map(([name, value]) => <span className="badge label-badge" key={name}>{name}: {value}</span>)}</dd></>}
+        {result.default && <><dt>Realm default</dt><dd>{result.default.identity?.name}{result.default.previous && result.default.previous.name !== result.default.identity?.name && <> (replaces <code>{result.default.previous.name}</code>)</>}</dd></>}
+      </dl>
+      {!!result.notes?.length && <ul className="description">{result.notes.map(note => <li key={note}>{note}</li>)}</ul>}
+    </div>}
+  </form>;
+}
+
+// LoginIdentityForm creates a login identity (#1685): a name and where cells can use it, with Create and log
+// in — the identity cell's terminal — or Create without logging in, which opens the new identity's page.
+// The login method is sent only when the connector has several, as before.
+function LoginIdentityForm({ connector, method: initialMethod, logins, scope, setScope, inventory, back, onChanged }: { connector: Connector; method: string; logins: unknown[] | undefined; scope: Scope; setScope: (scope: Scope) => void; inventory: InventoryResource; back: string; onChanged: () => void }) {
+  const title = connector.title || connector.name;
+  const methods = loginMethods(connector);
+  const [name, setName] = useState("");
+  const [method, setMethod] = useState(initialMethod);
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState<Failure>();
+  const { notify } = useNotify();
+  const problem = loginNameError(name);
+  const sent = methods.length > 1 ? method || undefined : undefined;
+  const taken = loginIdentitiesFor(logins, connector.name).some(item => refKey(item.volume) === refKey({ name: name.trim(), ...scope }));
+  async function create(event: FormEvent, login: boolean) {
+    event.preventDefault();
+    if (pending) return;
+    if (problem || !scope.realm) { setError({ code: "invalid_request", message: problem || "Choose where the login identity is stored." }); return; }
+    setPending(login ? "login" : "create"); setError(undefined);
+    try {
+      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent);
+      else {
+        await sendJSON(connectorAPI(connector.name, "logins"), loginBody(name, scope, sent));
+        notify({ key: `login-identity:${connector.name}:${name.trim()}`, tone: "success", message: `${title} login identity ${name.trim()} created in ${scopeParts(scope).join(" / ")}.` });
+        navigate(identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }));
+      }
+      onChanged();
+    } catch (caught) { setError(toFailure(caught)); }
+    finally { setPending(""); }
+  }
+  return <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, false)}>
+    <p className="description">A login identity is a Volume tagged <code>{connector.name}</code>: the harness keeps its login in its state directory, and that directory is the Volume. <strong>Create and log in</strong> opens a short-lived identity cell that mounts only that Volume and runs the {title} login; the cell is deleted when the login ends. Only whether a login is present is shown — never the login itself. {sharedLoginNote}</p>
+    <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={scope} disabled={!!pending} onChange={setScope} />
+    <div className="schema-fields">
+      <label className="schema-field"><span>Login identity name<b aria-label="required"> *</b></span><input value={name} placeholder="personal" disabled={!!pending} autoComplete="off" spellCheck={false} aria-invalid={(!!name && !!problem) || undefined} onChange={event => { setName(event.target.value); setError(undefined); }} /><small>{taken ? "A login identity of this name already exists here: logging in logs in to it again." : "The Volume's name. It is created retained, so it outlives a purge of its scope."}</small></label>
+      {methods.length > 1 && <label className="schema-field"><span>Login method</span><select aria-label={`${title} login method`} value={method} disabled={!!pending} onChange={event => setMethod(event.target.value)}>{methods.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}
+    </div>
+    <div className="connector-actions">
+      <button type="button" disabled={!!pending || !scope.realm || !name.trim()} onClick={event => void create(event, true)}>{pending === "login" ? "Starting…" : "Create and log in"}</button>
+      <button type="submit" className="subtle-button" disabled={!!pending || !scope.realm || !name.trim()}>{pending === "create" ? "Creating…" : "Create without logging in"}</button>
+      <a className="subtle-button" href={back}>Cancel</a>
+    </div>
+    {error && <ErrorNotice error={error} kind="Identity" />}
+  </form>;
+}
+
+// Configure is step 2: the form of the picked type, storing on the wizard's scope.
+function Configure({ card, connector, target, logins, secrets, inventory, back, onChanged }: { card: TypeCard; connector: Connector; target: Scope | undefined; logins: unknown[] | undefined; secrets: unknown[] | undefined; inventory: InventoryResource; back: string; onChanged: () => void }) {
+  const title = connector.title || connector.name;
+  const levels = connectorLevels(connector);
+  // A linked scope is preset as deep as it goes, down to the deepest level the connector stores at.
+  const depth = target ? scopeLevels.indexOf(scopeLevel(target)) : 0;
+  const preset = [...levels].reverse().find(level => scopeLevels.indexOf(level) <= depth) ?? levels[0];
+  const [store, setStore] = useScope(inventory, target && scopeAt(target, preset));
+  const storable = !!store.realm && levels.includes(scopeLevel(store));
+  if (card.kind === kindImport) return <ImportFromHost connector={connector} inventory={inventory} onChanged={onChanged} />;
+  if (card.kind === kindLogin) return <LoginIdentityForm connector={connector} method={card.method ?? ""} logins={logins} scope={store} setScope={setStore} inventory={inventory} back={back} onChanged={onChanged} />;
+  return <>
+    <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={setStore} />
+    {store.realm && !storable && <p className="field-error" role="alert">{title} identities are stored at {levels.join(" or ")} level.</p>}
+    <IdentityForm key={`new:${scopeParts(store).join("/")}`} connector={connector} scope={store} secrets={secrets} method={card.method} secretType={card.secretType} heading={false}
+      onSaved={ref => { onChanged(); navigate(identityPageLink(connector.name, "identity", ref)); }} onCancel={() => navigate(back)} />
+  </>;
+}
+
+export function NewIdentityWizard({ connectors, filter, type, action, target, logins, secrets, inventory, onChanged }: {
+  connectors: Connector[];
+  filter: string | undefined;
+  type: string | undefined;
+  action: string | undefined;
+  target: string[] | undefined;
+  logins: unknown[] | undefined;
+  secrets: unknown[] | undefined;
+  inventory: InventoryResource;
+  onChanged: () => void;
+}) {
+  const scope: Scope | undefined = target?.length ? scopeFromParts(target) : undefined;
+  const known = !!filter && connectors.some(item => item.name === filter);
+  const start = wizardStart(connectors, { filter, type, action });
+  const back = identitiesLink(known ? filter : undefined);
+  // Back to step 1 keeps what the wizard was opened on: its filter, a connector it was restricted to, and the scope.
+  const restrict = start.connector && start.connector !== filter ? start.connector : undefined;
+  const stepOne = newIdentityLink(known ? filter : undefined, scope, restrict);
+  const pick = (card: TypeCard) => newIdentityLink(known ? filter : undefined, scope, card.id);
+  const card = start.step === 2 ? start.card : undefined;
+  const connector = card ? connectors.find(item => item.name === card.connector) : undefined;
+  const title = connector ? connector.title || connector.name : "";
+  const steps = <ol className="wizard-steps" aria-label="Steps">
+    <li><button type="button" className="text-button" aria-current={card ? undefined : "step"} onClick={() => { if (card) navigate(stepOne); }}>1. Type</button></li>
+    <li><button type="button" className="text-button" aria-current={card ? "step" : undefined} disabled={!card}>2. Configure</button></li>
+  </ol>;
+  return <>
+    <div className="detail-actions"><a href={back}>← Back to Identities</a></div>
+    <section className="panel new-identity-wizard" aria-label="New identity wizard">
+      <div className="panel-heading"><h2>{card ? `${title} · ${card.heading}` : "What do you want to add?"}</h2><span className="badge">Step {card ? 2 : 1} of 2</span>{card && <a className="subtle-button" href={stepOne}>← Back</a>}</div>
+      <div className="panel-body creation-form">
+        {steps}
+        {card && connector ? <>
+          {card.description && <p className="description">{card.description}{card.note && <> — {card.note}.</>}</p>}
+          <Configure key={card.id} card={card} connector={connector} target={scope} logins={logins} secrets={secrets} inventory={inventory} back={back} onChanged={onChanged} />
+        </> : start.groups.length ? <div className="identity-types" role="group" aria-label="What do you want to add?">
+          {start.groups.map(group => <div key={group.connector} className="identity-type-group" role="group" aria-label={group.title}>
+            <h3>{group.title}</h3>
+            <div className="identity-choices">{group.cards.map(item => <a key={item.id} className="identity-choice" href={pick(item)}>
+              <strong>{item.heading}</strong>
+              {item.description && <span className="description">{item.description}</span>}
+              {item.note && <span className="description identity-choice-note">{item.note}</span>}
+            </a>)}</div>
+          </div>)}
+        </div> : <div className="error" role="alert"><strong>Nothing to add</strong><p>{filter && !known ? <>No connector named {filter} is defined. </> : <>No connector takes an identity. </>}<a href={identitiesLink()}>Back to Identities</a></p></div>}
+        {!card && <div className="connector-actions"><a className="subtle-button" href={back}>Cancel</a></div>}
+      </div>
+    </section>
+  </>;
+}

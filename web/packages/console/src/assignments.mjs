@@ -4,7 +4,7 @@
 // TeamDefaults.spec.defaults.connectors.<name>, Team.spec.connectors.<name> or
 // Team.spec.roles[].connectors.<name>. No DOM, no network — unit-tested with node --test.
 
-import { deliveryStateVolume, loginMethods, refKey, secretRef } from "./connectors.mjs";
+import { deliveryStateVolume, loginIdentitiesFor, loginLoggedIn, loginMethods, refKey, secretRef } from "./connectors.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value.trim() : "";
@@ -206,13 +206,105 @@ export function inheritingTeams(teams) {
   return list(teams).filter(team => team?.form?.connectors?.inherit).map(team => text(team.summary?.name)).filter(Boolean);
 }
 
+// The groups of identityOptions (#1812): a login identity meant to be shared — the System default
+// among them — or the own login of another stored team's role (`<team>-<role>-<harness>-state`).
+export const groupShared = "shared";
+export const groupSystem = "system";
+export const groupOwn = "own";
+
 // identityOptions are the identities a connector's cell offers: the login identities of a login method,
-// by notation, with their status; the System default is offered separately.
-export function identityOptions(logins, connector, system) {
+// by notation, with their status and group; the System default is offered separately. ownNames are the
+// own-login Volume names of the stored teams' roles (ownLoginNames); exclude is the notation or name of
+// the row's own Volume, which "Its own login" stands for and is not listed.
+export function identityOptions(logins, connector, system, { ownNames = [], exclude = "" } = {}) {
+  const own = new Set(list(ownNames));
   return list(logins).filter(item => item?.connector === connector?.name && secretRef(item.volume))
-    .map(item => ({ value: identityNotation(item.volume), label: item.volume.name, state: text(item.login?.state) }))
-    .filter(item => item.value !== system)
+    .map(item => ({ value: identityNotation(item.volume), label: item.volume.name, state: text(item.login?.state), group: own.has(item.volume.name) ? groupOwn : groupShared }))
+    .filter(item => item.value !== system && (!exclude || (item.value !== exclude && item.label !== exclude)))
     .sort((a, b) => a.value.localeCompare(b.value));
+}
+
+// pickerGroups are the login identity select of the Change editor (#1812): Shared first, the System
+// default leading it by name, then Other roles' own logins. Every login identity of the connector but the
+// row's own stays selectable: kukeon does not decide which roles may share one (#1789, #1790).
+export function pickerGroups(logins, connector, system, options = {}) {
+  const items = identityOptions(logins, connector, system, options);
+  const ref = parseNotation(system);
+  const systemItem = ref ? loginIdentitiesFor(logins, connector?.name).find(item => refKey(item.volume) === refKey(ref)) : undefined;
+  const shared = [
+    ...(system ? [{ value: pickSystem, label: `${ref?.name ?? system} (System default)`, state: systemItem?.state ?? "", group: groupSystem }] : []),
+    ...items.filter(item => item.group === groupShared).map(item => ({ ...item, value: `${pickIdentity}${item.value}` })),
+  ];
+  const own = items.filter(item => item.group === groupOwn).map(item => ({ ...item, value: `${pickIdentity}${item.value}` }));
+  return [{ key: groupShared, label: "Shared", items: shared }, { key: groupOwn, label: "Other roles' own logins", items: own }].filter(group => group.items.length);
+}
+
+// ownVolumeName is the Volume a role keeps its harness state in when nothing chooses another:
+// `<team>-<role>-<harness>-state` (pairPlan.stateVolume, pkg/team/compose/bind.go).
+export function ownVolumeName(team, role, connector) {
+  const harness = text(connector?.harness);
+  return text(team) && text(role) && harness ? `${text(team)}-${text(role)}-${harness}-state` : "";
+}
+// ownLoginNames are the own Volume names of every role of the stored teams, for one connector.
+export function ownLoginNames(teams, connector) {
+  return list(teams).flatMap(team => list(team?.view?.roles?.items).map(role => ownVolumeName(team?.summary?.name, role?.name, connector))).filter(Boolean);
+}
+
+// roleLogin is the login identity a role row resolves to (#1812), or undefined when it resolves to a
+// token method: the resolved choice's identity; else the login identity the role's Configs use (usedBy[].role
+// is `<team>/<role>` in GET /api/connectors/logins); else the Volume `<team>-<role>-<harness>-state`. found
+// says whether GET /api/connectors/logins lists it; own whether it is the role's own login.
+export function roleLogin({ logins, connector, team, role, resolved, realm = "default" }) {
+  const choice = normalChoice(resolved?.choice);
+  if (!keepsLoginMethod(connector, choice.method)) return undefined;
+  const items = loginIdentitiesFor(logins, connector?.name);
+  if (choice.identity) {
+    const ref = parseNotation(choice.identity, realm);
+    const item = items.find(entry => refKey(entry.volume) === refKey(ref));
+    return item ? { ...item, name: item.volume.name, found: true, own: false } : { name: ref?.name ?? choice.identity, volume: ref, state: "", exists: false, found: false, own: false };
+  }
+  const name = ownVolumeName(team, role, connector);
+  const used = items.find(item => item.usedBy.some(user => user?.role === `${team}/${role}`)) ?? items.find(item => item.volume.name === name);
+  return used ? { ...used, name: used.volume.name, found: true, own: used.volume.name === name } : { name, state: "", exists: false, found: false, own: true };
+}
+// roleLoggedIn reports whether a role's login identity holds a login.
+export function roleLoggedIn(login) { return login?.state === loginLoggedIn; }
+
+// loginSummary counts a connector's login identities and how many hold a login, for the column summary.
+export function loginSummary(logins, connector) {
+  const items = loginIdentitiesFor(logins, connector?.name);
+  return { total: items.length, loggedIn: items.filter(item => item.state === loginLoggedIn).length };
+}
+
+// ruleText words a cell's own value — the rule it sets — for a team or All teams row (#1812): the level
+// above, each role its own, the System default, a login identity's name, or a token method.
+export function ruleText(pick, choice, connector, system, kind) {
+  if (pick === pickInherit) return kind === "defaults" ? "each role its own" : kind === "team" ? "same as All teams" : "same as the team";
+  if (pick === pickOwn) return kind === "role" ? "its own login" : "each role its own";
+  if (pick === pickSystem) return `${parseNotation(system)?.name ?? "System default"} (System default)`;
+  if (pick.startsWith(pickIdentity)) return pick.slice(pickIdentity.length).split("@")[0];
+  const value = normalChoice(choice);
+  return `${pick.slice(pickMethod.length)}${value.state ? ` · ${value.state}` : ""}`;
+}
+
+// runsAny reports whether a role runs the harness of any of the columns; foldedRoles are a team's roles that
+// run none, shown as one line under the team instead of a row of dashes.
+export function runsAny(role, teamHarnesses, connectors) { return list(connectors).some(connector => roleRuns(role, teamHarnesses, connector)); }
+export function foldedRoles(team, connectors) {
+  return list(team?.view?.roles?.items).filter(role => !runsAny(role, team?.view?.harnesses?.items, connectors)).map(role => text(role.name)).filter(Boolean);
+}
+
+// keepRows applies the grid's filters (#1812). flags maps a row key to { own, empty }: whether the row
+// sets a choice of its own in any column, and — for a role row — whether a login identity it resolves to
+// holds no login. Only overrides keeps the rows with a choice of their own; Not logged in keeps the role
+// rows whose login identity is empty. A team header stays with any role row kept, and the All teams row
+// always stays: Share one login opens its editor.
+export function keepRows(rows, flags, { overrides = false, notLoggedIn = false } = {}) {
+  if (!overrides && !notLoggedIn) return list(rows);
+  const flag = row => record(record(flags)[row.key]);
+  const keepRole = row => (!overrides || !!flag(row).own) && (!notLoggedIn || !!flag(row).empty);
+  const keptRoles = new Set(list(rows).filter(row => row.kind === "role" && keepRole(row)).map(row => row.team));
+  return list(rows).filter(row => row.kind === "defaults" || (row.kind === "role" ? keepRole(row) : keptRoles.has(row.team) || (overrides && !notLoggedIn && !!flag(row).own)));
 }
 
 // affectedRoles are the roles, `<team>/<role>`, a change hands a connector choice to: the role of a role

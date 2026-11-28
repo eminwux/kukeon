@@ -34,3 +34,5 @@ export function searchRows(rows: IdentityRow[], query: string): IdentityRow[];
 export function pageOf<T>(items: T[], page: number, size?: number): { items: T[]; page: number; last: number; first: number; end: number; total: number };
 export function defaultLabel(item: DefaultUse): string;
 export function usedBySummary(row: IdentityRow | undefined): string;
+export function splitPinned(pinned: SystemDefault[] | undefined): { set: SystemDefault[]; unset: SystemDefault[] };
+export function unsetText(unset: SystemDefault[] | undefined): string;

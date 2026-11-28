@@ -37,22 +37,28 @@ export function connectorAPI(connector: string, action: "defaults" | "identities
 export function connectorCatalogLink(connector?: string): string {
   return routeHref("/daemon/connectors" + (connector ? `/${encodeURIComponent(connector)}` : ""));
 }
-// identitiesLink opens the Identities page (#1790), filtered on a connector when one is named; scope
-// opens that connector's scope-default editor on the scope.
-export function identitiesLink(connector?: string, scope?: Partial<Scope>): string {
-  const parts = scopeParts(scope);
-  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", connector && parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
-  return routeHref("/identities" + (query ? `?${query}` : ""));
+// identitiesLink opens the Identities page (#1790), filtered on a connector when one is named.
+export function identitiesLink(connector?: string): string {
+  return routeHref("/identities" + (connector ? `?connector=${encodeURIComponent(connector)}` : ""));
 }
-// newIdentityLink opens a connector's New identity page, storing on the given scope.
-export function newIdentityLink(connector: string, scope?: Partial<Scope>): string {
+// defaultsLink opens the Identities page's Defaults tab (#1812) on a scope, with a connector's rows first.
+export function defaultsLink(connector?: string, scope?: Partial<Scope>): string {
   const parts = scopeParts(scope);
-  return routeHref(`/identities/${encodeURIComponent(connector)}/new-identity` + (parts.length ? `?scope=${encodeURIComponent(JSON.stringify(parts))}` : ""));
+  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
+  return routeHref("/identities/defaults" + (query ? `?${query}` : ""));
 }
-// newLoginIdentityLink opens a connector's New login identity page (#1790), storing on the given scope.
+// newIdentityLink opens the New identity wizard (#1812), storing on the given scope. connector is the
+// connector it is opened on — step 1 shows only its cards, and Cancel returns to the list filtered on it;
+// type the card step 2 opens on (`<connector>/<card>`, see identity-types.mjs), or a bare connector name
+// for that connector's cards without filtering the list.
+export function newIdentityLink(connector?: string, scope?: Partial<Scope>, type?: string): string {
+  const parts = scopeParts(scope);
+  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
+  return routeHref("/identities/new" + (query ? `?${query}` : ""));
+}
+// newLoginIdentityLink opens the wizard on a connector's login (#1790, #1812), storing on the given scope.
 export function newLoginIdentityLink(connector: string, scope?: Partial<Scope>): string {
-  const parts = scopeParts(scope);
-  return routeHref(`/identities/${encodeURIComponent(connector)}/new-login` + (parts.length ? `?scope=${encodeURIComponent(JSON.stringify(parts))}` : ""));
+  return newIdentityLink(connector, scope, `${connector}/login`);
 }
 // rotateIdentityLink opens the Rotate page of one stored identity; scope is the Identities page's to return to.
 export function rotateIdentityLink(connector: string, identity: Partial<SecretRef>, scope?: Partial<Scope>): string {
@@ -352,7 +358,10 @@ type IdentityResult = { name: string; scope: Scope; action: string; git?: { name
 // "Also use this token for git": the server stores the same token as a git
 // identity limited to the advertised hosts. With offerDefault, "Make this the
 // default" makes the stored identity (or both) the default at the same scope.
-export function IdentityForm({ connector, scope, existing, secrets, onSaved, onCancel, offerDefault = true }: {
+// The New identity wizard (#1812) fixes the method "Make this the default" applies to and the Secret type,
+// both picked in its step 1, and leaves the heading to the page: method, secretType and heading={false}.
+// Every other caller passes none of them.
+export function IdentityForm({ connector, scope, existing, secrets, onSaved, onCancel, offerDefault = true, method: fixedMethod, secretType, heading = true }: {
   connector: Connector;
   scope: Scope;
   existing?: Identity;
@@ -360,12 +369,15 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   onSaved: (ref: SecretRef, action: string) => void;
   onCancel?: () => void;
   offerDefault?: boolean;
+  method?: string;
+  secretType?: string;
+  heading?: boolean;
 }) {
   const offer = tokenForGit(connector);
   const linked = existing ? linkedGitIdentity(secrets, connector, existing) : undefined;
-  const [form, setForm] = useState<IdentityFormState>(() => emptyIdentityForm(connector, existing));
+  const [form, setForm] = useState<IdentityFormState>(() => ({ ...emptyIdentityForm(connector, existing), ...(secretType && !existing ? { type: secretType } : {}) }));
   const [git, setGit] = useState(() => emptyGitForm(!!offer && (!existing || !!linked)));
-  const targets = offerDefault ? defaultTargets(connector) : [];
+  const targets = offerDefault ? defaultTargets(connector).filter(item => fixedMethod === undefined || item.method === fixedMethod) : [];
   const [method, setMethod] = useState(() => (targets.find(item => connector.methods.find(m => m.name === item.method)?.default) ?? targets[0])?.method ?? "");
   const target = targets.find(item => item.method === method) ?? targets[0];
   const defaults = useResource<unknown[]>(target && scope.realm ? `/connectors/defaults?${scopeQuery(scope)}` : null, 0);
@@ -406,25 +418,25 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       const stale = staleGitNotice(result);
       if (stale) parts.push(stale);
       notify({ key: `identity:${connector.name}:${refKey(ref)}`, tone: stale ? "warning" : "success", message: parts.join(" ") });
-      if (!existing) setForm(emptyIdentityForm(connector));
+      if (!existing) setForm({ ...emptyIdentityForm(connector), ...(secretType ? { type: secretType } : {}) });
       onSaved(ref, result.action);
     } catch (caught) { setError(toFailure(caught)); }
     finally { setPending(false); }
   }
 
   return <form className="creation-form identity-form" aria-label={existing ? `Rotate ${title} identity ${existing.name}` : `New ${title} identity`} method="post" autoComplete="off" onSubmit={submit}>
-    <h3>{existing ? `Rotate ${existing.name}` : `New ${title} identity`}</h3>
+    {heading && <h3>{existing ? `Rotate ${existing.name}` : `New ${title} identity`}</h3>}
     <p className="description">{existing ? <>Replaces the value stored under <code>{existing.name}</code> in {where}. Everything that uses this identity picks up the new value.</> : <>Stored as a Secret tagged <code>{connector.name}</code>{where && <> in {where}</>}.</>} Values are write-only: they are sent once and never shown again.</p>
     <div className="schema-fields">
       <label className="schema-field"><span>Identity name<b aria-label="required"> *</b></span><input value={form.name} disabled={pending || !!existing} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
-      {types.length > 1 && <SecretTypeChoice connector={connector} value={form.type} disabled={pending} onChange={type => set({ type })} />}
+      {types.length > 1 && !secretType && <SecretTypeChoice connector={connector} value={form.type} disabled={pending} onChange={type => set({ type })} />}
       {identityFields(connector, form.type).map(field => <IdentityFieldInput key={field.name} field={field} value={form.fields[field.name] ?? ""} disabled={pending} secrets={secrets} listId={`${listId}-${field.name}`} onChange={value => set({ fields: { ...form.fields, [field.name]: value } })} />)}
     </div>
     <SecretMaterialFields type={form.type} form={form} set={set} pending={pending} authorOnly={storesNoValue(connector, form.type)} valueLabel={offer ? "Token" : "Value"} />
     {offer && form.type === secretOpaque && <div className="schema-fields token-for-git" role="group" aria-label="Use for git">
       <label className="schema-check"><input type="checkbox" checked={git.git} disabled={pending} onChange={event => { setGit(old => ({ ...old, git: event.target.checked })); setError(undefined); }} />Also use this token for git on {hosts}</label>
       {git.git ? <>
-        <p className="description">{linked ? <>Rotates the linked git identity <code>{linked.name}</code> too.</> : <>Also stored as the git identity <code>{offer.name}</code>: username and token, for HTTPS on {hosts} only.</>} Signing needs an SSH key: <a href={newIdentityLink(offer.connector, scope)}>Import from this machine</a>.</p>
+        <p className="description">{linked ? <>Rotates the linked git identity <code>{linked.name}</code> too.</> : <>Also stored as the git identity <code>{offer.name}</code>: username and token, for HTTPS on {hosts} only.</>} Signing needs an SSH key: <a href={newIdentityLink(undefined, scope, `${offer.connector}/import`)}>Import from this machine</a>.</p>
         <PersonFields label="Commit author" name={git.gitAuthorName} email={git.gitAuthorEmail} disabled={pending} help={<small>Optional. The name and email of commits made with this identity.</small>} onChange={(gitAuthorName, gitAuthorEmail) => { setGit(old => ({ ...old, gitAuthorName, gitAuthorEmail })); setError(undefined); }} />
         <label className="schema-field"><span>Username</span><input value={git.gitUsername} placeholder={offer.username} disabled={pending} autoComplete="off" spellCheck={false} onChange={event => { setGit(old => ({ ...old, gitUsername: event.target.value })); setError(undefined); }} /><small>Optional. {title} accepts any non-empty username with a personal access token; empty stores <code>{offer.username}</code>.</small></label>
       </> : <p className="description">Git is unchanged: the token reaches cells as an API token only.{linked && <> The linked git identity <code>{linked.name}</code> keeps the previous token: check the box to rotate it too.</>}</p>}
@@ -432,7 +444,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
     {target && <div className="schema-fields identity-default">
       <label className="schema-check"><input type="checkbox" checked={defaultOn} disabled={pending} onChange={event => setMakeDefault(event.target.checked)} />Make this the default{where && <> in {where}</>}</label>
       {targets.length > 1 && <label className="schema-field"><span>Default for</span><select aria-label={`${title} default method`} value={target.method} disabled={pending || !defaultOn} onChange={event => { setMethod(event.target.value); setMakeDefault(undefined); }}>{targets.map(item => <option key={item.method} value={item.method}>{item.method} method</option>)}</select></label>}
-      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the {title} page.</>}</small>
+      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the Defaults tab.</>}</small>
     </div>}
     <div className="connector-actions">
       <button type="submit" disabled={pending}>{pending ? "Saving…" : existing ? "Rotate identity" : "Create identity"}</button>
@@ -549,7 +561,7 @@ export function ConnectorFixes({ status, connector, config, identities, logins =
       <div className="connector-actions">
         {identity && <LoginButton connector={status.connector} title={title} volume={identity} state={known?.state ?? status.login?.state} running={!!known?.session} method={status.method} onStarted={onChanged} />}
         {!team && <button type="button" aria-expanded={open === "pick"} aria-label={`Pick ${title} login identity for this Config`} onClick={() => setOpen(open === "pick" ? "" : "pick")}>Pick a login identity</button>}
-        <a className="document-action" href={identitiesLink(status.connector, targetScope(config))}>Manage {title} login identities</a>
+        <a className="document-action" href={identitiesLink(status.connector)}>Manage {title} login identities</a>
       </div>
       {open === "pick" && !team && <PickForConfig status={status} config={config} identities={identities} logins={logins} onChanged={onChanged} onClose={() => setOpen("")} />}
     </div>;

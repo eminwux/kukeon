@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultLabel, filterRows, findRow, identityRows, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, roleOf, searchRows, unpinnedRows, usedBySummary, scopeDefaults, systemDefaults, usedByCount } from "./identities.mjs";
+import { defaultLabel, filterRows, findRow, identityRows, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, roleOf, searchRows, unpinnedRows, usedBySummary, scopeDefaults, systemDefaults, usedByCount, splitPinned, unsetText } from "./identities.mjs";
 
 // A test-only catalog: a harness connector with a login and a token method, a git-delivered one and a
 // registry-delivered one — nothing here is a connector the UI knows by name.
@@ -145,4 +145,17 @@ test("usedBySummary counts the Configs and teams, and names the defaults when no
   assert.equal(usedBySummary(row("git-ssh")), "Realm default default");
   assert.equal(usedBySummary(row("spare")), "");
   assert.equal(defaultLabel({ level: "stack", scope: ["dev", "teams", "core"] }), "Stack default dev / teams / core");
+});
+
+test("pinned rows without an identity fold into one line that names them", () => {
+  const pinned = [
+    { key: "a", title: "Claude", method: "manual", row: { key: "login:x" } },
+    { key: "b", title: "Claude", method: "subscription-key" },
+    { key: "c", title: "Git", method: "" },
+  ];
+  const { set, unset } = splitPinned(pinned);
+  assert.deepEqual(set.map(item => item.key), ["a"]);
+  assert.deepEqual(unset.map(item => item.key), ["b", "c"]);
+  assert.equal(unsetText(unset), "2 methods have no system default: Claude subscription-key, Git");
+  assert.equal(unsetText(unset.slice(0, 1)), "1 method has no system default: Claude subscription-key");
 });

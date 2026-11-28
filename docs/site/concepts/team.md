@@ -976,14 +976,18 @@ team chose are written as fills on its Configs. See
 
 The web UI's **Identities → Assignments** tab edits these choices for the
 connectors that authenticate a harness, without YAML: one row for the
-TeamDefaults (**All teams**), one per team and one per role, with a column per
-harness connector. A cell picks **Inherit** (the level above), the **System
-default** (the `default` team's `agent` login identity,
-`default-agent-<harness>-state`), **Own per role**, a named login identity, or
-a token method with its harness state. It writes the same fields as above:
+TeamDefaults (**All teams**), then each team with its roles under it, and a
+column per harness connector. A role's cell shows the login identity it ends
+up with and whether it holds a login, with **Log in**. **Change** opens an
+editor with four choices: the level above (**Same as team** / **Same as All
+teams**), the role's own login (`<team>-<role>-<harness>-state`; **Each role
+its own login** on a team), **A shared login** — the System default (the
+`default` team's `agent` login identity, `default-agent-<harness>-state`) or
+another login identity — and **A token instead of a login** with its harness
+state. It writes the same fields as above:
 
 ```yaml
-# kind: Team — after setting the team to work-max and "Own per role" on pm
+# kind: Team — after setting the team to work-max and "Its own login" on pm
 spec:
   connectors:
     claude: { method: manual, identity: work-max@default }
@@ -995,7 +999,7 @@ spec:
 ```
 
 A role entry that names a method replaces the team's choice for that role
-whole, so **Own per role** is the `manual` method with no identity. Every change
+whole, so **Its own login** is the `manual` method with no identity. Every change
 is previewed against each team it recomposes — with the cross-role warning
 when roles would share a login identity — and applied on confirm; running
 cells keep their identity until they restart. A team the user does not touch

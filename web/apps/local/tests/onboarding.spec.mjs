@@ -92,7 +92,8 @@ test("a fresh host is set up from the browser: Initialize, git, a login, a first
     await identity.getByLabel(/^Token/).fill("ghp_onboardingE2EfakeTokenNotARealOne000");
     await expect(identity.getByRole("checkbox", { name: /Also use this token for git/ })).toBeChecked();
     await identity.getByRole("button", { name: "Create identity" }).click();
-    await expect(page).toHaveURL(/#\/identities\?connector=github$/);
+    // Creating opens the new identity's page (#1812).
+    await expect(page).toHaveURL(/#\/identities\/github\/identity\?identity=/);
     const secrets = await get("/api/catalog/secrets");
     const tagged = connector => secrets.filter(doc => doc.spec?.connector === connector && doc.metadata.realm === "default").map(doc => doc.metadata.name);
     expect(tagged("github")).toEqual(["github-token"]);

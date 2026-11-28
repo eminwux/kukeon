@@ -3,15 +3,15 @@ import { useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { CatalogDeleteConfirmation } from "./catalog";
 import { catalogDeleteAPI } from "./catalog-url.mjs";
-import { LoginButton, LoginStateBadge, identitiesLink, rotateIdentityLink, sendJSON, toFailure, volumeLink } from "./connector-ui";
-import { defaultTargets, deliveryText, refLabel, refScope } from "./connectors.mjs";
+import { LoginButton, LoginStateBadge, defaultsLink, identitiesLink, rotateIdentityLink, sendJSON, toFailure, volumeLink } from "./connector-ui";
+import { defaultTargets, deliveryText, refLabel, refScope, scopeFromParts } from "./connectors.mjs";
 import type { Connector } from "./connectors.mjs";
 import { navigate, routeHref } from "./router";
 import { catalogPageLink, configPageLink } from "./routes";
 import { defaultLabel, kindLogin, pageOf, scopeLabel, usedByCount } from "./identities.mjs";
 import type { IdentityRow, IdentityUser, SystemDefault } from "./identities.mjs";
 
-// The identity page (#1805): one identity of the Identities list — a Secret tagged with a connector or a
+// The identity page (#1805, #1812): one identity of the Identities list — a Secret tagged with a connector or a
 // login identity — built from the row the list computes, with no request of its own. Only names, scopes,
 // types, readable fields and whether a login is present are shown, as on the list.
 
@@ -122,15 +122,11 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
       <div className="panel-body"><dl className="details-grid">{fields.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd><code>{value}</code></dd></Fragment>)}</dl></div>
     </section>}
     <section className="panel" aria-label="Defaults">
-      <div className="panel-heading"><h2>Defaults</h2></div>
+      <div className="panel-heading"><h2>Defaults</h2>{!login && defaultTargets(connector).length > 0 && <a className="document-action" href={defaultsLink(row.connector, scopeFromParts(row.scope))}>Set as a default</a>}</div>
       <div className="panel-body">{pinned.length || row.defaults.length ? <ul className="state-list">
         {pinned.map(item => <li key={item.key}><div><span className="badge system-default-badge">System default</span> for {item.title}{item.method && <> <code>{item.method}</code></>}</div></li>)}
         {row.defaults.map(item => <li key={`${item.level}:${item.scope.join("/")}:${item.slot}`}><div>{defaultLabel(item)}{item.slot ? <span className="description"> · slot <code>{item.slot}</code></span> : item.git ? <span className="description"> · git identity</span> : null}</div></li>)}
       </ul> : <p className="description">No default names this identity.</p>}</div>
-    </section>
-    <section className="panel" aria-label="Roles">
-      <div className="panel-heading"><h2>Roles</h2></div>
-      <div className="panel-body">{row.roles.length ? <p>{row.roles.map(role => <span className="badge label-badge" key={role}>{role}</span>)}</p> : <p className="description">No team role uses this identity.</p>}</div>
     </section>
     <UsedByTable row={row} />
     {confirming && <CatalogDeleteConfirmation kind={login ? "volumes" : "secrets"} doc={{ metadata: { name: row.ref.name, realm: row.ref.realm, ...(row.ref.space ? { space: row.ref.space } : {}), ...(row.ref.stack ? { stack: row.ref.stack } : {}) } }} revision={revision} inventory={inventory} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void remove(); }} />}

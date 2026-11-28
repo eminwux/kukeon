@@ -1,4 +1,4 @@
-import type { Connector, ConnectorMethod, SecretRef } from "./connectors.mjs";
+import type { Connector, ConnectorMethod, LoginIdentity, SecretRef } from "./connectors.mjs";
 import type { FormConnector, FormHarnessConnector, FormRole, TeamForm, TeamView } from "./teams.mjs";
 
 export const pickInherit: string;
@@ -10,7 +10,13 @@ export type Choice = { method?: string; identity?: string; state?: string };
 export type Resolved = { found: boolean; choice: Choice; from: string };
 export type GridRow = { key: string; kind: "defaults" | "team" | "role"; label: string; team?: string; role?: string; harness?: string; system?: boolean };
 export type CellState = { own?: Choice; resolved: Resolved; pick: string };
-export type IdentityOption = { value: string; label: string; state: string };
+export const groupShared: string;
+export const groupSystem: string;
+export const groupOwn: string;
+export type IdentityOption = { value: string; label: string; state: string; group: string };
+export type PickerGroup = { key: string; label: string; items: IdentityOption[] };
+export type RoleLogin = Partial<LoginIdentity> & { name: string; state: string; exists: boolean; found: boolean; own: boolean };
+export type RowFlags = { own?: boolean; empty?: boolean };
 
 export function harnessConnectors(connectors: Connector[] | undefined): Connector[];
 export function defaultMethod(connector: Connector | undefined): ConnectorMethod | undefined;
@@ -35,6 +41,16 @@ export function nextDefaults(defaults: Record<string, FormConnector> | undefined
 export function withTeamChoice(form: TeamForm, name: string, choice: Choice | undefined, defaults: Record<string, FormConnector> | undefined): TeamForm;
 export function withRoleChoice(form: TeamForm, role: string, name: string, choice: Choice | undefined, inheritedRoles: FormRole[] | undefined): TeamForm;
 export function inheritingTeams(teams: TeamView[] | undefined): string[];
-export function identityOptions(logins: unknown[] | undefined, connector: Connector | undefined, system: string): IdentityOption[];
+export function identityOptions(logins: unknown[] | undefined, connector: Connector | undefined, system: string, options?: { ownNames?: string[]; exclude?: string }): IdentityOption[];
+export function pickerGroups(logins: unknown[] | undefined, connector: Connector | undefined, system: string, options?: { ownNames?: string[]; exclude?: string }): PickerGroup[];
+export function ownVolumeName(team: string | undefined, role: string | undefined, connector: Connector | undefined): string;
+export function ownLoginNames(teams: TeamView[] | undefined, connector: Connector | undefined): string[];
+export function roleLogin(input: { logins: unknown[] | undefined; connector: Connector | undefined; team: string | undefined; role: string | undefined; resolved: Resolved | undefined; realm?: string }): RoleLogin | undefined;
+export function roleLoggedIn(login: RoleLogin | undefined): boolean;
+export function loginSummary(logins: unknown[] | undefined, connector: Connector | undefined): { total: number; loggedIn: number };
+export function ruleText(pick: string, choice: Choice | undefined, connector: Connector | undefined, system: string, kind: GridRow["kind"]): string;
+export function runsAny(role: { harness?: string } | undefined, teamHarnesses: unknown[] | undefined, connectors: Connector[]): boolean;
+export function foldedRoles(team: TeamView | undefined, connectors: Connector[]): string[];
+export function keepRows(rows: GridRow[], flags: Record<string, RowFlags>, filters: { overrides?: boolean; notLoggedIn?: boolean }): GridRow[];
 export function affectedRoles(teams: TeamView[] | undefined, row: GridRow, connector: Connector): string[];
 export function sharedRoles(logins: unknown[] | undefined, notation: string, affected: string[]): string[];

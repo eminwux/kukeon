@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  affectedRoles, cellState, cellText, choiceOf, defaultsBody, gridRows, identityNotation, identityOptions, inheritingTeams, mergeChoice, nextDefaults,
-  parseNotation, pickOf, pickOwn, pickSystem, resolve, roleRuns, sharedRoles, systemNotation, withRoleChoice, withTeamChoice,
+  affectedRoles, cellState, cellText, choiceOf, defaultsBody, foldedRoles, gridRows, identityNotation, identityOptions, inheritingTeams, keepRows, loginSummary,
+  mergeChoice, nextDefaults, ownLoginNames, ownVolumeName, parseNotation, pickerGroups, pickInherit, pickOf, pickOwn, pickSystem, resolve, roleLogin, roleRuns,
+  ruleText, sharedRoles, systemNotation, withRoleChoice, withTeamChoice,
 } from "./assignments.mjs";
 
 // A test-only harness connector with a login method and a token method — nothing the UI knows by name.
@@ -110,7 +111,7 @@ test("a role row pick sets that role's item only, declaring inherited roles firs
 });
 
 test("identity options are the connector's login identities, the System default apart", () => {
-  assert.deepEqual(identityOptions(logins, agent, system), [{ value: "work-max@default", label: "work-max", state: "logged in" }]);
+  assert.deepEqual(identityOptions(logins, agent, system), [{ value: "work-max@default", label: "work-max", state: "logged in", group: "shared" }]);
 });
 
 test("a change names the roles it points at an identity, and the roles that would share it", () => {
@@ -125,4 +126,66 @@ test("a change names the roles it points at an identity, and the roles that woul
   const used = [{ connector: "agent", volume: { name: "work-max", realm: "default" }, usedBy: [{ name: "c", realm: "default", role: "kuke/majordomo" }] }];
   assert.deepEqual(sharedRoles(used, "work-max@default", ["kukeon/dev"]), ["kuke/majordomo", "kukeon/dev"]);
   assert.deepEqual(sharedRoles(used, "", ["kukeon/dev"]), []);
+});
+
+// #1812: the grid shows what a cell resolves to, and the editor groups the login identities.
+test("a role row resolves to its choice's identity, else the login its Configs use, else its own Volume", () => {
+  const items = [
+    ...logins,
+    { connector: "agent", volume: { name: "kukeon-dev-agent-state", realm: "default", space: "s" }, login: { state: "logged in" }, usedBy: [{ name: "kukeon-dev-agent", realm: "default", role: "kukeon/dev" }] },
+    { connector: "agent", volume: { name: "kukeon-qa-agent-state", realm: "default" }, login: { state: "empty" }, usedBy: [] },
+  ];
+  const none = { found: false, choice: {}, from: "" };
+  const dev = roleLogin({ logins: items, connector: agent, team: "kukeon", role: "dev", resolved: none });
+  assert.equal(dev.name, "kukeon-dev-agent-state");
+  assert.equal(dev.state, "logged in");
+  assert.equal(dev.own, true);
+  assert.deepEqual(dev.volume, { name: "kukeon-dev-agent-state", realm: "default", space: "s" });
+  // No Config yet: the Volume of the compose rule, found by name.
+  assert.equal(roleLogin({ logins: items, connector: agent, team: "kukeon", role: "qa", resolved: none }).state, "empty");
+  const pm = roleLogin({ logins: items, connector: agent, team: "kukeon", role: "pm", resolved: none });
+  assert.deepEqual([pm.name, pm.found, pm.own], ["kukeon-pm-agent-state", false, true]);
+  // A shared choice names its identity, whatever the role's Configs use.
+  const shared = roleLogin({ logins: items, connector: agent, team: "kukeon", role: "dev", resolved: { found: true, choice: { identity: "work-max@default" }, from: "team" } });
+  assert.deepEqual([shared.name, shared.state, shared.own], ["work-max", "logged in", false]);
+  // A token method has no login identity.
+  assert.equal(roleLogin({ logins: items, connector: agent, team: "kukeon", role: "dev", resolved: { found: true, choice: { method: "key" }, from: "team" } }), undefined);
+  assert.equal(ownVolumeName("kukeon", "dev", agent), "kukeon-dev-agent-state");
+});
+
+test("the editor's login identities are grouped: shared with the System default first, then other roles' own; the row's own is left out", () => {
+  const items = [...logins, { connector: "agent", volume: { name: "kukeon-pm-agent-state", realm: "default" }, login: { state: "empty" }, usedBy: [] }, { connector: "agent", volume: { name: "kukeon-dev-agent-state", realm: "default" }, usedBy: [] }];
+  const teams = [{ summary: { name: "kukeon" }, view: { roles: { items: [{ name: "dev" }, { name: "pm" }] } } }];
+  const ownNames = ownLoginNames(teams, agent);
+  assert.deepEqual(ownNames, ["kukeon-dev-agent-state", "kukeon-pm-agent-state"]);
+  const groups = pickerGroups(items, agent, system, { ownNames, exclude: "kukeon-dev-agent-state" });
+  assert.deepEqual(groups.map(group => [group.label, group.items.map(item => item.label)]), [
+    ["Shared", ["default-agent-agent-state (System default)", "work-max"]],
+    ["Other roles' own logins", ["kukeon-pm-agent-state"]],
+  ]);
+  assert.equal(groups[0].items[0].value, pickSystem);
+  assert.equal(groups[0].items[1].value, "id:work-max@default");
+  // Without options identityOptions lists every login identity but the System default, as the team wizard reads it.
+  assert.deepEqual(identityOptions(items, agent, "").map(item => item.label), ["default-agent-agent-state", "kukeon-dev-agent-state", "kukeon-pm-agent-state", "work-max"]);
+});
+
+test("rules read in words, columns sum up their logins, and roles that run no harness fold into one line", () => {
+  assert.equal(ruleText(pickInherit, undefined, agent, system, "defaults"), "each role its own");
+  assert.equal(ruleText(pickInherit, undefined, agent, system, "team"), "same as All teams");
+  assert.equal(ruleText(pickOwn, { method: "login" }, agent, system, "team"), "each role its own");
+  assert.equal(ruleText(pickSystem, { identity: system }, agent, system, "defaults"), "default-agent-agent-state (System default)");
+  assert.equal(ruleText("id:work-max@default", {}, agent, system, "team"), "work-max");
+  assert.equal(ruleText("method:key", { method: "key", state: "ephemeral" }, agent, system, "team"), "key · ephemeral");
+  assert.deepEqual(loginSummary(logins, agent), { total: 2, loggedIn: 1 });
+  const team = { view: { roles: { items: [{ name: "dev" }, { name: "pipeline", harness: "script" }] }, harnesses: { items: [{ name: "agent" }] } } };
+  assert.deepEqual(foldedRoles(team, [agent]), ["pipeline"]);
+});
+
+test("Only overrides and Not logged in keep their rows, with their team header and the All teams row", () => {
+  const rows = [{ key: "defaults", kind: "defaults" }, { key: "team:a", kind: "team", team: "a" }, { key: "role:a/x", kind: "role", team: "a" }, { key: "role:a/y", kind: "role", team: "a" }, { key: "team:b", kind: "team", team: "b" }, { key: "role:b/z", kind: "role", team: "b" }];
+  const flags = { "role:a/x": { own: true }, "role:a/y": { empty: true }, "team:b": { own: true }, "role:b/z": { empty: true } };
+  assert.equal(keepRows(rows, flags, {}).length, 6);
+  assert.deepEqual(keepRows(rows, flags, { overrides: true }).map(row => row.key), ["defaults", "team:a", "role:a/x", "team:b"]);
+  assert.deepEqual(keepRows(rows, flags, { notLoggedIn: true }).map(row => row.key), ["defaults", "team:a", "role:a/y", "team:b", "role:b/z"]);
+  assert.deepEqual(keepRows(rows, flags, { overrides: true, notLoggedIn: true }).map(row => row.key), ["defaults"]);
 });
