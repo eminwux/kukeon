@@ -527,6 +527,12 @@ var (
 	KUKE_ATTACH_SKIP_BOOT_SCREEN = DefineKV(
 		"KUKE_ATTACH_SKIP_BOOT_SCREEN", "kuke/attach/skip-boot-screen", "false",
 	)
+	//nolint:revive,gochecknoglobals,staticcheck // ignore linter warning about this variable
+	// KUKE_ATTACH_OVERLAYS turns kuketty's system notices on or off for the
+	// sessions `kuke attach` and `kuke run` open (on | off; issue #1787).
+	// ClientConfiguration spec.attach.overlays. With off, the terminal sends
+	// this client no overlay bytes.
+	KUKE_ATTACH_OVERLAYS = DefineKV("KUKE_ATTACH_OVERLAYS", "kuke/attach/overlays", "on")
 
 	// Exec command variables.
 

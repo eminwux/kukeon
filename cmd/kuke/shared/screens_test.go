@@ -237,3 +237,15 @@ func TestSessionEndOfAndHint(t *testing.T) {
 		t.Errorf("hint = %q", got)
 	}
 }
+
+// TestOverlaysDisabled pins attach.overlays (issue #1787): only off opts the
+// session out of kuketty's system notices.
+func TestOverlaysDisabled(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	for value, want := range map[string]bool{"": false, "on": false, "off": true, "OFF": true} {
+		viper.Set(config.KUKE_ATTACH_OVERLAYS.ViperKey, value)
+		if got := OverlaysDisabled(); got != want {
+			t.Errorf("attach.overlays %q: OverlaysDisabled() = %v, want %v", value, got, want)
+		}
+	}
+}

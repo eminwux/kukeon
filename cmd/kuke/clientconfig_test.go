@@ -62,6 +62,7 @@ func clientConfigEnvVars() []config.Var {
 		config.KUKEON_ROOT_SPACE_SUBNET_CIDR,
 		config.KUKE_ATTACH_SCREENS,
 		config.KUKE_ATTACH_SKIP_BOOT_SCREEN,
+		config.KUKE_ATTACH_OVERLAYS,
 	}
 }
 
@@ -221,11 +222,16 @@ func TestApplyClientConfigurationAttach(t *testing.T) {
 	}
 	bindKukeEnv(t)
 	spec := v1beta1.ClientConfigurationSpec{
-		Attach: &v1beta1.ClientAttachSpec{Screens: v1beta1.AttachScreensOff, SkipBootScreen: true},
+		Attach: &v1beta1.ClientAttachSpec{
+			Screens: v1beta1.AttachScreensOff, SkipBootScreen: true, Overlays: v1beta1.AttachOverlaysOff,
+		},
 	}
 	applyClientConfiguration(cmd, spec)
 	if got := viper.GetString(config.KUKE_ATTACH_SCREENS.ViperKey); got != "off" {
 		t.Errorf("screens = %q, want off from the configuration", got)
+	}
+	if got := viper.GetString(config.KUKE_ATTACH_OVERLAYS.ViperKey); got != "off" {
+		t.Errorf("overlays = %q, want off from the configuration", got)
 	}
 	if !viper.GetBool(config.KUKE_ATTACH_SKIP_BOOT_SCREEN.ViperKey) {
 		t.Error("skipBootScreen not taken from the configuration")
@@ -237,10 +243,14 @@ func TestApplyClientConfigurationAttach(t *testing.T) {
 		t.Fatalf("NewKukeCmd() error = %v", err)
 	}
 	t.Setenv(config.KUKE_ATTACH_SCREENS.EnvVar(), "on")
+	t.Setenv(config.KUKE_ATTACH_OVERLAYS.EnvVar(), "on")
 	bindKukeEnv(t)
 	applyClientConfiguration(cmd, spec)
 	if got := viper.GetString(config.KUKE_ATTACH_SCREENS.ViperKey); got != "on" {
 		t.Errorf("screens = %q, want the env value on", got)
+	}
+	if got := viper.GetString(config.KUKE_ATTACH_OVERLAYS.ViperKey); got != "on" {
+		t.Errorf("overlays = %q, want the env value on", got)
 	}
 }
 

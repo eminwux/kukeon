@@ -86,6 +86,15 @@ func Load(path string) (*v1beta1.ClientConfigurationDoc, error) {
 				errdefs.ErrClientConfigurationInvalid,
 			)
 		}
+		switch a.Overlays {
+		case "", v1beta1.AttachOverlaysOn, v1beta1.AttachOverlaysOff:
+		default:
+			return nil, fmt.Errorf(
+				"client configuration %q: attach.overlays %q: must be %q or %q: %w",
+				path, a.Overlays, v1beta1.AttachOverlaysOn, v1beta1.AttachOverlaysOff,
+				errdefs.ErrClientConfigurationInvalid,
+			)
+		}
 	}
 	return &doc, nil
 }
@@ -155,6 +164,11 @@ spec:
     # attach straight to the workload's terminal instead of watching the boot
     # screen kuketty serves meanwhile. Default: false
     skipBootScreen: false
+    # System notices kuketty draws over the session: a toast when another
+    # client attaches or detaches or the cell becomes OutOfSync, and a short
+    # stopping screen before a stop, kill or restart. They never reach the
+    # workload, kuke log or the recording. on | off. Default: on
+    overlays: "on"
 `
 
 // WriteDefault writes the commented default ClientConfiguration to path when

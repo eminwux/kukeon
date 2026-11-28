@@ -126,9 +126,10 @@ func runAttach(cmd *cobra.Command, args []string) error {
 	attached := false
 	session := func(ctx context.Context) error {
 		opts := attach.Options{
-			Stdin:  os.Stdin,
-			Stdout: os.Stdout,
-			Stderr: os.Stderr,
+			Stdin:           os.Stdin,
+			Stdout:          os.Stdout,
+			Stderr:          os.Stderr,
+			DisableOverlays: kukeshared.OverlaysDisabled(),
 		}
 		if prepErr := dialer.Prepare(ctx, &opts); prepErr != nil {
 			return kukeshared.WrapTerminalConnectError(prepErr, doc)

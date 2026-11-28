@@ -17,6 +17,7 @@ import type { LifecycleAction, LifecycleFeedback } from "./lifecycle";
 import { darkAnsi, darkTerminalBackground, lightAnsi, lightTerminalBackground } from "./terminal-palette.js";
 import { useSettings } from "./settings";
 import { StartingScreen, settingUp } from "./starting-screen";
+import { registerAttach } from "./attach-registry";
 
 type Container = { id: string; attachable?: boolean; root?: boolean };
 export type TerminalState = "connecting" | "attached" | "disconnected" | "interrupted";
@@ -313,8 +314,12 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
     let ready = false;
     let receivedOutput = false;
     let opened = false;
+    // An attach counts as this browser's own while it is open (#1787): its system notices are shown,
+    // and its own attach and detach are not.
+    let release = () => {};
     connection.onopen = () => {
       opened = true;
+      if (!endpoint) release = registerAttach(session.scope, session.container);
       sentSize.current = "";
       fitNow.current();
     };
@@ -351,9 +356,10 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
     };
     // A refused upgrade hides its status code; ask the session route so a 401 signs the UI out (#1652).
     const checkSession = () => { if (!opened) { opened = true; checkSessionAfterSocketFailure(); } };
-    connection.onerror = () => { checkSession(); failure ||= "Terminal connection failed. Check the server and retry."; update(session.id, session.generation, "disconnected", failure); connection.close(); };
-    connection.onclose = () => { checkSession(); update(session.id, session.generation, "disconnected", failure || (endpoint ? "Terminal connection closed." : "Terminal connection closed. Reconnect to attach again.")); };
+    connection.onerror = () => { release(); checkSession(); failure ||= "Terminal connection failed. Check the server and retry."; update(session.id, session.generation, "disconnected", failure); connection.close(); };
+    connection.onclose = () => { release(); checkSession(); update(session.id, session.generation, "disconnected", failure || (endpoint ? "Terminal connection closed." : "Terminal connection closed. Reconnect to attach again.")); };
     return () => {
+      release();
       connection.onopen = connection.onmessage = connection.onerror = connection.onclose = null;
       connection.close();
       if (socket.current === connection) socket.current = null;

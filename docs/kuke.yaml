@@ -41,3 +41,9 @@ spec:
     # then attach straight to the workload's terminal instead of watching
     # kuketty's boot screen. Default: false
     skipBootScreen: false
+    # System notices kuketty draws over the session: a toast when another
+    # client attaches or detaches or the cell becomes OutOfSync, and a short
+    # stopping screen before a stop, kill or restart. They never reach the
+    # workload, kuke log or the recording. on | off
+    # (KUKE_ATTACH_OVERLAYS). Default: on
+    overlays: "on"

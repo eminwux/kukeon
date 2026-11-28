@@ -176,7 +176,12 @@ func registerAttachRouteWith(
 			}).SessionWasBoot
 			go func() {
 				done <- shared.AttachAcrossBoot(session, wasBoot, func(ctx context.Context) error {
-					return run(ctx, attach.Options{SocketPath: socket, Stdin: slave, Stdout: slave, Stderr: slave})
+					// The browser shows system notices as HTML toasts, so the
+					// terminal never sends this client overlay bytes (#1787).
+					return run(ctx, attach.Options{
+						SocketPath: socket, Stdin: slave, Stdout: slave, Stderr: slave,
+						DisableOverlays: true,
+					})
 				}, slave)
 			}()
 			outputDone := make(chan struct{})

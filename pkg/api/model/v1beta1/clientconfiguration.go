@@ -91,10 +91,23 @@ type ClientAttachSpec struct {
 	// straight to the workload's terminal instead of showing the boot
 	// screen kuketty serves meanwhile. It needs the screens on.
 	SkipBootScreen bool `json:"skipBootScreen,omitempty" yaml:"skipBootScreen,omitempty"`
+	// Overlays turns kuketty's system notices on or off for this client:
+	// toasts when another client attaches or detaches and when the cell
+	// becomes OutOfSync, and the stopping screen before a stop, kill or
+	// restart. AttachOverlaysOn (the default when empty) or
+	// AttachOverlaysOff; with off, the terminal sends no overlay bytes.
+	// Issue #1787.
+	Overlays string `json:"overlays,omitempty"       yaml:"overlays,omitempty"`
 }
 
 // ClientAttachSpec.Screens values.
 const (
 	AttachScreensOn  = "on"
 	AttachScreensOff = "off"
+)
+
+// ClientAttachSpec.Overlays values.
+const (
+	AttachOverlaysOn  = "on"
+	AttachOverlaysOff = "off"
 )
