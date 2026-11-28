@@ -10,7 +10,8 @@
 #
 # Collapses the multi-step manual install (download → chmod → install →
 # hardlink → init → kuke team init → web UI service) into a single invocation.
-# Checks but never installs host prerequisites (containerd, cgroups v2) —
+# Checks but never installs host prerequisites (containerd, cgroups v2,
+# iptables; git as a warning) —
 # auto-installing those has too much blast radius on arbitrary user systems;
 # surface a distro-aware hint instead. After install, `sudo kuke update` keeps
 # the host on its channel.
