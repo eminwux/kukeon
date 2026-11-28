@@ -35,7 +35,7 @@ func testTeam(realm, name string, doc string) intmodel.Team {
 }
 
 // TestTeamStore_RoundTrip pins the issue #1618 storage contract: a Team lands
-// at <RunPath>/data/<realm>/teams/<name>.yaml, reads back byte for byte,
+// at <RunPath>/data/<realm>/_teams/<name>.yaml, reads back byte for byte,
 // lists per realm and across realms, and deletes.
 func TestTeamStore_RoundTrip(t *testing.T) {
 	runPath := t.TempDir()
@@ -55,7 +55,7 @@ func TestTeamStore_RoundTrip(t *testing.T) {
 	}
 
 	path := fs.TeamPath(runPath, "default", "alpha")
-	if path != filepath.Join(runPath, "data", "default", "teams", "alpha.yaml") {
+	if path != filepath.Join(runPath, "data", "default", "_teams", "alpha.yaml") {
 		t.Fatalf("TeamPath = %q", path)
 	}
 	info, err := os.Stat(path)
@@ -123,7 +123,7 @@ func TestTeamDefaultsStore_RoundTrip(t *testing.T) {
 		t.Fatalf("WriteTeamDefaults() created=%v err=%v", created, err)
 	}
 	if path := fs.TeamDefaultsPath(runPath, "default", "default"); path !=
-		filepath.Join(runPath, "data", "default", "team-defaults", "default.yaml") {
+		filepath.Join(runPath, "data", "default", "_team-defaults", "default.yaml") {
 		t.Fatalf("TeamDefaultsPath = %q", path)
 	}
 	got, err := r.GetTeamDefaults(intmodel.TeamDefaults{Metadata: key.Metadata})

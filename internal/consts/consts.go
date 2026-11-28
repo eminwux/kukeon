@@ -27,7 +27,34 @@ import (
 const (
 	CgroupFilesystemPath = "/sys/fs/cgroup"
 
-	KukeonMetadataFile = "metadata.json"
+	// KukeonOwnedEntryPrefix starts the name of every entry kukeon itself
+	// creates inside a realm, space, stack or cell directory under the
+	// metadata tree: the metadata file and its lock sidecar, the per-scope
+	// resource directories, the space's network files and the cell's hosts
+	// and hostname files (issue #1720). Every other entry there is a child
+	// scope. Realm, space, stack, cell and container names all reject "_"
+	// (naming.ValidateRealmName, naming.ValidateHierarchyName), so a child
+	// scope can never share a name with one of kukeon's entries.
+	// fs.IsKukeonEntry is the one place that applies the rule.
+	KukeonOwnedEntryPrefix = "_"
+
+	// KukeonMetadataFile is the basename of a realm, space, stack or cell's
+	// metadata document inside its scope directory.
+	KukeonMetadataFile = KukeonOwnedEntryPrefix + "metadata.json"
+
+	// KukeonSpaceNetworkConfigFile is the basename of a space's CNI conflist
+	// inside the space directory.
+	KukeonSpaceNetworkConfigFile = KukeonOwnedEntryPrefix + "network.conflist"
+
+	// KukeonSpaceSubnetStateFile is the basename of a space's subnet
+	// allocator state inside the space directory (cni.SubnetStateFileName).
+	KukeonSpaceSubnetStateFile = KukeonOwnedEntryPrefix + "network.json"
+
+	// KukeonCellEtcHostsFile and KukeonCellEtcHostnameFile are the basenames
+	// of the host-side sources of a cell's /etc/hosts and /etc/hostname bind
+	// mounts inside the cell directory.
+	KukeonCellEtcHostsFile    = KukeonOwnedEntryPrefix + "etc-hosts"
+	KukeonCellEtcHostnameFile = KukeonOwnedEntryPrefix + "etc-hostname"
 
 	// KukeonMetadataSubdir is the basename of the subdirectory under the
 	// daemon's RunPath that owns kukeon's realm/space/stack/cell metadata
@@ -39,95 +66,90 @@ const (
 
 	// KukeonSecretsSubdir is the basename of the per-scope subdirectory that
 	// owns daemon-managed `kind: Secret` bytes (issue #619). It lives inside
-	// the scope's metadata directory (e.g. <RunPath>/data/<realm>/secrets/) so
+	// the scope's metadata directory (e.g. <RunPath>/data/<realm>/_secrets/) so
 	// the same os.RemoveAll that purge/delete already runs on a scope's
 	// metadata dir reclaims its secrets too. Unlike the 0o2750 setgid
 	// metadata directories the kuke group can traverse, the secrets directory
 	// and the files in it are root-only (0o700 / 0o600).
-	KukeonSecretsSubdir = "secrets"
+	KukeonSecretsSubdir = KukeonOwnedEntryPrefix + "secrets"
 
 	// KukeonBlueprintsSubdir is the basename of the per-scope subdirectory that
 	// owns daemon-managed `kind: CellBlueprint` documents (issue #620). Like
 	// the secrets subdir it lives inside the scope's metadata directory (e.g.
-	// <RunPath>/data/<realm>/blueprints/) so a scope teardown reclaims it.
+	// <RunPath>/data/<realm>/_blueprints/) so a scope teardown reclaims it.
 	// Unlike secrets, a blueprint carries no credential bytes — only template
 	// references — so the directory and files are root-owned but world-readable
 	// (0o755 / 0o644).
-	KukeonBlueprintsSubdir = "blueprints"
+	KukeonBlueprintsSubdir = KukeonOwnedEntryPrefix + "blueprints"
 
 	// KukeonConfigsSubdir is the basename of the per-scope subdirectory that
 	// owns daemon-managed `kind: CellConfig` documents (issue #624). Like the
 	// blueprints subdir it lives inside the scope's metadata directory (e.g.
-	// <RunPath>/data/<realm>/configs/) so a scope teardown reclaims it, and like
+	// <RunPath>/data/<realm>/_configs/) so a scope teardown reclaims it, and like
 	// a blueprint a config carries only references (a blueprint name, repo URLs,
 	// secretRefs) — no credential bytes — so the directory and files are
 	// root-owned but world-readable (0o755 / 0o644).
-	KukeonConfigsSubdir = "configs"
+	KukeonConfigsSubdir = KukeonOwnedEntryPrefix + "configs"
 
 	// KukeonConfigStatusSubdir is the basename of the per-scope subdirectory
 	// that holds the daemon-owned schedule state of scheduled CellConfigs
-	// (issue #1503): one `<name>` file per Config, a sibling of
+	// (issue #1503): one `<name>.yaml` file per Config, a sibling of
 	// KukeonConfigsSubdir under the same scope dir. The state lives outside
 	// the config document so the scheduler's writes never race an apply (which
 	// rewrites the document whole) and never change the document's revision
 	// hash. It carries fire times and cell names only, so like the configs
-	// subdir it is root-owned and world-readable (0o755 / 0o644). It is a
-	// reserved scope subdir (see runner.reservedScopeSubdirs) so it is never
-	// mistaken for a phantom scope.
-	KukeonConfigStatusSubdir = "config-status"
+	// subdir it is root-owned and world-readable (0o755 / 0o644).
+	KukeonConfigStatusSubdir = KukeonOwnedEntryPrefix + "config-status"
 
 	// KukeonVolumesSubdir is the basename of the per-scope subdirectory that
 	// owns daemon-managed `kind: Volume` directories (issue #1018). Like the
 	// secrets/blueprints/configs subdirs it lives inside the scope's metadata
-	// directory (e.g. <RunPath>/data/<realm>/volumes/) so the same os.RemoveAll
+	// directory (e.g. <RunPath>/data/<realm>/_volumes/) so the same os.RemoveAll
 	// that owning-scope cascade purge already runs on a scope's metadata dir
 	// reclaims its volumes too. Unlike those kinds — which store a single file
 	// per resource — each entry here is itself a directory the daemon
 	// provisions container-writable (root-owned, setgid to the kukeon group
 	// when configured) so a mounting container can write into it (#1016).
-	KukeonVolumesSubdir = "volumes"
+	KukeonVolumesSubdir = KukeonOwnedEntryPrefix + "volumes"
 
 	// KukeonVolumeMetaSubdir is the basename of the per-scope subdirectory that
 	// holds daemon-owned reclaim manifests for `kind: Volume` resources (step 3,
 	// #1237). It is a sibling of KukeonVolumesSubdir under the same scope
-	// metadata directory (e.g. <RunPath>/data/<realm>/volume-meta/<name>.json)
+	// metadata directory (e.g. <RunPath>/data/<realm>/_volume-meta/<name>.json)
 	// rather than living inside the volume's own directory: that directory is the
 	// container-writable mount target (#1016), so a manifest stored there would
 	// both leak into the container mount and be tamperable by the mounting
 	// container — neither acceptable for a retention guarantee. A manifest is
 	// written only for a `Retain` volume, so a scope with none keeps the step-1
-	// blunt-RemoveAll cascade unchanged. Like the other reserved resource
-	// subdirs it is excluded from child-scope enumeration (see
-	// runner.reservedScopeSubdirs) so it is never mistaken for a phantom scope.
-	KukeonVolumeMetaSubdir = "volume-meta"
+	// blunt-RemoveAll cascade unchanged.
+	KukeonVolumeMetaSubdir = KukeonOwnedEntryPrefix + "volume-meta"
 
 	// KukeonHealthReportsSubdir is the basename of the realm-scope
 	// subdirectory that holds the stored kind: HealthReport documents, one
 	// file per report named by metadata.name (issue #1619). Only the
-	// kuke-system realm has one. It is a reserved scope subdir (see
-	// runner.reservedScopeSubdirs) so it is never mistaken for a space.
-	KukeonHealthReportsSubdir = "healthreports"
+	// kuke-system realm has one.
+	KukeonHealthReportsSubdir = KukeonOwnedEntryPrefix + "healthreports"
 
 	// KukeonTeamsSubdir is the basename of the per-realm subdirectory that
 	// owns daemon-stored `kind: Team` documents (issue #1618): one
 	// `<name>.yaml` per team, under the realm's metadata directory (e.g.
-	// <RunPath>/data/<realm>/teams/) so a realm purge reclaims it. A team
+	// <RunPath>/data/<realm>/_teams/) so a realm purge reclaims it. A team
 	// declaration carries source URLs and secret references, never secret
 	// bytes, so like the configs subdir it is root-owned and world-readable
 	// (0o755 / 0o644).
-	KukeonTeamsSubdir = "teams"
+	KukeonTeamsSubdir = KukeonOwnedEntryPrefix + "teams"
 
 	// KukeonTeamDefaultsSubdir is the basename of the per-realm subdirectory
 	// that owns the realm's `kind: TeamDefaults` document (issue #1618):
 	// `default.yaml`, the only name a TeamDefaults has. Same placement and
 	// modes as KukeonTeamsSubdir.
-	KukeonTeamDefaultsSubdir = "team-defaults"
+	KukeonTeamDefaultsSubdir = KukeonOwnedEntryPrefix + "team-defaults"
 
 	// KukeonSourcesSubdir is the basename of the per-realm subdirectory that
 	// owns the realm's stored `kind: Source` documents (issue #1643): one
 	// `<name>.yaml` per Source. Same placement and modes as
 	// KukeonTeamsSubdir.
-	KukeonSourcesSubdir = "sources"
+	KukeonSourcesSubdir = KukeonOwnedEntryPrefix + "sources"
 
 	// KukeonGitFetchSubdir is the basename of the directory, beside the
 	// kukeond socket, where the daemon stages the git credentials of a

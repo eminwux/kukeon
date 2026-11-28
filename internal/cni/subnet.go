@@ -29,16 +29,22 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/fs"
 )
 
-// SubnetStateVersion is the schema version stamped into per-space network.json
+// SubnetStateVersion is the schema version stamped into per-space _network.json
 // files written by the allocator. Bump it (and add a migration path) before
 // changing the on-disk shape.
 const SubnetStateVersion = "v1"
 
 // SubnetStateFileName is the per-space allocator state file. It lives next to
-// the existing network.conflist under <run-path>/<realm>/<space>/.
-const SubnetStateFileName = "network.json"
+// the space's conflist under <run-path>/data/<realm>/<space>/ and, like every
+// kukeon entry of a scope directory, starts with "_" (issue #1720).
+const SubnetStateFileName = consts.KukeonSpaceSubnetStateFile
+
+// subnetStateTempPattern names the temp file a state write goes through. It
+// lives in the space directory, so it starts with "_" like the state file.
+const subnetStateTempPattern = SubnetStateFileName + ".*.tmp"
 
 // DefaultSubnetParentCIDR is the parent block subdivided into per-space /24s
 // by the default SubnetAllocator. It matches the historical fixed bridge
@@ -61,7 +67,7 @@ const ipv4Bits = 32
 // uint32ToIP to peel octets off a packed uint32 address.
 const ipv4OctetBits = 8
 
-// SubnetState is the on-disk shape persisted at <space>/network.json. The
+// SubnetState is the on-disk shape persisted at <space>/_network.json. The
 // allocator owns this file end-to-end; callers should not write it directly.
 type SubnetState struct {
 	Version    string `json:"version"`
@@ -69,18 +75,17 @@ type SubnetState struct {
 }
 
 // SubnetAllocator hands out per-space subnets carved from a parent CIDR and
-// persists each assignment as a per-space network.json. The on-disk files are
+// persists each assignment as a per-space _network.json. The on-disk files are
 // the source of truth: Allocate scans them at call time to discover which
 // subnets are already in use, so the allocator survives daemon restarts
 // without a separate cache.
 //
-// dataRoot is the metadata subtree under the daemon's RunPath
-// (<RunPath>/<consts.KukeonMetadataSubdir>); the allocator walks only that
-// subtree so non-metadata siblings of the RunPath (e.g. <RunPath>/bin) are not
-// mistaken for realm directories.
+// The allocator walks only the metadata subtree under the daemon's RunPath
+// (fs.MetadataRoot) so non-metadata siblings of the RunPath (e.g.
+// <RunPath>/bin) are not mistaken for realm directories.
 type SubnetAllocator struct {
 	mu         sync.Mutex
-	dataRoot   string
+	runPath    string
 	parentCIDR string
 	prefixLen  int
 	parsedNet  *net.IPNet
@@ -116,7 +121,7 @@ func NewSubnetAllocator(runPath, parentCIDR string, prefixLen int) (*SubnetAlloc
 	span := uint32(1) << uint(ipv4Bits-prefixLen)           //nolint:gosec // bounded by validation
 	totalSubnets := uint32(1) << uint(prefixLen-parentBits) //nolint:gosec // bounded by validation
 	return &SubnetAllocator{
-		dataRoot:   filepath.Join(runPath, consts.KukeonMetadataSubdir),
+		runPath:    runPath,
 		parentCIDR: parentCIDR,
 		prefixLen:  prefixLen,
 		parsedNet:  ipNet,
@@ -192,7 +197,7 @@ func (a *SubnetAllocator) PrefixLen() int { return a.prefixLen }
 
 // statePath returns the on-disk path for the (realm, space) network-state file.
 func (a *SubnetAllocator) statePath(realm, space string) string {
-	return filepath.Join(a.dataRoot, realm, space, SubnetStateFileName)
+	return fs.SpaceSubnetStatePath(a.runPath, realm, space)
 }
 
 // LoadAssigned returns the subnet currently persisted for (realm, space), or
@@ -223,7 +228,7 @@ func (a *SubnetAllocator) readState(path string) (string, error) {
 
 // Allocate returns the subnet currently assigned to (realm, space). If none
 // is persisted, the allocator picks the lowest free chunk inside the parent
-// CIDR, writes <run-path>/<realm>/<space>/network.json, and returns the new
+// CIDR, writes <run-path>/data/<realm>/<space>/_network.json, and returns the new
 // subnet. Calls are serialized under an instance-wide mutex so concurrent
 // space-create requests never hand out the same subnet.
 func (a *SubnetAllocator) Allocate(realm, space string) (string, error) {
@@ -278,24 +283,25 @@ func (a *SubnetAllocator) Release(realm, space string) error {
 }
 
 // usedSubnetsLocked walks
-// <runPath>/<consts.KukeonMetadataSubdir>/<realm>/<space>/network.json and
+// <runPath>/data/<realm>/<space>/_network.json and
 // returns the set of subnets currently in use. Realm and space names are
 // derived from the directory layout, so the allocator does not need to know
 // about realm metadata. Caller must hold a.mu.
 func (a *SubnetAllocator) usedSubnetsLocked() (map[string]struct{}, error) {
 	used := make(map[string]struct{})
-	realmEntries, err := os.ReadDir(a.dataRoot)
+	dataRoot := fs.MetadataRoot(a.runPath)
+	realmEntries, err := os.ReadDir(dataRoot)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return used, nil
 		}
-		return nil, fmt.Errorf("read metadata root %s: %w", a.dataRoot, err)
+		return nil, fmt.Errorf("read metadata root %s: %w", dataRoot, err)
 	}
 	for _, realm := range realmEntries {
 		if !realm.IsDir() {
 			continue
 		}
-		realmDir := filepath.Join(a.dataRoot, realm.Name())
+		realmDir := fs.RealmMetadataDir(a.runPath, realm.Name())
 		spaceEntries, sErr := os.ReadDir(realmDir)
 		if sErr != nil {
 			if errors.Is(sErr, os.ErrNotExist) {
@@ -304,13 +310,13 @@ func (a *SubnetAllocator) usedSubnetsLocked() (map[string]struct{}, error) {
 			return nil, fmt.Errorf("read realm dir %s: %w", realmDir, sErr)
 		}
 		for _, space := range spaceEntries {
-			if !space.IsDir() {
+			if !fs.IsChildScope(space) {
 				continue
 			}
-			path := filepath.Join(realmDir, space.Name(), SubnetStateFileName)
+			path := a.statePath(realm.Name(), space.Name())
 			subnet, rErr := a.readState(path)
 			if rErr != nil {
-				// A corrupt network.json on disk must not block fresh
+				// A corrupt _network.json on disk must not block fresh
 				// allocations elsewhere: failing the scan turns one bad
 				// file into a host-wide denial of service for space
 				// creates. Surface the path through the daemon log so an
@@ -363,10 +369,37 @@ func writeSubnetState(path, subnet string) error {
 	if err != nil {
 		return fmt.Errorf("marshal subnet state: %w", err)
 	}
-	if writeErr := os.WriteFile(path, data, 0o600); writeErr != nil {
+	if writeErr := fs.ReplaceFileAtomic(path, subnetStateTempPattern, data, networkFileMode); writeErr != nil {
 		return fmt.Errorf("write subnet state %s: %w", path, writeErr)
 	}
 	return nil
+}
+
+// networkFileMode is the mode of a space's _network.json and
+// _network.conflist: root-only, like the rest of the daemon's network state.
+const networkFileMode os.FileMode = 0o600
+
+// spaceNetworkConfigTempPattern names the temp file a conflist write goes
+// through. It lives in the space directory, so it starts with "_".
+const spaceNetworkConfigTempPattern = consts.KukeonSpaceNetworkConfigFile + ".*.tmp"
+
+// WriteSpaceNetworkConfig writes the network conflist at the provided path
+// (fs.SpaceNetworkConfigPath), pinning the bridge to subnetCIDR. Pass an
+// empty subnetCIDR to fall back to the package default — left in place for
+// tests and the legacy shared-subnet path; runtime callers must allocate
+// per-space subnets via SubnetAllocator and pass the result here. The file is
+// written through a temp file and renamed, so a crash mid-write leaves the
+// previous conflist in place rather than a truncated one.
+func WriteSpaceNetworkConfig(confPath, networkName, subnetCIDR string) error {
+	cfg := NewCNINetworkConfigWithSubnet(networkName, subnetCIDR)
+	data, err := BuildDefaultConflist(cfg.Name, cfg.BridgeName, cfg.SubnetCIDR)
+	if err != nil {
+		return err
+	}
+	if mkdirErr := os.MkdirAll(filepath.Dir(confPath), 0o750); mkdirErr != nil {
+		return mkdirErr
+	}
+	return fs.ReplaceFileAtomic(confPath, spaceNetworkConfigTempPattern, data, networkFileMode)
 }
 
 func ipToUint32(ip net.IP) uint32 {

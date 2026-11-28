@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -100,7 +99,7 @@ func (r *Exec) WriteConfigIfAbsent(config intmodel.CellConfig) error {
 }
 
 // WriteConfig persists a CellConfig's serialized document to
-// <RunPath>/data/<scope>/configs/<name>, root-owned and world-readable (issue
+// <RunPath>/data/<scope>/_configs/<name>.yaml, root-owned and world-readable (issue
 // #624). The document is written atomically via a temp file + rename so a
 // reader never observes a partially-written config. Returns whether the file
 // was newly created (vs. overwritten). The caller (ReconcileConfig) is
@@ -227,8 +226,9 @@ func (r *Exec) collectConfigSubtree(out *[]intmodel.CellConfig, realm, space, st
 }
 
 // collectConfigsInScope appends the metadata of every CellConfig stored
-// directly at the given scope (realm, space, stack). The in-flight
-// ".config-*.tmp" temp files WriteConfig creates are skipped so a concurrent
+// directly at the given scope (realm, space, stack). Each document is stored as
+// <name>.yaml (fs.DocumentFileName); any other file, such as the in-flight
+// ".config-*.tmp" temp files WriteConfig creates, is skipped so a concurrent
 // apply never surfaces a half-written name. Each carrier's Metadata.Labels
 // is populated by parsing the document's `metadata.labels` (issue #1027) —
 // `kukeon.io/team=<team>` is the prune-apply discriminator, so callers can
@@ -251,8 +251,8 @@ func (r *Exec) collectConfigsInScope(out *[]intmodel.CellConfig, realm, space, s
 		if entry.IsDir() {
 			continue
 		}
-		name := entry.Name()
-		if strings.HasPrefix(name, ".config-") && strings.HasSuffix(name, ".tmp") {
+		name, ok := fs.DocumentName(entry.Name())
+		if !ok {
 			continue
 		}
 		fields := r.readConfigListFields(fs.ConfigPath(r.opts.RunPath, realm, space, stack, name))
@@ -324,7 +324,7 @@ func (r *Exec) readConfigListFields(path string) configListFields {
 }
 
 // configScheduleStatusFile is the on-disk shape of a config's schedule state
-// (<scope>/config-status/<name>). It is daemon-private: the external shape is
+// (<scope>/_config-status/<name>.yaml). It is daemon-private: the external shape is
 // v1beta1.CellConfigScheduleStatus.
 type configScheduleStatusFile struct {
 	LastScheduleTime *time.Time `yaml:"lastScheduleTime,omitempty"`
@@ -368,8 +368,8 @@ func (r *Exec) GetConfigScheduleStatus(
 }
 
 // WriteConfigScheduleStatus atomically persists the schedule state of a single
-// named, scoped CellConfig to <scope>/config-status/<name> (issue #1503). Only
-// the daemon's scheduler writes it.
+// named, scoped CellConfig to <scope>/_config-status/<name>.yaml (issue
+// #1503). Only the daemon's scheduler writes it.
 func (r *Exec) WriteConfigScheduleStatus(
 	config intmodel.CellConfig, status intmodel.CellConfigScheduleStatus,
 ) error {

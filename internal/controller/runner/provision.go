@@ -254,7 +254,7 @@ func (r *Exec) ensureSpaceCNIConfig(space intmodel.Space) (intmodel.Space, error
 		if subnetErr != nil {
 			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrCreateNetwork, subnetErr)
 		}
-		if writeErr := fs.WriteSpaceNetworkConfig(confPath, networkName, subnet); writeErr != nil {
+		if writeErr := cni.WriteSpaceNetworkConfig(confPath, networkName, subnet); writeErr != nil {
 			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrCreateNetwork, writeErr)
 		}
 	}
@@ -394,7 +394,7 @@ func (r *Exec) createSpaceCNIConfig(space intmodel.Space) (string, error) {
 	}
 
 	fmt.Fprintf(os.Stdout, "Creating space network '%s'\n", networkName)
-	if writeErr := fs.WriteSpaceNetworkConfig(confPath, networkName, subnet); writeErr != nil {
+	if writeErr := cni.WriteSpaceNetworkConfig(confPath, networkName, subnet); writeErr != nil {
 		r.logger.InfoContext(r.ctx, "failed to create space network", "err", fmt.Sprintf("%v", writeErr))
 		return "", fmt.Errorf("%w: %w", errdefs.ErrCreateNetwork, writeErr)
 	}

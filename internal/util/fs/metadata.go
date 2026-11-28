@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/consts"
@@ -66,6 +67,42 @@ func SpaceMetadataPath(baseRunPath, realmName, spaceName string) string {
 	)
 }
 
+// SpaceSubnetStatePath returns the space's subnet allocator state file
+// (cni.SubnetAllocator), beside its network conflist.
+func SpaceSubnetStatePath(baseRunPath, realmName, spaceName string) string {
+	return filepath.Join(
+		SpaceMetadataDir(baseRunPath, realmName, spaceName),
+		consts.KukeonSpaceSubnetStateFile,
+	)
+}
+
+// DocumentFileExt is the extension of every stored kind document
+// (CellBlueprint, CellConfig, schedule status, HealthReport, Team,
+// TeamDefaults, Source) inside its resource directory (issue #1720).
+const DocumentFileExt = ".yaml"
+
+// DocumentFileName returns the file name a stored kind document named name
+// has inside its resource directory: name plus DocumentFileExt. A name that
+// already ends in ".yaml" gets a second one, so it round-trips through
+// DocumentName.
+func DocumentFileName(name string) string {
+	return name + DocumentFileExt
+}
+
+// DocumentName returns the resource name of a stored kind document's file
+// name, and false for a file that is not one (no DocumentFileExt, or a
+// dot-prefixed sidecar such as a temp file).
+func DocumentName(fileName string) (string, bool) {
+	if strings.HasPrefix(fileName, ".") {
+		return "", false
+	}
+	name, ok := strings.CutSuffix(fileName, DocumentFileExt)
+	if !ok || name == "" {
+		return "", false
+	}
+	return name, true
+}
+
 // StackMetadataDir returns the metadata directory for the given stack within a realm and space.
 func StackMetadataDir(baseRunPath, realmName, spaceName, stackName string) string {
 	return filepath.Join(SpaceMetadataDir(baseRunPath, realmName, spaceName), stackName)
@@ -98,7 +135,7 @@ func CellMetadataPath(baseRunPath, realmName, spaceName, stackName, cellName str
 func CellEtcHostsPath(baseRunPath, realmName, spaceName, stackName, cellName string) string {
 	return filepath.Join(
 		CellMetadataDir(baseRunPath, realmName, spaceName, stackName, cellName),
-		"etc-hosts",
+		consts.KukeonCellEtcHostsFile,
 	)
 }
 
@@ -108,7 +145,7 @@ func CellEtcHostsPath(baseRunPath, realmName, spaceName, stackName, cellName str
 func CellEtcHostnamePath(baseRunPath, realmName, spaceName, stackName, cellName string) string {
 	return filepath.Join(
 		CellMetadataDir(baseRunPath, realmName, spaceName, stackName, cellName),
-		"etc-hostname",
+		consts.KukeonCellEtcHostnameFile,
 	)
 }
 
@@ -321,7 +358,7 @@ func SecretsDir(baseRunPath, realmName, spaceName, stackName, cellName string) s
 }
 
 // SecretPath returns the host-side path of a single daemon-managed secret's
-// bytes: <scope>/secrets/<name>, root-owned and 0o600.
+// bytes: <scope>/_secrets/<name>, root-owned and 0o600.
 func SecretPath(baseRunPath, realmName, spaceName, stackName, cellName, secretName string) string {
 	return filepath.Join(
 		SecretsDir(baseRunPath, realmName, spaceName, stackName, cellName),
@@ -357,11 +394,11 @@ func BlueprintsDir(baseRunPath, realmName, spaceName, stackName string) string {
 }
 
 // BlueprintPath returns the host-side path of a single daemon-managed
-// blueprint document: <scope>/blueprints/<name>, root-owned and 0o644.
+// blueprint document: <scope>/_blueprints/<name>.yaml, root-owned and 0o644.
 func BlueprintPath(baseRunPath, realmName, spaceName, stackName, blueprintName string) string {
 	return filepath.Join(
 		BlueprintsDir(baseRunPath, realmName, spaceName, stackName),
-		blueprintName,
+		DocumentFileName(blueprintName),
 	)
 }
 
@@ -393,11 +430,11 @@ func ConfigsDir(baseRunPath, realmName, spaceName, stackName string) string {
 }
 
 // ConfigPath returns the host-side path of a single daemon-managed config
-// document: <scope>/configs/<name>, root-owned and 0o644.
+// document: <scope>/_configs/<name>.yaml, root-owned and 0o644.
 func ConfigPath(baseRunPath, realmName, spaceName, stackName, configName string) string {
 	return filepath.Join(
 		ConfigsDir(baseRunPath, realmName, spaceName, stackName),
-		configName,
+		DocumentFileName(configName),
 	)
 }
 
@@ -412,11 +449,11 @@ func ConfigStatusDir(baseRunPath, realmName, spaceName, stackName string) string
 }
 
 // ConfigStatusPath returns the host-side path of a single config's schedule
-// state file: <scope>/config-status/<name>.
+// state file: <scope>/_config-status/<name>.yaml.
 func ConfigStatusPath(baseRunPath, realmName, spaceName, stackName, configName string) string {
 	return filepath.Join(
 		ConfigStatusDir(baseRunPath, realmName, spaceName, stackName),
-		configName,
+		DocumentFileName(configName),
 	)
 }
 
@@ -427,9 +464,9 @@ func TeamsDir(baseRunPath, realmName string) string {
 }
 
 // TeamPath returns the host-side path of one stored team document:
-// <realm>/teams/<name>.yaml, root-owned and 0o644.
+// <realm>/_teams/<name>.yaml, root-owned and 0o644.
 func TeamPath(baseRunPath, realmName, teamName string) string {
-	return filepath.Join(TeamsDir(baseRunPath, realmName), teamName+".yaml")
+	return filepath.Join(TeamsDir(baseRunPath, realmName), DocumentFileName(teamName))
 }
 
 // TeamDefaultsDir returns the realm's team-defaults directory, which owns its
@@ -445,15 +482,15 @@ func SourcesDir(baseRunPath, realmName string) string {
 }
 
 // SourcePath returns the host-side path of one stored Source document:
-// <RunPath>/data/<realm>/sources/<name>.yaml.
+// <RunPath>/data/<realm>/_sources/<name>.yaml.
 func SourcePath(baseRunPath, realmName, sourceName string) string {
-	return filepath.Join(SourcesDir(baseRunPath, realmName), sourceName+".yaml")
+	return filepath.Join(SourcesDir(baseRunPath, realmName), DocumentFileName(sourceName))
 }
 
 // TeamDefaultsPath returns the host-side path of a realm's TeamDefaults
-// document: <realm>/team-defaults/<name>.yaml (the name is always default).
+// document: <realm>/_team-defaults/<name>.yaml (the name is always default).
 func TeamDefaultsPath(baseRunPath, realmName, name string) string {
-	return filepath.Join(TeamDefaultsDir(baseRunPath, realmName), name+".yaml")
+	return filepath.Join(TeamDefaultsDir(baseRunPath, realmName), DocumentFileName(name))
 }
 
 // VolumeScopeDir returns the metadata directory of the scope a `kind: Volume`
@@ -484,7 +521,7 @@ func VolumesDir(baseRunPath, realmName, spaceName, stackName string) string {
 }
 
 // VolumePath returns the host-side path of a single daemon-managed volume:
-// <scope>/volumes/<name>. Unlike SecretPath/BlueprintPath — which resolve a
+// <scope>/_volumes/<name>. Unlike SecretPath/BlueprintPath — which resolve a
 // single file — this resolves the volume's own directory, the resource a
 // container mounts and writes into.
 func VolumePath(baseRunPath, realmName, spaceName, stackName, volumeName string) string {
@@ -508,7 +545,7 @@ func VolumeMetaDir(baseRunPath, realmName, spaceName, stackName string) string {
 }
 
 // HealthReportsDir returns the directory that holds the stored kind:
-// HealthReport documents: <RunPath>/data/kuke-system/healthreports (issue
+// HealthReport documents: <RunPath>/data/kuke-system/_healthreports (issue
 // #1619). It sits under the system realm's metadata tree, so purging that
 // realm removes the reports with it.
 func HealthReportsDir(baseRunPath string) string {
@@ -518,13 +555,14 @@ func HealthReportsDir(baseRunPath string) string {
 	)
 }
 
-// HealthReportPath returns the file of one stored HealthReport.
+// HealthReportPath returns the file of one stored HealthReport:
+// <RunPath>/data/kuke-system/_healthreports/<name>.yaml.
 func HealthReportPath(baseRunPath, name string) string {
-	return filepath.Join(HealthReportsDir(baseRunPath), name)
+	return filepath.Join(HealthReportsDir(baseRunPath), DocumentFileName(name))
 }
 
 // VolumeMetaPath returns the host-side path of a single volume's reclaim
-// manifest: <scope>/volume-meta/<name>.json. The ".json" suffix keeps the
+// manifest: <scope>/_volume-meta/<name>.json. The ".json" suffix keeps the
 // manifest a file (volumes are directories), so the volumes/ enumerator — which
 // collects directories — never sees it, and it can never collide with a volume
 // directory of the same scope.

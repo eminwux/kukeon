@@ -82,7 +82,7 @@ func assertTreeUnchanged(t *testing.T, root string, before map[string]string) {
 
 // seedNameTestTree is a host with two realms, kuke-system and alpha, alpha
 // holding space s, stack st and cell c, and a stray <RunPath>/data/metadata.json
-// plus <RunPath>/metadata.json standing in for what a ".." space or realm
+// plus <RunPath>/_metadata.json standing in for what a ".." space or realm
 // create used to write (so a Get of ".." finds something to act on).
 func seedNameTestTree(t *testing.T, r *Exec) {
 	t.Helper()
@@ -92,8 +92,8 @@ func seedNameTestTree(t *testing.T, r *Exec) {
 	for _, path := range []string{
 		fs.SpaceMetadataPath(r.opts.RunPath, "alpha", "s"),
 		fs.StackMetadataPath(r.opts.RunPath, "alpha", "s", "st"),
-		filepath.Join(fs.MetadataRoot(r.opts.RunPath), "metadata.json"),
-		filepath.Join(r.opts.RunPath, "metadata.json"),
+		fs.ScopeMetadataPath(fs.MetadataRoot(r.opts.RunPath)),
+		fs.ScopeMetadataPath(r.opts.RunPath),
 	} {
 		if err := os.WriteFile(path, []byte(`{"apiVersion":"v1beta1"}`), 0o600); err != nil {
 			t.Fatal(err)
@@ -335,8 +335,8 @@ func TestPurgeRealmDotDot_LeavesTreeIntact(t *testing.T) {
 	}
 	assertTreeUnchanged(t, r.opts.RunPath, before)
 
-	// The state the old create left behind: <RunPath>/metadata.json.
-	if err := os.WriteFile(filepath.Join(r.opts.RunPath, "metadata.json"), []byte(`{}`), 0o600); err != nil {
+	// The state the old create left behind: <RunPath>/_metadata.json.
+	if err := os.WriteFile(fs.ScopeMetadataPath(r.opts.RunPath), []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	before = snapshotTree(t, r.opts.RunPath)

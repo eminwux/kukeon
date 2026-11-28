@@ -31,9 +31,8 @@ import (
 // teamFileMode and teamsDirMode follow the configs directory (issue #1618): a
 // team document holds source URLs and secret references, never secret bytes.
 const (
-	teamsDirMode  os.FileMode = 0o755
-	teamFileMode  os.FileMode = 0o644
-	teamExtension             = ".yaml"
+	teamsDirMode os.FileMode = 0o755
+	teamFileMode os.FileMode = 0o644
 )
 
 // teamPathSafe reports whether a team or realm name is a single local path
@@ -51,7 +50,7 @@ func unsafeTeamRef(md intmodel.TeamMetadata) error {
 }
 
 // WriteTeam persists a Team's validated document to
-// <RunPath>/data/<realm>/teams/<name>.yaml atomically (temp file + rename).
+// <RunPath>/data/<realm>/_teams/<name>.yaml atomically (temp file + rename).
 // It reports whether the document was newly created. The caller has checked
 // the realm exists.
 func (r *Exec) WriteTeam(team intmodel.Team) (bool, error) {
@@ -101,8 +100,8 @@ func (r *Exec) ListTeams(realmName string) ([]intmodel.Team, error) {
 			return nil, fmt.Errorf("%w: read teams dir %q: %w", errdefs.ErrListTeams, dir, readErr)
 		}
 		for _, entry := range entries {
-			name, ok := strings.CutSuffix(entry.Name(), teamExtension)
-			if entry.IsDir() || !ok || strings.HasPrefix(entry.Name(), ".") {
+			name, ok := fs.DocumentName(entry.Name())
+			if entry.IsDir() || !ok {
 				continue
 			}
 			team, getErr := r.GetTeam(intmodel.Team{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}})
@@ -140,7 +139,7 @@ func (r *Exec) DeleteTeam(team intmodel.Team) error {
 }
 
 // WriteTeamDefaults persists a realm's TeamDefaults document to
-// <RunPath>/data/<realm>/team-defaults/<name>.yaml atomically.
+// <RunPath>/data/<realm>/_team-defaults/<name>.yaml atomically.
 func (r *Exec) WriteTeamDefaults(defaults intmodel.TeamDefaults) (bool, error) {
 	md := defaults.Metadata
 	if !filepath.IsLocal(md.Realm) || !filepath.IsLocal(md.Name) || !teamPathSafe(md.Realm) || !teamPathSafe(md.Name) {
@@ -196,7 +195,7 @@ func unsafeSourceRef(md intmodel.TeamMetadata) error {
 }
 
 // WriteSource persists a Source's validated document to
-// <RunPath>/data/<realm>/sources/<name>.yaml atomically (issue #1643). It
+// <RunPath>/data/<realm>/_sources/<name>.yaml atomically (issue #1643). It
 // reports whether the document was newly created. The caller has checked the
 // realm exists.
 func (r *Exec) WriteSource(source intmodel.Source) (bool, error) {
@@ -250,8 +249,8 @@ func (r *Exec) ListSources(realmName string) ([]intmodel.Source, error) {
 			return nil, fmt.Errorf("%w: read sources dir %q: %w", errdefs.ErrListSources, dir, readErr)
 		}
 		for _, entry := range entries {
-			name, ok := strings.CutSuffix(entry.Name(), teamExtension)
-			if entry.IsDir() || !ok || strings.HasPrefix(entry.Name(), ".") {
+			name, ok := fs.DocumentName(entry.Name())
+			if entry.IsDir() || !ok {
 				continue
 			}
 			source, getErr := r.GetSource(intmodel.Source{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}})

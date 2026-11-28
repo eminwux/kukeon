@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -143,7 +142,7 @@ func resolveConfig(lookupEnv func(string) (string, bool), serverPath, runPath st
 	if res.RunPath == "" {
 		res.RunPath = config.DefaultRunPath()
 	}
-	if res.Spaces, err = readSpaces(fs.MetadataRoot(res.RunPath)); err != nil {
+	if res.Spaces, err = readSpaces(res.RunPath); err != nil {
 		return res, err
 	}
 	for _, sp := range res.Spaces {
@@ -175,12 +174,13 @@ func (r *resolution) ownBridges() map[string]netip.Prefix {
 	return bridges
 }
 
-// readSpaces lists the spaces under dataRoot (<run-path>/data/<realm>/<space>)
-// that have a subnet: the conflist's IPAM subnet, which the bridge plugin
-// applies, or else the allocator's network.json. A missing data root is a
-// fresh host. An unreadable file fails the check: the guard must not pass on
-// state it could not see.
-func readSpaces(dataRoot string) ([]ownSpace, error) {
+// readSpaces lists the spaces under the run path's metadata tree
+// (<run-path>/data/<realm>/<space>) that have a subnet: the conflist's IPAM
+// subnet, which the bridge plugin applies, or else the allocator's
+// _network.json. A missing data root is a fresh host. An unreadable file fails
+// the check: the guard must not pass on state it could not see.
+func readSpaces(runPath string) ([]ownSpace, error) {
+	dataRoot := fs.MetadataRoot(runPath)
 	realms, err := os.ReadDir(dataRoot)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -193,15 +193,15 @@ func readSpaces(dataRoot string) ([]ownSpace, error) {
 		if !realm.IsDir() {
 			continue
 		}
-		entries, readErr := os.ReadDir(filepath.Join(dataRoot, realm.Name()))
+		entries, readErr := os.ReadDir(fs.RealmMetadataDir(runPath, realm.Name()))
 		if readErr != nil {
 			return nil, fmt.Errorf("read realm %s: %w", realm.Name(), readErr)
 		}
 		for _, entry := range entries {
-			if !entry.IsDir() {
+			if !fs.IsChildScope(entry) {
 				continue
 			}
-			sp, ok, spErr := readSpace(filepath.Join(dataRoot, realm.Name(), entry.Name()))
+			sp, ok, spErr := readSpace(runPath, realm.Name(), entry.Name())
 			if spErr != nil {
 				return nil, spErr
 			}
@@ -217,13 +217,17 @@ func readSpaces(dataRoot string) ([]ownSpace, error) {
 	return spaces, nil
 }
 
-func readSpace(dir string) (ownSpace, bool, error) {
+func readSpace(runPath, realm, space string) (ownSpace, bool, error) {
 	var (
 		sp     ownSpace
 		mgr    cni.Manager
 		subnet string
 	)
-	conflist := filepath.Join(dir, "network.conflist")
+	dir := fs.SpaceMetadataDir(runPath, realm, space)
+	conflist, err := fs.SpaceNetworkConfigPath(runPath, realm, space)
+	if err != nil {
+		return sp, false, err
+	}
 	bridge, err := mgr.ReadBridgeName(conflist)
 	switch {
 	case errors.Is(err, errdefs.ErrNetworkNotFound):
@@ -239,7 +243,7 @@ func readSpace(dir string) (ownSpace, bool, error) {
 		}
 	}
 	if subnet == "" {
-		if subnet, err = readAllocatorState(filepath.Join(dir, cni.SubnetStateFileName)); err != nil {
+		if subnet, err = readAllocatorState(fs.SpaceSubnetStatePath(runPath, realm, space)); err != nil {
 			return sp, false, err
 		}
 	}

@@ -121,7 +121,7 @@ func (r *Exec) DeleteSpace(space intmodel.Space) error {
 	}
 
 	// Release the subnet allocation so the /24 becomes available for the
-	// next space create. Best-effort: a leftover network.json blocks future
+	// next space create. Best-effort: a leftover _network.json blocks future
 	// reuse but does not break the running daemon, so log and continue.
 	if relErr := r.subnetAllocator.Release(realmName, internalSpace.Metadata.Name); relErr != nil {
 		r.logger.WarnContext(r.ctx, "failed to release space subnet allocation",

@@ -72,7 +72,7 @@ type resolvedSecrets struct {
 // stagingDir is the host directory under which per-container secret files
 // are written (mode 0400). The directory is created on demand. runPath is the
 // daemon's RunPath, used to locate secretRef material under the referenced
-// scope's secrets tree (the same <RunPath>/data/<scope>/secrets/<name> layout
+// scope's secrets tree (the same <RunPath>/data/<scope>/_secrets/<name> layout
 // the storage primitive writes — issue #619); callers that declare no
 // secretRef may pass "".
 func resolveSecrets(
@@ -220,7 +220,7 @@ func readSecretRefValue(ref intmodel.ContainerSecretRef, runPath, name string) (
 // final file is never briefly world-readable. The caller is responsible for
 // the parent directory's creation and permissions.
 func writeSecretFile(path, value string) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".secret-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".secret-*.tmp")
 	if err != nil {
 		return err
 	}

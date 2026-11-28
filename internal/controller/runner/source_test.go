@@ -35,7 +35,7 @@ func testSource(realm, name, doc string) intmodel.Source {
 }
 
 // TestSourceStore_RoundTrip pins the issue #1643 storage contract: a Source
-// lands at <RunPath>/data/<realm>/sources/<name>.yaml, reads back byte for
+// lands at <RunPath>/data/<realm>/_sources/<name>.yaml, reads back byte for
 // byte, lists per realm and across realms, and deletes.
 func TestSourceStore_RoundTrip(t *testing.T) {
 	runPath := t.TempDir()
@@ -53,7 +53,7 @@ func TestSourceStore_RoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := fs.SourcePath(runPath, "default", "agents")
-	if path != filepath.Join(runPath, "data", "default", "sources", "agents.yaml") {
+	if path != filepath.Join(runPath, "data", "default", "_sources", "agents.yaml") {
 		t.Fatalf("SourcePath = %q", path)
 	}
 	if info, statErr := os.Stat(path); statErr != nil || info.Mode().Perm() != 0o644 {
@@ -88,11 +88,11 @@ func TestSourceStore_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestSourceStore_RealmPurgeRemovesSources: a realm purge reclaims sources/
-// with the rest of the realm's metadata, and sources/ is never a space.
+// TestSourceStore_RealmPurgeRemovesSources: a realm purge reclaims _sources/
+// with the rest of the realm's metadata, and _sources/ is never a space.
 func TestSourceStore_RealmPurgeRemovesSources(t *testing.T) {
-	if _, ok := reservedScopeSubdirs[consts.KukeonSourcesSubdir]; !ok {
-		t.Fatal("sources is not a reserved scope subdir")
+	if !fs.IsKukeonEntry(consts.KukeonSourcesSubdir) {
+		t.Fatal("_sources is not a kukeon entry")
 	}
 	runPath := t.TempDir()
 	r := newMetadataTestExec(t, runPath, time.Now())

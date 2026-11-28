@@ -28,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/health"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	"gopkg.in/yaml.v3"
 )
 
 func TestNormalizeMasksWhatVaries(t *testing.T) {
@@ -393,7 +394,7 @@ func TestStoreSubmitListReadSurviveReopen(t *testing.T) {
 	at := time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)
 	store := health.NewStore(runPath)
 	store.Now = func() time.Time { return at }
-	if want := filepath.Join(runPath, "data", "kuke-system", "healthreports"); store.Dir != want {
+	if want := filepath.Join(runPath, "data", "kuke-system", "_healthreports"); store.Dir != want {
 		t.Fatalf("store dir = %s, want %s", store.Dir, want)
 	}
 
@@ -423,7 +424,8 @@ func TestStoreSubmitListReadSurviveReopen(t *testing.T) {
 		stored.APIVersion != v1beta1.APIVersionV1Beta1 || stored.Spec.Findings[0].Recurring {
 		t.Fatalf("stored = %+v", stored)
 	}
-	raw, err := os.ReadFile(filepath.Join(store.Dir, stored.Metadata.Name))
+	// A report is stored as <name>.yaml (issue #1720).
+	raw, err := os.ReadFile(filepath.Join(store.Dir, stored.Metadata.Name+".yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +455,7 @@ func TestStoreSubmitListReadSurviveReopen(t *testing.T) {
 	if _, err = store.Submit(invalid); !errors.Is(err, errdefs.ErrHealthReportInvalid) {
 		t.Fatalf("invalid report: %v", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(store.Dir, "invalid")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(store.Dir, "invalid.yaml")); !os.IsNotExist(statErr) {
 		t.Fatalf("an invalid report must write nothing: %v", statErr)
 	}
 
@@ -504,6 +506,45 @@ func TestStoreDelete(t *testing.T) {
 	// The last-report cursor follows the newest report still stored.
 	if until, ok, lastErr := store.LastUntil(); lastErr != nil || !ok || !until.Equal(at) {
 		t.Fatalf("LastUntil = %v %v %v", until, ok, lastErr)
+	}
+}
+
+// TestStoreYAMLFileNames: reports are stored as <name>.yaml, a name that
+// itself ends in ".yaml" round-trips, and a file without the extension (the
+// name a store before issue #1720 used) is not read as a report.
+func TestStoreYAMLFileNames(t *testing.T) {
+	at := time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)
+	store := health.NewStore(t.TempDir())
+	report := validReport(at)
+	report.Metadata.Name = "nightly.yaml"
+	if _, err := store.Submit(report); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(store.Dir, "nightly.yaml.yaml")); err != nil {
+		t.Fatalf("stored file: %v", err)
+	}
+	bare := validReport(at.Add(time.Hour))
+	bare.Metadata.Name = "bare"
+	raw, err := yaml.Marshal(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(store.Dir, "bare"), raw, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.List()
+	if err != nil || len(list) != 1 || list[0].ID != "nightly.yaml" {
+		t.Fatalf("List = %+v, %v; want only nightly.yaml", list, err)
+	}
+	got, err := store.Read("nightly.yaml")
+	if err != nil || got.Metadata.Name != "nightly.yaml" {
+		t.Fatalf("Read = %+v, %v", got, err)
+	}
+	if err = store.Delete("nightly.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(store.Dir, "nightly.yaml.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("deleted report still on disk: %v", err)
 	}
 }
 

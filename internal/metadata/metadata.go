@@ -117,10 +117,13 @@ func writeMetadataFile(ctx context.Context, logger *slog.Logger, metadata any, f
 }
 
 // atomicWriteFile writes to a temp file in the same dir, fsyncs, then renames.
+// The temp file is named after the target (<file>.*.tmp): in a scope directory
+// it then starts with "_" like the metadata file, so a walker never reads it as
+// a child scope (issue #1720).
 func atomicWriteFile(_ context.Context, _ *slog.Logger, file string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(file)
 
-	f, createErr := os.CreateTemp(dir, ".meta-*.tmp")
+	f, createErr := os.CreateTemp(dir, filepath.Base(file)+".*.tmp")
 	if createErr != nil {
 		return createErr
 	}
@@ -161,7 +164,7 @@ func ReadMetadata[T any](ctx context.Context, logger *slog.Logger, file string) 
 	if !existsFilePath(file) {
 		// Debug, not Error: a missing file is routine (a probe for a
 		// resource that does not exist, or a dir created before its
-		// metadata.json lands), and callers that treat it as a failure
+		// _metadata.json lands), and callers that treat it as a failure
 		// already log or propagate ErrMissingMetadataFile (#1602).
 		logger.DebugContext(ctx, "metadata file does not exist", "file", file)
 		return zero, fmt.Errorf("metadata file does not exist: %w", errdefs.ErrMissingMetadataFile)
@@ -193,7 +196,7 @@ func ReadRaw(ctx context.Context, logger *slog.Logger, file string) ([]byte, err
 	if !existsFilePath(file) {
 		// Debug, not Error: a missing file is routine (a probe for a
 		// resource that does not exist, or a dir created before its
-		// metadata.json lands), and callers that treat it as a failure
+		// _metadata.json lands), and callers that treat it as a failure
 		// already log or propagate ErrMissingMetadataFile (#1602).
 		logger.DebugContext(ctx, "metadata file does not exist", "file", file)
 		return nil, fmt.Errorf("metadata file does not exist: %w", errdefs.ErrMissingMetadataFile)

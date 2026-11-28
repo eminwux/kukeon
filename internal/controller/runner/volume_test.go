@@ -333,11 +333,11 @@ func TestVolumeDirInitialPerms(t *testing.T) {
 	}
 }
 
-// TestVolume_NotMistakenForChildScope confirms a scope's volumes/ subdir is in
-// the shared reservedScopeSubdirs set, so no childScopeNames consumer mistakes
+// TestVolume_NotMistakenForChildScope confirms a scope's _volumes/ subdir is a
+// kukeon entry (fs.IsKukeonEntry), so no childScopeNames consumer mistakes
 // it for a phantom child space/stack. A realm-scoped volume creates
-// default/volumes/; ListBlueprints walks the realm subtree via childScopeNames
-// and must not recurse into volumes/ as a phantom space (which would read the
+// default/_volumes/; ListBlueprints walks the realm subtree via childScopeNames
+// and must not recurse into _volumes/ as a phantom space (which would read the
 // daemon into the container-writable volume tree). Same invariant the configs/
 // omission tripped in #734 — exercised here for the volumes/ subdir added in
 // #1018.

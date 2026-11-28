@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -184,7 +183,7 @@ func (r *Exec) ListSpaces(realmName string) ([]intmodel.Space, error) {
 		}
 
 		for _, entry := range entries {
-			if !entry.IsDir() || isReservedScopeSubdir(entry.Name()) {
+			if !fs.IsChildScope(entry) {
 				continue
 			}
 
@@ -295,7 +294,7 @@ func (r *Exec) ListStacks(realmName, spaceName string) ([]intmodel.Stack, error)
 				return nil, fmt.Errorf("failed to read realm dir %q: %w", realmDir, err)
 			}
 			for _, entry := range entries {
-				if entry.IsDir() && !isReservedScopeSubdir(entry.Name()) {
+				if fs.IsChildScope(entry) {
 					spaceDirs = append(spaceDirs, filepath.Join(realmDir, entry.Name()))
 				}
 			}
@@ -318,7 +317,7 @@ func (r *Exec) ListStacks(realmName, spaceName string) ([]intmodel.Stack, error)
 		}
 
 		for _, entry := range entries {
-			if !entry.IsDir() || isReservedScopeSubdir(entry.Name()) {
+			if !fs.IsChildScope(entry) {
 				continue
 			}
 
@@ -384,7 +383,7 @@ func (r *Exec) ListCells(realmName, spaceName, stackName string) ([]intmodel.Cel
 				return nil, fmt.Errorf("failed to read realm dir %q: %w", realmDir, err)
 			}
 			for _, entry := range entries {
-				if entry.IsDir() && !isReservedScopeSubdir(entry.Name()) {
+				if fs.IsChildScope(entry) {
 					spaceDirs = append(spaceDirs, filepath.Join(realmDir, entry.Name()))
 				}
 			}
@@ -419,7 +418,7 @@ func (r *Exec) ListCells(realmName, spaceName, stackName string) ([]intmodel.Cel
 				return nil, fmt.Errorf("failed to read space dir %q: %w", spaceDir, err)
 			}
 			for _, entry := range entries {
-				if entry.IsDir() && !isReservedScopeSubdir(entry.Name()) {
+				if fs.IsChildScope(entry) {
 					stackDirs = append(stackDirs, filepath.Join(spaceDir, entry.Name()))
 				}
 			}
@@ -443,7 +442,7 @@ func (r *Exec) ListCells(realmName, spaceName, stackName string) ([]intmodel.Cel
 		}
 
 		for _, entry := range entries {
-			if !entry.IsDir() || isReservedScopeSubdir(entry.Name()) {
+			if !fs.IsChildScope(entry) {
 				continue
 			}
 
@@ -490,7 +489,7 @@ func (r *Exec) ListContainers(realmName, spaceName, stackName, cellName string) 
 		// For autocomplete, we can read directly from metadata files without calling containerd
 		// This avoids the containerd connection that GetCell would trigger via ExistsCellRootContainer
 		cellDir := fs.CellMetadataDir(r.opts.RunPath, realmName, spaceName, stackName, cellName)
-		metadataPath := filepath.Join(cellDir, consts.KukeonMetadataFile)
+		metadataPath := fs.ScopeMetadataPath(cellDir)
 
 		// Try to read cell metadata directly
 		cell, readErr := r.readCellInternal(metadataPath)

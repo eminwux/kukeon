@@ -445,7 +445,7 @@ func (r *Exec) teardownRealmCNI(realmName string) error {
 	}
 	var failures []error
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !fs.IsChildScope(entry) {
 			continue
 		}
 		spaceName := entry.Name()
@@ -584,7 +584,7 @@ func (r *Exec) findCNIConfigPath(networkName string) (string, error) {
 	}
 
 	// Fall back to the per-space run-path conflist. Space conflists are written
-	// as <RunPath>/<metadata>/<realm>/<space>/network.conflist (see
+	// as <RunPath>/<metadata>/<realm>/<space>/_network.conflist (see
 	// fs.SpaceNetworkConfigPath), NOT as <networkName>.conflist under
 	// CniConfigDir — so the standard-location lookup above always misses for
 	// space networks, silently skipping the CNI DEL and leaking the bridge
@@ -602,7 +602,7 @@ func (r *Exec) findCNIConfigPath(networkName string) (string, error) {
 }
 
 // findSpaceConflistByNetworkName walks the run-path metadata tree
-// (<RunPath>/<metadata>/<realm>/<space>) and returns the network.conflist for
+// (<RunPath>/<metadata>/<realm>/<space>) and returns the _network.conflist for
 // the space whose recomputed network name (naming.BuildSpaceNetworkName) equals
 // networkName. Returns an error when no space dir matches or none carries a
 // conflist on disk.
@@ -622,7 +622,7 @@ func (r *Exec) findSpaceConflistByNetworkName(networkName string) (string, error
 			continue
 		}
 		for _, spaceEntry := range spaceEntries {
-			if !spaceEntry.IsDir() {
+			if !fs.IsChildScope(spaceEntry) {
 				continue
 			}
 			spaceName := spaceEntry.Name()

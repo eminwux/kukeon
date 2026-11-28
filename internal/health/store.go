@@ -40,9 +40,11 @@ import (
 const DefaultKeep = 50
 
 const (
-	tmpPrefix = ".healthreport-"
-	dirMode   = 0o750
-	fileMode  = 0o640
+	// tmpPattern names the temp file a report is staged in, the
+	// .<kind>-*.tmp pattern every resource directory uses (issue #1720).
+	tmpPattern = ".healthreport-*.tmp"
+	dirMode    = 0o750
+	fileMode   = 0o640
 )
 
 // validName is the pattern of a report's metadata.name. It admits the names
@@ -56,8 +58,8 @@ var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 var storeMu sync.Mutex //nolint:gochecknoglobals // one writer per process
 
 // Store keeps the newest kind: HealthReport documents, one YAML file each
-// named by metadata.name, under the kuke-system realm's metadata tree
-// (<RunPath>/data/kuke-system/healthreports, issue #1619). Files survive a
+// named <metadata.name>.yaml, under the kuke-system realm's metadata tree
+// (<RunPath>/data/kuke-system/_healthreports, issue #1619). Files survive a
 // kukeond restart; they are operational state, not a system of record.
 type Store struct {
 	Dir string
@@ -80,6 +82,12 @@ func RemoveLegacyStore(runPath string) error {
 		return fmt.Errorf("remove legacy health report directory: %w", err)
 	}
 	return nil
+}
+
+// path returns the file of the report named name inside the store's
+// directory: <name>.yaml (fs.DocumentFileName).
+func (s *Store) path(name string) string {
+	return filepath.Join(s.Dir, fs.DocumentFileName(name))
 }
 
 func (s *Store) now() time.Time {
@@ -108,16 +116,17 @@ func (s *Store) load() ([]kukeonv1.HealthReport, error) {
 	}
 	var reports []kukeonv1.HealthReport
 	for _, entry := range entries {
-		if entry.IsDir() || strings.HasPrefix(entry.Name(), tmpPrefix) {
+		name, ok := fs.DocumentName(entry.Name())
+		if entry.IsDir() || !ok {
 			continue
 		}
-		raw, readErr := os.ReadFile(filepath.Join(s.Dir, entry.Name()))
+		raw, readErr := os.ReadFile(s.path(name))
 		if readErr != nil {
 			continue
 		}
 		var report kukeonv1.HealthReport
 		if yaml.Unmarshal(raw, &report) != nil ||
-			report.Kind != v1beta1.KindHealthReport || report.Metadata.Name != entry.Name() {
+			report.Kind != v1beta1.KindHealthReport || report.Metadata.Name != name {
 			continue
 		}
 		reports = append(reports, report)
@@ -198,7 +207,7 @@ func (s *Store) Delete(name string) error {
 	if _, err := s.Read(name); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(s.Dir, name)); err != nil {
+	if err := os.Remove(s.path(name)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("%w: %q", errdefs.ErrHealthReportNotFound, name)
 		}
@@ -272,7 +281,7 @@ func (s *Store) Submit(report kukeonv1.HealthReport) (kukeonv1.HealthReport, err
 	if err = os.MkdirAll(s.Dir, dirMode); err != nil {
 		return kukeonv1.HealthReport{}, fmt.Errorf("create health report directory: %w", err)
 	}
-	if err = writeIfAbsent(filepath.Join(s.Dir, report.Metadata.Name), raw); err != nil {
+	if err = writeIfAbsent(s.path(report.Metadata.Name), raw); err != nil {
 		return kukeonv1.HealthReport{}, err
 	}
 	// The new report counts toward Keep wherever its CreatedAt sorts.
@@ -281,7 +290,7 @@ func (s *Store) Submit(report kukeonv1.HealthReport) (kukeonv1.HealthReport, err
 		return report, nil //nolint:nilerr // the report is stored; pruning retries on the next submit
 	}
 	for i := s.keep(); i < len(all); i++ {
-		_ = os.Remove(filepath.Join(s.Dir, all[i].Metadata.Name))
+		_ = os.Remove(s.path(all[i].Metadata.Name))
 	}
 	return report, nil
 }
@@ -312,7 +321,7 @@ func markRecurring(report *kukeonv1.HealthReport, existing []kukeonv1.HealthRepo
 // reader never sees a partial report and a name another writer claimed first
 // is never overwritten.
 func writeIfAbsent(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), tmpPrefix+"*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), tmpPattern)
 	if err != nil {
 		return fmt.Errorf("stage health report: %w", err)
 	}

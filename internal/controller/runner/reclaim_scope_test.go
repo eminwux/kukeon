@@ -41,7 +41,7 @@ func deleteVol(md intmodel.VolumeMetadata) intmodel.Volume {
 	return intmodel.Volume{Metadata: md} // empty policy == Delete
 }
 
-// seedScopeMetadataFile writes a scope's own metadata.json so a test can assert
+// seedScopeMetadataFile writes a scope's own _metadata.json so a test can assert
 // the cascade removes it (the marker list/get gate on to report the scope gone).
 func seedScopeMetadataFile(t *testing.T, scopeDir string) {
 	t.Helper()
@@ -53,7 +53,7 @@ func seedScopeMetadataFile(t *testing.T, scopeDir string) {
 	}
 }
 
-// seedNonVolumeContent writes a child-scope dir and a secrets/ entry under the
+// seedNonVolumeContent writes a child-scope dir and a _secrets/ entry under the
 // scope so a test can assert non-volume content is fully reclaimed.
 func seedNonVolumeContent(t *testing.T, scopeDir string) (childDir, secretFile string) {
 	t.Helper()
@@ -338,4 +338,38 @@ func TestWriteVolume_RetainPersistsManifest(t *testing.T) {
 	if _, err := r.GetVolume(intmodel.Volume{Metadata: md}); !errors.Is(err, errdefs.ErrGetVolume) {
 		t.Errorf("GetVolume over corrupt manifest = %v, want ErrGetVolume", err)
 	}
+}
+
+// TestReclaimScopeMetadata_IgnoresVolumeMetaOutsideScopeDirs: the retained-volume
+// walk reads _volume-meta/ only as an entry of a realm, space or stack
+// directory (issue #1720). A _volume-meta/ a container writes into its own
+// tree (here its tty bind mount, which is container-writable) or a volume
+// holds marks nothing Retain: the stack goes with the blunt RemoveAll.
+func TestReclaimScopeMetadata_IgnoresVolumeMetaOutsideScopeDirs(t *testing.T) {
+	runPath := t.TempDir()
+	r := newMetadataTestExec(t, runPath, time.Now())
+	stackDir := fs.StackMetadataDir(runPath, "r1", "s1", "st1")
+	seedScopeMetadataFile(t, stackDir)
+	if _, err := r.WriteVolume(deleteVol(intmodel.VolumeMetadata{
+		Name: "data", Realm: "r1", Space: "s1", Stack: "st1",
+	})); err != nil {
+		t.Fatalf("WriteVolume: %v", err)
+	}
+	manifest := []byte(`{"reclaimPolicy":"Retain"}`)
+	for _, dir := range []string{
+		filepath.Join(fs.ContainerTTYDir(runPath, "r1", "s1", "st1", "c1", "app"), consts.KukeonVolumeMetaSubdir),
+		filepath.Join(fs.VolumePath(runPath, "r1", "s1", "st1", "data"), consts.KukeonVolumeMetaSubdir),
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "data.json"), manifest, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := r.reclaimScopeMetadata(stackDir, fs.StackDepth); err != nil {
+		t.Fatalf("reclaimScopeMetadata: %v", err)
+	}
+	assertGone(t, stackDir, "stack dir")
 }

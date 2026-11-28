@@ -300,7 +300,7 @@ func withKukeonGroupGIDSpecOpt(gid uint32) oci.SpecOpts {
 // WithSecretRunPath carries the daemon's RunPath into CreateContainerFromSpec
 // so scoped references can be resolved off disk before the OCI spec is built: a
 // ContainerSecret with a secretRef from the referenced scope's secrets tree
-// (<RunPath>/data/<scope>/secrets/<name>, issue #619) and a kind: volume
+// (<RunPath>/data/<scope>/_secrets/<name>, issue #619) and a kind: volume
 // VolumeMount from its scope's volumes tree (issue #1016). Has no effect on
 // BuildContainerSpec itself — the value is consumed by resolveSecrets and
 // resolveVolumeMounts. An empty argument is a no-op so callers can pass it

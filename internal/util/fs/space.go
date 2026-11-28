@@ -18,11 +18,10 @@ package fs
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/errdefs"
 )
 
@@ -34,22 +33,8 @@ func SpaceNetworkConfigPath(baseRunPath, realmName, spaceName string) (string, e
 	if strings.TrimSpace(realmName) == "" {
 		return "", fmt.Errorf("%w: realm name is required", errdefs.ErrConfig)
 	}
-	return filepath.Join(RealmMetadataDir(baseRunPath, realmName), spaceName, "network.conflist"), nil
-}
-
-// WriteSpaceNetworkConfig writes the network conflist at the provided path,
-// pinning the bridge to subnetCIDR. Pass an empty subnetCIDR to fall back to
-// the package default — left in place for tests and the legacy
-// shared-subnet path; runtime callers must allocate per-space subnets via
-// cni.SubnetAllocator and pass the result here.
-func WriteSpaceNetworkConfig(confPath, networkName, subnetCIDR string) error {
-	cfg := cni.NewCNINetworkConfigWithSubnet(networkName, subnetCIDR)
-	data, err := cni.BuildDefaultConflist(cfg.Name, cfg.BridgeName, cfg.SubnetCIDR)
-	if err != nil {
-		return err
-	}
-	if mkdirErr := os.MkdirAll(filepath.Dir(confPath), 0o750); mkdirErr != nil {
-		return mkdirErr
-	}
-	return os.WriteFile(confPath, data, 0o600)
+	return filepath.Join(
+		SpaceMetadataDir(baseRunPath, realmName, spaceName),
+		consts.KukeonSpaceNetworkConfigFile,
+	), nil
 }

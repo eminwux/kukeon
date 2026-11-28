@@ -20,11 +20,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 
-	"github.com/eminwux/kukeon/internal/consts"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	metafs "github.com/eminwux/kukeon/internal/util/fs"
 )
@@ -38,13 +36,13 @@ import (
 // 1 — no behavior change for existing specs.
 //
 // When at least one retained volume exists, the scope dir, the intervening
-// scope skeleton, the volumes/ container dir, the retained volume directory
-// (with its container-written contents) and its volume-meta/ reclaim manifest
+// scope skeleton, the _volumes/ container dir, the retained volume directory
+// (with its container-written contents) and its _volume-meta/ reclaim manifest
 // are all preserved; everything else under the scope — the scope's own
-// metadata.json, cells, child scopes, non-retained volumes, secrets/blueprints/
-// configs — is removed. The surviving scope dir carries no metadata.json, so a
-// list/get of the scope itself still reports it gone (those gate on the
-// metadata file), while the retained volume stays discoverable and deletable at
+// _metadata.json, cells, child scopes, non-retained volumes, _secrets/,
+// _blueprints/, _configs/ — is removed. The surviving scope dir carries no
+// _metadata.json, so a list/get of the scope itself still reports it gone
+// (those gate on the metadata file), while the retained volume stays discoverable and deletable at
 // its original coordinates (ListVolumes/GetVolume/DeleteVolume walk by
 // directory presence).
 //
@@ -62,7 +60,7 @@ func (r *Exec) reclaimScopeMetadata(scopeDir string, depth int) error {
 	if _, err := os.Lstat(scopeDir); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	leaves, ancestors, err := r.collectRetainedPreserveSet(scopeDir)
+	leaves, ancestors, err := r.collectRetainedPreserveSet(scopeDir, depth)
 	if err != nil {
 		return err
 	}
@@ -78,38 +76,60 @@ func (r *Exec) reclaimScopeMetadata(scopeDir string, depth int) error {
 // ancestors (every directory on the path from scopeDir down to a leaf — kept and
 // recursed so the skeleton survives). An empty leaves set means no retained
 // volume, the blunt-RemoveAll fast path.
-func (r *Exec) collectRetainedPreserveSet(scopeDir string) (leaves, ancestors map[string]struct{}, err error) {
-	leaves = map[string]struct{}{}
-	ancestors = map[string]struct{}{}
-
-	walkErr := filepath.WalkDir(scopeDir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if !d.IsDir() {
-			return nil
-		}
-		switch d.Name() {
-		case consts.KukeonVolumesSubdir:
-			// Volume data directories never hold manifests; don't descend into
-			// container-written contents looking for them.
-			return filepath.SkipDir
-		case consts.KukeonVolumeMetaSubdir:
-			if collectErr := r.collectRetainedInMetaDir(path, leaves, ancestors, scopeDir); collectErr != nil {
-				return collectErr
-			}
-			return filepath.SkipDir
-		default:
-			return nil
-		}
-	})
-	if walkErr != nil {
+//
+// depth is scopeDir's level below the metadata root. The walk visits only scope
+// directories, from scopeDir down through its child scopes (fs.IsChildScope)
+// to stack depth, the deepest level a Volume is bound to, and reads each one's
+// _volume-meta/ entry directly. It never looks inside a resource directory or
+// a cell, so a directory named _volume-meta that a container writes into its
+// own tree (a volume, the tty bind mount) is never read as a manifest
+// directory (issue #1720).
+func (r *Exec) collectRetainedPreserveSet(
+	scopeDir string,
+	depth int,
+) (map[string]struct{}, map[string]struct{}, error) {
+	leaves := map[string]struct{}{}
+	ancestors := map[string]struct{}{}
+	if walkErr := r.collectRetainedInScope(scopeDir, depth, leaves, ancestors, scopeDir); walkErr != nil {
 		return nil, nil, fmt.Errorf("scan scope %q for retained volumes: %w", scopeDir, walkErr)
 	}
 	return leaves, ancestors, nil
 }
 
-// collectRetainedInMetaDir reads every reclaim manifest in a volume-meta/ dir
+// collectRetainedInScope collects the retained volumes of the scope directory
+// dir (at depth below the metadata root) and of its child scopes down to stack
+// depth. root is the scope being reclaimed, the top of every ancestor chain.
+func (r *Exec) collectRetainedInScope(dir string, depth int, leaves, ancestors map[string]struct{}, root string) error {
+	metaDir := metafs.ScopeVolumeMetaDir(dir)
+	info, err := os.Lstat(metaDir)
+	switch {
+	case err == nil && info.IsDir():
+		if collectErr := r.collectRetainedInMetaDir(metaDir, leaves, ancestors, root); collectErr != nil {
+			return collectErr
+		}
+	case err != nil && !errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("stat volume-meta dir %q: %w", metaDir, err)
+	}
+	if depth >= metafs.StackDepth {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("read scope dir %q: %w", dir, err)
+	}
+	for _, entry := range entries {
+		if !metafs.IsChildScope(entry) {
+			continue
+		}
+		child := filepath.Join(dir, entry.Name())
+		if childErr := r.collectRetainedInScope(child, depth+1, leaves, ancestors, root); childErr != nil {
+			return childErr
+		}
+	}
+	return nil
+}
+
+// collectRetainedInMetaDir reads every reclaim manifest in a _volume-meta/ dir
 // and, for each one marking Retain, records the manifest file and the matching
 // volume directory as preserve leaves plus their ancestor chain up to scopeDir.
 func (r *Exec) collectRetainedInMetaDir(metaDir string, leaves, ancestors map[string]struct{}, scopeDir string) error {
@@ -117,10 +137,9 @@ func (r *Exec) collectRetainedInMetaDir(metaDir string, leaves, ancestors map[st
 	if err != nil {
 		return fmt.Errorf("read volume-meta dir %q: %w", metaDir, err)
 	}
-	// The scope dir holding this volume-meta/ is its parent; the sibling volumes/
-	// dir holds the actual volume directories.
-	ownerScopeDir := filepath.Dir(metaDir)
-	volumesDir := filepath.Join(ownerScopeDir, consts.KukeonVolumesSubdir)
+	// The scope dir holding this _volume-meta/ is its parent; the sibling
+	// _volumes/ dir holds the actual volume directories.
+	volumesDir := metafs.ScopeVolumesDir(filepath.Dir(metaDir))
 
 	for _, entry := range entries {
 		name := entry.Name()

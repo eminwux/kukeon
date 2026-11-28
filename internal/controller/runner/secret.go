@@ -39,7 +39,7 @@ const secretsDirMode os.FileMode = 0o700
 // for the owner (root) only, matching the AC's chmod-600 requirement.
 const secretFileMode os.FileMode = 0o600
 
-// WriteSecret persists a Secret's bytes to <RunPath>/data/<scope>/secrets/<name>,
+// WriteSecret persists a Secret's bytes to <RunPath>/data/<scope>/_secrets/<name>,
 // root-owned and 0o600 (issue #619). The bytes are written atomically via a
 // temp file + rename so a reader never observes a partially-written secret,
 // and the data is never logged. Returns whether the file was newly created.
