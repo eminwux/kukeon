@@ -4229,6 +4229,61 @@ test("an identity form follows the connector's secret types and field types", as
 });
 
 // Issue #1568, item F: a connector page is headed by the connector's title and labels what each scope picker is for.
+test("the first git identity becomes the default unless unticked, also before the defaults load", async ({ page }) => {
+  const world = await mockConnectors(page);
+  const create = page.getByRole("form", { name: "New Repo identity" });
+  const makeDefault = create.getByRole("checkbox", { name: "Make this the default in dev" });
+  const authorOnly = async name => {
+    await page.goto(`${server.url}#/identities/repo/new-identity`);
+    await page.getByRole("group", { name: "Repo", exact: true }).getByRole("link", { name: /^Author only/ }).click();
+    await create.getByLabel("Identity name").fill(name);
+    const author = create.getByRole("group", { name: "author" });
+    await author.getByRole("textbox", { name: "author name" }).fill("Dev");
+    await author.getByRole("textbox", { name: "author email" }).fill("dev@example.com");
+  };
+  // The scope's defaults have not answered yet: the box is ticked all the same, and the server decides.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(url => url.pathname === "/api/connectors/defaults", async route => { await held; await route.fallback(); });
+  await authorOnly("repo-first");
+  await expect(makeDefault).toBeChecked();
+  await create.getByRole("button", { name: "Create identity" }).click();
+  await expect(toasts(page).filter({ hasText: "Repo identity repo-first created in dev. It is now the default in dev." })).toBeVisible();
+  expect(world.posts("/api/connectors/repo/identities")[0].body).not.toHaveProperty("makeDefault");
+  expect(world.defaults.dev?.["repo:"]).toEqual({ name: "repo-first", realm: "dev" });
+  release();
+
+  // A default resolves now: the next identity's box starts off and names it.
+  await authorOnly("repo-second");
+  await expect(makeDefault).not.toBeChecked();
+  await expect(create).toContainText("Current default: repo-first.");
+  await makeDefault.check();
+  await expect(create).toContainText("Current default: repo-first, which this replaces.");
+  await makeDefault.uncheck();
+  await create.getByRole("button", { name: "Create identity" }).click();
+  await expect(toasts(page).filter({ hasText: "Repo identity repo-second created in dev." })).toBeVisible();
+  expect(world.posts("/api/connectors/repo/identities")[1].body.makeDefault).toBe(false);
+  expect(world.defaults.dev["repo:"]).toEqual({ name: "repo-first", realm: "dev" });
+});
+
+test("an unticked first identity is stored with no default", async ({ page }) => {
+  const world = await mockConnectors(page);
+  const create = page.getByRole("form", { name: "New Repo identity" });
+  await page.goto(`${server.url}#/identities/repo/new-identity`);
+  await page.getByRole("group", { name: "Repo", exact: true }).getByRole("link", { name: /^Author only/ }).click();
+  await create.getByLabel("Identity name").fill("repo-plain");
+  const author = create.getByRole("group", { name: "author" });
+  await author.getByRole("textbox", { name: "author name" }).fill("Dev");
+  await author.getByRole("textbox", { name: "author email" }).fill("dev@example.com");
+  const makeDefault = create.getByRole("checkbox", { name: "Make this the default in dev" });
+  await expect(makeDefault).toBeChecked();
+  await makeDefault.uncheck();
+  await create.getByRole("button", { name: "Create identity" }).click();
+  await expect(toasts(page).filter({ hasText: "Repo identity repo-plain created in dev." })).toBeVisible();
+  expect(world.posts("/api/connectors/repo/identities")[0].body.makeDefault).toBe(false);
+  expect(world.defaults.dev?.["repo:"]).toBeUndefined();
+});
+
 test("a connector page shows its title with the slug as context, and its scope pickers sit under labelled groups", async ({ page }) => {
   const world = await mockConnectors(page);
   await page.goto(`${server.url}#/daemon/connectors/example-token`);
@@ -4438,7 +4493,8 @@ test("a token connector stores its token for git too, and makes both the default
   await create.getByRole("textbox", { name: /^Token/ }).fill(token + "-2");
   await create.getByRole("button", { name: "Create identity" }).click();
   await expect(toasts(page).filter({ hasText: "Forge identity forge-api created in dev." })).toBeVisible();
-  expect(posts()[1].body).toEqual({ scope: { realm: "dev" }, name: "forge-api", type: "opaque", value: token + "-2" });
+  // forge has a default already: the box starts off and nothing is asked of the server, which keeps it.
+  expect(posts()[1].body).toEqual({ scope: { realm: "dev" }, name: "forge-api", type: "opaque", value: token + "-2", method: "token" });
   expect(world.secrets.filter(item => item.connector === "repo" && item.identity?.["kukeon.io/token-from"])).toHaveLength(1);
 
   // Rotating the identity a git identity is linked to rotates that one too: the box starts on.

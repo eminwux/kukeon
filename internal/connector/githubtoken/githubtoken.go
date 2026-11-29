@@ -410,12 +410,19 @@ func describeLevel(scope scopedefaults.Scope) string {
 	return scope.Level() + " " + scopePath(scope)
 }
 
-// Store writes the plan's Secrets — the github identity first — and, with
-// makeDefault, makes each the default of its connector at the plan's scope.
+// AllDefaults makes every stored identity its connector's default.
+func AllDefaults(v1beta1.SecretDoc) bool { return true }
+
+// NoDefaults sets no default.
+func NoDefaults(v1beta1.SecretDoc) bool { return false }
+
+// Store writes the plan's Secrets — the github identity first — and makes
+// each one makeDefault picks the default of its connector at the plan's scope.
+// AllDefaults and NoDefaults are the two fixed picks.
 // A failure before anything is stored is returned as is; one after is a
 // *PartialError naming what was stored.
 func Store(
-	ctx context.Context, c Client, catalog *connector.Catalog, plan Plan, makeDefault bool,
+	ctx context.Context, c Client, catalog *connector.Catalog, plan Plan, makeDefault func(v1beta1.SecretDoc) bool,
 ) (Result, error) {
 	result := Result{Secrets: []Stored{}}
 	docs := []v1beta1.SecretDoc{plan.Token}
@@ -423,8 +430,10 @@ func Store(
 		docs = append(docs, *plan.Git)
 	}
 	var defaults []v1beta1.SecretDoc
-	if makeDefault {
-		defaults = docs
+	for _, doc := range docs {
+		if makeDefault != nil && makeDefault(doc) {
+			defaults = append(defaults, doc)
+		}
 	}
 	missing := func(from int) []string {
 		var out []string

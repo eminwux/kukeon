@@ -226,9 +226,13 @@ _Where can cells use it?_ chooses the scope its Secret is stored in:
 **Everywhere in realm `<realm>`** (preselected), **Only in one space…** or
 **Only in one stack…** — only the levels the connector accepts are offered, and
 a realm is chosen only when there is more than one. **Make this the default**
-(on when no default resolves there yet) then makes the new identity the
-connector's default at that same scope, as `makeDefault` (and, for a connector
-with several methods, `method`) on `POST /api/connectors/{connector}/identities`.
+starts checked — unless a default already resolves there, which the form then
+names — and makes the new identity the connector's default at that same scope,
+as `makeDefault` (and, for a connector with several methods, `method`) on
+`POST /api/connectors/{connector}/identities`. Unchecking it stores the
+identity with no default; a request that leaves `makeDefault` out makes the
+identity the default only where none resolves yet, so the first identity of a
+connector is its default.
 If the default cannot be set, the error says the identity was stored. A Secret without a
 tag still works wherever it is named by hand — one created before connectors
 existed needs no migration — but a Secret tagged for one connector is refused

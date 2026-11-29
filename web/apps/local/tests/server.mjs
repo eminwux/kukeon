@@ -336,9 +336,10 @@ export async function mockConnectorAPI(page, world) {
       const index = world.secrets.findIndex(item => refPath(item) === refPath(secret));
       if (index >= 0) world.secrets[index] = secret; else world.secrets.push(secret);
       let made;
-      if (body.makeDefault) {
+      // Like the server: true sets the default, false does not, absent sets it where none is set yet.
+      const key = targetKey(connector, undefined);
+      if (body.makeDefault === true || (body.makeDefault === undefined && !world.defaults[realm]?.[key])) {
         const fills = world.defaults[realm] ??= {};
-        const key = targetKey(connector, undefined);
         made = { realm, identity: { name, realm }, ...(fills[key] ? { previous: fills[key] } : {}), action: "updated" };
         fills[key] = refOf({ name, realm });
       }
@@ -409,17 +410,26 @@ export async function mockConnectorAPI(page, world) {
     // With git off, the git identity linked to the token is not rotated: the result names it (#1707).
     const stale = offer && !body.git ? world.secrets.find(item => item.connector === offer.connector && item.identity?.["kukeon.io/token-from"] === link && scopePath(item) === scopePath(body.scope)) : undefined;
     if (stale) result.staleGit = refOf(stale);
-    if (body.makeDefault) {
+    // Like the server: true makes each stored identity the default, false none, and absent each one whose
+    // target has no default at the scope yet.
+    if (body.makeDefault !== false) {
       const fills = world.defaults[scopePath(body.scope)] ??= {};
       const method = connector.methods.find(item => item.name === body.method) ?? (connector.methods.filter(item => item.slot).length === 1 ? connector.methods.find(item => item.slot) : undefined);
+      const wanted = (owner, ownerMethod) => body.makeDefault === true || !fills[targetKey(owner, ownerMethod)];
       const set = (owner, ownerMethod, made) => {
         const key = targetKey(owner, ownerMethod);
         const previous = fills[key];
         fills[key] = refOf({ name: made.name, ...body.scope });
         return { connector: owner.name, ...(ownerMethod ? { method: ownerMethod.name } : {}), scope: body.scope, level, identity: fills[key], ...(previous ? { previous } : {}), action: "updated" };
       };
-      result.defaults = [set(connector, method, secret)];
-      if (gitSecret) result.defaults.push(set(world.connectors.find(item => item.name === offer.connector), undefined, gitSecret));
+      const gitOwner = gitSecret ? world.connectors.find(item => item.name === offer.connector) : undefined;
+      // A connector that takes no default (no method with a slot, not git-delivered) is left alone unasked.
+      const takesDefault = !!method || connector.delivery === "git";
+      result.defaults = [];
+      if (takesDefault && wanted(connector, method)) result.defaults.push(set(connector, method, secret));
+      if (gitOwner && wanted(gitOwner, undefined)) result.defaults.push(set(gitOwner, undefined, gitSecret));
+      if (!result.defaults.length) delete result.defaults;
+      if (!Object.keys(fills).length) delete world.defaults[scopePath(body.scope)];
     }
     return route.fulfill({ json: result });
   });

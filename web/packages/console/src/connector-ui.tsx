@@ -5,7 +5,7 @@ import type { InventoryResource } from "./inventory";
 import { teamsLink, workspaceLink } from "./routes";
 import {
   allowedLevels, blockingConnectors, blocksCells, clearMaterial, connectorStatuses, connectorTitle, defaultTargets, emptyGitForm, emptyIdentityForm, fieldList, fieldPerson, fieldSecret,
-  formatSecretReference, harnessEphemeral, identitiesFor, identityDefaultOn, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
+  defaultRow, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaultOn, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
   secretBasicAuth, secretOpaque, secretRef, secretSSHKey, secretTypeChoices, secretTypesOf, sessionScope, staleGitNotice, stateResolved, stateText, statusIdentity, storesNoValue, takesIdentity, targetScope, teamOf, tokenForGit, tokenGitErrors, tokenGitPayload,
   joinPerson, responseWarnings, sharedLoginNote, splitPerson,
 } from "./connectors.mjs";
@@ -399,11 +399,14 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   const [method, setMethod] = useState(() => (targets.find(item => connector.methods.find(m => m.name === item.method)?.default) ?? targets[0])?.method ?? "");
   const target = targets.find(item => item.method === method) ?? targets[0];
   const defaults = useResource<unknown[]>(target && scope.realm ? `/connectors/defaults?${scopeQuery(scope)}` : null, 0);
-  // "Make this the default" follows the scope — on where no default resolves
-  // yet, and for a new token with git — until the user sets it.
+  // "Make this the default" starts ticked — also while the scope's defaults load — unless a default already
+  // resolves for the target, until the user sets it. An untouched box sends true when it shows ticked over
+  // loaded defaults, and nothing otherwise: the server then makes the identity the default only where none
+  // resolves, so a box shown ticked before the defaults loaded never replaces one.
   const [makeDefault, setMakeDefault] = useState<boolean>();
-  // Until the scope's defaults load, nothing is known to be missing: off.
-  const defaultOn = makeDefault ?? (!!target && ((git.git && !existing) || (!!defaults.data && identityDefaultOn(defaults.data, connector, target))));
+  const current = target && defaults.data ? defaultRow(defaults.data, { connector: connector.name, component: target.component, method: target.method })?.effective as SecretRef | undefined : undefined;
+  const defaultOn = makeDefault ?? (!!target && (!defaults.data || identityDefaultOn(defaults.data, connector, target)));
+  const sentDefault = !target ? undefined : makeDefault ?? (defaults.data && defaultOn ? true : undefined);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
@@ -420,7 +423,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
     if (pending) return;
     const problems = !scope.realm ? ["Choose where the identity is stored."] : [...identityErrors(connector, form), ...(withGit ? tokenGitErrors(git) : [])];
     if (problems.length) { setError({ code: "invalid_request", message: problems.join(" ") }); return; }
-    const body = JSON.stringify(identityPayload(connector, scope, form, { makeDefault: !!target && defaultOn, method: target?.method, git: withGit ? tokenGitPayload(git) : undefined }));
+    const body = JSON.stringify(identityPayload(connector, scope, form, { makeDefault: sentDefault, method: existing && makeDefault === undefined ? undefined : target?.method, git: withGit ? tokenGitPayload(git) : undefined }));
     // The material leaves the form before the request is even sent.
     setForm(old => clearMaterial(old));
     setPending(true); setError(undefined);
@@ -462,7 +465,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
     {target && <div className="schema-fields identity-default">
       <label className="schema-check"><input type="checkbox" checked={defaultOn} disabled={pending} onChange={event => setMakeDefault(event.target.checked)} />Make this the default{where && <> in {where}</>}</label>
       {targets.length > 1 && <label className="schema-field"><span>Default for</span><select aria-label={`${title} default method`} value={target.method} disabled={pending || !defaultOn} onChange={event => { setMethod(event.target.value); setMakeDefault(undefined); }}>{targets.map(item => <option key={item.method} value={item.method}>{item.method} method</option>)}</select></label>}
-      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the Defaults tab.</>}</small>
+      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the Defaults tab.</>}{current && <> Current default: <code>{current.name}</code>{defaultOn && <>, which this replaces</>}.</>}</small>
     </div>}
     <div className="connector-actions">
       <button type="submit" disabled={pending}>{pending ? "Saving…" : existing ? "Rotate identity" : "Create identity"}</button>

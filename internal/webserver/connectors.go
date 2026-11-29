@@ -399,10 +399,13 @@ type identityRequest struct {
 	Certificate string `json:"certificate,omitempty"`
 	KnownHosts  string `json:"knownHosts,omitempty"`
 
-	// MakeDefault also makes the stored identity the connector's default at
-	// the identity's scope; Method names the method it is the default of, for
-	// a connector with several.
-	MakeDefault bool   `json:"makeDefault,omitempty"`
+	// MakeDefault makes the stored identity the connector's default at the
+	// identity's scope (true) or leaves the defaults alone (false). Absent,
+	// the identity becomes the default only where none resolves yet: the
+	// first identity of a connector is its default unless the user says no.
+	// Method names the method it is the default of, for a connector with
+	// several.
+	MakeDefault *bool  `json:"makeDefault,omitempty"`
 	Method      string `json:"method,omitempty"`
 	// Git, on a connector that offers it (tokenForGit), also stores the token
 	// as a git identity limited to its hosts (issue #1693). The token is the
@@ -472,11 +475,19 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 		return nil, redactCreationError(err, input.material())
 	}
 	var defaultTarget scopedefaults.Target
-	if input.MakeDefault {
+	makeDefault := input.MakeDefault != nil && *input.MakeDefault
+	switch {
+	case makeDefault:
 		// The default is checked before anything is stored: a connector or a
 		// method that takes no default fails the request whole.
 		if defaultTarget, err = scopedefaults.FindTarget(a.catalog, conn, input.Method); err != nil {
 			return nil, err
+		}
+	case input.MakeDefault == nil:
+		// Unasked, a connector that takes no default, or a scope that already
+		// has one, is left alone.
+		if target, findErr := scopedefaults.FindTarget(a.catalog, conn, input.Method); findErr == nil {
+			defaultTarget, makeDefault = target, !a.defaultResolves(ctx, c, conn, doc, input.Method)
 		}
 	}
 	created, err := c.CreateSecret(ctx, doc)
@@ -494,7 +505,7 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 	}
 	result := storedResult(stored)
 	result.StaleGit = staleGit(ctx, c, conn, doc, stored.Scope)
-	if !input.MakeDefault {
+	if !makeDefault {
 		return result, nil
 	}
 	ref := githubtoken.Ref(doc)
@@ -513,6 +524,36 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 		Identity: set.Identity, Previous: set.Previous, Action: set.Action,
 	}}
 	return result, nil
+}
+
+// defaultResolves reports whether a default already resolves for the
+// connector method at the scope of doc. A failed lookup counts as one: an
+// identity is never made the default on a guess.
+func (a connectorAPI) defaultResolves(
+	ctx context.Context, c kukeonv1.Client, conn *connector.Connector, doc v1beta1.SecretDoc, method string,
+) bool {
+	scope := scopedefaults.Scope{Realm: doc.Metadata.Realm, Space: doc.Metadata.Space, Stack: doc.Metadata.Stack}
+	resolves, err := scopedefaults.Resolves(ctx, c, a.catalog, conn, scope, method)
+	return err != nil || resolves
+}
+
+// defaultPick is which stored identities makeDefault makes their connector's
+// default: all (true), none (false), or — unasked — each one whose connector
+// has no default resolving at its scope yet.
+func (a connectorAPI) defaultPick(
+	ctx context.Context, c kukeonv1.Client, makeDefault *bool,
+) func(v1beta1.SecretDoc) bool {
+	switch {
+	case makeDefault == nil:
+		return func(doc v1beta1.SecretDoc) bool {
+			conn, ok := a.catalog.Find(doc.Spec.Connector)
+			return ok && !a.defaultResolves(ctx, c, conn, doc, "")
+		}
+	case *makeDefault:
+		return githubtoken.AllDefaults
+	default:
+		return githubtoken.NoDefaults
+	}
 }
 
 // staleGit names the git identity linked to a github identity stored without
@@ -570,7 +611,7 @@ func (a connectorAPI) createTokenForGit(
 	if err != nil {
 		return nil, tokenError(err)
 	}
-	stored, err := githubtoken.Store(ctx, c, a.catalog, plan, input.MakeDefault)
+	stored, err := githubtoken.Store(ctx, c, a.catalog, plan, a.defaultPick(ctx, c, input.MakeDefault))
 	if err != nil {
 		return nil, err
 	}

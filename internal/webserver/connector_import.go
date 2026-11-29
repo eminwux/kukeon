@@ -46,12 +46,14 @@ const gitImportPath = "POST /api/connectors/" + intconnector.GitIdentityTag + "/
 // gitImportRequest is the import's options. Key and PassphraseFile name files
 // in the server account's home directory (`.ssh/id_work` or `~/.ssh/id_work`).
 type gitImportRequest struct {
-	Hosts          []string `json:"hosts,omitempty"`
-	Name           string   `json:"name,omitempty"`
-	Realm          string   `json:"realm,omitempty"`
-	MakeDefault    bool     `json:"makeDefault,omitempty"`
-	Key            string   `json:"key,omitempty"`
-	PassphraseFile string   `json:"passphraseFile,omitempty"`
+	Hosts []string `json:"hosts,omitempty"`
+	Name  string   `json:"name,omitempty"`
+	Realm string   `json:"realm,omitempty"`
+	// MakeDefault makes the imported identity the Realm default (true) or
+	// not (false); absent, it does where no git default resolves yet.
+	MakeDefault    *bool  `json:"makeDefault,omitempty"`
+	Key            string `json:"key,omitempty"`
+	PassphraseFile string `json:"passphraseFile,omitempty"`
 }
 
 // gitImportSecret is one Secret the import stored.
@@ -148,7 +150,12 @@ func (a connectorAPI) importGit(ctx context.Context, c kukeonv1.Client, r *http.
 			Name: doc.Metadata.Name, Realm: doc.Metadata.Realm, Action: action,
 		})
 	}
-	if !input.MakeDefault {
+	makeDefault := input.MakeDefault != nil && *input.MakeDefault
+	if input.MakeDefault == nil {
+		resolves, lookupErr := scopedefaults.Resolves(ctx, c, a.catalog, conn, scope, "")
+		makeDefault = lookupErr == nil && !resolves
+	}
+	if !makeDefault {
 		return out, nil
 	}
 	ref := imported.Ref()

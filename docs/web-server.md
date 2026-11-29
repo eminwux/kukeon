@@ -1150,8 +1150,9 @@ type opens the identity form. It asks _Where can cells use it?_ —
 **Only in one stack…**, only the levels the connector accepts, with a realm
 select only when there is more than one — then the identity fields from the
 connector's descriptor (a token, a username and password, or an SSH key with its
-optional parts) and **Make this the default**, on when no default resolves at
-that scope. The method picked in step 1 is the one it applies to, and the
+optional parts) and **Make this the default**, checked unless a default
+already resolves at that scope (the form names it), also while the scope's
+defaults load. The method picked in step 1 is the one it applies to, and the
 Secret type picked in step 1 is the one stored; a **Secret type** choice is
 shown only for a method whose connector accepts several. On a connector that
 advertises `tokenForGit` (GitHub) the form also has **Also use this token for
@@ -2002,9 +2003,12 @@ submitted material.
 - `POST /api/connectors/{connector}/identities` creates or rotates an identity.
   Body `{ "scope", "name", "type", "identity" }` plus the material for the
   type: `value`, or `username` and `password`, or `privateKey` with optional
-  `passphrase`, `publicKey`, `certificate` and `knownHosts`. `makeDefault`
-  (with `method` for a connector with several) also makes the identity the
-  connector's default at its own scope. On a connector whose view carries
+  `passphrase`, `publicKey`, `certificate` and `knownHosts`. `makeDefault:
+  true` (with `method` for a connector with several) also makes the identity
+  the connector's default at its own scope, `false` leaves the defaults alone,
+  and an absent `makeDefault` makes it the default only where none resolves
+  yet. `POST /api/connectors/git/import` takes the same three-way
+  `makeDefault`. On a connector whose view carries
   `tokenForGit` (`{connector, hosts, username, name, tokenName}`), `git:
 {name?, hosts?, author?, username?}` also stores the same `value` as a
   basic-auth identity of the git connector, linked to it by the identity key

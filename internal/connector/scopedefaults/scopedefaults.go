@@ -357,6 +357,28 @@ func Defaults(ctx context.Context, c Client, catalog *connector.Catalog, scope S
 	return out, nil
 }
 
+// Resolves reports whether a default identity resolves for one connector
+// method at a checked scope: some level of the scope sets one. An empty method
+// is the connector's default method.
+func Resolves(
+	ctx context.Context, c Client, catalog *connector.Catalog, conn *connector.Connector, scope Scope, method string,
+) (bool, error) {
+	target, err := FindTarget(catalog, conn, method)
+	if err != nil {
+		return false, err
+	}
+	fills, err := Fills(ctx, c, scope)
+	if err != nil {
+		return false, err
+	}
+	for _, level := range intconnector.Scopes {
+		if target.Read(fills[level]) != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // CheckIdentity confirms a Secret exists and can be an identity of the
 // connector. Only its readable part is looked at.
 func CheckIdentity(

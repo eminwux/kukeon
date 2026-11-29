@@ -372,7 +372,9 @@ test("a git-delivered connector's opaque identity is author-only and importable"
   for (const other of [example, demo, pulls]) assert.equal(importsFromHost(other), false, other.name);
   assert.deepEqual(importPayload({ realm: " dev ", hosts: "github.com, gitlab.com/group", name: "", key: " .ssh/id_work ", passphraseFile: "", makeDefault: true }),
     { realm: "dev", makeDefault: true, hosts: ["github.com", "gitlab.com/group"], key: ".ssh/id_work" });
-  assert.deepEqual(importPayload({}), { realm: "default", makeDefault: false });
+  // Unchosen, makeDefault is not sent: the server makes the first git identity the default.
+  assert.deepEqual(importPayload({}), { realm: "default" });
+  assert.deepEqual(importPayload({ makeDefault: false }), { realm: "default", makeDefault: false });
 });
 
 // #1630: New Secret and Replace value write untagged Secrets of the three types.

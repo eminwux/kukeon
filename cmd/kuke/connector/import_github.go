@@ -194,7 +194,11 @@ func runImportGitHub(cmd *cobra.Command, catalog *connector.Catalog) error {
 	}
 	// What was stored is printed even when a later step fails: the error, a
 	// *githubtoken.PartialError, names what was not.
-	result, err := githubtoken.Store(cmd.Context(), client, catalog, plan, makeDefault)
+	pick := githubtoken.NoDefaults
+	if makeDefault {
+		pick = githubtoken.AllDefaults
+	}
+	result, err := githubtoken.Store(cmd.Context(), client, catalog, plan, pick)
 	printTokenResult(cmd, result, tokenEnv(catalog))
 	if stale := result.StaleGit; stale != nil {
 		cmd.PrintErrf("Warning: git identity %s still holds the previous token: it is linked to github "+

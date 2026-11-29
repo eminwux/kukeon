@@ -355,7 +355,9 @@ export function importsFromHost(connector) { return !list(connector?.methods).le
 // and passphrase file are paths in the server account's home directory; no
 // material is ever part of it.
 export function importPayload(form) {
-  const body = { realm: trimmed(form?.realm) || defaultScopeName, makeDefault: form?.makeDefault === true };
+  // makeDefault is sent only when the user chose: unsent, the server makes the first git identity the default.
+  const body = { realm: trimmed(form?.realm) || defaultScopeName };
+  if (typeof form?.makeDefault === "boolean") body.makeDefault = form.makeDefault;
   const hosts = parseList(form?.hosts);
   if (hosts.length) body.hosts = hosts;
   for (const key of ["name", "key", "passphraseFile"]) if (trimmed(form?.[key])) body[key] = trimmed(form[key]);
@@ -548,10 +550,10 @@ export function identityPayload(connector, scope, form, options = {}) {
     for (const key of ["passphrase", "publicKey", "certificate", "knownHosts"]) if (text(form[key])) body[key] = text(form[key]);
   } else if (!storesNoValue(connector, type)) body.value = text(form?.value);
   if (options.git && tokenForGit(connector) && type === secretOpaque) body.git = options.git;
-  if (options.makeDefault) {
-    body.makeDefault = true;
-    if (trimmed(options.method)) body.method = trimmed(options.method);
-  }
+  // makeDefault is sent only when the user chose; unsent, the server makes the identity the default
+  // only where none resolves yet. The method is the one a default would be of.
+  if (typeof options.makeDefault === "boolean") body.makeDefault = options.makeDefault;
+  if (options.makeDefault !== false && trimmed(options.method)) body.method = trimmed(options.method);
   return body;
 }
 // clearMaterial blanks every write-only input of a form once it was sent.

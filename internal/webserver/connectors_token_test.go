@@ -349,3 +349,39 @@ func TestConnectorIdentityMakeDefault(t *testing.T) {
 		t.Errorf("unknown method: status=%d body=%s stored=%d", w.Code, w.Body, len(c.created))
 	}
 }
+
+// TestConnectorTokenDefaultUnasked: a request that does not say whether to
+// make the identity the default makes it the default only where none
+// resolves yet; an explicit false sets none, also for the first identity.
+func TestConnectorTokenDefaultUnasked(t *testing.T) {
+	c := devScopes()
+	w, result := postToken(t, c, tokenBody(tokenCanary, `,"git":{}`))
+	if w.Code != http.StatusOK || len(result.Defaults) != 2 {
+		t.Fatalf("status=%d result=%+v, want both identities made the defaults", w.Code, result)
+	}
+	defaults := c.realm.Spec.Defaults
+	if defaults.Git == nil || defaults.Git.IdentityRef.Name != "github-git" ||
+		defaults.Secrets["github-token"].SecretRef == nil {
+		t.Fatalf("realm defaults = %+v", defaults)
+	}
+
+	// A second identity, unasked: the defaults that resolve are kept.
+	w, result = postToken(t, c, tokenBody(tokenCanary, `,"name":"other-token","git":{"name":"other-git"}`))
+	if w.Code != http.StatusOK || len(result.Defaults) != 0 {
+		t.Fatalf("status=%d result=%+v, want no default replaced", w.Code, result)
+	}
+	if got := c.realm.Spec.Defaults; got.Git.IdentityRef.Name != "github-git" ||
+		got.Secrets["github-token"].SecretRef.Name != "github-token" {
+		t.Errorf("realm defaults = %+v, want the first identities kept", got)
+	}
+
+	// Unticked: the first identity of a fresh Realm is not made the default.
+	fresh := devScopes()
+	w, result = postToken(t, fresh, tokenBody(tokenCanary, `,"git":{},"makeDefault":false`))
+	if w.Code != http.StatusOK || len(result.Defaults) != 0 {
+		t.Fatalf("status=%d result=%+v, want no default", w.Code, result)
+	}
+	if d := fresh.realm.Spec.Defaults; d != nil && (d.Git != nil || d.Secrets["github-token"].SecretRef != nil) {
+		t.Errorf("realm defaults = %+v, want none set", d)
+	}
+}
