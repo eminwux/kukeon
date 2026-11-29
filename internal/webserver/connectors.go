@@ -194,10 +194,14 @@ func decodeJSONBody(r *http.Request, limit int64, out any) error {
 // connectorAPI serves the connectors routes over one catalog.
 type connectorAPI struct {
 	catalog *connector.Catalog
+	// dial and starts serve the login sessions started in the background
+	// (startLogin): they outlive the request and its client.
+	dial   Dial
+	starts *loginStarts
 }
 
 func registerConnectorRoutes(mux *http.ServeMux, dial Dial, catalog *connector.Catalog) {
-	api := connectorAPI{catalog: catalog}
+	api := connectorAPI{catalog: catalog, dial: dial, starts: newLoginStarts()}
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, api.list())
 	})

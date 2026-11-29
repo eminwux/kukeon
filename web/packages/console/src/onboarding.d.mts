@@ -1,4 +1,4 @@
-import type { Connector, LoginIdentity } from "./connectors.mjs";
+import type { Connector, LoginIdentity, SecretRef } from "./connectors.mjs";
 
 export const defaultTeam: string;
 export const stepInitialize: string;
@@ -38,3 +38,7 @@ export function checklist(input?: ChecklistInput): Step[];
 export function requiredOpen(items: Step[] | undefined): Step[];
 export function progress(items: Step[] | undefined): { done: number; total: number };
 export function stepState(item: Step | undefined): string;
+export function firstRun(items: Step[] | undefined): boolean;
+export function nextStep(items: Step[] | undefined): string;
+export function loginSessionEnded(input?: { seen?: boolean; found?: boolean; state?: string }): boolean;
+export function loginOutcome(logins: unknown[] | undefined, connector: string, volume: Partial<SecretRef> | undefined): { kind: "failed" | "logged-in" | "empty"; message: string };

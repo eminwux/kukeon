@@ -12,6 +12,7 @@ import {
 import type { ConfigMetadata, Connector, ConnectorStatus, FormField, Identity, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, VolumeRef } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
 import { navigate, routeHref } from "./router";
+import { recordLogin } from "./login-return";
 
 // Shared pieces of the connectors UI (#1548, §7). Nothing here names a
 // connector: every label, field and choice comes from GET /api/connectors, the
@@ -112,18 +113,26 @@ export function StatusIdentity({ status, team = "" }: { status: ConnectorStatus;
 // startLogin makes sure a login identity exists and an identity cell is logging
 // in to it, then opens that cell's terminal (#1685). A session already running
 // is attached to instead of starting a second one. The identity cell mounts
-// only the identity's Volume and deletes itself when the login ends.
-export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string): Promise<LoginIdentity | undefined> {
+// only the identity's Volume and deletes itself when the login ends. The
+// server answers before the cell has started, so the screen opens while the
+// cell is still being created and shows its starting screen. returnHome
+// (the Get started card) watches the login and returns to the Workbench when
+// it ends (login-return.ts).
+export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnHome?: boolean; title?: string } = {}): Promise<LoginIdentity | undefined> {
   const result = await sendJSON<LoginResult>(connectorAPI(connector, "login"), loginBody(volume.name ?? "", volume, method));
   const [identity] = loginIdentitiesFor([result.identity], connector);
-  if (identity?.session) navigate(workspaceLink(sessionScope(identity.session)));
+  if (identity?.session) {
+    const scope = sessionScope(identity.session);
+    if (options.returnHome) recordLogin({ scope, connector, title: options.title || connector, volume: identity.volume });
+    navigate(workspaceLink(scope));
+  }
   return identity;
 }
 
 // LoginButton logs in to one login identity: "Log in", "Log in again" once it
 // holds a login, or "Open login session" while one is running. idle replaces
 // "Log in" where the page words the offer itself (New agent's "Log in first").
-export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", onStarted }: {
+export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", returnHome = false, onStarted }: {
   connector: string;
   title: string;
   volume: Partial<SecretRef>;
@@ -133,6 +142,8 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   disabled?: boolean;
   idle?: string;
   className?: string;
+  // returnHome returns to the Workbench when the login ends (Get started).
+  returnHome?: boolean;
   onStarted?: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -141,7 +152,7 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   async function run() {
     if (pending) return;
     setPending(true); setError(undefined);
-    try { await startLogin(connector, volume, method); onStarted?.(); }
+    try { await startLogin(connector, volume, method, { returnHome, title }); onStarted?.(); }
     catch (caught) { setError(toFailure(caught)); }
     finally { setPending(false); }
   }

@@ -46,7 +46,7 @@ export type ConnectorStatus = {
 };
 export type LoginSession = { realm: string; space: string; stack: string; cell: string; container: string };
 export type ConfigRef = { name: string; realm: string; space?: string; stack?: string };
-export type LoginIdentity = { connector: string; method: string; volume: SecretRef; exists: boolean; tagged: boolean; state: string; since: string; usedBy: ConfigRef[]; session?: LoginSession };
+export type LoginIdentity = { connector: string; method: string; volume: SecretRef; exists: boolean; tagged: boolean; state: string; since: string; usedBy: ConfigRef[]; session?: LoginSession; startError?: string };
 export type LoginResult = { identity: unknown; created: boolean; attached?: boolean };
 export type VolumeRef = { name: string; realm: string; space?: string; stack?: string };
 export type ConfigMetadata = { name: string; realm?: string; space?: string; stack?: string; labels?: Record<string, string> };

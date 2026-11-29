@@ -100,6 +100,19 @@ the Cells instantiated through them. Relationship lookup uses scoped references
 and Cell lineage, not generated names; incomplete inventory and failed resource
 reads remain visible as partial or stale results.
 
+First run. Until the host is initialized and a harness is logged in, the
+Workbench shows the Get started card alone: no sidebar, no icon rail, no
+majordomo panel or button. The state is derived from the same reads as the
+card (`use-onboarding.ts`); while they load the shell uses the last state this
+browser saw, and a failed read shows the sidebar, so a daemon error never hides
+it. A Log in started from the card opens the identity cell's screen as soon as
+`POST /api/connectors/{connector}/login` answers — the server replies once the
+cell is decided and starts it in the background, reporting a failed start as
+the identity's `startError` in `GET /api/connectors/logins`. The screen says
+the cell is being created until the daemon lists it, shows a start failure in
+place, and when the cell ends returns to the Workbench, where the card focuses
+its next step (`login-return.ts`, `login-session.tsx`).
+
 Identities follow the same shape (#1805). The Identities list has one line per
 identity — name, connector, method or type, scope, login status and a count of
 its users — with name search and pages of 25 below the pinned System defaults,

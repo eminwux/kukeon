@@ -25,6 +25,9 @@ button:hover { background: var(--hover); }
 .workspace:focus, .page-heading h1:focus { outline: none; }
 .app-shell { display: grid; grid-template-columns: var(--sidebar-width, 264px) minmax(0, 1fr); min-height: 100dvh; }
 .app-shell.sidebar-collapsed { grid-template-columns: var(--rail-width) minmax(0, 1fr); }
+/* First run: the Get started card and the login screen take the whole width, with no sidebar. */
+.app-shell.first-run, .app-shell.first-run.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+.app-shell.first-run .terminal-workspace.is-expanded { left: 12px; }
 .sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar); border-right: 1px solid var(--line); }
 .sidebar-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 20px 14px 20px 20px; }
@@ -1065,6 +1068,8 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .get-started-step { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; align-items: start; gap: 6px 14px; padding: 12px 0; border-top: 1px solid var(--line); }
 .get-started-step:first-child { border-top: 0; padding-top: 0; }
 .get-started-step:last-child { padding-bottom: 0; }
+.get-started-step.is-next .get-started-text strong { color: var(--accent); }
+.get-started-next { margin-left: 8px; vertical-align: middle; }
 .get-started-state { justify-self: start; }
 .get-started-text strong { font-size: var(--font-md); }
 .get-started-text .description { margin: 2px 0 0; }

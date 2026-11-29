@@ -165,11 +165,46 @@ func ensure(
 // running the harness login on it: it creates the Volume when missing, and
 // starts the cell unless one is already running or starting for the Volume —
 // then it returns that one, so two clients share a session instead of racing
-// two logins on one state directory.
+// two logins on one state directory. It is Prepare followed by Launch.
 func Start(ctx context.Context, client Client, catalog *connector.Catalog, req Request) (Session, error) {
-	conn, method, err := resolve(catalog, &req)
+	prepared, err := Prepare(ctx, client, catalog, req)
 	if err != nil {
 		return Session{}, err
+	}
+	return Launch(ctx, client, prepared)
+}
+
+// Prepared is a login session decided but not started yet: the identity, the
+// identity cell to start, and the session nonce it carries. Session.Attached
+// reports a session already running, which Launch returns as it is.
+type Prepared struct {
+	Session Session
+	Nonce   string
+}
+
+// Prepare does the part of Start that needs no container: it resolves the
+// connector and method, ensures the Volume, builds the identity cell and joins
+// a session already running for the Volume, or clears one that ended. Launch
+// then starts the cell, which can take as long as an image pull: a caller that
+// must answer sooner (the web UI) can return Session.Cell's coordinates first.
+func Prepare(ctx context.Context, client Client, catalog *connector.Catalog, req Request) (Prepared, error) {
+	session, nonce, err := prepare(ctx, client, catalog, req)
+	return Prepared{Session: session, Nonce: nonce}, err
+}
+
+// Launch starts the identity cell Prepare decided on; a prepared session that
+// joined a running one is returned unchanged.
+func Launch(ctx context.Context, client Client, prepared Prepared) (Session, error) {
+	if prepared.Session.Attached {
+		return prepared.Session, nil
+	}
+	return create(ctx, client, prepared.Session.Cell, prepared.Nonce, prepared.Session)
+}
+
+func prepare(ctx context.Context, client Client, catalog *connector.Catalog, req Request) (Session, string, error) {
+	conn, method, err := resolve(catalog, &req)
+	if err != nil {
+		return Session{}, "", err
 	}
 	source := req.Harnesses
 	if source == nil {
@@ -177,7 +212,7 @@ func Start(ctx context.Context, client Client, catalog *connector.Catalog, req R
 	}
 	hn, err := LoadHarnessFrom(source, conn)
 	if err != nil {
-		return Session{}, err
+		return Session{}, "", err
 	}
 	var command []string
 	if method.Login != nil {
@@ -186,14 +221,14 @@ func Start(ctx context.Context, client Client, catalog *connector.Catalog, req R
 
 	volume, created, err := ensure(ctx, client, conn, method, req)
 	if err != nil {
-		return Session{}, err
+		return Session{}, "", err
 	}
 	session := Session{Volume: volume, VolumeCreated: created, Container: containerID}
 
 	image := strings.TrimSpace(req.Image)
 	if image == "" {
 		if image, err = roleImage(ctx, client, req.Volume); err != nil {
-			return Session{}, err
+			return Session{}, "", err
 		}
 	}
 	if image == "" {
@@ -201,24 +236,24 @@ func Start(ctx context.Context, client Client, catalog *connector.Catalog, req R
 	}
 	nonce, err := sessionNonce()
 	if err != nil {
-		return Session{}, err
+		return Session{}, "", err
 	}
 	doc, err := CellDoc(CellRequest{
 		Connector: conn.Metadata.Name, Method: method.Name, Command: command,
 		Volume: req.Volume, StatePath: hn.StatePath, Image: image, Session: nonce,
 	})
 	if err != nil {
-		return Session{}, err
+		return Session{}, "", err
 	}
 	session.Cell = doc
 
 	live, err := client.GetCell(ctx, doc)
 	switch {
 	case err != nil && !errors.Is(err, errdefs.ErrCellNotFound):
-		return Session{}, err
+		return Session{}, "", err
 	case err == nil && live.MetadataExists:
 		if !IsIdentityCellOf(live.Cell, req.Volume) {
-			return Session{}, fmt.Errorf(
+			return Session{}, "", fmt.Errorf(
 				"%w: cell %q exists and is not the identity cell of %s; delete it or pick another identity name",
 				errdefs.ErrCellAlreadyExists, doc.Metadata.Name, IdentityKey(req.Volume))
 		}
@@ -226,14 +261,14 @@ func Start(ctx context.Context, client Client, catalog *connector.Catalog, req R
 		// the image: join it.
 		if SessionLive(live) {
 			session.Cell, session.Attached = live.Cell, true
-			return session, nil
+			return session, nonce, nil
 		}
 		// A session that ended and is not reaped yet: clear it first.
 		if _, delErr := client.DeleteCell(ctx, doc); delErr != nil && !errors.Is(delErr, errdefs.ErrCellNotFound) {
-			return Session{}, delErr
+			return Session{}, "", delErr
 		}
 	}
-	return create(ctx, client, doc, nonce, session)
+	return session, nonce, nil
 }
 
 // create starts the identity cell doc for session. A cell that fails to start

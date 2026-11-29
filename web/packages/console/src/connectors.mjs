@@ -240,6 +240,9 @@ export function statusIdentity(status) { return keepsLogin(status) ? secretRef(s
 export function loginIdentitiesFor(logins, connector) {
   return list(logins).filter(item => item?.connector === connector && secretRef(item.volume)).map(item => {
     const out = { connector, method: text(item.method), volume: secretRef(item.volume), exists: item.exists === true, tagged: item.tagged === true, state: text(item.login?.state), since: text(item.login?.since), usedBy: list(item.usedBy).filter(config => text(config?.name)) };
+    // Why the last login the web UI started for the identity failed to start.
+    const startError = text(item.startError);
+    if (startError) out.startError = startError;
     const session = item.session;
     if (text(session?.cell) && text(session.realm) && text(session.space) && text(session.stack)) out.session = { realm: session.realm, space: session.space, stack: session.stack, cell: session.cell, container: text(session.container) };
     return out;
