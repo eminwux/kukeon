@@ -22,7 +22,8 @@ it names.
 The username and token are stored as a `basic-auth`
 [Secret](../manifests/secret.md) of the realm — an identity of the `registry`
 [connector](../concepts/connectors.md#registry) — and the realm's entry names
-that Secret. The realm document itself never has to carry a password.
+that Secret. The realm document never carries a password: an entry with a
+`username` or `password` field is rejected.
 
 ## Imperative: `kuke create registry-credential`
 
@@ -55,11 +56,8 @@ A few behaviors worth knowing:
   and updates that entry in place rather than appending a duplicate; a different
   `--server` appends a new entry. Existing entries for other servers are
   preserved.
-- **Re-running migrates.** An entry that still carries an inline `username` and
-  `password` (written before Secret-backed entries existed) is replaced by the
-  Secret-backed one, so the password leaves the realm document.
-- **Passwords are never printed.** `kuke get realm -o yaml` and `-o json` omit
-  every registry password, inline entries included.
+- **No password is printed.** The realm document holds only the server and the
+  Secret's name, so `kuke get realm -o yaml` and `-o json` show nothing secret.
 - **`--server` defaults to the image's host.** Leave `--server` empty and the
   credential matches the registry extracted from the image reference at pull
   time; set it explicitly (e.g. `ghcr.io`) to scope the credential to one host.
@@ -95,13 +93,10 @@ printf %s "$GHCR_TOKEN" | sudo kuke create secret registry-ghcr-io --realm myrea
 | Field           | Required | Description                                                                                                |
 | --------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
 | `serverAddress` | no       | Registry server (e.g. `docker.io`, `ghcr.io`). If omitted, applies to the registry in the image reference. |
-| `secretRef`     | one of   | The `basic-auth` Secret of this realm that holds the username and password                                 |
-| `username`      | one of   | Inline registry username (the older form)                                                                  |
-| `password`      | one of   | Inline registry password or token (the older form; write-only)                                             |
+| `secretRef`     | yes      | The `basic-auth` Secret of this realm that holds the username and password                                 |
 
-An entry carries `secretRef` or the inline pair, not both. Inline entries keep
-working; re-run `kuke create registry-credential` for the server to move one
-into a Secret.
+An entry without `secretRef`, or with a `username` or `password` field, is
+rejected with an error naming `secretRef`.
 
 See [Manifests → Realm](../manifests/realm.md#specregistrycredentials-array-optional) for the
 full field reference.

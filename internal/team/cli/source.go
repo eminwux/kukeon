@@ -56,7 +56,7 @@ func NewCreateSourceCommandWith(deps Deps) *cobra.Command {
 			if identity != "" {
 				opts.Identity = &config.SecretRef{Name: identity, Realm: config.DefaultRealm}
 			}
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}
@@ -148,7 +148,7 @@ func newSourceShowCommand(deps Deps) *cobra.Command {
 		Short: "Fetch a stored Source and list the roles and harnesses it offers",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

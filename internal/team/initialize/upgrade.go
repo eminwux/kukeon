@@ -32,11 +32,8 @@ const upgradeCommand = "kuke team init --upgrade"
 // stored kukeon Source to the revision the running kuke was built from and
 // recomposes the kuke team. Only the Source's branch, tag and commit change.
 // A kukeon Source with another URL is the operator's and is left alone.
-// State written before #1643 is converted on the way: the TeamDefaults'
-// sources become Sources, and the kuke team's kukeon entry becomes a
-// reference to the stored Source, so the Source's revision is the one it
-// reads. It never creates the kuke team, and recomposes no other team: the
-// teams that inherit the defaults are named in the notes.
+// It never creates the kuke team, and recomposes no other team: the teams
+// that inherit the defaults are named in the notes.
 //
 //nolint:gocyclo,cyclop,funlen // one decision per stored document
 func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
@@ -54,7 +51,7 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
-	defaults, found, err := readDefaults(ctx, opts.Client, config.DefaultRealm)
+	defaults, _, err := readDefaults(ctx, opts.Client, config.DefaultRealm)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
@@ -64,44 +61,10 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 	}
 
 	var notes []string
-	// writes are the Sources this upgrade stores: the converted legacy
-	// ones and the re-pinned kukeon Source.
+	// writes are the Sources this upgrade stores: the re-pinned kukeon Source.
 	writes := map[string]config.SourceSpec{}
-	defaultsChanged := false
-	if found {
-		converted, created, convertNotes := convertDefaults(defaults, sources)
-		if converted != nil {
-			defaults, defaultsChanged = converted, true
-			notes = append(notes, convertNotes...)
-			for name, spec := range created {
-				writes[name] = spec
-			}
-		}
-	}
 
-	teamChanged := false
-	if stored != nil {
-		for i := range stored.Spec.Sources {
-			entry := &stored.Spec.Sources[i]
-			if entry.Name != config.KukeonSourceName || entry.URL == "" ||
-				!gitcred.SameRepository(entry.URL, config.KukeonSourceURL) {
-				continue
-			}
-			if _, ok := sources[config.KukeonSourceName]; !ok {
-				if _, ok = writes[config.KukeonSourceName]; !ok {
-					writes[config.KukeonSourceName] = specOf(*entry)
-				}
-			}
-			*entry = config.Source{Name: entry.Name, ClonePath: entry.ClonePath}
-			teamChanged = true
-			notes = append(notes, "kuke team: its kukeon entry now reads the stored kukeon Source")
-		}
-	}
-
-	kukeon, have := writes[config.KukeonSourceName]
-	if !have {
-		kukeon, have = sources[config.KukeonSourceName]
-	}
+	kukeon, have := sources[config.KukeonSourceName]
 	sourceChanged := false
 	switch {
 	case !have && stored == nil:
@@ -123,15 +86,15 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 	if sourceChanged {
 		writes[config.KukeonSourceName] = kukeon
 	}
-	changed := teamChanged || defaultsChanged || sourceChanged || len(writes) > 0
+	changed := sourceChanged
 
 	if stored == nil {
 		if changed && !opts.DryRun {
-			if err = applySources(ctx, opts.Client, writes, defaults, defaultsChanged); err != nil {
+			if err = applySources(ctx, opts.Client, writes, defaults, false); err != nil {
 				return Outcome{}, fmt.Errorf("init: %w", err)
 			}
 		}
-		if defaultsChanged || sourceChanged {
+		if sourceChanged {
 			inheriting, inhErr := inheritingNotes(ctx, opts.Client)
 			if inhErr != nil {
 				return Outcome{}, fmt.Errorf("init: %w", inhErr)
@@ -150,25 +113,18 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 		return Outcome{Notes: notes}, nil
 	}
 
-	var defaultsDoc []byte
-	if defaultsChanged {
-		if defaultsDoc, err = defaultsDocument(defaults); err != nil {
-			return Outcome{}, fmt.Errorf("init: %w", err)
-		}
-	}
 	out, err := run(ctx, opts.Options, request{
-		command:     upgradeCommand,
-		origin:      Origin{Kind: OriginStored},
-		defaults:    defaults,
-		team:        stored,
-		have:        injectedSources(opts.Sources),
-		defaultsDoc: defaultsDoc,
-		sources:     writes,
+		command:  upgradeCommand,
+		origin:   Origin{Kind: OriginStored},
+		defaults: defaults,
+		team:     stored,
+		have:     injectedSources(opts.Sources),
+		sources:  writes,
 	})
 	if err != nil {
 		return out, err
 	}
-	if defaultsChanged || sourceChanged {
+	if sourceChanged {
 		inheriting, inhErr := inheritingNotes(ctx, opts.Client)
 		if inhErr != nil {
 			return out, fmt.Errorf("init: %w", inhErr)

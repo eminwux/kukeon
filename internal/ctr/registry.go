@@ -22,7 +22,6 @@ import (
 
 	"github.com/containerd/containerd/v2/core/remotes"
 	"github.com/containerd/containerd/v2/core/remotes/docker"
-	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
 // formatError recursively unwraps errors and formats the full error chain.
@@ -84,20 +83,4 @@ func buildResolver(creds []RegistryCredentials) remotes.Resolver {
 			}),
 		),
 	})
-}
-
-// ConvertRealmCredentials converts modelhub RegistryCredentials slice to ctr RegistryCredentials slice.
-func ConvertRealmCredentials(creds []intmodel.RegistryCredentials) []RegistryCredentials {
-	if len(creds) == 0 {
-		return nil
-	}
-	result := make([]RegistryCredentials, len(creds))
-	for i, cred := range creds {
-		result[i] = RegistryCredentials{
-			Username:      cred.Username,
-			Password:      cred.Password,
-			ServerAddress: cred.ServerAddress,
-		}
-	}
-	return result
 }

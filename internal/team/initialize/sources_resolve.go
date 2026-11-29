@@ -53,68 +53,9 @@ func Sources(ctx context.Context, client Client) (map[string]config.SourceSpec, 
 	return out, nil
 }
 
-// withLegacy adds to stored the sources a TeamDefaults written before
-// #1643 still lists (AC13): each entry reads as a stored Source when none of
-// its name is stored. The second return is the legacy entries' clone paths.
-func withLegacy(
-	defaults *config.TeamDefaults, stored map[string]config.SourceSpec,
-) (map[string]config.SourceSpec, map[string]string) {
-	out := maps.Clone(stored)
-	if out == nil {
-		out = map[string]config.SourceSpec{}
-	}
-	clonePaths := map[string]string{}
-	if defaults == nil {
-		return out, clonePaths
-	}
-	for _, source := range defaults.Spec.Defaults.Sources {
-		if source.URL == "" {
-			continue
-		}
-		if _, ok := out[source.Name]; !ok {
-			out[source.Name] = specOf(source)
-		}
-		if source.ClonePath != "" {
-			clonePaths[source.Name] = source.ClonePath
-		}
-	}
-	return out, clonePaths
-}
-
 func hasSource(all map[string]config.SourceSpec, name string) bool {
 	_, ok := all[name]
 	return ok
-}
-
-// convertDefaults converts a TeamDefaults written before #1643 (AC13): each
-// listed source becomes a Source unless one of its name is stored, and the
-// list is cleared. It returns nil when defaults lists no sources; else the
-// converted copy, the Sources to create and the notes saying so, one per
-// clonePath the conversion drops because it is not the one composition
-// gives a role's source.
-func convertDefaults(
-	defaults *config.TeamDefaults, stored map[string]config.SourceSpec,
-) (*config.TeamDefaults, map[string]config.SourceSpec, []string) {
-	if defaults == nil || defaults.Spec.Defaults.Sources == nil {
-		return nil, nil, nil
-	}
-	out := *defaults
-	out.Spec.Defaults.Sources = nil
-	created := map[string]config.SourceSpec{}
-	var notes []string
-	for _, source := range defaults.Spec.Defaults.Sources {
-		if _, ok := stored[source.Name]; !ok && source.URL != "" {
-			created[source.Name] = specOf(source)
-		}
-		if source.ClonePath != "" && source.ClonePath != "/home/user/"+source.Name {
-			notes = append(notes, fmt.Sprintf(
-				"source %s was cloned at %s; a Source has no clone path, so set it per team with "+
-					"spec.sources[].clonePath", source.Name, source.ClonePath))
-		}
-	}
-	notes = append([]string{fmt.Sprintf("converted %d registered sources to Source documents",
-		len(defaults.Spec.Defaults.Sources))}, notes...)
-	return &out, created, notes
 }
 
 // defaultsDocument validates and encodes a TeamDefaults in the stored form.
@@ -196,8 +137,8 @@ func fill(entry config.Source, spec config.SourceSpec) config.Source {
 	return out
 }
 
-// resolveEntry is an entry in the shape compose reads: a definition (or a
-// legacy entry) reads its own address, a reference its stored Source's.
+// resolveEntry is an entry in the shape compose reads: a definition reads its
+// own address, a reference its stored Source's.
 func resolveEntry(
 	entry config.Source, field, team string, project bool, stored map[string]config.SourceSpec,
 ) (config.Source, error) {
@@ -234,7 +175,7 @@ func resolveEntry(
 func hydrate(
 	defaults *config.TeamDefaults, team *config.Team, stored map[string]config.SourceSpec,
 ) (*config.TeamDefaults, *config.Team, error) {
-	all, legacyClones := withLegacy(defaults, stored)
+	all := stored
 	names := slices.Sorted(maps.Keys(all))
 
 	outDefaults := *defaults
@@ -246,7 +187,6 @@ func hydrate(
 
 	outTeam := cloneTeam(team)
 	name := team.Metadata.Name
-	inherits := team.Spec.Sources == nil
 	sources := make([]config.Source, 0, len(team.Spec.Sources)+len(names))
 	aliases := map[string]bool{}
 	for i, entry := range team.Spec.Sources {
@@ -261,13 +201,7 @@ func hydrate(
 		if aliases[stored] || stored == config.ProjectSourceName {
 			continue
 		}
-		source := fill(config.Source{Name: stored}, all[stored])
-		if inherits {
-			// A team that inherited the legacy defaults' list cloned what
-			// it listed.
-			source.ClonePath = legacyClones[stored]
-		}
-		sources = append(sources, source)
+		sources = append(sources, fill(config.Source{Name: stored}, all[stored]))
 	}
 	if project := team.Spec.ProjectSource; project != nil {
 		source, err := resolveEntry(*project, "spec.projectSource", name, true, all)

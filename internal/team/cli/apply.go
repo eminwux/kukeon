@@ -51,7 +51,7 @@ func newApplyCommand(deps Deps) *cobra.Command {
 					return fmt.Errorf("apply: read %s: %w", file, err)
 				}
 			}
-			s, err := conn.open(cmd, deps, true)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

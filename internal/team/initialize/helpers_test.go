@@ -108,12 +108,12 @@ func storeDefaults(t *testing.T, f *fakeClient, cfg *config.TeamDefaults) {
 		converted.Spec.Defaults.Sources = nil
 		cfg = &converted
 	}
-	storeLegacyDefaults(t, f, cfg)
+	storeRawDefaults(t, f, cfg)
 }
 
-// storeLegacyDefaults stores cfg as it is, sources included: a TeamDefaults
-// written before #1643.
-func storeLegacyDefaults(t *testing.T, f *fakeClient, cfg *config.TeamDefaults) {
+// storeRawDefaults stores cfg as it is, sources included, so a test can
+// store a document kukeond would refuse.
+func storeRawDefaults(t *testing.T, f *fakeClient, cfg *config.TeamDefaults) {
 	t.Helper()
 	if cfg.Metadata.Name == "" {
 		cfg.Metadata = config.Metadata{Name: config.DefaultsName, Realm: config.DefaultRealm}
@@ -203,12 +203,12 @@ func storeTeam(t *testing.T, f *fakeClient, team *config.Team) {
 			}
 		}
 	}
-	storeLegacyTeam(t, f, normalized)
+	storeRawTeam(t, f, normalized)
 }
 
-// storeLegacyTeam stores team as it is: a Team written before #1643, whose
-// entries may carry their address.
-func storeLegacyTeam(t *testing.T, f *fakeClient, team *config.Team) {
+// storeRawTeam stores team as it is, without normalizing its entries to
+// stored Source references.
+func storeRawTeam(t *testing.T, f *fakeClient, team *config.Team) {
 	t.Helper()
 	raw, err := yaml.Marshal(team)
 	if err != nil {

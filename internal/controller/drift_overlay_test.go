@@ -377,11 +377,11 @@ func TestOverlayDrift_ProvenanceAnnotations(t *testing.T) {
 			desired.Metadata.Annotations[tc.key] = tc.desired
 			desired.Metadata.Annotations[cellconfig.AnnotationRenderDigest] = "sha256:desired"
 
-			drift := renderProvenanceDriftKeys(desired, live, "")
+			drift := renderProvenanceDriftKeys(desired, live)
 			if len(drift) != 1 || drift[0].Key != tc.key || drift[0].Reason != tc.reason {
 				t.Fatalf("drift = %+v, want one %q for %s", drift, tc.reason, tc.key)
 			}
-			if got := renderProvenanceDrift(desired, live, ""); !slices.Equal(got, []string{tc.reason}) {
+			if got := renderProvenanceDrift(desired, live); !slices.Equal(got, []string{tc.reason}) {
 				t.Errorf("renderProvenanceDrift = %v, want the keyed reasons", got)
 			}
 
@@ -392,7 +392,7 @@ func TestOverlayDrift_ProvenanceAnnotations(t *testing.T) {
 			if live.Metadata.Annotations[tc.key] != tc.live {
 				t.Error("overlayDrift modified the live annotations")
 			}
-			if rest := renderProvenanceDriftKeys(desired, shown, ""); len(rest) != 0 {
+			if rest := renderProvenanceDriftKeys(desired, shown); len(rest) != 0 {
 				t.Errorf("drift left after the overlay: %+v", rest)
 			}
 			if got := shown.Metadata.Annotations[cellconfig.AnnotationRenderDigest]; got != "sha256:live" {

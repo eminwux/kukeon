@@ -106,18 +106,12 @@ func (s *session) options(dryRun bool) initialize.Options {
 	return initialize.Options{Client: s.client, Sources: s.sources, DryRun: dryRun}
 }
 
-// open resolves the home directory, prints the legacy-file note when the old
-// files exist (when note is set), and dials kukeond. The caller closes the
+// open resolves the home directory and dials kukeond. The caller closes the
 // client.
-func (c *connection) open(cmd *cobra.Command, deps Deps, note bool) (*session, error) {
+func (c *connection) open(cmd *cobra.Command, deps Deps) (*session, error) {
 	home, err := deps.HomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("resolve operator home directory: %w", err)
-	}
-	if note {
-		if err = printLegacyNote(cmd.OutOrStdout(), home); err != nil {
-			return nil, err
-		}
 	}
 	client, err := deps.Connect(cmd.Context(), initialize.ConnectOptions{
 		Root: filepath.Join(home, ".kuke"), Host: c.host, Configuration: c.configuration,

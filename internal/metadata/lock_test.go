@@ -590,17 +590,12 @@ func TestWithSharedLockDoesNotResurrectAfterDelete(t *testing.T) {
 	}
 }
 
-// TestWithSharedLockReadsLegacyMetadataWithoutSidecar guards the
-// rollout path for #607: a host whose metadata files were written by a
-// pre-sidecar binary still has the data file on disk but no `.lock`
-// sidecar next to it. The shared-lock acquire must materialise the
-// sidecar in that case and let the read proceed, instead of treating
-// the missing sidecar as ErrMissingMetadataFile (which would surface
-// upstream as ErrRealmNotFound and break `kuke get realms --no-daemon`
-// + `kuke image load --realm …` on any host upgraded across the #607
-// boundary). The TOCTOU branch — data file ALSO missing — stays
-// covered by TestWithSharedLockDoesNotResurrectAfterDelete above.
-func TestWithSharedLockReadsLegacyMetadataWithoutSidecar(t *testing.T) {
+// TestReadRawRejectsMetadataWithoutSidecar pins that a data file on disk
+// without its `.lock` sidecar is refused with ErrMissingLockFile and that
+// the read does not create the sidecar. Every writer creates the sidecar
+// before the data file, so the state only arises from a file written by
+// hand or by an earlier version, which a fresh install never reads.
+func TestReadRawRejectsMetadataWithoutSidecar(t *testing.T) {
 	tmp := t.TempDir()
 	parent := filepath.Join(tmp, "realm")
 	if err := os.MkdirAll(parent, 0o0750); err != nil {
@@ -610,25 +605,92 @@ func TestWithSharedLockReadsLegacyMetadataWithoutSidecar(t *testing.T) {
 	logger := discardLogger()
 	ctx := context.Background()
 
-	// Stage the data file directly to simulate pre-#607 on-disk state:
-	// the data is there, the sidecar is not.
-	want := []byte(`{"k":"v"}`)
-	if err := os.WriteFile(file, want, 0o0640); err != nil {
-		t.Fatalf("seed legacy data file: %v", err)
-	}
-	if _, statErr := os.Stat(metadata.LockFilePath(file)); !os.IsNotExist(statErr) {
-		t.Fatalf("precondition: sidecar should not exist, stat err = %v", statErr)
+	if err := os.WriteFile(file, []byte(`{"k":"v"}`), 0o0640); err != nil {
+		t.Fatalf("seed data file: %v", err)
 	}
 
-	got, err := metadata.ReadRaw(ctx, logger, file)
-	if err != nil {
-		t.Fatalf("ReadRaw on legacy file: %v", err)
+	_, err := metadata.ReadRaw(ctx, logger, file)
+	if !errors.Is(err, errdefs.ErrMissingLockFile) {
+		t.Fatalf("ReadRaw without sidecar: err = %v, want ErrMissingLockFile", err)
 	}
-	if string(got) != string(want) {
-		t.Errorf("ReadRaw payload = %q, want %q", got, want)
+	if errors.Is(err, errdefs.ErrMissingMetadataFile) {
+		t.Errorf("ReadRaw without sidecar reported the data file missing: %v", err)
 	}
-	if _, statErr := os.Stat(metadata.LockFilePath(file)); statErr != nil {
-		t.Errorf("sidecar not materialised after legacy ReadRaw: stat err = %v", statErr)
+	if _, statErr := os.Stat(metadata.LockFilePath(file)); !os.IsNotExist(statErr) {
+		t.Errorf("ReadRaw created the sidecar: stat err = %v", statErr)
+	}
+}
+
+// TestExclusiveLockRetriesAfterSidecarUnlinked pins the inode check after
+// flock: a writer blocked on the sidecar while DeleteMetadata unlinks it
+// must not end up holding a lock on the unlinked inode, which a later
+// caller would not contend on. The holder of the stale lock stands in for
+// the deleter; once it unlinks the sidecar and releases, the blocked
+// writer has to re-create the sidecar and lock that one, so a third
+// caller blocks until it releases.
+func TestExclusiveLockRetriesAfterSidecarUnlinked(t *testing.T) {
+	tmp := t.TempDir()
+	file := filepath.Join(tmp, "cell", "metadata.json")
+	logger := discardLogger()
+	ctx := context.Background()
+
+	if err := metadata.WriteMetadata(ctx, logger, map[string]string{"k": "v"}, file); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	deleterHolds := make(chan struct{})
+	unlink := make(chan struct{})
+	deleterDone := make(chan error, 1)
+	go func() {
+		deleterDone <- metadata.WithExclusiveLock(ctx, logger, file, func() error {
+			close(deleterHolds)
+			<-unlink
+			return os.Remove(metadata.LockFilePath(file))
+		})
+	}()
+	<-deleterHolds
+
+	writerHolds := make(chan struct{})
+	writerRelease := make(chan struct{})
+	writerDone := make(chan error, 1)
+	go func() {
+		writerDone <- metadata.WithExclusiveLock(ctx, logger, file, func() error {
+			close(writerHolds)
+			<-writerRelease
+			return nil
+		})
+	}()
+	// Let the writer open the sidecar and block in flock before the unlink.
+	time.Sleep(50 * time.Millisecond)
+	close(unlink)
+	if err := <-deleterDone; err != nil {
+		t.Fatalf("deleter: %v", err)
+	}
+	<-writerHolds
+
+	if _, err := os.Stat(metadata.LockFilePath(file)); err != nil {
+		t.Fatalf("writer holds a lock but no sidecar is at the lock path: %v", err)
+	}
+	third := make(chan struct{})
+	go func() {
+		_ = metadata.WithExclusiveLock(ctx, logger, file, func() error {
+			close(third)
+			return nil
+		})
+	}()
+	select {
+	case <-third:
+		t.Fatalf("a third caller acquired the exclusive lock while the writer held it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(writerRelease)
+	if err := <-writerDone; err != nil {
+		t.Fatalf("writer: %v", err)
+	}
+	select {
+	case <-third:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("third caller never acquired the lock after the writer released it")
 	}
 }
 

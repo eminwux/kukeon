@@ -64,29 +64,13 @@ func TestRealmState_MarshalYAML_EmitsString(t *testing.T) {
 	}
 }
 
-// TestRealmState_UnmarshalJSON_AcceptsBothForms verifies the back-compat aid:
-// daemon-persisted metadata.json from before this fix carries int state and
-// must still parse on a newer daemon. Issue #474 ACs.
-func TestRealmState_UnmarshalJSON_AcceptsBothForms(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		in   string
-		want RealmState
-	}{
-		{"string form", `"Ready"`, RealmStateReady},
-		{"int form (legacy)", `2`, RealmStateReady},
-		{"int form pending", `0`, RealmStatePending},
-		{"int form unknown", `5`, RealmStateUnknown},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var got RealmState
-			if err := json.Unmarshal([]byte(tc.in), &got); err != nil {
-				t.Fatalf("UnmarshalJSON(%s) errored: %v", tc.in, err)
-			}
-			if got != tc.want {
-				t.Errorf("UnmarshalJSON(%s) = %v, want %v", tc.in, got, tc.want)
-			}
-		})
+func TestRealmState_UnmarshalJSON_AcceptsLabel(t *testing.T) {
+	var got RealmState
+	if err := json.Unmarshal([]byte(`"Ready"`), &got); err != nil {
+		t.Fatalf("UnmarshalJSON errored: %v", err)
+	}
+	if got != RealmStateReady {
+		t.Errorf("UnmarshalJSON = %v, want Ready", got)
 	}
 }
 
@@ -96,8 +80,8 @@ func TestRealmState_UnmarshalJSON_Rejects(t *testing.T) {
 		in   string
 	}{
 		{"unknown label", `"PartyTime"`},
-		{"int out of range high", `99`},
-		{"int out of range negative", `-1`},
+		{"int form", `2`},
+		{"int form zero", `0`},
 		{"not a scalar", `{"x":1}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,26 +93,59 @@ func TestRealmState_UnmarshalJSON_Rejects(t *testing.T) {
 	}
 }
 
-func TestRealmState_UnmarshalYAML_AcceptsBothForms(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		in   string
-		want RealmState
-	}{
-		{"string form", `Ready`, RealmStateReady},
-		{"string form quoted", `"Ready"`, RealmStateReady},
-		{"int form (legacy)", `2`, RealmStateReady},
-		{"int form pending", `0`, RealmStatePending},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var got RealmState
-			if err := yaml.Unmarshal([]byte(tc.in), &got); err != nil {
-				t.Fatalf("UnmarshalYAML(%s) errored: %v", tc.in, err)
-			}
-			if got != tc.want {
-				t.Errorf("UnmarshalYAML(%s) = %v, want %v", tc.in, got, tc.want)
+func TestRealmState_UnmarshalYAML_AcceptsLabel(t *testing.T) {
+	for _, in := range []string{`Ready`, `"Ready"`} {
+		var got RealmState
+		if err := yaml.Unmarshal([]byte(in), &got); err != nil {
+			t.Fatalf("UnmarshalYAML(%s) errored: %v", in, err)
+		}
+		if got != RealmStateReady {
+			t.Errorf("UnmarshalYAML(%s) = %v, want Ready", in, got)
+		}
+	}
+}
+
+// TestState_IntegerFormRejected pins that a state given as an integer — the
+// encoding before #474 — fails with an error naming the label form, for both
+// decoders and on every state type.
+func TestState_IntegerFormRejected(t *testing.T) {
+	targets := map[string]func() any{
+		"realm":     func() any { return new(RealmState) },
+		"space":     func() any { return new(SpaceState) },
+		"stack":     func() any { return new(StackState) },
+		"cell":      func() any { return new(CellState) },
+		"container": func() any { return new(ContainerState) },
+	}
+	for kind, mk := range targets {
+		t.Run(kind+"/json", func(t *testing.T) {
+			err := json.Unmarshal([]byte(`2`), mk())
+			if err == nil || !strings.Contains(err.Error(), "expected a string label") {
+				t.Fatalf("json integer state error = %v, want a string-label error", err)
 			}
 		})
+		t.Run(kind+"/yaml", func(t *testing.T) {
+			err := yaml.Unmarshal([]byte(`2`), mk())
+			if err == nil || !strings.Contains(err.Error(), "expected a string label") {
+				t.Fatalf("yaml integer state error = %v, want a string-label error", err)
+			}
+		})
+	}
+}
+
+// TestRealmDoc_StoredIntegerStateRejected decodes a document whose status
+// carries `state: 2`, as a stored or applied manifest would.
+func TestRealmDoc_StoredIntegerStateRejected(t *testing.T) {
+	var doc RealmDoc
+	err := yaml.Unmarshal(
+		[]byte("apiVersion: v1beta1\nkind: Realm\nmetadata:\n  name: default\nstatus:\n  state: 2\n"),
+		&doc,
+	)
+	if err == nil || !strings.Contains(err.Error(), "realm state: expected a string label") {
+		t.Fatalf("yaml.Unmarshal error = %v, want a realm-state string-label error", err)
+	}
+	err = json.Unmarshal([]byte(`{"metadata":{"name":"default"},"status":{"state":2}}`), &doc)
+	if err == nil || !strings.Contains(err.Error(), "realm state: expected a string label") {
+		t.Fatalf("json.Unmarshal error = %v, want a realm-state string-label error", err)
 	}
 }
 
@@ -227,9 +244,7 @@ func TestCellState_StringRoundTrip(t *testing.T) {
 			t.Errorf("round-trip cell %v -> %s -> %v", s, out, back)
 		}
 	}
-	// Degraded must marshal to its label, not a bare int — the new max ordinal
-	// is also the assignCellStateInt upper bound, so a regression there surfaces
-	// as a round-trip failure above.
+	// Degraded must marshal to its label, not a bare int.
 	if out, _ := json.Marshal(CellStateDegraded); string(out) != `"Degraded"` {
 		t.Errorf("CellStateDegraded marshalled to %s, want \"Degraded\"", out)
 	}
@@ -252,21 +267,5 @@ func TestContainerState_StringRoundTrip(t *testing.T) {
 		if back != s {
 			t.Errorf("round-trip container %v -> %s -> %v", s, out, back)
 		}
-	}
-}
-
-// TestCellState_BackCompat_LegacyIntJSON ensures a daemon reading old
-// metadata.json files (which serialized state as a raw int) still gets the
-// correct enum value back. Critical for in-place upgrades.
-func TestCellState_BackCompat_LegacyIntJSON(t *testing.T) {
-	legacy := []byte(
-		`{"name":"web","id":"abc","state":2,"restartCount":0,"restartTime":"0001-01-01T00:00:00Z","startTime":"0001-01-01T00:00:00Z","finishTime":"0001-01-01T00:00:00Z","exitCode":0,"exitSignal":""}`,
-	)
-	var status ContainerStatus
-	if err := json.Unmarshal(legacy, &status); err != nil {
-		t.Fatalf("Unmarshal legacy int form: %v", err)
-	}
-	if status.State != ContainerStateStopped {
-		t.Errorf("legacy state=2 parsed as %v, want ContainerStateStopped", status.State)
 	}
 }

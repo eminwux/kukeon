@@ -389,15 +389,10 @@ selected source revision before use.
 
 ### State stored before Sources were a kind
 
-A `TeamDefaults` with a `spec.defaults.sources` list and a Team whose entries
-carry `url`, both stored by an earlier release, keep reading: a listed default
-source reads as a stored Source when none of its name is, and a team entry with
-`url` as its own definition. The first command that writes either converts it:
-Sources are created, the document is rewritten in the new form, and a note says
-so — `converted N registered sources to Source documents`, plus a note for each
-source that was cloned anywhere but `/home/user/<name>`, naming the path and
-`spec.sources[].clonePath`. `kuke team init --upgrade` converts the defaults and
-the `kuke` team.
+A `TeamDefaults` with a `spec.defaults.sources` list or a Team whose entries
+carry `url`, both stored by an earlier release, are not read or converted: a
+stored `TeamDefaults` that lists sources is refused with an error naming
+`kuke create source`. Install afresh after `kuke uninstall`.
 
 This is a **flag day**: a `kuke` built before Sources became a kind cannot write
 a `Team` or `TeamDefaults` to a kukeond built after it, and the reverse. Upgrade
@@ -420,8 +415,7 @@ authoritative.
 
 Earlier releases kept teams in files under `~/.kuke` on the host — a teams file
 for the defaults and a drop-in directory with one file per team. Those files
-are no longer read. When either exists, `kuke team init`, `kuke create team` and `apply`
-print one note saying so; nothing is converted or imported. Run
+are no longer read or mentioned; nothing is converted or imported. Run
 `kuke team init` and create each team again with `kuke create team`, then
 delete the old files.
 

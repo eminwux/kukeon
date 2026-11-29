@@ -79,10 +79,8 @@ func (c *parentLifecycleClient) DeleteRealm(
 	if err != nil {
 		return kukeonv1.DeleteRealmResult{}, err
 	}
-	realm := doc
-	realm.Spec.RegistryCredentials = []v1beta1.RegistryCredentials{{ServerAddress: "r.example", Password: "hunter2"}}
 	return kukeonv1.DeleteRealmResult{
-		Realm: realm, Deleted: []string{"metadata"}, MetadataDeleted: true, CgroupDeleted: false,
+		Realm: doc, Deleted: []string{"metadata"}, MetadataDeleted: true, CgroupDeleted: false,
 	}, nil
 }
 
@@ -227,9 +225,6 @@ func TestParentLifecycleRoutesCallScopedDaemonMethods(t *testing.T) {
 			}
 			if body["action"] != wantAction || body["force"] != tc.want.force || body["cascade"] != tc.want.cascade {
 				t.Fatalf("response action/options=%v/%v/%v", body["action"], body["force"], body["cascade"])
-			}
-			if strings.Contains(w.Body.String(), "hunter2") {
-				t.Fatalf("response leaked registry password: %s", w.Body)
 			}
 			if tc.check != nil {
 				tc.check(t, body)

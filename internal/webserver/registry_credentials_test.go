@@ -87,8 +87,8 @@ func credentialRealm() v1beta1.RealmDoc {
 		Spec: v1beta1.RealmSpec{
 			Namespace: "dev.kukeon.io",
 			RegistryCredentials: []v1beta1.RegistryCredentials{
-				{Username: "bot", Password: storedToken, ServerAddress: "ghcr.io"},
-				{Username: "fallback", Password: storedToken + "-2"},
+				{ServerAddress: "ghcr.io", SecretRef: &v1beta1.ContainerSecretRef{Name: "old-ghcr", Realm: "dev"}},
+				{SecretRef: &v1beta1.ContainerSecretRef{Name: "fallback", Realm: "dev"}},
 			},
 		},
 		Status: v1beta1.RealmStatus{State: v1beta1.RealmStateReady},
@@ -135,7 +135,7 @@ func appliedCredentials(t *testing.T, raw []byte) []v1beta1.RegistryCredentials 
 	return doc.Spec.RegistryCredentials
 }
 
-func TestRealmResponsesRedactRegistryPasswords(t *testing.T) {
+func TestRealmResponsesShowRegistrySecretRefs(t *testing.T) {
 	for _, url := range []string{"/api/realms", "/api/realms/dev"} {
 		c := &credentialClient{realm: credentialRealm()}
 		w := serveCredential(t, c, http.MethodGet, url, "", nil)
@@ -143,15 +143,11 @@ func TestRealmResponsesRedactRegistryPasswords(t *testing.T) {
 			t.Fatalf("%s status=%d body=%s", url, w.Code, w.Body)
 		}
 		body := w.Body.String()
-		if strings.Contains(body, storedToken) {
-			t.Fatalf("%s leaked token: %s", url, body)
+		if strings.Contains(body, "password") {
+			t.Fatalf("%s carries a password field: %s", url, body)
 		}
-		if !strings.Contains(body, `"serverAddress":"ghcr.io"`) || !strings.Contains(body, `"username":"fallback"`) {
-			t.Fatalf("%s dropped server or username: %s", url, body)
-		}
-		// The client's document is not mutated by redaction.
-		if c.realm.Spec.RegistryCredentials[0].Password != storedToken {
-			t.Fatal("redaction mutated the source document")
+		if !strings.Contains(body, `"serverAddress":"ghcr.io"`) || !strings.Contains(body, `"name":"fallback"`) {
+			t.Fatalf("%s dropped server or secretRef: %s", url, body)
 		}
 	}
 }
@@ -191,16 +187,14 @@ func TestRegistryCredentialReplacesSameServerAndPreservesOthers(t *testing.T) {
 	if len(creds) != 2 {
 		t.Fatalf("applied=%v", creds)
 	}
-	// The inline entry of the server is replaced by the Secret-backed one;
-	// the other entry is carried forward untouched.
-	if creds[0].ServerAddress != "ghcr.io" || creds[0].Username != "" || creds[0].Password != "" ||
+	// The entry of the server is bound to the new Secret; the other entry is
+	// carried forward untouched.
+	if creds[0].ServerAddress != "ghcr.io" ||
 		creds[0].SecretRef == nil || creds[0].SecretRef.Name != "registry-ghcr-io" || creds[0].SecretRef.Realm != "dev" {
 		t.Fatalf("ghcr.io entry = %+v (secretRef %+v)", creds[0], creds[0].SecretRef)
 	}
-	if want := (v1beta1.RegistryCredentials{Username: "fallback", Password: storedToken + "-2"}); fmt.Sprint(
-		creds[1],
-	) != fmt.Sprint(want) {
-		t.Fatalf("other entry = %+v, want %+v", creds[1], want)
+	if creds[1].ServerAddress != "" || creds[1].SecretRef == nil || creds[1].SecretRef.Name != "fallback" {
+		t.Fatalf("other entry = %+v (secretRef %+v)", creds[1], creds[1].SecretRef)
 	}
 }
 
@@ -224,7 +218,7 @@ func TestRegistryCredentialAppendsAndUpsertsEmptyServerDefault(t *testing.T) {
 	}
 	creds := appliedCredentials(t, c.applied)
 	if len(creds) != 2 || creds[1].SecretRef == nil || creds[1].SecretRef.Name != "registry-default" ||
-		creds[0].Password != storedToken {
+		creds[0].SecretRef == nil || creds[0].SecretRef.Name != "old-ghcr" {
 		t.Fatalf("applied=%v", creds)
 	}
 	if len(c.secrets) != 1 || c.secrets[0].Spec.BasicAuth.Username != "default-user" {

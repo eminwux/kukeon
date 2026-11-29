@@ -223,7 +223,7 @@ func draftSources(
 	if err != nil {
 		return nil, err
 	}
-	all, _ := withLegacy(defaults, stored)
+	all := stored
 	name := team.Metadata.Name
 	out := []DraftSource{}
 	if project := team.Spec.ProjectSource; project != nil {

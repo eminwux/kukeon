@@ -72,7 +72,7 @@ func newTaskSetCommand(deps Deps, enable bool) *cobra.Command {
 			change := initialize.TaskChange{
 				Team: args[0], Task: args[1], Role: role, Harnesses: harnesses, Enable: enable, Schedule: schedule,
 			}
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}
@@ -130,7 +130,7 @@ func newTaskListCommand(deps Deps) *cobra.Command {
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: kukeconfig.CompleteTeamNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

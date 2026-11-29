@@ -384,7 +384,7 @@ func TestRoleConnectors(t *testing.T) {
 	fake := newFake()
 	team := roleTeam(&config.Needs{Secrets: []string{"gh-token"}})
 	team.Metadata.Name = "kuke"
-	storeLegacyTeam(t, fake, team)
+	storeRawTeam(t, fake, team)
 	labels := func(task string) map[string]string {
 		out := map[string]string{api.LabelTeam: "kuke", api.LabelRole: "majordomo"}
 		if task != "" {

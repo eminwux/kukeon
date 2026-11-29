@@ -231,11 +231,6 @@ const (
 	// and so the lock outlives the space directory DeleteSpace removes.
 	KukeonLockSubdir = "locks"
 
-	// KukeonLegacyHealthSubdir is the basename of the per-RunPath directory
-	// that held kukeond's health reports before they became a kind (issues
-	// #1509, #1619). Nothing reads or writes it: kukeond removes it at start.
-	KukeonLegacyHealthSubdir = "health"
-
 	// KukeondSocketShareSubdir is the basename of the directory, beside the
 	// kukeond socket, that holds a hard link to the live socket (issue #1483).
 	// Cells bind-mount this directory rather than the socket file: a file

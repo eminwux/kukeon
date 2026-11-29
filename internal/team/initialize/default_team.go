@@ -92,7 +92,7 @@ func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, 
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
 	var sources map[string]config.SourceSpec
-	if all, _ := withLegacy(defaults, storedSources); !hasSource(all, config.KukeonSourceName) {
+	if !hasSource(storedSources, config.KukeonSourceName) {
 		sources = map[string]config.SourceSpec{config.KukeonSourceName: config.KukeonSourceSpec()}
 	}
 	return run(ctx, opts.Options, request{

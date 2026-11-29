@@ -548,30 +548,6 @@ func TestStoreYAMLFileNames(t *testing.T) {
 	}
 }
 
-func TestRemoveLegacyStore(t *testing.T) {
-	runPath := t.TempDir()
-	legacy := filepath.Join(runPath, "health", "reports")
-	if err := os.MkdirAll(legacy, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(legacy, "old.json"),
-		[]byte(`{"schemaVersion":"kukeon.io/health/v1","id":"old"}`), 0o640); err != nil {
-		t.Fatal(err)
-	}
-	if err := health.RemoveLegacyStore(runPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(runPath, "health")); !os.IsNotExist(err) {
-		t.Fatalf("legacy directory still present: %v", err)
-	}
-	if err := health.RemoveLegacyStore(runPath); err != nil {
-		t.Fatalf("an absent legacy directory is not an error: %v", err)
-	}
-	if list, err := health.NewStore(runPath).List(); err != nil || len(list) != 0 {
-		t.Fatalf("an old report must not be read: %+v %v", list, err)
-	}
-}
-
 func TestStoreKeepsOnlyTheNewestReports(t *testing.T) {
 	store := health.NewStore(t.TempDir())
 	if health.DefaultKeep != 50 {

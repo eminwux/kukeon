@@ -77,6 +77,23 @@ func TestStoredDefaultsHoldNoSources(t *testing.T) {
 	}
 }
 
+// TestDecodeStoredDefaultsRejectsSources pins that decoding a stored
+// TeamDefaults that lists spec.defaults.sources fails with the error naming
+// the stored Source form; the same document without the list decodes.
+func TestDecodeStoredDefaultsRejectsSources(t *testing.T) {
+	const head = "apiVersion: v1beta1\nkind: TeamDefaults\nmetadata: {name: default, realm: default}\n" +
+		"spec:\n  defaults:\n    roles:\n      - {name: dev, source: agents, path: dev}\n"
+	if _, err := config.DecodeStoredDefaults(strings.NewReader(head)); err != nil {
+		t.Fatalf("stored form: %v", err)
+	}
+	listing := head + "    sources:\n      - {name: agents, url: github.com/eminwux/agents, branch: main}\n"
+	_, err := config.DecodeStoredDefaults(strings.NewReader(listing))
+	if err == nil || !strings.Contains(err.Error(), "spec.defaults.sources") ||
+		!strings.Contains(err.Error(), "kuke create source") {
+		t.Fatalf("err = %v, want the spec.defaults.sources rejection", err)
+	}
+}
+
 // TestTeamEntriesAreReferences is #1643 AC3: a stored Team's entries name
 // their Source; one with url or git is a definition, which only a
 // kuketeam.yaml may carry.

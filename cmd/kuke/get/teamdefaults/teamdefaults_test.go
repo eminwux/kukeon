@@ -94,16 +94,17 @@ func TestGetTeamDefaults(t *testing.T) {
 	}
 }
 
-// TestGetTeamDefaultsLegacy: a TeamDefaults stored before #1643, with its
-// sources list, still prints.
-func TestGetTeamDefaultsLegacy(t *testing.T) {
-	legacy := strings.Replace(defaultsDoc, "  defaults:\n", "  defaults:\n    sources:\n"+
+// TestGetTeamDefaultsRejectsSourcesList: a stored TeamDefaults that lists
+// spec.defaults.sources is refused with the error naming the stored Source
+// form, not printed.
+func TestGetTeamDefaultsRejectsSourcesList(t *testing.T) {
+	listing := strings.Replace(defaultsDoc, "  defaults:\n", "  defaults:\n    sources:\n"+
 		"      - {name: agents, url: https://github.com/eminwux/agents, tag: v2, clonePath: /home/user/agents}\n", 1)
-	out, err := run(t, &fakeClient{result: kukeonv1.GetTeamDefaultsResult{
-		Exists: true, Realm: "default", Document: []byte(legacy),
+	_, err := run(t, &fakeClient{result: kukeonv1.GetTeamDefaultsResult{
+		Exists: true, Realm: "default", Document: []byte(listing),
 	}})
-	if err != nil || !strings.Contains(out, "Default roles:     dev=agents:dev") {
-		t.Fatalf("out = %q, err = %v", out, err)
+	if err == nil || !strings.Contains(err.Error(), "spec.defaults.sources") {
+		t.Fatalf("err = %v, want the spec.defaults.sources rejection", err)
 	}
 }
 

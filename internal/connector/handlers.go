@@ -159,9 +159,8 @@ func RegistrySecret(realm, name, username, password string) v1beta1.SecretDoc {
 
 // UpsertRegistryCredential binds a registry server to the Secret holding its
 // credential on a Realm's spec.registryCredentials: the entry for the server
-// is replaced in place — which is how an inline username and password move
-// into a Secret — or appended when the Realm has none. The input slice is not
-// modified.
+// is replaced in place or appended when the Realm has none. The input slice is
+// not modified.
 func UpsertRegistryCredential(
 	existing []v1beta1.RegistryCredentials, server, realm, secretName string,
 ) []v1beta1.RegistryCredentials {
@@ -177,18 +176,4 @@ func UpsertRegistryCredential(
 		}
 	}
 	return append(out, entry)
-}
-
-// RedactRegistryPasswords returns the credentials with every inline password
-// removed, for output: a registry password is write-only (issue #1548). The
-// input slice is not modified.
-func RedactRegistryPasswords(creds []v1beta1.RegistryCredentials) []v1beta1.RegistryCredentials {
-	if len(creds) == 0 {
-		return creds
-	}
-	out := append([]v1beta1.RegistryCredentials(nil), creds...)
-	for i := range out {
-		out[i].Password = ""
-	}
-	return out
 }

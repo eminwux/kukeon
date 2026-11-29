@@ -51,7 +51,7 @@ func newDefaultsSetCommand(deps Deps) *cobra.Command {
 			if !cmd.Flags().Changed("harness") {
 				harnesses = nil
 			}
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

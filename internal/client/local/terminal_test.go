@@ -38,7 +38,7 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
-// gateRunner stubs the three runner calls the attach gates make. Every other
+// gateRunner stubs the two runner calls the attach gates make. Every other
 // runner method is left to the nil embedded interface, so a stray call
 // panics instead of passing silently.
 type gateRunner struct {
@@ -46,7 +46,6 @@ type gateRunner struct {
 
 	attachable bool
 	state      intmodel.ContainerState
-	reapplied  int
 }
 
 func (g *gateRunner) GetCell(cell intmodel.Cell) (intmodel.Cell, error) {
@@ -64,8 +63,6 @@ func (g *gateRunner) GetCell(cell intmodel.Cell) (intmodel.Cell, error) {
 func (g *gateRunner) GetContainerState(intmodel.Cell, string) (intmodel.ContainerState, error) {
 	return g.state, nil
 }
-
-func (g *gateRunner) ReapplyAttachableSocketPerms(intmodel.ContainerSpec) { g.reapplied++ }
 
 func newGateClient(t *testing.T, r *gateRunner) (*Client, string) {
 	t.Helper()
@@ -169,9 +166,6 @@ func TestConnectContainerTerminal_DialsSocket(t *testing.T) {
 	buf := make([]byte, 1)
 	if _, err = io.ReadFull(peer, buf); err != nil || buf[0] != 'x' {
 		t.Fatalf("peer read %q, %v; want x", buf, err)
-	}
-	if r.reapplied != 1 {
-		t.Errorf("ReapplyAttachableSocketPerms calls = %d, want 1", r.reapplied)
 	}
 }
 

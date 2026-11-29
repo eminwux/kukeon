@@ -75,7 +75,7 @@ func newConnectorSetCommand(deps Deps, enable bool) *cobra.Command {
 			if enable && cmd.Flags().Changed("identity") {
 				change.Identity = &identity
 			}
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}
@@ -135,7 +135,7 @@ func newConnectorListCommand(deps Deps) *cobra.Command {
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: kukeconfig.CompleteTeamNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

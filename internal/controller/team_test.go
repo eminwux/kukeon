@@ -29,7 +29,7 @@ import (
 )
 
 const alphaTeamDoc = "apiVersion: v1beta1\nkind: Team\nmetadata:\n  name: alpha\n  realm: default\n" +
-	"spec:\n  projectSource:\n    name: project\n    url: https://example.test/alpha\n    branch: main\n" +
+	"spec:\n  projectSource:\n    name: project\n    branch: main\n" +
 	"  roles:\n    - {name: dev, source: project, path: roles/dev}\n"
 
 // deleteTeamFixture is alpha and beta, each with one Config; alpha's
@@ -51,6 +51,13 @@ func deleteTeamFixture(t *testing.T) (*teamStore, *teamStoreFake, *fakeRunner) {
 	teams.teams["default/alpha"] = intmodel.Team{
 		Metadata: intmodel.TeamMetadata{Name: "alpha", Realm: "default"}, Document: []byte(alphaTeamDoc),
 	}
+	storeRaw(
+		teams,
+		"Source",
+		"alpha",
+		"apiVersion: v1beta1\nkind: Source\nmetadata:\n  name: alpha\n  realm: default\n"+
+			"spec:\n  url: https://example.test/alpha\n  branch: main\n",
+	)
 	cell := func(name, config string, state intmodel.CellState) intmodel.Cell {
 		c := intmodel.Cell{}
 		c.Metadata.Name = name

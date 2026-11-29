@@ -325,19 +325,6 @@ func WithSecretsStagingDir(dir string) BuildOption {
 	}
 }
 
-// specHasMount reports whether the OCI spec mounts anything at destination.
-func specHasMount(s *oci.Spec, destination string) bool {
-	if s == nil {
-		return false
-	}
-	for i := range s.Mounts {
-		if s.Mounts[i].Destination == destination {
-			return true
-		}
-	}
-	return false
-}
-
 // specHasMemoryLimit reports whether the spec already declares a positive
 // per-container memory limit. Used by BuildContainerSpec /
 // BuildRootContainerSpec to decide whether a daemon-default cap applies.
@@ -606,14 +593,6 @@ func kukeonContainerEnv(spec intmodel.ContainerSpec) []string {
 	return mergeContainerEnv(spec, gitConfigEnv(spec))
 }
 
-// legacyGitContainerEnv is kukeonContainerEnv for a container created before
-// #1472: its OCI spec has no /.kukeon/git mount, so the git identity is
-// rendered as the GIT_AUTHOR_* / GIT_COMMITTER_* / GIT_CONFIG_* block it was
-// created with rather than pointing git at a config file it cannot see.
-func legacyGitContainerEnv(spec intmodel.ContainerSpec) []string {
-	return mergeContainerEnv(spec, gitEnv(spec.Git))
-}
-
 // gitConfigEnv points git's system scope at the staged cell-global gitconfig
 // when the container declares any git config (issue #1472).
 func gitConfigEnv(spec intmodel.ContainerSpec) []string {
@@ -669,66 +648,6 @@ func kukeonDefaultEnv(spec intmodel.ContainerSpec) []string {
 			continue
 		}
 		out = append(out, p.key+"="+p.value)
-	}
-	return out
-}
-
-// gitEnv expands a container's git identity/signing block into the
-// GIT_AUTHOR_* / GIT_COMMITTER_* / GIT_CONFIG_* env-var block git reads
-// natively. It is the pre-#1472 rendering, kept only for containers created
-// before the staged gitconfig existed (see legacyGitContainerEnv): new
-// containers get the same settings from the gitconfig file, where a repo's
-// local config can override them. Returns nil when git is unset. The
-// GIT_CONFIG_* signing pairs are emitted in the canonical order —
-// user.signingkey, gpg.format, commit.gpgsign, tag.gpgsign,
-// gpg.ssh.allowedSignersFile — with GIT_CONFIG_COUNT tracking the live pair
-// count. Issue #618.
-func gitEnv(git *intmodel.ContainerGit) []string {
-	if git == nil {
-		return nil
-	}
-	var out []string
-	if git.Author != nil {
-		out = append(out,
-			"GIT_AUTHOR_NAME="+git.Author.Name,
-			"GIT_AUTHOR_EMAIL="+git.Author.Email,
-		)
-	}
-	if git.Committer != nil {
-		out = append(out,
-			"GIT_COMMITTER_NAME="+git.Committer.Name,
-			"GIT_COMMITTER_EMAIL="+git.Committer.Email,
-		)
-	}
-
-	type configPair struct{ key, value string }
-	var pairs []configPair
-	if git.SigningKey != "" {
-		pairs = append(pairs,
-			configPair{"user.signingkey", git.SigningKey},
-			configPair{"gpg.format", "ssh"},
-		)
-	}
-	for _, s := range git.Sign {
-		switch s {
-		case intmodel.GitSignCommits:
-			pairs = append(pairs, configPair{"commit.gpgsign", "true"})
-		case intmodel.GitSignTags:
-			pairs = append(pairs, configPair{"tag.gpgsign", "true"})
-		}
-	}
-	if git.AllowedSigners != "" {
-		pairs = append(pairs, configPair{"gpg.ssh.allowedSignersFile", git.AllowedSigners})
-	}
-	if len(pairs) > 0 {
-		out = append(out, "GIT_CONFIG_COUNT="+strconv.Itoa(len(pairs)))
-		for i, p := range pairs {
-			n := strconv.Itoa(i)
-			out = append(out,
-				"GIT_CONFIG_KEY_"+n+"="+p.key,
-				"GIT_CONFIG_VALUE_"+n+"="+p.value,
-			)
-		}
 	}
 	return out
 }
@@ -1114,11 +1033,7 @@ func WithFreshProcessEnv(spec intmodel.ContainerSpec, runPath string) oci.SpecOp
 				return err
 			}
 		}
-		env := kukeonContainerEnv(envSpec)
-		if gitcred.Needed(envSpec) && !specHasMount(s, gitplan.MountPath) {
-			env = legacyGitContainerEnv(envSpec)
-		}
-		if err = oci.WithEnv(env)(ctx, client, c, fresh); err != nil {
+		if err = oci.WithEnv(kukeonContainerEnv(envSpec))(ctx, client, c, fresh); err != nil {
 			return err
 		}
 		s.Process.Env = fresh.Process.Env

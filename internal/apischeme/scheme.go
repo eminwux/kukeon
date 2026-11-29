@@ -55,8 +55,6 @@ func ConvertRealmDocToInternal(in ext.RealmDoc) (intmodel.Realm, error) {
 		registryCreds := make([]intmodel.RegistryCredentials, len(in.Spec.RegistryCredentials))
 		for i, cred := range in.Spec.RegistryCredentials {
 			registryCreds[i] = intmodel.RegistryCredentials{
-				Username:      cred.Username,
-				Password:      cred.Password,
 				ServerAddress: cred.ServerAddress,
 				SecretRef:     secretRefToInternal(cred.SecretRef),
 			}
@@ -103,8 +101,6 @@ func BuildRealmExternalFromInternal(in intmodel.Realm, apiVersion ext.Version) (
 		registryCreds := make([]ext.RegistryCredentials, len(in.Spec.RegistryCredentials))
 		for i, cred := range in.Spec.RegistryCredentials {
 			registryCreds[i] = ext.RegistryCredentials{
-				Username:      cred.Username,
-				Password:      cred.Password,
 				ServerAddress: cred.ServerAddress,
 				SecretRef:     secretRefToExternal(cred.SecretRef),
 			}

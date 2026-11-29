@@ -42,19 +42,14 @@ func DecodeDefaults(r io.Reader) (*TeamDefaults, error) {
 
 // DecodeStoredDefaults decodes a TeamDefaults as kukeond stores it (#1643):
 // its default roles and harnesses name stored Sources, which it does not
-// list, so their sources are not checked here but at composition. A
-// document written before #1643 still lists its sources and is validated as
-// it was then, so it keeps reading until a write converts it.
+// list, so their sources are not checked here but at composition. A document
+// that lists spec.defaults.sources is rejected (ValidateStoredDefaults).
 func DecodeStoredDefaults(r io.Reader) (*TeamDefaults, error) {
 	var cfg TeamDefaults
 	if err := decodeDocument(r, &cfg); err != nil {
 		return nil, err
 	}
-	validate := ValidateStoredDefaults
-	if cfg.Spec.Defaults.Sources != nil {
-		validate = Validate
-	}
-	if err := validate(&cfg); err != nil {
+	if err := ValidateStoredDefaults(&cfg); err != nil {
 		return nil, err
 	}
 	return &cfg, nil

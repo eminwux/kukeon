@@ -310,35 +310,25 @@ func TestRegistryHandler(t *testing.T) {
 		t.Fatalf("registry secret = %+v", secret)
 	}
 
-	inline := []v1beta1.RegistryCredentials{
-		{ServerAddress: "ghcr.io", Username: "old", Password: "old-password"},
-		{ServerAddress: "docker.io", Username: "hub", Password: "hub-password"},
+	existing := []v1beta1.RegistryCredentials{
+		{ServerAddress: "ghcr.io", SecretRef: &v1beta1.ContainerSecretRef{Name: "old", Realm: "ops"}},
+		{ServerAddress: "docker.io", SecretRef: &v1beta1.ContainerSecretRef{Name: "registry-docker-io", Realm: "ops"}},
 	}
-	before := append([]v1beta1.RegistryCredentials(nil), inline...)
-	// An existing entry is replaced in place: the inline pair moves into a Secret.
-	got := connector.UpsertRegistryCredential(inline, "ghcr.io", "ops", "registry-ghcr-io")
+	before := append([]v1beta1.RegistryCredentials(nil), existing...)
+	// An existing entry for the server is replaced in place.
+	got := connector.UpsertRegistryCredential(existing, "ghcr.io", "ops", "registry-ghcr-io")
 	ref := &v1beta1.ContainerSecretRef{Name: "registry-ghcr-io", Realm: "ops"}
 	if len(got) != 2 ||
 		!reflect.DeepEqual(got[0], v1beta1.RegistryCredentials{ServerAddress: "ghcr.io", SecretRef: ref}) ||
-		!reflect.DeepEqual(got[1], inline[1]) {
+		!reflect.DeepEqual(got[1], existing[1]) {
 		t.Fatalf("upsert = %+v", got)
 	}
-	got = connector.UpsertRegistryCredential(inline, "quay.io", "ops", "registry-quay-io")
+	got = connector.UpsertRegistryCredential(existing, "quay.io", "ops", "registry-quay-io")
 	if len(got) != 3 || got[2].ServerAddress != "quay.io" || got[2].SecretRef.Name != "registry-quay-io" {
 		t.Fatalf("append = %+v", got)
 	}
-
-	redacted := connector.RedactRegistryPasswords(inline)
-	for i, cred := range redacted {
-		if cred.Password != "" || cred.Username != inline[i].Username || cred.ServerAddress != inline[i].ServerAddress {
-			t.Fatalf("redacted[%d] = %+v", i, cred)
-		}
-	}
-	if !reflect.DeepEqual(inline, before) {
-		t.Fatalf("the input was modified: %+v", inline)
-	}
-	if connector.RedactRegistryPasswords(nil) != nil {
-		t.Fatal("no credentials stay nil")
+	if !reflect.DeepEqual(existing, before) {
+		t.Fatalf("the input was modified: %+v", existing)
 	}
 }
 

@@ -317,12 +317,8 @@ Connectors, parameters and secret bindings are set by applying a whole
 Every command that changes the `TeamDefaults` — `defaults set` and
 `kuke apply -f` of a `TeamDefaults` — prints the stored teams that inherit from
 it and the command that recomposes each, because a defaults change recomposes
-nothing by itself. A `TeamDefaults` stored before Sources were a kind, with a
-`spec.defaults.sources` list, is converted by the first command that writes
-it: each listed source is stored as a Source, the list is cleared, and a note
-says so (`converted 2 registered sources to Source documents`; a source cloned
-anywhere but `/home/user/<name>` adds a note naming the path and
-`spec.sources[].clonePath`, since a Source has no clone path):
+nothing by itself. A stored `TeamDefaults` with a `spec.defaults.sources` list
+is refused with an error naming `kuke create source`, and nothing is written:
 
 ```
 Defaults updated.

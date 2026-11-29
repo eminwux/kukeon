@@ -182,7 +182,8 @@ author-only identity.
 
 The credential a Realm pulls private images with: a `basic-auth` Secret in the
 Realm, bound to a registry server by a `spec.registryCredentials[]` entry's
-`secretRef`. It is a Realm concern and never appears on a Config. See
+`secretRef` — the only form an entry takes; it never carries a username or
+password. It is a Realm concern and never appears on a Config. See
 [Private registry](../guides/private-registry.md).
 
 ## Identities

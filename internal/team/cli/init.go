@@ -61,7 +61,7 @@ func newInitCommand(deps Deps) *cobra.Command {
 					"--upgrade re-pins the stored Source kukeon, --force replaces the team, " +
 					"--reapply recomposes it at its stored revision")
 			}
-			s, err := conn.open(cmd, deps, true)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

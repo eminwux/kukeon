@@ -282,7 +282,7 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 		configName: configName,
 		desired:    desired,
 		diff:       apply.DiffCell(desired, cell),
-		drift:      renderProvenanceDrift(desired, cell, legacyConfigRevision(cfg)),
+		drift:      renderProvenanceDrift(desired, cell),
 		imageDrift: len(imageDigestDrift(desired, cell)) > 0,
 	}, true
 }

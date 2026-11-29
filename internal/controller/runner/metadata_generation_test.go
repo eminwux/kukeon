@@ -34,6 +34,12 @@ import (
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
 
+// registryRef is the Secret the registry entries of these tests name: every
+// entry names one (issue #1741).
+func registryRef() *intmodel.ContainerSecretRef {
+	return &intmodel.ContainerSecretRef{Name: "registry"}
+}
+
 func newGenerationTestExec(t *testing.T, runPath string) *Exec {
 	t.Helper()
 	return &Exec{
@@ -86,7 +92,7 @@ func TestUpdateRealmMetadataBumpsGenerationOnSpecChange(t *testing.T) {
 	// Spec change: append a registry credential → generation bumps to 2.
 	specChange := readRealmGeneration(t, r, "r-gen")
 	specChange.Spec.RegistryCredentials = append(specChange.Spec.RegistryCredentials,
-		intmodel.RegistryCredentials{ServerAddress: "registry.example.com"})
+		intmodel.RegistryCredentials{ServerAddress: "registry.example.com", SecretRef: registryRef()})
 	if err := r.UpdateRealmMetadata(specChange); err != nil {
 		t.Fatalf("spec-change UpdateRealmMetadata: %v", err)
 	}
@@ -116,14 +122,14 @@ func TestUpdateRealmMetadataStaleTokenRejected(t *testing.T) {
 
 	// A lands a spec change first, advancing the on-disk generation to 2.
 	writerA.Spec.RegistryCredentials = append(writerA.Spec.RegistryCredentials,
-		intmodel.RegistryCredentials{ServerAddress: "reg-a"})
+		intmodel.RegistryCredentials{ServerAddress: "reg-a", SecretRef: registryRef()})
 	if err := r.UpdateRealmMetadata(writerA); err != nil {
 		t.Fatalf("writer A UpdateRealmMetadata: %v", err)
 	}
 
 	// B writes against its now-stale generation-1 token and is rejected.
 	writerB.Spec.RegistryCredentials = append(writerB.Spec.RegistryCredentials,
-		intmodel.RegistryCredentials{ServerAddress: "reg-b"})
+		intmodel.RegistryCredentials{ServerAddress: "reg-b", SecretRef: registryRef()})
 	err := r.UpdateRealmMetadata(writerB)
 	if !errors.Is(err, errdefs.ErrStaleResource) {
 		t.Fatalf("stale writer B error = %v, want ErrStaleResource", err)
@@ -161,7 +167,7 @@ func TestUpdateRealmMetadataConcurrentWritesConverge(t *testing.T) {
 			for {
 				got := readRealmGeneration(t, r, "r-converge")
 				got.Spec.RegistryCredentials = append(got.Spec.RegistryCredentials,
-					intmodel.RegistryCredentials{ServerAddress: fmt.Sprintf("reg-%d", i)})
+					intmodel.RegistryCredentials{ServerAddress: fmt.Sprintf("reg-%d", i), SecretRef: registryRef()})
 				err := r.UpdateRealmMetadata(got)
 				if err == nil {
 					return
@@ -209,7 +215,7 @@ func TestPersistRealmStatusGuardedSkipsWhenBehind(t *testing.T) {
 	// A concurrent spec writer advances the realm to generation 2.
 	specWrite := readRealmGeneration(t, r, "r-guard")
 	specWrite.Spec.RegistryCredentials = append(specWrite.Spec.RegistryCredentials,
-		intmodel.RegistryCredentials{ServerAddress: "reg-a"})
+		intmodel.RegistryCredentials{ServerAddress: "reg-a", SecretRef: registryRef()})
 	if err := r.UpdateRealmMetadata(specWrite); err != nil {
 		t.Fatalf("concurrent spec UpdateRealmMetadata: %v", err)
 	}

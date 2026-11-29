@@ -806,14 +806,6 @@ func configRevision(cfgDoc v1beta1.CellConfigDoc) string {
 	return hashJSON(cfgDoc)
 }
 
-// legacyConfigRevision is the config revision cells rendered before issue
-// #1569 carry: a content hash of the stored document bytes, schedule
-// included. The OutOfSync comparison accepts it as "unchanged" while it still
-// matches the current document, so upgrading never flaps a cell.
-func legacyConfigRevision(cfg intmodel.CellConfig) string {
-	return shortHash(cfg.Document)
-}
-
 // blueprintRevision formats a blueprint render revision.
 func blueprintRevision(name string, document []byte) string {
 	return name + "@" + shortHash(document)

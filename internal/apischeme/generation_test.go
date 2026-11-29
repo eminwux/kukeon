@@ -88,7 +88,7 @@ metadata:
 spec:
   namespace: realm0
 status:
-  state: 2
+  state: Ready
 `
 	var doc ext.RealmDoc
 	if err := yaml.Unmarshal([]byte(legacy), &doc); err != nil {

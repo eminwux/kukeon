@@ -187,8 +187,7 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 	}
 	// The stored shape is settled first, so a name clash (AC6) fails before
 	// anything is fetched or written.
-	all, _ := withLegacy(req.defaults, stored)
-	normalized, defined, sourceNotes, err := normalize(team, all)
+	normalized, defined, sourceNotes, err := normalize(team, stored)
 	if err != nil {
 		return nil, err
 	}

@@ -121,8 +121,6 @@ type fakeRunner struct {
 	UpdateCellMetadataFn      func(cell intmodel.Cell) error
 	PatchCellMetadataFn       func(cell intmodel.Cell, mutate func(fresh *intmodel.Cell) bool) error
 
-	ReapplyAttachableSocketPermsFn func(spec intmodel.ContainerSpec)
-
 	// Container methods
 	ListContainersFn    func(realmName, spaceName, stackName, cellName string) ([]intmodel.ContainerSpec, error)
 	CreateContainerFn   func(cell intmodel.Cell, container intmodel.ContainerSpec) (intmodel.Cell, error)
@@ -661,12 +659,6 @@ func (f *fakeRunner) PatchCellMetadata(cell intmodel.Cell, mutate func(fresh *in
 		return f.PatchCellMetadataFn(cell, mutate)
 	}
 	return errors.New("unexpected call to PatchCellMetadata")
-}
-
-func (f *fakeRunner) ReapplyAttachableSocketPerms(spec intmodel.ContainerSpec) {
-	if f.ReapplyAttachableSocketPermsFn != nil {
-		f.ReapplyAttachableSocketPermsFn(spec)
-	}
 }
 
 // Container methods

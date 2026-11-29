@@ -152,13 +152,13 @@ func initKuke(ctx context.Context, opts InitOptions) (Outcome, error) {
 		}
 	}
 	// The kukeon Source the kuke team reads is stored with it, unless one
-	// is stored (or a legacy TeamDefaults still lists it).
+	// is stored.
 	stored, err := Sources(ctx, opts.Client)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
 	var sources map[string]config.SourceSpec
-	if all, _ := withLegacy(defaults, stored); !hasSource(all, config.KukeonSourceName) {
+	if !hasSource(stored, config.KukeonSourceName) {
 		sources = map[string]config.SourceSpec{config.KukeonSourceName: config.KukeonSourceSpec()}
 	}
 	return run(ctx, opts.Options, request{

@@ -299,41 +299,28 @@ func TestApplyDefaults(t *testing.T) {
 	}
 }
 
-// TestDefaultsSetConvertsLegacySources is AC13: a TeamDefaults written before
-// #1643 keeps reading, and the first write converts it: its sources become
-// Sources in the same apply, the list is cleared and a note says so.
-func TestDefaultsSetConvertsLegacySources(t *testing.T) {
+// TestDefaultsSetRejectsStoredSourcesList pins that a stored TeamDefaults
+// listing spec.defaults.sources is refused with an error naming the stored
+// Source form, and that nothing is written.
+func TestDefaultsSetRejectsStoredSourcesList(t *testing.T) {
 	f := newFake()
 	opts := Options{Client: f}
-	legacy := config.EmptyDefaults(config.DefaultRealm)
-	legacy.Spec.Defaults = config.Defaults{
+	listing := config.EmptyDefaults(config.DefaultRealm)
+	listing.Spec.Defaults = config.Defaults{
 		Sources: []config.Source{
 			config.KukeonSource(),
-			{Name: "agents", URL: "git@github.com:eminwux/agents", Branch: "main", ClonePath: "/opt/agents"},
+			{Name: "agents", URL: "git@github.com:eminwux/agents", Branch: "main"},
 		},
 		Roles:     []config.Role{{Name: "dev", Source: "agents", Path: "dev"}},
 		Harnesses: config.MajordomoHarnesses(),
 	}
-	storeLegacyDefaults(t, f, legacy)
-	change, err := SetDefaults(t.Context(), opts, nil, []string{"codex"})
-	if err != nil {
-		t.Fatal(err)
+	storeRawDefaults(t, f, listing)
+	_, err := SetDefaults(t.Context(), opts, nil, []string{"codex"})
+	if err == nil || !strings.Contains(err.Error(), "spec.defaults.sources") ||
+		!strings.Contains(err.Error(), "kuke create source") {
+		t.Fatalf("err = %v, want the spec.defaults.sources rejection", err)
 	}
-	if !slices.Equal(f.writes, []string{"apply"}) {
-		t.Fatalf("writes = %v, want one plain apply", f.writes)
-	}
-	if got := storedDefaults(t, f).Spec.Defaults; got.Sources != nil || len(got.Harnesses) != 1 ||
-		len(got.Roles) != 1 {
-		t.Fatalf("defaults = %+v", got)
-	}
-	if got := storedSource(t, f, "agents"); got.URL != "git@github.com:eminwux/agents" || got.Branch != "main" {
-		t.Fatalf("agents Source = %+v", got)
-	}
-	if got := storedSource(t, f, config.KukeonSourceName); got.URL != config.KukeonSourceURL {
-		t.Fatalf("kukeon Source = %+v", got)
-	}
-	if !hasNote(change.Notes, "converted 2 registered sources to Source documents") ||
-		!hasNote(change.Notes, "/opt/agents") || !hasNote(change.Notes, "spec.sources[].clonePath") {
-		t.Fatalf("notes = %v", change.Notes)
+	if len(f.writes) != 0 {
+		t.Fatalf("writes = %v, want none", f.writes)
 	}
 }

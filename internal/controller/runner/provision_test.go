@@ -145,6 +145,7 @@ func TestEnsureSpaceCNIConfig_LeavesMatchingConflistAlone(t *testing.T) {
 	const spaceName = "kukeon"
 	correctBridge := cni.SafeBridgeName(realmName + "_" + spaceName)
 	confPath := writeStaleConflist(t, runPath, realmName, spaceName, correctBridge)
+	recordSubnet(t, runPath, realmName, spaceName, "10.22.0.0/16")
 
 	before, err := os.ReadFile(confPath)
 	if err != nil {
@@ -176,6 +177,7 @@ func TestEnsureSpaceCNIConfig_ForceRegenerateCNIOverwrites(t *testing.T) {
 	const spaceName = "kukeon"
 	correctBridge := cni.SafeBridgeName(realmName + "_" + spaceName)
 	confPath := writeStaleConflist(t, runPath, realmName, spaceName, correctBridge)
+	recordSubnet(t, runPath, realmName, spaceName, "10.22.0.0/16")
 
 	before, err := os.ReadFile(confPath)
 	if err != nil {
@@ -343,63 +345,154 @@ func TestRunnerSubnetAlloc_ReleasedSubnetIsReusedByNextCreate(t *testing.T) {
 	}
 }
 
-// TestEnsureSpaceCNIConfig_PreservesLegacySharedSubnet covers #131's
-// deliberate deferral: spaces with a pre-allocator conflist on the shared
-// 10.88.0.0/16 (no per-space network.json) must keep that subnet through
-// idempotent re-runs. Migrating those spaces is the architectural fork
-// carved off into #133, not part of phase 2.
-func TestEnsureSpaceCNIConfig_PreservesLegacySharedSubnet(t *testing.T) {
+// recordSubnet writes the space's allocator state file naming subnet, as
+// Allocate would have.
+func recordSubnet(t *testing.T, runPath, realmName, spaceName, subnet string) {
+	t.Helper()
+	path := fs.SpaceSubnetStatePath(runPath, realmName, spaceName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatalf("mkdir subnet state parent: %v", err)
+	}
+	data := `{"version":"` + cni.SubnetStateVersion + `","subnetCIDR":"` + subnet + `"}`
+	if err := os.WriteFile(path, []byte(data), 0o640); err != nil {
+		t.Fatalf("write subnet state: %v", err)
+	}
+}
+
+// writeConflistWithSubnet writes a current-shape conflist for the space that
+// names subnet, without recording it with the allocator: the state a space
+// is in after losing its _network.json.
+func writeConflistWithSubnet(t *testing.T, runPath, realmName, spaceName, subnet string) string {
+	t.Helper()
+	confPath, err := fs.SpaceNetworkConfigPath(runPath, realmName, spaceName)
+	if err != nil {
+		t.Fatalf("SpaceNetworkConfigPath: %v", err)
+	}
+	if mkErr := os.MkdirAll(filepath.Dir(confPath), 0o750); mkErr != nil {
+		t.Fatalf("mkdir conflist parent: %v", mkErr)
+	}
+	if wErr := cni.WriteSpaceNetworkConfig(confPath, realmName+"_"+spaceName, subnet); wErr != nil {
+		t.Fatalf("WriteSpaceNetworkConfig: %v", wErr)
+	}
+	return confPath
+}
+
+// TestEnsureSpaceCNIConfig_MissingSubnetStateNeverShares covers a space whose
+// _network.json is missing while its conflist still names a subnet. The
+// allocator doesn't know that subnet is in use, so the runner allocates the
+// space a subnet, records it and rewrites the conflist with it: whichever
+// order the spaces are ensured in, no two of them end up on one subnet.
+func TestEnsureSpaceCNIConfig_MissingSubnetStateNeverShares(t *testing.T) {
+	const realmName = "default"
+	const lowest = "10.88.0.0/24"
+
+	for _, tc := range []struct {
+		name       string
+		otherFirst bool
+		wantSubnet string
+	}{
+		// Another space already holds the conflist's subnet: the space with
+		// the missing state file moves to a free one.
+		{name: "subnet taken by another space", otherFirst: true, wantSubnet: "10.88.1.0/24"},
+		// The conflist's subnet is free: the allocator hands out that same
+		// lowest free chunk and records it, so the next space can't get it.
+		{name: "subnet free", otherFirst: false, wantSubnet: lowest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runPath := t.TempDir()
+			r := newProvisionTestExec(t, runPath, false)
+			mgr, err := cni.NewManager(r.cniConf.CniBinDir, r.cniConf.CniConfigDir, r.cniConf.CniCacheDir)
+			if err != nil {
+				t.Fatalf("cni.NewManager: %v", err)
+			}
+			createOther := func() string {
+				t.Helper()
+				confPath, ccErr := r.createSpaceCNIConfig(intmodel.Space{
+					Metadata: intmodel.SpaceMetadata{Name: "other"},
+					Spec:     intmodel.SpaceSpec{RealmName: realmName},
+				})
+				if ccErr != nil {
+					t.Fatalf("createSpaceCNIConfig other: %v", ccErr)
+				}
+				subnet, rsErr := mgr.ReadSubnetCIDR(confPath)
+				if rsErr != nil {
+					t.Fatalf("ReadSubnetCIDR other: %v", rsErr)
+				}
+				return subnet
+			}
+
+			var other string
+			if tc.otherFirst {
+				other = createOther()
+				if other != lowest {
+					t.Fatalf("other space subnet = %q, want %q", other, lowest)
+				}
+			}
+			confPath := writeConflistWithSubnet(t, runPath, realmName, "alpha", lowest)
+
+			if _, err = r.ensureSpaceCNIConfig(intmodel.Space{
+				Metadata: intmodel.SpaceMetadata{Name: "alpha"},
+				Spec:     intmodel.SpaceSpec{RealmName: realmName},
+			}); err != nil {
+				t.Fatalf("ensureSpaceCNIConfig: %v", err)
+			}
+			if !tc.otherFirst {
+				other = createOther()
+			}
+
+			got, err := mgr.ReadSubnetCIDR(confPath)
+			if err != nil {
+				t.Fatalf("ReadSubnetCIDR: %v", err)
+			}
+			if got != tc.wantSubnet {
+				t.Errorf("alpha conflist subnet = %q, want %q", got, tc.wantSubnet)
+			}
+			if got == other {
+				t.Errorf("alpha and other share subnet %q", got)
+			}
+			recorded, err := r.subnetAllocator.LoadAssigned(realmName, "alpha")
+			if err != nil {
+				t.Fatalf("LoadAssigned: %v", err)
+			}
+			if recorded != got {
+				t.Errorf("recorded subnet = %q, conflist subnet = %q (must match)", recorded, got)
+			}
+		})
+	}
+}
+
+// TestEnsureSpaceCNIConfig_RewritesConflistOffRecordedSubnet covers a conflist
+// that names a subnet other than the one recorded for the space: the
+// recorded subnet wins and the conflist is rewritten with it.
+func TestEnsureSpaceCNIConfig_RewritesConflistOffRecordedSubnet(t *testing.T) {
 	runPath := t.TempDir()
 	r := newProvisionTestExec(t, runPath, false)
 
-	// Names short enough that SafeBridgeName is a no-op so the bridge
-	// already matches; the only reason to regenerate would be the
-	// ForceRegenerateCNI flag, which this test does not set.
 	const realmName = "default"
 	const spaceName = "alpha"
-	correctBridge := cni.SafeBridgeName(realmName + "_" + spaceName)
-	confPath := writeStaleConflist(t, runPath, realmName, spaceName, correctBridge)
+	confPath := writeConflistWithSubnet(t, runPath, realmName, spaceName, "10.88.7.0/24")
+	recordSubnet(t, runPath, realmName, spaceName, "10.88.3.0/24")
 
-	space := intmodel.Space{
+	if _, err := r.ensureSpaceCNIConfig(intmodel.Space{
 		Metadata: intmodel.SpaceMetadata{Name: spaceName},
 		Spec:     intmodel.SpaceSpec{RealmName: realmName},
-	}
-	if _, err := r.ensureSpaceCNIConfig(space); err != nil {
+	}); err != nil {
 		t.Fatalf("ensureSpaceCNIConfig: %v", err)
 	}
-
 	mgr, err := cni.NewManager(r.cniConf.CniBinDir, r.cniConf.CniConfigDir, r.cniConf.CniCacheDir)
 	if err != nil {
 		t.Fatalf("cni.NewManager: %v", err)
 	}
-	subnet, err := mgr.ReadSubnetCIDR(confPath)
-	if err != nil {
-		t.Fatalf("ReadSubnetCIDR: %v", err)
-	}
-	// writeStaleConflist hard-codes 10.22.0.0/16 — preserved verbatim
-	// proves the legacy path did not migrate the space.
-	if subnet != "10.22.0.0/16" {
-		t.Errorf("legacy subnet was migrated unexpectedly: got %q, want %q", subnet, "10.22.0.0/16")
-	}
-
-	// And no per-space allocator state should have been written, so a
-	// future #133 migrator can identify legacy spaces by absence of
-	// network.json.
-	alloc := cni.NewDefaultSubnetAllocator(runPath)
-	got, lerr := alloc.LoadAssigned(realmName, spaceName)
-	if lerr != nil {
-		t.Fatalf("LoadAssigned: %v", lerr)
-	}
-	if got != "" {
-		t.Errorf("legacy preservation wrote allocator state: got %q, want \"\"", got)
+	if got, _ := mgr.ReadSubnetCIDR(confPath); got != "10.88.3.0/24" {
+		t.Errorf("conflist subnet = %q, want the recorded 10.88.3.0/24", got)
 	}
 }
 
-// TestEnsureSpaceCNIConfig_ForceRegenerateUsesAllocatorWhenLegacyMissing
-// covers the recovery path: a force-regenerate request against a space
-// whose conflist is unreadable (pretend deleted) and whose network.json
-// is also absent must mint a fresh per-space subnet rather than crashing.
-func TestEnsureSpaceCNIConfig_ForceRegenerateUsesAllocatorWhenLegacyMissing(t *testing.T) {
+// TestEnsureSpaceCNIConfig_ForceRegenerateAllocatesWhenNothingOnDisk covers
+// the recovery path: a force-regenerate request against a space whose
+// conflist and network.json are both absent must mint a fresh per-space
+// subnet rather than crashing.
+func TestEnsureSpaceCNIConfig_ForceRegenerateAllocatesWhenNothingOnDisk(t *testing.T) {
 	runPath := t.TempDir()
 	r := newProvisionTestExec(t, runPath, true)
 
@@ -426,7 +519,7 @@ func TestEnsureSpaceCNIConfig_ForceRegenerateUsesAllocatorWhenLegacyMissing(t *t
 	if err != nil {
 		t.Fatalf("ReadSubnetCIDR: %v", err)
 	}
-	// Recovery should land on the lowest free /24, not the legacy /16.
+	// Recovery should land on the lowest free /24.
 	if subnet != "10.88.0.0/24" {
 		t.Errorf("recovered space subnet = %q, want 10.88.0.0/24", subnet)
 	}

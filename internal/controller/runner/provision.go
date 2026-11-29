@@ -250,7 +250,10 @@ func (r *Exec) ensureSpaceCNIConfig(space intmodel.Space) (intmodel.Space, error
 				"reason", regenReason,
 			)
 		}
-		subnet, subnetErr := r.subnetForRegenerate(mgr, space, confPath, exists)
+		// The allocator's recorded subnet, or a fresh one when none is
+		// recorded: a conflist subnet the allocator doesn't know about is
+		// never reused, so no other space can be handed it as well.
+		subnet, subnetErr := r.subnetAllocator.Allocate(space.Spec.RealmName, space.Metadata.Name)
 		if subnetErr != nil {
 			return intmodel.Space{}, fmt.Errorf("%w: %w", errdefs.ErrCreateNetwork, subnetErr)
 		}
@@ -290,37 +293,6 @@ func (r *Exec) ensureSpaceCNIConfig(space intmodel.Space) (intmodel.Space, error
 	return space, nil
 }
 
-// subnetForRegenerate picks the subnet to write into a regenerated conflist.
-// Order of preference:
-//
-//  1. An existing allocator state file (post-#131 spaces): use the
-//     persisted subnet so re-runs are stable.
-//  2. The current conflist's IPAM subnet (legacy spaces created before the
-//     allocator landed): preserve it so #131 deliberately leaves
-//     pre-existing shared-subnet spaces alone — migration is #133.
-//  3. As a last resort (no state file, no readable conflist subnet),
-//     allocate a fresh per-space /24.
-//
-// The legacy-preservation branch never writes allocator state, so a legacy
-// space stays legacy until it is recreated post-#131 or migrated by #133.
-func (r *Exec) subnetForRegenerate(
-	mgr *cni.Manager, space intmodel.Space, confPath string, conflistExists bool,
-) (string, error) {
-	alloc := r.subnetAllocator
-	if persisted, err := alloc.LoadAssigned(space.Spec.RealmName, space.Metadata.Name); err != nil {
-		return "", err
-	} else if persisted != "" {
-		return persisted, nil
-	}
-	if conflistExists {
-		legacy, err := mgr.ReadSubnetCIDR(confPath)
-		if err == nil && legacy != "" {
-			return legacy, nil
-		}
-	}
-	return alloc.Allocate(space.Spec.RealmName, space.Metadata.Name)
-}
-
 // shouldRegenerateSpaceCNI decides whether ensureSpaceCNIConfig needs to
 // rewrite the on-disk conflist. Returns (regenerate, humanReason, fatalErr).
 // The reason is empty when the decision is the trivial "file missing" case so
@@ -347,7 +319,7 @@ func (r *Exec) shouldRegenerateSpaceCNI(
 				onDiskBridge, expected,
 			), nil
 		}
-		return false, "", nil
+		return r.conflistSubnetUnrecorded(mgr, space, confPath)
 	case errors.Is(readErr, errdefs.ErrBridgePluginMissing):
 		return true, "bridge plugin missing from conflist", nil
 	case errors.Is(readErr, errdefs.ErrNetworkNotFound):
@@ -355,6 +327,33 @@ func (r *Exec) shouldRegenerateSpaceCNI(
 		return true, "conflist disappeared after existence check", nil
 	default:
 		return false, "", fmt.Errorf("%w: %w", errdefs.ErrCheckNetworkExists, readErr)
+	}
+}
+
+// conflistSubnetUnrecorded reports whether the conflist at confPath names a
+// subnet other than the one the allocator records for the space, including
+// the case where none is recorded (the space's _network.json is missing).
+// The allocator only knows the subnets recorded in those files, so such a
+// conflist subnet could be handed to another space: the conflist is then
+// regenerated with the allocator's subnet.
+func (r *Exec) conflistSubnetUnrecorded(
+	mgr *cni.Manager, space intmodel.Space, confPath string,
+) (bool, string, error) {
+	recorded, err := r.subnetAllocator.LoadAssigned(space.Spec.RealmName, space.Metadata.Name)
+	if err != nil {
+		return false, "", err
+	}
+	onDisk, err := mgr.ReadSubnetCIDR(confPath)
+	if err != nil && !errors.Is(err, errdefs.ErrNetworkNotFound) {
+		return false, "", fmt.Errorf("%w: %w", errdefs.ErrCheckNetworkExists, err)
+	}
+	switch {
+	case recorded == "":
+		return true, fmt.Sprintf("no subnet recorded for the space (conflist names %q)", onDisk), nil
+	case onDisk != recorded:
+		return true, fmt.Sprintf("conflist subnet %q differs from the recorded %q", onDisk, recorded), nil
+	default:
+		return false, "", nil
 	}
 }
 

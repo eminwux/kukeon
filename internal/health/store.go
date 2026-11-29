@@ -74,16 +74,6 @@ func NewStore(runPath string) *Store {
 	return &Store{Dir: fs.HealthReportsDir(runPath)}
 }
 
-// RemoveLegacyStore removes <RunPath>/health, where reports were kept before
-// they became a kind (issue #1619). Reports stored there are not read or
-// converted. An absent directory is not an error.
-func RemoveLegacyStore(runPath string) error {
-	if err := os.RemoveAll(filepath.Join(runPath, consts.KukeonLegacyHealthSubdir)); err != nil {
-		return fmt.Errorf("remove legacy health report directory: %w", err)
-	}
-	return nil
-}
-
 // path returns the file of the report named name inside the store's
 // directory: <name>.yaml (fs.DocumentFileName).
 func (s *Store) path(name string) string {
