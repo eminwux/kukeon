@@ -445,6 +445,9 @@ func reconcileCell(r runner.Runner, desired intmodel.Cell) (ReconcileResult, err
 			result.Changes = rematerializeChanges(rematerialized)
 			return result, nil
 		}
+		if reason, ok := cellBringUpFailure(actual); ok {
+			return retryFailedBringUp(r, desired, actual, reason, result)
+		}
 		result.Resource = actual
 		return result, nil
 	}
@@ -1128,12 +1131,70 @@ type ReconcileResult struct {
 // persists it after removing the cell's containers) and CellStateExited (a
 // clean self-exit, #1267 — the rename of the old Stopped self-exit case).
 // Error, Failed, Pending, and Unknown intentionally do not trigger
-// re-materialize: Error (a workload crash) and Failed (a startup problem) are
-// sticky and signal something the user should investigate; Pending and Unknown
-// are mid-lifecycle states the daemon reconciler loop normalizes on its own.
+// re-materialize: Error (a workload crash) and Failed are sticky and signal
+// something the user should investigate (a Failed bring-up is retried
+// separately, see cellBringUpFailure); Pending and Unknown are mid-lifecycle
+// states the daemon reconciler loop normalizes on its own.
 func cellNeedsRematerialize(cell intmodel.Cell) bool {
 	return cell.Status.State == intmodel.CellStateStopped ||
 		cell.Status.State == intmodel.CellStateExited
+}
+
+// cellBringUpFailure reports whether a spec-equal cell is Failed because
+// kukeon could not bring it up (#1839): CreateCell (ReasonCreateCellFailed)
+// or StartCell (ReasonStartCellFailed) failed, for example on a secretRef that
+// did not resolve yet or an image pull. Such a fault may have been fixed since,
+// so re-applying the same spec retries the bring-up instead of failing with
+// ErrCellReconcileFailed forever. Every other Failed reason, and Error (a
+// workload crash, #1267), stays sticky: those need the operator.
+func cellBringUpFailure(cell intmodel.Cell) (string, bool) {
+	if cell.Status.State != intmodel.CellStateFailed {
+		return "", false
+	}
+	switch cell.Status.Reason {
+	case runner.ReasonCreateCellFailed, runner.ReasonStartCellFailed:
+		return cell.Status.Reason, true
+	default:
+		return "", false
+	}
+}
+
+// retryFailedBringUp retries the bring-up of a cell cellBringUpFailure
+// matched. A CreateCell failure leaves a half-provisioned cell (containers
+// missing, no cgroup path recorded), so it is deleted and created again from
+// the desired spec: the `kuke delete cell` plus re-apply an operator had to
+// run by hand before #1839. A StartCell failure happened after the cell was
+// fully provisioned, so StartCell is retried as for a Stopped cell. When the
+// fault is still there the retry fails again, the cell is stamped Failed
+// again, and apply exits non-zero with the new cause.
+func retryFailedBringUp(
+	r runner.Runner,
+	desired, actual intmodel.Cell,
+	reason string,
+	result ReconcileResult,
+) (ReconcileResult, error) {
+	if reason == runner.ReasonStartCellFailed {
+		started, startErr := r.StartCell(actual)
+		if startErr != nil {
+			return result, fmt.Errorf("failed to restart cell after %s: %w", reason, startErr)
+		}
+		result.Action = actionUpdated
+		result.Resource = started
+		result.Changes = []string{reason + ": cell restarted"}
+		return result, nil
+	}
+
+	if err := r.DeleteCell(actual); err != nil {
+		return result, fmt.Errorf("failed to delete cell after %s: %w", reason, err)
+	}
+	created, createErr := createAndStartCell(r, desired)
+	if createErr != nil {
+		return result, fmt.Errorf("failed to re-create cell after %s: %w", reason, createErr)
+	}
+	result.Action = actionUpdated
+	result.Resource = created
+	result.Changes = []string{reason + ": cell re-created"}
+	return result, nil
 }
 
 // rematerializeChanges builds the per-component summary printed under

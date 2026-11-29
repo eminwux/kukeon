@@ -119,7 +119,7 @@ See [Your first agent](../guides/first-agent.md).
 
 kukeond stores three kinds. All are realm-scoped `v1beta1` documents, decoded
 strictly (one document, no unknown fields), kept under the realm's metadata
-tree (`teams/`, `team-defaults/`, `sources/`), surviving a daemon restart, and
+tree (`_teams/`, `_team-defaults/`, `_sources/`), surviving a daemon restart, and
 deleted when the realm is purged.
 
 | Kind                               | Name                  | Holds                                                                                                                                                          |

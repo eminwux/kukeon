@@ -320,16 +320,14 @@ test("identity errors name what is missing or malformed without quoting material
   assert.ok(!identityErrors(example, { ...emptyIdentityForm(example), value: secret }).join(" ").includes(secret));
 });
 
-test("registry entries name the Secret of a Secret-backed entry and the username of a legacy one", () => {
+test("registry entries name each entry's server and Secret", () => {
   const realm = { metadata: { name: "dev" }, spec: { registryCredentials: [
     { serverAddress: "ghcr.io", secretRef: { name: "registry-ghcr.io", realm: "dev" } },
-    { serverAddress: "legacy.example.com", username: "old", password: "" },
     { secretRef: { name: "registry-default" } },
   ] } };
   assert.deepEqual(registryEntries(realm), [
-    { server: "ghcr.io", username: "", secret: { name: "registry-ghcr.io", realm: "dev" } },
-    { server: "legacy.example.com", username: "old" },
-    { server: "", username: "", secret: { name: "registry-default", realm: "dev" } },
+    { server: "ghcr.io", secret: { name: "registry-ghcr.io", realm: "dev" } },
+    { server: "", secret: { name: "registry-default", realm: "dev" } },
   ]);
   assert.deepEqual(registryEntries({}), []);
 });

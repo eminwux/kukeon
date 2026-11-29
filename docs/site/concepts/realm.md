@@ -8,7 +8,7 @@ Creating a realm materializes three things on the host:
 
 1. **A containerd namespace** — all containers the realm runs live in a dedicated containerd namespace, named `<realm>.kukeon.io` by default. Images pulled into one realm are not visible from another.
 2. **A cgroup subtree** — `/sys/fs/cgroup/kukeon/<realm>` — used as the root for every space and stack inside the realm. This gives you a single place to attach quotas or account usage across the realm.
-3. **Metadata** at `/opt/kukeon/data/<realm>/metadata.json` (under the run path, which is configurable via `--run-path`). This is the authoritative record that the realm exists; the daemon reconciles state from it.
+3. **Metadata** at `/opt/kukeon/data/<realm>/_metadata.json` (under the run path, which is configurable via `--run-path`). This is the authoritative record that the realm exists; the daemon reconciles state from it.
 
 ## Realm spec
 

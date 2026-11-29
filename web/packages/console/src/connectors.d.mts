@@ -60,7 +60,7 @@ export type IdentityForm = {
   value: string; username: string; password: string; privateKey: string; passphrase: string; publicKey: string; certificate: string; knownHosts: string;
 };
 export type GroupMember = { name: string; optional: boolean; group: string; description: string; connector: { name: string; method: string } | null };
-export type RegistryEntry = { server: string; username: string; secret?: SecretRef };
+export type RegistryEntry = { server: string; secret?: SecretRef };
 // Any document that may carry status.connectors: a CellConfig, or nothing.
 type StatusCarrier = unknown;
 

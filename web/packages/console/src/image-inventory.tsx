@@ -42,7 +42,7 @@ function RealmRegistryCredentials({ realm, revision }: { realm: string; revision
   if (!doc.data) return null;
   return <>
     {doc.error && <p className="stale">Stale registry credentials — refresh failed.</p>}
-    <RegistryCredentialsPanel realm={realm} credentials={registryEntries(doc.data).map(entry => ({ serverAddress: entry.server || undefined, username: entry.username || undefined, secretRef: entry.secret }))} onSaved={() => setSaved(n => n + 1)} />
+    <RegistryCredentialsPanel realm={realm} credentials={registryEntries(doc.data).map(entry => ({ serverAddress: entry.server || undefined, secretRef: entry.secret }))} onSaved={() => setSaved(n => n + 1)} />
   </>;
 }
 

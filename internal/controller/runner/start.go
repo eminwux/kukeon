@@ -414,6 +414,14 @@ func purgeStaleRootContainerCNI(networkName string, purge func()) {
 // `fmt.Errorf("%w: %w", …)` chains doesn't blow up `kuke get cell -o yaml`.
 // 256 bytes is comfortably wider than any error sentinel string in the repo
 // while still rendering as a single readable line.
+// Status.Reason labels markCellFailed stamps on a cell whose bring-up failed
+// in CreateCell or StartCell. Exported so apply can tell a bring-up fault it
+// may retry from a workload crash (#1839).
+const (
+	ReasonCreateCellFailed = "CreateCellFailed"
+	ReasonStartCellFailed  = "StartCellFailed"
+)
+
 const maxFailureMessageLen = 256
 
 // truncateFailureMessage flattens cause's text into the single-line, bounded
@@ -466,9 +474,9 @@ func truncateFailureMessage(cause error) string {
 // originalState==Failed as sticky). Errors from the kill/persist sub-steps are
 // logged at WARN — propagating them would mask the original startup cause.
 //
-// reason is a stable PascalCase label (e.g. "CreateCellFailed",
-// "StartCellFailed", "StartContainerFailed") so machine consumers can switch
-// on it without parsing the human-readable Message.
+// reason is a stable PascalCase label (e.g. ReasonCreateCellFailed,
+// ReasonStartCellFailed, "StartContainerFailed") so machine consumers can
+// switch on it without parsing the human-readable Message.
 func (r *Exec) markCellFailed(cell intmodel.Cell, reason string, cause error) {
 	cellName := strings.TrimSpace(cell.Metadata.Name)
 	message := truncateFailureMessage(cause)
@@ -556,7 +564,7 @@ func (r *Exec) startCellLocked(cell intmodel.Cell) (_ intmodel.Cell, retErr erro
 	cellForCleanup := cell
 	defer func() {
 		if retErr != nil && provisionStarted {
-			r.markCellFailed(cellForCleanup, "StartCellFailed", retErr)
+			r.markCellFailed(cellForCleanup, ReasonStartCellFailed, retErr)
 		}
 	}()
 	cellName := strings.TrimSpace(cell.Metadata.Name)

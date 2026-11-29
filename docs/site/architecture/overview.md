@@ -74,17 +74,17 @@ Kukeon keeps its own authoritative state on disk, under `/opt/kukeon` by default
 /opt/kukeon/
 └── data/
     └── <realm>/
-        ├── metadata.json
+        ├── _metadata.json
         └── <space>/
-            ├── metadata.json
-            ├── network.conflist
+            ├── _metadata.json
+            ├── _network.conflist
             └── <stack>/
-                ├── metadata.json
+                ├── _metadata.json
                 └── <cell>/
-                    └── metadata.json
+                    └── _metadata.json
 ```
 
-See [Storage layout](storage-layout.md) for details.
+Entries kukeon creates in a scope directory start with `_`; every other entry is a child scope. See [Storage layout](storage-layout.md) for details, and [Kukeon's entries and child scopes](storage-layout.md#kukeons-entries-and-child-scopes) for the rule.
 
 ## Read next
 

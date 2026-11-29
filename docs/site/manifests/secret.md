@@ -105,15 +105,17 @@ kuke get secret forge-https --realm default           # metadata row only
 The daemon writes the bytes to a root-owned file under the scope's metadata tree:
 
 ```
-<runPath>/data/<realm>/secrets/<name>                         # realm-scoped
-<runPath>/data/<realm>/<space>/secrets/<name>                 # space-scoped
-<runPath>/data/<realm>/<space>/<stack>/secrets/<name>         # stack-scoped
-<runPath>/data/<realm>/<space>/<stack>/<cell>/secrets/<name>  # cell-scoped
+<runPath>/data/<realm>/_secrets/<name>                         # realm-scoped
+<runPath>/data/<realm>/<space>/_secrets/<name>                 # space-scoped
+<runPath>/data/<realm>/<space>/<stack>/_secrets/<name>         # stack-scoped
+<runPath>/data/<realm>/<space>/<stack>/<cell>/_secrets/<name>  # cell-scoped
 ```
 
-A secret's type and its readable identity are kept in root-only sidecar files next to it (`secrets/.types/<name>`, `secrets/.meta/<name>`), so a get or list never opens the material.
+The `_` prefix keeps kukeon's entries apart from child scopes; see [Storage layout → Kukeon's entries and child scopes](../architecture/storage-layout.md#kukeons-entries-and-child-scopes).
 
-The `secrets/` directory is `0700` and each secret file is `0600`, both owned by root — stricter than the `0o2750` setgid metadata directories, so the `kuke` group cannot read secret material. Because `secrets/` nests inside the scope's metadata directory, the same teardown that reclaims a scope (`kuke purge` / `kuke delete`) reclaims its secrets too. There is no crypto-at-rest in v1.
+A secret's type and its readable identity are kept in root-only sidecar files next to it (`_secrets/.types/<name>`, `_secrets/.meta/<name>`), so a get or list never opens the material.
+
+The `_secrets/` directory is `0700` and each secret file is `0600`, both owned by root — stricter than the `0o2750` setgid metadata directories, so the `kuke` group cannot read secret material. Because `_secrets/` nests inside the scope's metadata directory, the same teardown that reclaims a scope (`kuke purge` / `kuke delete`) reclaims its secrets too. There is no crypto-at-rest in v1.
 
 ## Invariants
 

@@ -199,12 +199,14 @@ Slot-only channel: the blueprint declares the **consumption side** (where the re
 The daemon writes the blueprint document to a root-owned, world-readable file under the scope's metadata tree:
 
 ```
-<runPath>/data/<realm>/blueprints/<name>                         # realm-scoped
-<runPath>/data/<realm>/<space>/blueprints/<name>                 # space-scoped
-<runPath>/data/<realm>/<space>/<stack>/blueprints/<name>         # stack-scoped
+<runPath>/data/<realm>/_blueprints/<name>.yaml                  # realm-scoped
+<runPath>/data/<realm>/<space>/_blueprints/<name>.yaml          # space-scoped
+<runPath>/data/<realm>/<space>/<stack>/_blueprints/<name>.yaml  # stack-scoped
 ```
 
-The `blueprints/` directory is `0755` and each blueprint document is `0644`, both owned by root. A blueprint carries only template references — no credential bytes — so the directory is world-readable, unlike `secrets/`. Because `blueprints/` nests inside the scope's metadata directory, the same teardown that reclaims a scope (`kuke purge` / `kuke delete`) reclaims its blueprints.
+The `_` prefix keeps kukeon's entries apart from child scopes; see [Storage layout → Kukeon's entries and child scopes](../architecture/storage-layout.md#kukeons-entries-and-child-scopes).
+
+The `_blueprints/` directory is `0755` and each blueprint document is `0644`, both owned by root. A blueprint carries only template references — no credential bytes — so the directory is world-readable, unlike `_secrets/`. Because `_blueprints/` nests inside the scope's metadata directory, the same teardown that reclaims a scope (`kuke purge` / `kuke delete`) reclaims its blueprints.
 
 ## Invariants
 

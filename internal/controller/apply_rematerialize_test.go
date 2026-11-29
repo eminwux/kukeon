@@ -145,6 +145,11 @@ func TestReconcileCell_NoRegressionForReadyCell(t *testing.T) {
 // `kuke apply` exits non-zero and says so, instead of the misleading
 // `Cell <name>: unchanged`, exit 0 it printed before. StartCell still must not
 // be invoked — the Failed state is surfaced, not silently recreated.
+//
+// #1839 retries a Failed cell whose Status.Reason names a kukeon bring-up
+// fault (CreateCellFailed, StartCellFailed); see
+// internal/controller/apply/reconcile_failed_retry_test.go. This cell carries
+// no reason, so it stays sticky.
 func TestReconcileCell_FailedCellDoesNotRematerialize(t *testing.T) {
 	desired := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 	actual := desired

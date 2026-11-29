@@ -9,7 +9,7 @@ Creating a space materializes:
 1. **A CNI configuration file** at `/opt/kukeon/data/<realm>/<space>/_network.conflist` (by default), for the CNI network `<realm>_<space>`. The conflist points at the bridge and host-local plugins and owns the space's IP range.
 2. **A Linux bridge** on the host, named `k-<13 hex>`: a hash of the network name (see [Networking](networking.md)). Every cell in the space gets a veth pair into this bridge.
 3. **A cgroup subtree** — `/sys/fs/cgroup/kukeon/<realm>/<space>` — parent of every stack and cell cgroup in the space.
-4. **Metadata** at `/opt/kukeon/data/<realm>/<space>/metadata.json`.
+4. **Metadata** at `/opt/kukeon/data/<realm>/<space>/_metadata.json`.
 
 ## Space spec
 

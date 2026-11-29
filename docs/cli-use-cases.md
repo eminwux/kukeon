@@ -312,7 +312,7 @@ sudo kuke run --image docker.io/library/alpine:3 --command /bin/bash     # same,
 **Invariants.**
 
 - Exit code 0 once the cell is started (after create on the fused / `-f` paths) and, in attach mode, the attach loop has exited cleanly.
-- Side effect on success: the cell appears in `kuke get cells` in the `Ready` state with metadata under `/opt/kukeon/data/<realm>/<space>/<stack>/<cell>/metadata.json`.
+- Side effect on success: the cell appears in `kuke get cells` in the `Ready` state with metadata under `/opt/kukeon/data/<realm>/<space>/<stack>/<cell>/_metadata.json`.
 - **Exactly one source is required:** the `<cell>` positional, `-f/--file`, `--image`, or one of `--from-blueprint`/`--from-config`/`--clone`. They are mutually exclusive at parse time; missing all of them exits non-zero with `a source is required: <cell> (start an existing cell), -f/--file, --image, or --from-blueprint/--from-config/--clone (create+start+attach a new one)`.
 - `kuke run <cell>` is the start+attach-existing path. The cell must already exist; a missing name exits non-zero with a pointer at `kuke create cell` / `kuke run --from-...`. The transition follows the live state: a Stopped (operator stop/kill), Exited (clean self-exit, #1267), Error (workload crash), Failed (kukeon bring-up fault) or Degraded (a live cell whose non-root workload is down or restarting, #1318) cell is started then attached — all five states are operator-restartable without a delete (#1268); a Ready cell is attached as a no-op; a genuinely-unrecoverable / mid-transition cell (`Pending`, `Unknown`) is refused with a `kuke delete cell <name>` pointer.
 - `kuke run -f` is **create-or-attach keyed by `metadata.name`**. Against a cell whose on-disk spec matches the file, the runtime state selects the transition:
@@ -353,6 +353,7 @@ sudo kuke apply -f manifest.yaml -o json
 - Exit code 0 on success.
 - A non-existent file exits non-zero with `failed to open file`.
 - `apply` updates a divergent existing cell (e.g. after `kuke kill` left the root container missing) and reports `Cell <name>: updated` with a per-component summary. `kuke run -f` against the same divergent state warn-and-attaches by default (post-#986; pre-#986 default and post-#986 `--require-synced` opt-in refuse) — `run` is a read-and-attach verb, never an update verb.
+- `apply` of an unchanged spec retries a cell that is `Failed` because kukeon could not bring it up (#1839). Reason `CreateCellFailed`: the half-provisioned cell is deleted, then created and started again. Reason `StartCellFailed`: the cell is started again. Either reports `Cell <name>: updated`. If the cause (e.g. a `secretRef` to a Secret that does not exist yet) is still there, the retry fails again and `apply` exits non-zero with the new error. Any other `Failed` reason and `Error` (a workload crash) are not retried: `apply` exits non-zero with `cell reconciled to Failed state`.
 
 ### Secrets (`kind: Secret`)
 
@@ -382,13 +383,15 @@ spec:
 **Storage layout.** The daemon writes the bytes to a root-owned file under the scope's metadata tree:
 
 ```
-<runPath>/data/<realm>/secrets/<name>                         # realm-scoped
-<runPath>/data/<realm>/<space>/secrets/<name>                 # space-scoped
-<runPath>/data/<realm>/<space>/<stack>/secrets/<name>         # stack-scoped
-<runPath>/data/<realm>/<space>/<stack>/<cell>/secrets/<name>  # cell-scoped
+<runPath>/data/<realm>/_secrets/<name>                         # realm-scoped
+<runPath>/data/<realm>/<space>/_secrets/<name>                 # space-scoped
+<runPath>/data/<realm>/<space>/<stack>/_secrets/<name>         # stack-scoped
+<runPath>/data/<realm>/<space>/<stack>/<cell>/_secrets/<name>  # cell-scoped
 ```
 
-The `secrets/` directory is `0700` and each secret file is `0600`, both owned by root — stricter than the `0o2750` setgid metadata directories, so the `kuke` group cannot read secret material. Nesting `secrets/` inside the scope's metadata directory means the same teardown that reclaims a scope (`kuke purge` / `kuke delete`, which `rm -rf` the scope dir) reclaims its secrets too. No crypto-at-rest in v1 — this matches kubelet's default file-backed secret model.
+The `_` prefix keeps kukeon's entries apart from child scopes; see [Storage layout → Kukeon's entries and child scopes](site/architecture/storage-layout.md#kukeons-entries-and-child-scopes).
+
+The `_secrets/` directory is `0700` and each secret file is `0600`, both owned by root — stricter than the `0o2750` setgid metadata directories, so the `kuke` group cannot read secret material. Nesting `_secrets/` inside the scope's metadata directory means the same teardown that reclaims a scope (`kuke purge` / `kuke delete`, which `rm -rf` the scope dir) reclaims its secrets too. No crypto-at-rest in v1 — this matches kubelet's default file-backed secret model.
 
 **Invariants.**
 
@@ -579,7 +582,7 @@ kuke delete source web
 
 **Invariants.**
 
-- `Source`, `Team` and `TeamDefaults` are realm-scoped `v1beta1` kinds stored by kukeond under the realm's metadata tree (`sources/`, `teams/`, `team-defaults/`). They survive a daemon restart and are deleted with the realm. A realm holds at most one `TeamDefaults`, named `default`. A list omitted or written as `[]` round-trips unchanged through apply and get. Team names are unique across realms.
+- `Source`, `Team` and `TeamDefaults` are realm-scoped `v1beta1` kinds stored by kukeond under the realm's metadata tree (`_sources/`, `_teams/`, `_team-defaults/`). They survive a daemon restart and are deleted with the realm. A realm holds at most one `TeamDefaults`, named `default`. A list omitted or written as `[]` round-trips unchanged through apply and get. Team names are unique across realms.
 - A `Source` has a valid name other than `project`, an address that passes the address check, and exactly one of `branch`, `tag`, `commit`; otherwise kukeond rejects it with `invalid source document`. `kuke get sources` lists name, address, ref and identity; `kuke get source NAME -o yaml` prints the stored document.
 - A `TeamDefaults` with `spec.defaults.sources` is rejected and names `kuke create source`. A Team whose `spec.sources` entries or `spec.projectSource` carry `url` or `git` is rejected by kukeond; a declaration's entry with `url` is a definition that `kuke` stores as a Source (unless one of that name is) before storing the Team with references.
 - A definition whose stored Source of the same name is another repository exits non-zero before anything is written; the error names both addresses and `source: NAME`. Addresses that differ only in transport, user or `.git` are the same repository.

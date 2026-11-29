@@ -22,7 +22,7 @@ itself. A Source belongs to no team: any number of teams, and the realm's
 how teams use it.
 
 kukeond stores it, decoded strictly (one document, no unknown fields), at
-`<run-path>/data/<realm>/sources/<name>.yaml`. It survives a daemon restart
+`<run-path>/data/<realm>/_sources/<name>.yaml`. It survives a daemon restart
 and is deleted when the realm is purged. Teams read the Sources of realm
 `default`.
 
