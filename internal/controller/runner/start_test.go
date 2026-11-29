@@ -591,6 +591,7 @@ func TestVerifyCellTasksLiveAfterStart(t *testing.T) {
 		err := verifyCellTasksLiveAfterStart(
 			cellName, rootID, nonRoot,
 			statusFn,
+			nil,                  // outputTail
 			100*time.Millisecond, // graceWindow
 			20*time.Millisecond,  // pollInterval
 			now, sleep,
@@ -627,6 +628,7 @@ func TestVerifyCellTasksLiveAfterStart(t *testing.T) {
 		err := verifyCellTasksLiveAfterStart(
 			cellName, rootID, nonRoot,
 			statusFn,
+			nil, // outputTail
 			500*time.Millisecond,
 			20*time.Millisecond,
 			now, sleep,
@@ -665,6 +667,7 @@ func TestVerifyCellTasksLiveAfterStart(t *testing.T) {
 		err := verifyCellTasksLiveAfterStart(
 			cellName, rootID, nonRoot,
 			statusFn,
+			nil,  // outputTail
 			0, 0, // graceWindow + pollInterval both zero
 			now, sleep,
 		)
@@ -698,6 +701,7 @@ func TestVerifyCellTasksLiveAfterStart(t *testing.T) {
 		err := verifyCellTasksLiveAfterStart(
 			cellName, rootID, nonRoot,
 			statusFn,
+			nil, // outputTail
 			500*time.Millisecond,
 			20*time.Millisecond,
 			now, sleep,
@@ -749,6 +753,7 @@ func TestVerifyCellTasksLiveAfterStart_SingleContainerVariant(t *testing.T) {
 		err := verifyCellTasksLiveAfterStart(
 			cellName, rootID, livenessSpec,
 			statusFn,
+			nil, // outputTail
 			60*time.Millisecond,
 			20*time.Millisecond,
 			now, sleep,
@@ -771,6 +776,7 @@ func TestVerifyCellTasksLiveAfterStart_SingleContainerVariant(t *testing.T) {
 		err := verifyCellTasksLiveAfterStart(
 			cellName, rootID, livenessSpec,
 			statusFn,
+			nil, // outputTail
 			60*time.Millisecond,
 			20*time.Millisecond,
 			now, sleep,

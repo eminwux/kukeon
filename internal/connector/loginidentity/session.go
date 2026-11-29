@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
+	"github.com/eminwux/kukeon/internal/containerlog"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -239,12 +240,22 @@ func Start(ctx context.Context, client Client, catalog *connector.Catalog, req R
 // is not reaped by its autoDelete: it is removed, so the identity is free for
 // the next attempt — but only the cell this call stored (its session label is
 // nonce), never one another client started meanwhile. Best-effort.
+//
+// Once the cell is gone the error's "run `kuke log <cell>`" hint is removed:
+// the command would only answer "cell not found". The start error already
+// quotes the container's last output lines (issue #1825).
 func create(ctx context.Context, client Client, doc v1beta1.CellDoc, nonce string, session Session) (Session, error) {
 	started, err := client.CreateCell(ctx, doc)
 	if err != nil {
-		if got, getErr := client.GetCell(ctx, doc); getErr == nil && got.MetadataExists &&
+		got, getErr := client.GetCell(ctx, doc)
+		gone := errors.Is(getErr, errdefs.ErrCellNotFound) || (getErr == nil && !got.MetadataExists)
+		if getErr == nil && got.MetadataExists &&
 			got.Cell.Metadata.Labels[v1beta1.LabelIdentitySession] == nonce {
-			_, _ = client.DeleteCell(ctx, doc)
+			_, delErr := client.DeleteCell(ctx, doc)
+			gone = delErr == nil || errors.Is(delErr, errdefs.ErrCellNotFound)
+		}
+		if gone {
+			err = containerlog.WithoutLogHint(err, doc.Metadata.Name)
 		}
 		return Session{}, err
 	}

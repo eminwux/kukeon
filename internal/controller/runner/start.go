@@ -27,6 +27,7 @@ import (
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/errdefs"
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/containerlog"
 	"github.com/eminwux/kukeon/internal/ctr"
 	internalerrdefs "github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -108,6 +109,15 @@ func firstNonLiveContainer(
 	return liveCheckResult{}
 }
 
+// Bounds of the container output quoted in a liveness failure: the last
+// livenessOutputMaxLines lines, at most livenessOutputMaxBytes bytes. Enough
+// for an exit reason and the few lines before it, small enough for a CLI
+// error line and the web UI's error notice. Issue #1825.
+const (
+	livenessOutputMaxLines = 20
+	livenessOutputMaxBytes = 4 << 10
+)
+
 // formatLivenessFailure wraps result into an operator-facing error that
 // the existing markCellFailed("StartCellFailed", retErr) path picks up
 // via the provisionStarted defer. cellName is included so the surface
@@ -118,7 +128,13 @@ func firstNonLiveContainer(
 // next step — the per-container log file already carries the process
 // stdout/stderr that explains the immediate exit (kuketty errors, onInit
 // failures, image entrypoint segfaults). Issue #851.
-func formatLivenessFailure(cellName string, result liveCheckResult) error {
+//
+// output is the end of the failed container's output stream (see
+// containerOutputTail); when not empty it closes the message, one indented
+// line per output line, so the reason reaches a caller that deletes the cell
+// before anyone can run `kuke log` (issue #1825). It goes last so the
+// prefixes callers wrap the error in stay on its first line.
+func formatLivenessFailure(cellName string, result liveCheckResult, output string) error {
 	if result.ContainerdID == "" && result.ContainerID == "" {
 		// Defensive: caller invoked this with an "all Running" result.
 		// Returning a nil-equivalent error would mask the bug — surface a
@@ -139,12 +155,46 @@ func formatLivenessFailure(cellName string, result liveCheckResult) error {
 	} else {
 		statusFragment = fmt.Sprintf("task status=%s", string(result.Status))
 	}
-	suffix := "; run `kuke log " + cellName + "` for details"
-	if result.ContainerID != "" {
-		suffix = "; run `kuke log " + cellName + " --container " + result.ContainerID + "` for details"
+	suffix := containerlog.LogHint(cellName, result.ContainerID)
+	if output != "" {
+		suffix += "; last output:\n  " + strings.ReplaceAll(output, "\n", "\n  ")
 	}
 	return fmt.Errorf("%w: cell %q: %s exited within startup grace window (%s)%s",
 		internalerrdefs.ErrCellWindDownImmediate, cellName, label, statusFragment, suffix)
+}
+
+// containerOutputTail returns the end of spec's output stream — the stream
+// `kuke log --container <id>` reads, so an Attachable container's terminal
+// recording, where kuketty records the workload's stderr — bounded by the
+// livenessOutput* constants, or "" when nothing can be read: the output only
+// adds detail to a failure that is reported either way. Issue #1825.
+func containerOutputTail(runPath string, spec intmodel.ContainerSpec) string {
+	if spec.ID == "" {
+		return ""
+	}
+	out, err := containerlog.Tail(
+		containerlog.Locate(runPath, spec), livenessOutputMaxBytes, livenessOutputMaxLines,
+	)
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// livenessOutputTail returns the outputTail argument of
+// verifyCellTasksLiveAfterStart for a cell whose container specs are specs:
+// the offender is found by its cell-spec ID, or as the Root entry when the
+// probe names no ID (the root container).
+func (r *Exec) livenessOutputTail(specs []intmodel.ContainerSpec) func(liveCheckResult) string {
+	return func(result liveCheckResult) string {
+		for _, spec := range specs {
+			if (result.ContainerID != "" && spec.ID == result.ContainerID) ||
+				(result.ContainerID == "" && spec.Root) {
+				return containerOutputTail(r.opts.RunPath, spec)
+			}
+		}
+		return ""
+	}
 }
 
 // nonRootContainerSpecsFromCell returns the cell's non-root container
@@ -183,10 +233,14 @@ func nonRootContainerSpecsFromCell(cell intmodel.Cell) []intmodel.ContainerSpec 
 // arbitrary status sequences and verify both the fail-fast and
 // observe-through-window branches without a live runtime — same shape
 // as cellTasksAllRunningFn / teardownRootContainerCNI (issue #149).
+//
+// outputTail, when not nil, reads the end of the failed container's output
+// for the error message (issue #1825); it is called only on failure.
 func verifyCellTasksLiveAfterStart(
 	cellName, rootContainerdID string,
 	nonRootSpecs []intmodel.ContainerSpec,
 	statusFn func(id string) (containerd.Status, error),
+	outputTail func(liveCheckResult) string,
 	graceWindow, pollInterval time.Duration,
 	nowFn func() time.Time,
 	sleepFn func(time.Duration),
@@ -201,7 +255,11 @@ func verifyCellTasksLiveAfterStart(
 	for {
 		result := firstNonLiveContainer(rootContainerdID, nonRootSpecs, statusFn)
 		if result.ContainerdID != "" || result.ContainerID != "" {
-			return formatLivenessFailure(cellName, result)
+			var output string
+			if outputTail != nil {
+				output = outputTail(result)
+			}
+			return formatLivenessFailure(cellName, result, output)
 		}
 		if !nowFn().Before(deadline) {
 			return nil
@@ -1225,6 +1283,7 @@ func (r *Exec) startCellLocked(cell intmodel.Cell) (_ intmodel.Cell, retErr erro
 		func(id string) (containerd.Status, error) {
 			return r.ctrClient.TaskStatus(namespace, id)
 		},
+		r.livenessOutputTail(internalCell.Spec.Containers),
 		cellStartLivenessGraceWindow,
 		cellStartLivenessPollInterval,
 		time.Now,
@@ -1574,6 +1633,8 @@ func (r *Exec) StartContainer(cell intmodel.Cell, containerID string) (_ intmode
 		func(id string) (containerd.Status, error) {
 			return r.ctrClient.TaskStatus(namespace, id)
 		},
+		// The started container first: its spec is the one just stamped.
+		r.livenessOutputTail(append([]intmodel.ContainerSpec{*foundContainerSpec}, updatedCell.Spec.Containers...)),
 		cellStartLivenessGraceWindow,
 		cellStartLivenessPollInterval,
 		time.Now,

@@ -38,6 +38,9 @@ type loginClient struct {
 	volumes map[string]v1beta1.VolumeDoc // "realm/space/stack/name"
 	cells   map[string]v1beta1.CellDoc   // "realm/space/stack/name"
 	started []v1beta1.CellDoc
+	// startErr, when set, is the error a create returns after storing the
+	// cell, as a start whose container exits at once does.
+	startErr func(cell string) error
 }
 
 func volumeDocKey(md v1beta1.VolumeMetadata) string {
@@ -90,7 +93,15 @@ func (c *loginClient) CreateCell(_ context.Context, doc v1beta1.CellDoc) (kukeon
 	}
 	c.cells[cellDocKey(doc)] = doc
 	c.started = append(c.started, doc)
+	if c.startErr != nil {
+		return kukeonv1.CreateCellResult{}, c.startErr(doc.Metadata.Name)
+	}
 	return kukeonv1.CreateCellResult{Cell: doc}, nil
+}
+
+func (c *loginClient) DeleteCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.DeleteCellResult, error) {
+	delete(c.cells, cellDocKey(doc))
+	return kukeonv1.DeleteCellResult{}, nil
 }
 
 // loginConnectorName is a connector of the catalog with a login method, so no
@@ -312,6 +323,48 @@ func TestLoginIdentityCreateAndLogin(t *testing.T) {
 		connectorRequest(t, handler, http.MethodGet, "/api/connectors/logins", ""))
 	if len(listed) != 1 || listed[0].Session == nil || listed[0].Session.Cell != session.Cell {
 		t.Errorf("list = %+v, want the identity with its running session", listed)
+	}
+}
+
+// TestLoginIdentityImmediateExit: a login whose identity cell's container
+// exits within the startup grace window answers with the container's last
+// output, and no `kuke log` pointer at the cell the failed start removed
+// (issue #1825).
+func TestLoginIdentityImmediateExit(t *testing.T) {
+	const exitLine = "error: this CPU is missing SSE4.2 support, which Bun requires."
+	name := loginConnectorName(t)
+	c := &loginClient{connectorClient: *devScopes()}
+	c.startErr = func(cell string) error {
+		return kukeonv1.FromAPIError(&kukeonv1.APIError{
+			Kind: "CreateCell",
+			Message: "failed to start cell containers: cell wound down immediately after start: cell \"" + cell +
+				"\": container \"login\" exited within startup grace window (task status=stopped); run `kuke log " +
+				cell + " --container login` for details; last output:\n  " + exitLine,
+		})
+	}
+	handler := loginHandler(t, c)
+
+	w := connectorRequest(t, handler, http.MethodPost, "/api/connectors/"+name+"/login",
+		`{"name":"personal","scope":{"realm":"dev"}}`)
+	if w.Code == http.StatusOK {
+		t.Fatalf("login status=%d body=%s, want an error", w.Code, w.Body)
+	}
+	var got struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode %s: %v", w.Body, err)
+	}
+	if !strings.HasSuffix(got.Error.Message, "; last output:\n  "+exitLine) {
+		t.Errorf("message %q does not end with the container's output", got.Error.Message)
+	}
+	if strings.Contains(got.Error.Message, "kuke log") {
+		t.Errorf("message %q points at kuke log for the removed cell", got.Error.Message)
+	}
+	if len(c.cells) != 0 {
+		t.Errorf("cells = %+v, want the failed identity cell removed", c.cells)
 	}
 }
 
