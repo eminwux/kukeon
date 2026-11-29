@@ -30,6 +30,7 @@ export function connectorSetUp(connector: Connector | undefined, secrets: unknow
 export function recommendedFor(description: string | undefined): string;
 export function notSetUpText(connector: { description?: string } | undefined): string;
 export function harnessLoggedIn(connector: Connector | undefined, secrets: unknown[] | undefined, logins: unknown[] | undefined): boolean;
+export function harnessState(connector: Connector | undefined, secrets: unknown[] | undefined, logins: unknown[] | undefined, login?: LoginIdentity): "logged-in" | "token" | "none";
 export function configLogin(logins: unknown[] | undefined, connector: { name: string } | undefined, config: { name: string; realm?: string } | undefined): LoginIdentity | undefined;
 export function harnessConnector(connectors: Connector[] | undefined, harness: string | undefined): Connector | undefined;
 export function templateLogins(connectors: Connector[] | undefined, logins: unknown[] | undefined, templates: AgentTemplateRef[] | undefined): Array<{ connector: Connector; login?: LoginIdentity }>;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultLabel, filterRows, findRow, identityRows, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, roleOf, searchRows, unpinnedRows, usedBySummary, scopeDefaults, systemDefaults, usedByCount, splitPinned, unsetText } from "./identities.mjs";
+import { secretStatus, secretReady, secretIncomplete, defaultLabel, filterRows, findRow, identityRows, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, roleOf, searchRows, unpinnedRows, usedBySummary, scopeDefaults, systemDefaults, usedByCount, splitPinned, unsetText } from "./identities.mjs";
 
 // A test-only catalog: a harness connector with a login and a token method, a git-delivered one and a
 // registry-delivered one — nothing here is a connector the UI knows by name.
@@ -158,4 +158,14 @@ test("pinned rows without an identity fold into one line that names them", () =>
   assert.deepEqual(unset.map(item => item.key), ["b", "c"]);
   assert.equal(unsetText(unset), "2 methods have no system default: Claude subscription-key, Git");
   assert.equal(unsetText(unset.slice(0, 1)), "1 method has no system default: Claude subscription-key");
+});
+
+test("secretStatus is Ready for a complete identity and Incomplete without a required field", () => {
+  const git = { name: "git", delivery: "git", secretTypes: ["ssh-key", "opaque"], fields: [{ name: "hosts", type: "list", required: true, secretTypes: ["ssh-key"] }, { name: "author", type: "person" }], methods: [] };
+  assert.deepEqual(secretStatus(git, { type: "ssh-key", identity: { hosts: "github.com" } }), { state: secretReady, missing: [], account: "" });
+  assert.deepEqual(secretStatus(git, { type: "ssh-key", identity: {} }), { state: secretIncomplete, missing: ["hosts"], account: "" });
+  // A field required for another type does not count.
+  assert.equal(secretStatus(git, { type: "opaque", identity: {} }).state, secretReady);
+  assert.deepEqual(secretStatus({ name: "forge", fields: [] }, { type: "opaque", identity: { account: "octocat" } }), { state: secretReady, missing: [], account: "octocat" });
+  assert.equal(secretStatus(undefined, undefined).state, secretReady);
 });

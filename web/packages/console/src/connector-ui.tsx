@@ -93,6 +93,13 @@ function StateVolume({ status }: { status: ConnectorStatus }) {
 export function LoginStateBadge({ state }: { state: string | undefined }) {
   return <span className={`state-badge tone-${loginTone(state)}`}><span className="state-dot" aria-hidden="true" />{loginStateText(state)}</span>;
 }
+// SecretStateBadge is the status of a Secret identity (identities.mjs secretStatus): Ready, with the
+// account its value was checked against, or Incomplete with the required fields it lacks.
+export function SecretStateBadge({ status }: { status: { state: string; missing: string[]; account: string } }) {
+  const ready = status.state === "ready";
+  const title = ready ? "Stored and complete. The value is never read back, so this does not check that it still works." : `Missing ${status.missing.join(", ")}`;
+  return <span className={`state-badge tone-${ready ? "ok" : "warning"}`} title={title}><span className="state-dot" aria-hidden="true" />{ready ? "Ready" : "Incomplete"}{ready && status.account && <span className="state-badge-detail"> · @{status.account}</span>}</span>;
+}
 // HarnessState says where the harness of a token method keeps its state
 // (#1685): its state volume, or ephemeral.
 function HarnessState({ status }: { status: ConnectorStatus }) {
@@ -115,15 +122,15 @@ export function StatusIdentity({ status, team = "" }: { status: ConnectorStatus;
 // is attached to instead of starting a second one. The identity cell mounts
 // only the identity's Volume and deletes itself when the login ends. The
 // server answers before the cell has started, so the screen opens while the
-// cell is still being created and shows its starting screen. returnHome
-// (the Get started card) watches the login and returns to the Workbench when
-// it ends (login-return.ts).
-export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnHome?: boolean; title?: string } = {}): Promise<LoginIdentity | undefined> {
+// cell is still being created and shows its starting screen. returnTo (a
+// route href) watches the login and goes back to that page when it ends
+// (login-return.ts).
+export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnTo?: string; title?: string } = {}): Promise<LoginIdentity | undefined> {
   const result = await sendJSON<LoginResult>(connectorAPI(connector, "login"), loginBody(volume.name ?? "", volume, method));
   const [identity] = loginIdentitiesFor([result.identity], connector);
   if (identity?.session) {
     const scope = sessionScope(identity.session);
-    if (options.returnHome) recordLogin({ scope, connector, title: options.title || connector, volume: identity.volume });
+    if (options.returnTo) recordLogin({ scope, connector, title: options.title || connector, volume: identity.volume, returnTo: options.returnTo });
     navigate(workspaceLink(scope));
   }
   return identity;
@@ -132,7 +139,7 @@ export async function startLogin(connector: string, volume: Partial<SecretRef>, 
 // LoginButton logs in to one login identity: "Log in", "Log in again" once it
 // holds a login, or "Open login session" while one is running. idle replaces
 // "Log in" where the page words the offer itself (New agent's "Log in first").
-export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", returnHome = false, onStarted }: {
+export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", returnTo, onStarted }: {
   connector: string;
   title: string;
   volume: Partial<SecretRef>;
@@ -142,8 +149,8 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   disabled?: boolean;
   idle?: string;
   className?: string;
-  // returnHome returns to the Workbench when the login ends (Get started).
-  returnHome?: boolean;
+  // returnTo is the page to go back to when the login ends; omitted, the user stays on the cell.
+  returnTo?: string;
   onStarted?: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -152,7 +159,7 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   async function run() {
     if (pending) return;
     setPending(true); setError(undefined);
-    try { await startLogin(connector, volume, method, { returnHome, title }); onStarted?.(); }
+    try { await startLogin(connector, volume, method, { returnTo, title }); onStarted?.(); }
     catch (caught) { setError(toFailure(caught)); }
     finally { setPending(false); }
   }

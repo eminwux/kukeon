@@ -100,7 +100,8 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
     if (problem || !scope.realm) { setError({ code: "invalid_request", message: problem || "Choose where the login identity is stored." }); return; }
     setPending(login ? "login" : "create"); setError(undefined);
     try {
-      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent);
+      // The login comes back to the new identity's page when it ends.
+      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent, { title, returnTo: identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }) });
       else {
         await sendJSON(connectorAPI(connector.name, "logins"), loginBody(name, scope, sent));
         notify({ key: `login-identity:${connector.name}:${name.trim()}`, tone: "success", message: `${title} login identity ${name.trim()} created in ${scopeParts(scope).join(" / ")}.` });

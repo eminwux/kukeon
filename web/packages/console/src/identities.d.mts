@@ -8,12 +8,15 @@ export type IdentityUser = { name: string; realm: string; space?: string; stack?
 export type DefaultUse = { level: string; scope: string[]; slot: string; git?: boolean; ref: SecretRef };
 export type IdentityRow = {
   key: string; kind: "secret" | "login"; connector: string; title: string; ref: SecretRef; name: string; scope: string[];
-  method: string; type: string; fields: Record<string, string>; status: string; since?: string; exists: boolean; session?: LoginSession;
+  method: string; type: string; fields: Record<string, string>; status: string; secret?: { state: "ready" | "incomplete"; missing: string[]; account: string }; since?: string; exists: boolean; session?: LoginSession;
   usedBy: IdentityUser[]; roles: string[]; defaults: DefaultUse[]; unused: boolean;
 };
 export type SystemDefault = { key: string; connector: string; title: string; method: string; kind: "secret" | "login"; row?: IdentityRow; ref?: SecretRef };
 type ScopeRows = Array<Array<{ doc: unknown; scope: string[] }>>;
 
+export const secretReady: "ready";
+export const secretIncomplete: "incomplete";
+export function secretStatus(connector: Connector | undefined, identity: { type?: string; identity?: Record<string, string>; fields?: Record<string, string> } | undefined): { state: "ready" | "incomplete"; missing: string[]; account: string };
 export function loginMethodOf(connector: Connector | undefined): string;
 export function roleOf(doc: unknown): string;
 export function scopeDefaults(scopes: ScopeRows | undefined): DefaultUse[];

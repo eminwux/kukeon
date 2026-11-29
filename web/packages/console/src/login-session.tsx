@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { apiFetch } from "@kukeon/api-client";
-import { apiPath, homeLink } from "./routes";
+import { apiPath } from "./routes";
 import type { Doc } from "./inventory";
 import { failLogin, markLoginSeen, type LoginRecord } from "./login-return";
 import { loginOutcome, loginSessionEnded } from "./onboarding.mjs";
@@ -84,7 +84,7 @@ export function LoginStartPanel({ record }: { record: LoginRecord }) {
       {record.error
         ? <div className="error" role="alert"><strong>The login cell did not start</strong><p>{record.error}</p></div>
         : <p role="status">Creating the login cell…</p>}
-      {record.error && <p><a className="document-action" href={homeLink()}>Back to Get started</a></p>}
+      {record.error && <p><a className="document-action" href={record.returnTo}>Back</a></p>}
     </div>
   </section>;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  checklist, configLogin, firstRun, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell,
+  checklist, configLogin, firstRun, harnessState, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell,
   kindOptional, kindRecommended, kindRequired, notSetUpText, progress, recommendedFor, requiredOpen, stepAgent, stepGit, stepInitialize, stepLogin, stepMajordomo, stepState, teamsInitialized, templateLogins,
 } from "./onboarding.mjs";
 
@@ -190,4 +190,13 @@ test("loginOutcome reads the identity a login session left", () => {
   assert.deepEqual(loginOutcome([{ ...login("demo", "demo", "empty"), startError: "image pull failed" }], "demo", volume), { kind: "failed", message: "image pull failed" });
   assert.deepEqual(loginOutcome([login("other", "demo", "logged in")], "demo", volume), { kind: "empty", message: "" });
   assert.deepEqual(loginOutcome(undefined, "demo", volume), { kind: "empty", message: "" });
+});
+
+test("harnessState tells each harness of the Log in step apart", () => {
+  assert.equal(harnessState(demo, [], [login("demo", "demo", "logged in")]), "logged-in");
+  assert.equal(harnessState(demo, [], [], { state: "logged in" }), "logged-in");
+  assert.equal(harnessState(demo, [secret("demo-key", "demo")], []), "token");
+  assert.equal(harnessState(other, [secret("demo-key", "demo")], [login("demo", "demo", "logged in")]), "none");
+  assert.equal(harnessState(demo, [], [login("demo", "demo", "empty")]), "none");
+  assert.equal(harnessState(undefined, [], []), "none");
 });

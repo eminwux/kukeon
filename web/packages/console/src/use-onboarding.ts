@@ -25,6 +25,7 @@ export type Onboarding = {
   harnesses: Array<{ connector: Connector; login?: LoginIdentity }>;
   git: Connector | undefined;
   logins: unknown[] | undefined;
+  secrets: unknown[] | undefined;
   // relogin re-reads the login identities.
   relogin: () => void;
 };
@@ -69,7 +70,7 @@ export function useOnboarding(revision: number, inventory: InventoryResource, co
   const harnesses = useMemo(() => templateLogins(catalog.data, logins.data, templates.data?.templates), [catalog.data, logins.data, templates.data]);
   return {
     items, ready, loading: [teams, catalog, secrets, templates, logins].some(resource => resource.loading), firstRun: setup, teamsLoaded: !!teams.data,
-    harnesses, git: gitIdentityConnector(catalog.data), logins: logins.data,
+    harnesses, git: gitIdentityConnector(catalog.data), logins: logins.data, secrets: secrets.data,
     relogin,
   };
 }

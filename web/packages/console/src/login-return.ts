@@ -1,17 +1,19 @@
 import { useSyncExternalStore } from "react";
 import type { SecretRef } from "./connectors.mjs";
 
-// The login the user is watching (first-run flow): a login started from the
-// Get started card opens its identity cell's screen at once, also while the
-// cell is still being created, and returns to the Workbench when the login
-// ends. One login at a time, in memory only: a reload forgets it and leaves
-// the user on the cell screen.
+// The login the user is watching: a login started from the Get started card,
+// the Identities page or New agent opens its identity cell's screen at once,
+// also while the cell is still being created, and returns to the page it was
+// started from (returnTo) when the login ends. One login at a time, in memory
+// only: a reload forgets it and leaves the user on the cell screen.
 
 export type LoginRecord = {
   scope: string[];
   connector: string;
   title: string;
   volume: Partial<SecretRef>;
+  // returnTo is the route href the login was started from.
+  returnTo: string;
   // seen: the cell was listed by the daemon. Until then it is being created,
   // and its absence is no sign the login ended.
   seen: boolean;
@@ -20,8 +22,8 @@ export type LoginRecord = {
 };
 
 let record: LoginRecord | undefined;
-// returned is set when a login ended and the Workbench took the user back: the
-// Get started card focuses its next step once.
+// returned is set when a login ended and took the user back to the page it
+// started from: the Get started card focuses its next step once.
 let returned = false;
 const listeners = new Set<() => void>();
 function emit() { for (const listener of listeners) listener(); }

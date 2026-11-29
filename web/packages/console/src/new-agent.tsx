@@ -10,6 +10,7 @@ import { ErrorNotice, useResource } from "./request";
 import { catalogPageLink, teamsLink } from "./routes";
 import { InitializePrompt } from "./initialize";
 import { apiFetch } from "@kukeon/api-client";
+import { hereLink } from "./router";
 
 // The Standalone agent path of the New page (#1692, #1854): pick a harness and a name, and kukeon copies
 // that harness's template Config (default-agent-<harness>, from the default team) into a new Config and
@@ -91,7 +92,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
   ];
   return <StepFrame label="Standalone agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
     intro="An agent that knows it runs in kukeon. It has no project checkout; clone one in its terminal when you need it."
-    actions={connector && loginFirst && <LoginButton connector={connector.name} title={connector.title || connector.name} volume={loginFirst.volume} state={loginFirst.state} running={!!loginFirst.session} method={loginFirst.method || undefined} idle="Log in first" disabled={pending} />}>
+    actions={connector && loginFirst && <LoginButton connector={connector.name} title={connector.title || connector.name} volume={loginFirst.volume} state={loginFirst.state} running={!!loginFirst.session} method={loginFirst.method || undefined} idle="Log in first" disabled={pending} returnTo={hereLink()} />}>
     {failure && <div className="error" role="alert">
       <strong>{failure.step && failure.config ? "Agent stored, but not started" : failure.code === "template_not_found" ? "Template missing" : "Agent not created"}</strong>
       <p>{failure.step && failure.config ? <>Config <a className="resource-name" href={catalogPageLink("configs", scopeOf(failure.config))}>{failure.config.name}</a> was stored; {stepText[failure.step] ?? failure.step} failed: {failure.message}</> : failure.message}</p>

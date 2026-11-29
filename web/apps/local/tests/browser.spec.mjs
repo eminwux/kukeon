@@ -9229,6 +9229,10 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
   await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
   await expect(card.locator(".panel-heading .badge")).toHaveText("2 of 3 done");
+  // The done step keeps each harness's row: Demo says it is logged in and can log in again.
+  await expect(demo.locator(".get-started-harness-state")).toHaveText("Logged in");
+  await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toBeVisible();
+  await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toBeVisible();
   await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toBeFocused();
   await expect(page.locator("#cell-sidebar")).toBeVisible();
@@ -9277,7 +9281,7 @@ test("Log in opens the login screen while the daemon is still creating the login
   await expect(start).toHaveCount(0);
 });
 
-test("a login cell that fails to start shows why on the login screen, and leads back to Get started", async ({ page }) => {
+test("a login cell that fails to start shows why on the login screen, and leads back to where it started", async ({ page }) => {
   const host = onboardingHost({ initialized: true });
   host.loginPending = true;
   await host.install(page);
@@ -9290,7 +9294,8 @@ test("a login cell that fails to start shows why on the login screen, and leads 
   await expect(start.getByRole("alert")).toContainText("pull image example.com/demo:v1: not found");
   // A failed start does not return by itself.
   await expect(page).toHaveURL(/login-default-agent-demo-state$/);
-  await start.getByRole("link", { name: "Back to Get started" }).click();
+  // Back is the page the login was started from: Get started.
+  await start.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/#\/$/);
   await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: To do");
 });
@@ -9320,6 +9325,38 @@ test("a set-up host shows the sidebar on the Workbench, also with Get started di
   await expect(page.locator("#cell-sidebar")).toBeVisible();
   await expect(getStarted(page)).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("kukeon-first-run"))).toBe("false");
+});
+
+test("Log in from the Identities list comes back to the list when the login ends", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.secrets.push({ metadata: { name: "demo-key", realm: "default" }, spec: { connector: "demo", type: "opaque" } });
+  await host.install(page);
+  await page.goto(`${server.url}#/identities`);
+  const row = content(page).getByRole("row").filter({ has: page.getByRole("link", { name: "default-agent-demo-state", exact: true }) });
+  await row.getByRole("button", { name: /^Log in: Demo identity/ }).click();
+  await expect(page).toHaveURL(/login-default-agent-demo-state$/);
+  host.endLogin("default-agent-demo-state");
+  await expect(page).toHaveURL(/#\/identities$/, { timeout: 10000 });
+  await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
+  await expect(content(page).getByRole("row").filter({ has: page.getByRole("link", { name: "default-agent-demo-state", exact: true }) })).toContainText("Logged in");
+  // Not the Workbench: the Get started card is not forced back on.
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-get-started"))).toBeNull();
+});
+
+test("a stored Secret identity reads Ready in the Identities table, and Incomplete without a required field", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.secrets.push(
+    { metadata: { name: "demo-key", realm: "default" }, spec: { connector: "demo", type: "opaque", identity: { account: "octocat" } } },
+    { metadata: { name: "repo-key", realm: "default" }, spec: { connector: "repo", type: "ssh-key", identity: { hosts: "example.com" } } },
+    { metadata: { name: "repo-broken", realm: "default" }, spec: { connector: "repo", type: "ssh-key", identity: {} } },
+  );
+  await host.install(page);
+  await page.goto(`${server.url}#/identities`);
+  const status = name => content(page).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) }).locator(".state-badge").first();
+  await expect(status("demo-key")).toHaveText("Ready · @octocat");
+  await expect(status("repo-key")).toHaveText("Ready");
+  await expect(status("repo-broken")).toHaveText("Incomplete");
+  await expect(status("repo-broken")).toHaveAttribute("title", "Missing hosts");
 });
 
 test("Get started reads a card mode stored before it was one switch, and the Profile switch shows and hides it", async ({ page }) => {

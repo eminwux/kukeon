@@ -490,14 +490,16 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   // A login started from Get started returns to the Workbench when its cell ends, with Get started shown.
   const showGetStarted = settings.showGetStarted;
   const loginEnded = useCallback(({ kind, record }: LoginEnd) => {
-    finishLogin(true);
-    if (!showGetStarted) setSetting("showGetStarted", true);
+    // Back on the Workbench the Get started card shows, with its next step focused.
+    const home = record.returnTo === homeLink();
+    finishLogin(home);
+    if (home && !showGetStarted) setSetting("showGetStarted", true);
     onboarding.relogin();
     refresh();
-    navigate(homeLink());
+    navigate(record.returnTo);
     notify(kind === "logged-in"
       ? { key: "login-return", tone: "success", message: `Logged in to ${record.title}.` }
-      : { key: "login-return", tone: "warning", message: `The ${record.title} login ended without credentials. Log in again from Get started.` });
+      : { key: "login-return", tone: "warning", message: `The ${record.title} login ended without credentials. Log in again to retry.` });
   }, [showGetStarted, setSetting, onboarding.relogin, refresh, notify]);
   useLoginSession(loginRecord, onLoginScreen, inventory.upsertCell, loginEnded);
   // A login that failed to start is forgotten once its screen is left.

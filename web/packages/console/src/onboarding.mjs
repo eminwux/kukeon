@@ -79,6 +79,17 @@ export function harnessLoggedIn(connector, secrets, logins) {
   return loginIdentitiesFor(logins, name).some(login => login.state === loginLoggedIn) || identitiesFor(secrets, name).length > 0;
 }
 
+// harnessState is what one harness is set up with, for its row of the Log in
+// step: "logged-in" when the login identity its agent template uses (login),
+// or another of its login identities, holds a login; "token" when a token is
+// stored for it; "none" otherwise.
+export function harnessState(connector, secrets, logins, login) {
+  const name = text(connector?.name);
+  if (!name) return "none";
+  if (login?.state === loginLoggedIn || loginIdentitiesFor(logins, name).some(item => item.state === loginLoggedIn)) return "logged-in";
+  return identitiesFor(secrets, name).length > 0 ? "token" : "none";
+}
+
 // configLogin is the login identity a Config logs in through for a connector:
 // the one whose usedBy names the Config. Undefined when the Config uses a
 // token method, or is not stored.
