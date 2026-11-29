@@ -830,3 +830,30 @@ func TestWriteMetadataNoLockUnderWithExclusiveLock(t *testing.T) {
 		t.Fatalf("inner increment did not land: got %d, want 1", got["x"])
 	}
 }
+
+// TestLockRefusesDotDotElement pins the inline guard in the sidecar flock
+// acquire: an exclusive or shared lock on a path with a ".." element is
+// refused with ErrPathEscapesScope before fn runs and before the exclusive
+// path creates the parent directory or the sidecar.
+func TestLockRefusesDotDotElement(t *testing.T) {
+	tmp := t.TempDir()
+	logger := discardLogger()
+	ctx := context.Background()
+	refused := tmp + "/a/../b/_metadata.json"
+
+	for name, lock := range map[string]func(context.Context, *slog.Logger, string, func() error) error{
+		"exclusive": metadata.WithExclusiveLock,
+		"shared":    metadata.WithSharedLock,
+	} {
+		err := lock(ctx, logger, refused, func() error {
+			t.Errorf("%s: fn ran despite the refused path", name)
+			return nil
+		})
+		if !errors.Is(err, errdefs.ErrPathEscapesScope) {
+			t.Fatalf("%s lock on %q: err = %v, want ErrPathEscapesScope", name, refused, err)
+		}
+	}
+	if _, statErr := os.Stat(filepath.Join(tmp, "b")); !os.IsNotExist(statErr) {
+		t.Errorf("refused exclusive lock created the parent: stat err = %v", statErr)
+	}
+}

@@ -76,7 +76,15 @@ func LockFilePath(file string) string {
 // file no longer at lockPath, which a later caller would not contend on.
 // After the flock is granted the sidecar at lockPath is checked to be the
 // inode the lock is held on; when it is not, the acquire starts over.
+//
+// Every caller builds file under the run path from validated scope names, none
+// of which can be "..". A path with a ".." element is refused anyway, inline so
+// the check dominates the parent, sidecar and data paths, both for defense in
+// depth and for static path-injection analysis (CodeQL go/path-injection).
 func acquireFlock(file string, exclusive bool) (func(), error) {
+	if dotDotElement.MatchString(file) {
+		return nil, fmt.Errorf("%w: %q has a \"..\" element", errdefs.ErrPathEscapesScope, file)
+	}
 	lockPath := LockFilePath(file)
 	mode := syscall.LOCK_SH
 	openFlag := os.O_RDWR
