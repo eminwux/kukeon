@@ -57,11 +57,11 @@ Inside a cell, only the root container has a network namespace — every other c
 ## Inspecting network state
 
 ```bash
-# List bridges
-ip link show type bridge | grep kuke
+# List kukeon bridges (k-<13 hex>)
+ip link show type bridge | grep ' k-'
 
-# Show the conflist for a space
-cat /etc/cni/net.d/main-default.conflist
+# Show the conflist for a space (CNI network main_default)
+sudo cat /opt/kukeon/data/main/default/_network.conflist
 
 # Find the pid of a cell's root container (from containerd) and peek into its netns
 ROOT_PID=$(sudo ctr -n main.kukeon.io tasks ls | awk '/<space>_<stack>_<cell>_root/ {print $2}')
