@@ -329,22 +329,14 @@ func TestHydrate(t *testing.T) {
 		}
 	})
 
-	t.Run("a legacy defaults list reads as stored Sources", func(t *testing.T) {
-		legacy := InitialDefaults(config.DefaultRealm)
-		legacy.Spec.Defaults.Sources = []config.Source{
-			config.KukeonSource(), {Name: "agents", URL: agentsURL, Branch: "main", ClonePath: "/srv/agents"},
-		}
-		legacy.Spec.Defaults.Roles = []config.Role{{Name: "dev", Source: "agents", Path: "dev"}}
-		hydratedDefaults, hydrated, err := hydrate(legacy, inheritingTeam("app"), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := findSource(t, hydrated.Spec.Sources, "agents"); got.ClonePath != "/srv/agents" ||
-			got.URL != agentsURL {
-			t.Fatalf("agents = %+v; an inheriting team keeps the legacy clone path", got)
-		}
-		if err = config.Validate(hydratedDefaults); err != nil {
-			t.Fatalf("hydrated defaults do not validate: %v", err)
+	t.Run("a role's default clone path taken by another source", func(t *testing.T) {
+		stored := storedKukeon()
+		stored["agents"] = config.SourceSpec{URL: agentsURL, Branch: "main"}
+		stored["other"] = config.SourceSpec{URL: "github.com/eminwux/other", Branch: "main"}
+		team := resolveTeam("app", "agents", config.Source{Name: "other", ClonePath: "/home/user/agents"})
+		_, _, err := hydrate(defaults, team, stored)
+		if err == nil || !strings.Contains(err.Error(), "would be cloned at /home/user/agents") {
+			t.Fatalf("err = %v, want the clone path collision", err)
 		}
 	})
 }

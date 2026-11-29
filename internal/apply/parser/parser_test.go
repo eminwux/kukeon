@@ -1100,3 +1100,18 @@ func TestValidateDocument_Secret(t *testing.T) {
 		})
 	}
 }
+
+// TestParseDocument_RealmRegistryInlineLoginRejected pins that `kuke apply -f`
+// of a Realm whose registry entry carries a username or password fails at
+// parse time with an error naming secretRef.
+func TestParseDocument_RealmRegistryInlineLoginRejected(t *testing.T) {
+	raw := []byte("apiVersion: v1beta1\nkind: Realm\nmetadata:\n  name: ops\nspec:\n" +
+		"  registryCredentials:\n    - serverAddress: ghcr.io\n      username: bot\n      password: hunter2\n")
+	_, err := parser.ParseDocument(0, raw)
+	if err == nil || !strings.Contains(err.Error(), "secretRef") {
+		t.Fatalf("ParseDocument err = %v, want a rejection naming secretRef", err)
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("error echoes the password: %v", err)
+	}
+}

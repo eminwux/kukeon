@@ -23,8 +23,7 @@
 // The credential is stored as a Secret (issue #1548): the command writes a
 // realm-scoped basic-auth Secret tagged as a registry identity, reads the
 // realm, binds --server to that Secret (replacing whatever the realm had for
-// the server — which is how an inline password written by an older kuke moves
-// into a Secret), and re-applies the realm through the daemon's write-through
+// the server), and re-applies the realm through the daemon's write-through
 // apply path, which the reconciler converges as a compatible change (no realm
 // recreate, no cell disruption). The realm document never carries the token.
 package registrycredential
@@ -59,8 +58,7 @@ func NewRegistryCredentialCmd() *cobra.Command {
 			"spec.registryCredentials; the realm document never carries the token. The\n" +
 			"realm is re-applied and the reconciler converges it as a compatible change (no\n" +
 			"realm recreate). Re-running with the same --server rotates the Secret and\n" +
-			"updates the entry in place rather than appending a duplicate; an entry that\n" +
-			"still carries an inline password is replaced by the Secret-backed one.\n\n" +
+			"updates the entry in place rather than appending a duplicate.\n\n" +
 			"The token is read from stdin or a file only — never from an argv flag:\n\n" +
 			"  - kuke create registry-credential <realm> --server ghcr.io --username <u> --password-stdin\n" +
 			"  - kuke create registry-credential <realm> --server ghcr.io --username <u> --from-file <path>\n\n" +

@@ -934,7 +934,9 @@ func TestDefaultIdentityIsWrittenOnce(t *testing.T) {
 
 	f := newFake()
 	// What the Realm already carries must survive the apply that adds a default.
-	f.realmCreds = []api.RegistryCredentials{{ServerAddress: "ghcr.io", Username: "bot", Password: "inline"}}
+	f.realmCreds = []api.RegistryCredentials{
+		{ServerAddress: "ghcr.io", SecretRef: &api.ContainerSecretRef{Name: "registry-ghcr-io", Realm: "default"}},
+	}
 	f.realmDefaults = &api.ScopeDefaults{
 		Values: map[string]string{"REGION": "eu"},
 		Secrets: map[string]api.CellConfigSecretFill{
@@ -956,7 +958,8 @@ func TestDefaultIdentityIsWrittenOnce(t *testing.T) {
 	}
 	if realm.Spec.Defaults.Values["REGION"] != "eu" || realm.Spec.Defaults.Secrets["other"].SecretRef.Name != "o" ||
 		realm.Spec.Namespace != "default.kukeon.io" || len(realm.Spec.RegistryCredentials) != 1 ||
-		realm.Spec.RegistryCredentials[0].Password != "inline" {
+		realm.Spec.RegistryCredentials[0].SecretRef == nil ||
+		realm.Spec.RegistryCredentials[0].SecretRef.Name != "registry-ghcr-io" {
 		t.Fatalf("the Realm's existing spec was not carried: %+v", realm.Spec)
 	}
 	// The Secret behind the new default does not exist yet: say how to create it.

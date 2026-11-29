@@ -16,7 +16,13 @@
 
 package v1beta1
 
-import "time"
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
 
 type RealmDoc struct {
 	APIVersion Version       `json:"apiVersion" yaml:"apiVersion"`
@@ -48,24 +54,56 @@ type RealmSpec struct {
 }
 
 // RegistryCredentials binds a pull credential to a container registry. The
-// credential is a Secret (SecretRef) — the registry connector (issue #1548).
-// An entry written before that carries Username and Password inline; it still
-// loads and still pulls.
+// credential is a Secret (SecretRef) — the registry connector (issue #1548):
+// the realm document never carries a username or password, and an entry that
+// does is refused when it is decoded.
 type RegistryCredentials struct {
-	// Username is the registry username of an inline entry.
-	Username string `json:"username,omitempty"      yaml:"username,omitempty"`
-	// Password is the registry password or token of an inline entry. It is
-	// write-only: `kuke get realm` and the web UI never show it, and an
-	// inline entry applied without one keeps the password already stored for
-	// the same server and username.
-	Password string `json:"password,omitempty"      yaml:"password,omitempty"`
 	// ServerAddress is the registry server address (e.g., "docker.io", "registry.example.com").
 	// If empty, credentials apply to the registry extracted from the image reference.
 	ServerAddress string `json:"serverAddress,omitempty" yaml:"serverAddress,omitempty"`
-	// SecretRef names the basic-auth Secret holding the credential. It must
-	// be scoped to this Realm (no space, stack or cell); an omitted realm is
-	// this one. Mutually exclusive with Username and Password.
+	// SecretRef names the basic-auth Secret holding the credential. It is
+	// required and must be scoped to this Realm (no space, stack or cell); an
+	// omitted realm is this one.
 	SecretRef *ContainerSecretRef `json:"secretRef,omitempty"     yaml:"secretRef,omitempty"`
+}
+
+// inlineRegistryCredentialError is the error a registry entry carrying an
+// inline username or password is refused with.
+func inlineRegistryCredentialError(key string) error {
+	return fmt.Errorf(
+		"registryCredentials: %q is not accepted; store the credential as a basic-auth Secret of the realm "+
+			"(kuke create registry-credential) and name it with secretRef", key)
+}
+
+// isInlineRegistryKey reports whether key is a field of the removed inline
+// registry entry.
+func isInlineRegistryKey(key string) bool { return key == "username" || key == "password" }
+
+// UnmarshalJSON decodes an entry and refuses an inline username or password.
+func (c *RegistryCredentials) UnmarshalJSON(data []byte) error {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err == nil {
+		for _, key := range []string{"username", "password"} {
+			if _, ok := keys[key]; ok {
+				return inlineRegistryCredentialError(key)
+			}
+		}
+	}
+	type plain RegistryCredentials
+	return json.Unmarshal(data, (*plain)(c))
+}
+
+// UnmarshalYAML decodes an entry and refuses an inline username or password.
+func (c *RegistryCredentials) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if key := node.Content[i].Value; isInlineRegistryKey(key) {
+				return inlineRegistryCredentialError(key)
+			}
+		}
+	}
+	type plain RegistryCredentials
+	return node.Decode((*plain)(c))
 }
 
 type RealmStatus struct {

@@ -262,7 +262,7 @@ func changeAddConfig(t *testing.T, opts AddOptions, change func(*config.TeamDefa
 // that fails anywhere before or during the apply leaves the stored Team as it
 // was, and nothing is applied before the preflight passes.
 func TestAddFailuresPreserveAcceptedTeam(t *testing.T) {
-	for _, mode := range []string{"missing-branch", "missing-tag", "missing-commit", "rpc", "partial", "scope", "secret-lookup", "image", "definition", "collision", "clone-collision", "credentials"} {
+	for _, mode := range []string{"missing-branch", "missing-tag", "missing-commit", "rpc", "partial", "scope", "secret-lookup", "image", "definition", "collision", "credentials"} {
 		t.Run(mode, func(t *testing.T) {
 			opts, _ := setupAdd(t)
 			if _, err := Add(t.Context(), opts); err != nil {
@@ -685,11 +685,6 @@ func configureAddFailure(t *testing.T, opts *AddOptions, fake *fakeClient, mode 
 	case "collision":
 		// The project's Source is stored with another repository (AC6).
 		fake.storeSource(opts.Name, config.SourceSpec{URL: "https://example.test/repo", Branch: "main"})
-	case "clone-collision":
-		// A TeamDefaults written before #1643 clones kukeon at
-		// /home/user/kukeon-src, where the project of team kukeon-src goes.
-		storeLegacyDefaults(t, fake, addDefaults())
-		opts.Name = "kukeon-src"
 	case "credentials":
 		opts.Source = "https://user:unsafe-canary@host/repo"
 	}

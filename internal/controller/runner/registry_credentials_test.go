@@ -25,10 +25,10 @@ import (
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
-// TestRegistryCredentials_ResolvesSecretBackedEntries: a Secret-backed entry
-// pulls with the username and password (or token) of its basic-auth Secret,
-// read from the Realm's own scope; an inline entry is used as written; an
-// entry whose Secret cannot be a registry credential is left out.
+// TestRegistryCredentials_ResolvesSecretBackedEntries: an entry pulls with the
+// username and password (or token) of its basic-auth Secret, read from the
+// Realm's own scope; an entry whose Secret cannot be a registry credential is
+// left out.
 func TestRegistryCredentials_ResolvesSecretBackedEntries(t *testing.T) {
 	runPath := t.TempDir()
 	r := newMetadataTestExec(t, runPath, time.Now())
@@ -62,7 +62,6 @@ func TestRegistryCredentials_ResolvesSecretBackedEntries(t *testing.T) {
 		Metadata: intmodel.RealmMetadata{Name: "default"},
 		Spec: intmodel.RealmSpec{RegistryCredentials: []intmodel.RegistryCredentials{
 			{ServerAddress: "ghcr.io", SecretRef: ref("registry-ghcr")},
-			{ServerAddress: "legacy.example.com", Username: "old", Password: "inline"},
 			{ServerAddress: "registry.example.com", SecretRef: ref("registry-token")},
 			{ServerAddress: "wrong-tag.example.com", SecretRef: ref("forge")},
 			{ServerAddress: "wrong-type.example.com", SecretRef: ref("opaque")},
@@ -72,7 +71,6 @@ func TestRegistryCredentials_ResolvesSecretBackedEntries(t *testing.T) {
 
 	want := []ctr.RegistryCredentials{
 		{ServerAddress: "ghcr.io", Username: "octo", Password: "ghcr-pass"},
-		{ServerAddress: "legacy.example.com", Username: "old", Password: "inline"},
 		{ServerAddress: "registry.example.com", Username: "bot", Password: "tok-123"},
 	}
 	if got := r.registryCredentials(realm); !reflect.DeepEqual(got, want) {
@@ -80,27 +78,5 @@ func TestRegistryCredentials_ResolvesSecretBackedEntries(t *testing.T) {
 	}
 	if got := r.registryCredentials(intmodel.Realm{}); got != nil {
 		t.Errorf("registryCredentials(no entries) = %+v, want nil", got)
-	}
-}
-
-// TestKeepInlinePasswords: an inline entry applied without a password keeps
-// the stored one for the same server and username, and nothing else does.
-func TestKeepInlinePasswords(t *testing.T) {
-	existing := []intmodel.RegistryCredentials{
-		{ServerAddress: "ghcr.io", Username: "octo", Password: "stored"},
-		{ServerAddress: "docker.io", Username: "me", Password: "other"},
-	}
-	desired := []intmodel.RegistryCredentials{
-		{ServerAddress: "ghcr.io", Username: "octo"},                  // read back and re-applied
-		{ServerAddress: "docker.io", Username: "me", Password: "new"}, // rotated
-		{ServerAddress: "docker.io", Username: "someone-else"},        // a different login
-		{ServerAddress: "quay.io", SecretRef: &intmodel.ContainerSecretRef{Name: "registry-quay"}},
-	}
-	got := keepInlinePasswords(desired, existing)
-	if got[0].Password != "stored" || got[1].Password != "new" || got[2].Password != "" || got[3].Password != "" {
-		t.Errorf("keepInlinePasswords() = %+v", got)
-	}
-	if desired[0].Password != "" {
-		t.Error("keepInlinePasswords modified its input")
 	}
 }

@@ -62,60 +62,75 @@ func LockFilePath(file string) string {
 //   - Exclusive (write path): the parent directory is created via
 //     MkdirAll and the sidecar is opened with O_CREATE, mirroring
 //     WriteMetadata's existing create-new path. A writer always lands
-//     a sidecar — Phase 3 adopters can rely on that invariant.
+//     a sidecar before the data file.
 //
 //   - Shared (read path): the sidecar is opened without O_CREATE so a
 //     sibling DeleteMetadata that swept between the caller's existence
 //     pre-check and this acquire surfaces as ErrMissingMetadataFile
 //     instead of being papered over by a resurrected parent + sidecar
-//     that then leak. The legacy fall-through below distinguishes that
-//     TOCTOU case from a data file written by a pre-sidecar binary
-//     (#607 rollout) where the data file is still on disk but its
-//     sidecar was never materialised.
+//     that then leak. A data file present without its sidecar is
+//     refused with ErrMissingLockFile: no writer produces that state.
+//
+// DeleteMetadata unlinks the sidecar while holding the exclusive lock, so
+// a caller blocked in flock on the same inode wakes up holding a lock on a
+// file no longer at lockPath, which a later caller would not contend on.
+// After the flock is granted the sidecar at lockPath is checked to be the
+// inode the lock is held on; when it is not, the acquire starts over.
+//
+// Every caller builds file under the run path from validated scope names, none
+// of which can be "..". A path with a ".." element is refused anyway, inline so
+// the check dominates the parent, sidecar and data paths, both for defense in
+// depth and for static path-injection analysis (CodeQL go/path-injection).
 func acquireFlock(file string, exclusive bool) (func(), error) {
-	if exclusive {
-		parent := filepath.Dir(file)
-		if mkErr := os.MkdirAll(parent, metadataDirMode); mkErr != nil {
-			return nil, fmt.Errorf("mkdir lock parent %s: %w", parent, mkErr)
-		}
+	if dotDotElement.MatchString(file) {
+		return nil, fmt.Errorf("%w: %q has a \"..\" element", errdefs.ErrPathEscapesScope, file)
 	}
 	lockPath := LockFilePath(file)
+	mode := syscall.LOCK_SH
 	openFlag := os.O_RDWR
 	if exclusive {
+		mode = syscall.LOCK_EX
 		openFlag |= os.O_CREATE
 	}
-	f, openErr := os.OpenFile(lockPath, openFlag, lockFilePerm)
-	if openErr != nil && !exclusive && os.IsNotExist(openErr) {
-		// Either (a) the data file was concurrently deleted — the
-		// TOCTOU sweep ReadRaw's existence pre-check defends against,
-		// or (b) the data file is still on disk but was written by a
-		// pre-#607 binary that never staged a sidecar. Re-check the
-		// data file: gone → surface ErrMissingMetadataFile without
-		// resurrecting parent + sidecar; present → materialise the
-		// sidecar so legacy state stays readable.
-		if !existsFilePath(file) {
-			return nil, fmt.Errorf(
-				"sidecar lock file missing for %s: %w",
-				file, errdefs.ErrMissingMetadataFile,
-			)
+	for {
+		if exclusive {
+			parent := filepath.Dir(file)
+			if mkErr := os.MkdirAll(parent, metadataDirMode); mkErr != nil {
+				return nil, fmt.Errorf("mkdir lock parent %s: %w", parent, mkErr)
+			}
 		}
-		f, openErr = os.OpenFile(lockPath, openFlag|os.O_CREATE, lockFilePerm)
-	}
-	if openErr != nil {
-		return nil, fmt.Errorf("open lock file %s: %w", lockPath, openErr)
-	}
-	mode := syscall.LOCK_SH
-	if exclusive {
-		mode = syscall.LOCK_EX
-	}
-	if flockErr := syscall.Flock(int(f.Fd()), mode); flockErr != nil {
+		f, openErr := os.OpenFile(lockPath, openFlag, lockFilePerm)
+		if openErr != nil {
+			if !exclusive && os.IsNotExist(openErr) {
+				if !existsFilePath(file) {
+					return nil, fmt.Errorf(
+						"sidecar lock file missing for %s: %w",
+						file, errdefs.ErrMissingMetadataFile,
+					)
+				}
+				return nil, fmt.Errorf("%s: %w", lockPath, errdefs.ErrMissingLockFile)
+			}
+			return nil, fmt.Errorf("open lock file %s: %w", lockPath, openErr)
+		}
+		if flockErr := syscall.Flock(int(f.Fd()), mode); flockErr != nil {
+			_ = f.Close()
+			return nil, fmt.Errorf("flock %s: %w", lockPath, flockErr)
+		}
+		held, fstatErr := f.Stat()
+		if fstatErr != nil {
+			_ = f.Close()
+			return nil, fmt.Errorf("stat lock file %s: %w", lockPath, fstatErr)
+		}
+		if current, statErr := os.Stat(lockPath); statErr == nil && os.SameFile(held, current) {
+			return func() {
+				// Close releases the flock atomically with closing the fd.
+				_ = f.Close()
+			}, nil
+		}
+		// The sidecar was unlinked (or replaced) while this caller waited
+		// for the lock: retry against whatever is at lockPath now.
 		_ = f.Close()
-		return nil, fmt.Errorf("flock %s: %w", lockPath, flockErr)
 	}
-	return func() {
-		// Close releases the flock atomically with closing the fd.
-		_ = f.Close()
-	}, nil
 }
 
 // WithExclusiveLock acquires the sidecar exclusive flock for the

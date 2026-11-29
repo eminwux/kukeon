@@ -344,27 +344,19 @@ back, and the one-line installer runs it on a host that already has a daemon.
   `github.com/eminwux/kukeon` (over any transport), it gets the new `branch`,
   `tag` and `commit`; its `git` is kept. A `kukeon` Source with another address
   is the operator's: it is left alone and named in a note.
-- It converts what was stored before Sources were a kind. A `TeamDefaults` with
-  `spec.defaults.sources` has each listed source stored as a Source (unless one
-  of the name is) and the list cleared, with the note
-  `converted N registered sources to Source documents`; a source that was
-  cloned anywhere but `/home/user/<name>` adds a note naming the path and
-  `spec.sources[].clonePath`, since a Source has no clone path. The `kuke`
-  team's `kukeon` entry, which carried kukeon's address and pin, becomes a
-  reference to the stored Source (note
-  `kuke team: its kukeon entry now reads the stored kukeon Source`), keeping
-  its `clonePath`.
+- A stored `TeamDefaults` that lists `spec.defaults.sources` is refused with
+  an error naming `kuke create source`, and nothing is written.
 - When nothing changes, it prints `Source kukeon already at <revision>` and
   exits 0 without fetching or applying anything.
-- Otherwise the Sources, the converted `TeamDefaults` and the `kuke` team land
-  in one apply and the `kuke` team is recomposed. `spec.secrets` and every
+- Otherwise the `kukeon` Source and the `kuke` team land in one apply and the
+  `kuke` team is recomposed. `spec.secrets` and every
   other field of the stored Team are kept.
 - It prints one line per change (`Source kukeon: commit <old> -> commit <new>`)
   and every other stored team that inherits the defaults, with
   `kuke team apply NAME` to recompose it. Those teams are not recomposed, and
   any team that reads the `kukeon` Source sees the new revision only when it is.
-- It never creates the `kuke` team. Without one, it re-pins and converts only
-  the Sources and the `TeamDefaults` (if any) and prints
+- It never creates the `kuke` team. Without one, it re-pins only the `kukeon`
+  Source and prints
   `team kuke is not stored; run kuke team init to create it`.
 - It does not merge a newer majordomo declaration (a new role need, a new
   harness) into the stored team; `--force` does that.
@@ -382,15 +374,14 @@ is a **flag day**. A `kuke` built before the change cannot write a `Team` or
 `TeamDefaults` to a kukeond built after it — kukeond rejects a Team entry that
 carries `url` or `git` and a `TeamDefaults` with `spec.defaults.sources` — and
 a `kuke` built after it cannot use a kukeond built before it, which serves no
-Source. Documents stored before the change keep reading, and the first command
-that writes each converts it (`kuke team init --upgrade`, which `kuke update`
-runs, converts the defaults and the `kuke` team).
+Source. Documents stored before the change are not read or converted: install
+afresh after `kuke uninstall`.
 
 ## Upgrading from host files
 
 Earlier releases kept the kuke team in a file under `~/.kuke` and read global
-defaults from another. Those files are no longer read: when either exists,
-init prints one note saying so and nothing is converted. Run
+defaults from another. Those files are no longer read, and nothing mentions or
+converts them. Run
 `kuke team init` (or `--force`) and re-make any edits you had made — an enabled
 health sweep, for one — in the stored Team. See
 [Upgrading from host files](../concepts/team.md#upgrading-from-host-files).

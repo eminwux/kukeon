@@ -170,10 +170,3 @@ func upsertRealmCredential(
 	}
 	return "applied", nil
 }
-
-// redactRealm clears registry passwords from browser responses, including
-// the full-document view. Server and username stay visible.
-func redactRealm(doc v1beta1.RealmDoc) v1beta1.RealmDoc {
-	doc.Spec.RegistryCredentials = connector.RedactRegistryPasswords(doc.Spec.RegistryCredentials)
-	return doc
-}

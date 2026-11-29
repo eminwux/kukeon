@@ -21,8 +21,6 @@
 package controller_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"reflect"
 	"strings"
@@ -737,14 +735,13 @@ func TestReconcileCells_OutOfSync_NamesTheInputThatMoved(t *testing.T) {
 }
 
 // TestReconcileCells_OutOfSync_CellWithoutBlueprintStampDoesNotFlap is case
-// 15 (AC12): a cell rendered before the blueprint revision existed gets no
-// blueprint reason and no spurious OutOfSync, and a Synced one has the stamp
-// back-filled, so a later blueprint change is named for it.
+// 15 (AC12): a cell without the blueprint revision stamp gets no blueprint
+// reason and no spurious OutOfSync. Nothing compares a stamp the cell
+// doesn't carry, so the tick doesn't add one either.
 func TestReconcileCells_OutOfSync_CellWithoutBlueprintStampDoesNotFlap(t *testing.T) {
 	scope := &renderScope{}
 	mock := newRenderRunner(t, scope, renderConfig())
 	live := renderLiveCell(t, setupTestController(t, mock))
-	fresh := live.Metadata.Annotations[cellconfig.AnnotationRenderBlueprintRevision]
 	delete(live.Metadata.Annotations, cellconfig.AnnotationRenderBlueprintRevision)
 
 	// The blueprint changed since, without changing the rendered spec.
@@ -753,29 +750,16 @@ func TestReconcileCells_OutOfSync_CellWithoutBlueprintStampDoesNotFlap(t *testin
 	serveBlueprint(t, mock, bp)
 
 	res, captured := runRenderTick(t, mock, live)
-	if captured == nil {
-		t.Fatal("Synced cell without the blueprint stamp was not back-filled")
+	if captured != nil {
+		if captured.Status.OutOfSync || captured.Status.OutOfSyncReason != "" {
+			t.Errorf("unstamped cell flapped: %+v", captured.Status)
+		}
+		if got := captured.Metadata.Annotations[cellconfig.AnnotationRenderBlueprintRevision]; got != "" {
+			t.Errorf("unstamped cell was back-filled with blueprint revision %q", got)
+		}
 	}
-	if captured.Status.OutOfSync || captured.Status.OutOfSyncReason != "" {
-		t.Errorf("unstamped cell flapped: %+v", captured.Status)
-	}
-	got := captured.Metadata.Annotations[cellconfig.AnnotationRenderBlueprintRevision]
-	if got == "" || got == fresh {
-		t.Errorf("back-filled blueprint revision = %q, want the current blueprint's (not %q)", got, fresh)
-	}
-	if res.CellsUpdated != 1 {
-		t.Errorf("CellsUpdated = %d, want 1 for the back-fill", res.CellsUpdated)
-	}
-
-	// Once stamped, a blueprint change is named.
-	backfilled := *captured
-	nextRegion := "blueprint-region-next"
-	bp.Spec.Parameters[0].Default = &nextRegion
-	serveBlueprint(t, mock, bp)
-	_, captured = runRenderTick(t, mock, backfilled)
-	want := "blueprint dev changed; spec differs at containers[main].env"
-	if captured == nil || captured.Status.OutOfSyncReason != want {
-		t.Errorf("after back-fill, blueprint change verdict = %+v, want %q", captured, want)
+	if res.CellsUpdated != 0 {
+		t.Errorf("CellsUpdated = %d, want 0", res.CellsUpdated)
 	}
 }
 
@@ -898,34 +882,6 @@ func TestReconcileCells_OutOfSync_RevisionOnlyDriftStaysSynced(t *testing.T) {
 				t.Errorf("second tick wrote %+v (CellsUpdated %d), want no write", again, res.CellsUpdated)
 			}
 		})
-	}
-}
-
-// TestReconcileCells_OutOfSync_LegacyConfigRevisionDoesNotFlap: a cell
-// rendered before issue #1569 carries the config revision as the hash of the
-// stored document bytes. While that document is unchanged the cell stays
-// Synced, and the stamp is rewritten in the current form.
-func TestReconcileCells_OutOfSync_LegacyConfigRevisionDoesNotFlap(t *testing.T) {
-	cfg := renderConfig()
-	mock := newRenderRunner(t, &renderScope{}, cfg)
-	live := renderLiveCell(t, setupTestController(t, mock))
-	current := live.Metadata.Annotations[cellconfig.AnnotationRenderConfigRevision]
-	sum := sha256.Sum256(configCarrier(t, cfg).Document)
-	legacy := hex.EncodeToString(sum[:])[:16]
-	if legacy == current {
-		t.Fatal("fixture: legacy and current config revisions coincide")
-	}
-	live.Metadata.Annotations[cellconfig.AnnotationRenderConfigRevision] = legacy
-
-	_, captured := runRenderTick(t, mock, live)
-	if captured == nil {
-		t.Fatal("legacy config revision was not back-filled")
-	}
-	if captured.Status.OutOfSync {
-		t.Errorf("legacy config revision flapped the cell: %q", captured.Status.OutOfSyncReason)
-	}
-	if got := captured.Metadata.Annotations[cellconfig.AnnotationRenderConfigRevision]; got != current {
-		t.Errorf("back-filled config revision = %q, want %q", got, current)
 	}
 }
 

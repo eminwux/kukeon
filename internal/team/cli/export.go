@@ -34,7 +34,7 @@ func newExportCommand(deps Deps) *cobra.Command {
 			"--explicit-defaults writes the lists the team inherits from the TeamDefaults out.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := conn.open(cmd, deps, false)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

@@ -95,17 +95,13 @@ type cellOutOfSync struct {
 	ImageDigests string
 
 	// BlueprintRevision, when non-empty, back-fills the cell's render
-	// blueprint-revision annotation on a Synced cell rendered before the
-	// annotation existed, so a later blueprint change is named for it too
-	// (issue #1569), or one whose blueprint changed without changing the
-	// render (issue #1772).
+	// blueprint-revision annotation on a Synced cell whose blueprint changed
+	// without changing the render (issue #1772).
 	BlueprintRevision string
 
 	// ConfigRevision, when non-empty, back-fills the cell's render
-	// config-revision annotation on a Synced cell that carries none or the
-	// pre-#1569 form (legacyConfigRevision), so a later schedule edit is not
-	// mistaken for a Config change. Like BlueprintRevision, it also records
-	// a new revision whose edit left the render unchanged (issue #1772).
+	// config-revision annotation on a Synced cell whose Config edit left the
+	// render unchanged (issue #1772).
 	ConfigRevision string
 
 	// ValuesHash, when non-empty, back-fills the cell's render values-hash
@@ -173,7 +169,7 @@ func renderLineageDiff(r runner.Runner, cell intmodel.Cell, configName string) (
 		Desired:     desired,
 		Diff:        diff,
 		Drift: dropMetadataOnlyDrift(
-			renderProvenanceDriftKeys(desired, cell, legacyConfigRevision(cfg)), desired, cell, diff),
+			renderProvenanceDriftKeys(desired, cell), desired, cell, diff),
 	}, nil
 }
 
@@ -288,21 +284,20 @@ func backfillImageDigests(desired, live intmodel.Cell) string {
 }
 
 // backfillStamp returns the fresh render's value of a provenance annotation
-// when the live cell's differs from it — absent (rendered before the stamp
-// existed), in an older form, or a revision whose change left the render as it
-// was (dropMetadataOnlyDrift, issue #1772) — or "" when they already agree
-// (issue #1569). The caller only back-fills a Synced cell, for which the drift
-// left after dropMetadataOnlyDrift is empty and apply.DiffCell reports no
-// changes, so the recorded value is the one the cell's spec actually reflects.
-// A live cell with no render provenance at all (rendered
-// before #1418) is left alone, as backfillImageDigests leaves it: nothing
-// compares its stamps.
+// when the live cell records a different revision whose change left the
+// render as it was (dropMetadataOnlyDrift, issue #1772), or "" when they
+// agree. The caller only back-fills a Synced cell, for which the drift left
+// after dropMetadataOnlyDrift is empty and apply.DiffCell reports no changes,
+// so the recorded value is the one the cell's spec actually reflects. A live
+// cell without the stamp, or without a render digest, is left alone:
+// nothing compares a stamp it doesn't carry.
 func backfillStamp(desired, live intmodel.Cell, key string) string {
 	if live.Metadata.Annotations[cellconfig.AnnotationRenderDigest] == "" {
 		return ""
 	}
+	have := live.Metadata.Annotations[key]
 	want := desired.Metadata.Annotations[key]
-	if want == "" || live.Metadata.Annotations[key] == want {
+	if have == "" || want == "" || have == want {
 		return ""
 	}
 	return want
@@ -337,13 +332,10 @@ func backfillStamp(desired, live intmodel.Cell, key string) string {
 // only counts when both sides know it, so a not-yet-pulled image never flaps
 // the verdict.
 //
-// legacyConfigRev is the current Config document's pre-#1569 revision
-// (legacyConfigRevision); a live config stamp equal to it is unchanged.
-//
 // It maps renderProvenanceDriftKeys to its reasons, so callers that need only
 // the text keep their shape.
-func renderProvenanceDrift(desired, live intmodel.Cell, legacyConfigRev string) []string {
-	return driftReasons(renderProvenanceDriftKeys(desired, live, legacyConfigRev))
+func renderProvenanceDrift(desired, live intmodel.Cell) []string {
+	return driftReasons(renderProvenanceDriftKeys(desired, live))
 }
 
 // provenanceDrift is one drifted render input: the reason
@@ -369,7 +361,7 @@ func driftReasons(drift []provenanceDrift) []string {
 
 // renderProvenanceDriftKeys is renderProvenanceDrift with the annotation key
 // each reason comes from, under the same rules and in the same order.
-func renderProvenanceDriftKeys(desired, live intmodel.Cell, legacyConfigRev string) []provenanceDrift {
+func renderProvenanceDriftKeys(desired, live intmodel.Cell) []provenanceDrift {
 	var drift []provenanceDrift
 	if liveRev := live.Metadata.Annotations[cellconfig.AnnotationRenderBlueprintRevision]; liveRev != "" {
 		desiredRev := desired.Metadata.Annotations[cellconfig.AnnotationRenderBlueprintRevision]
@@ -384,8 +376,7 @@ func renderProvenanceDriftKeys(desired, live intmodel.Cell, legacyConfigRev stri
 		}
 	}
 	if liveRev := live.Metadata.Annotations[cellconfig.AnnotationRenderConfigRevision]; liveRev != "" &&
-		liveRev != desired.Metadata.Annotations[cellconfig.AnnotationRenderConfigRevision] &&
-		liveRev != legacyConfigRev {
+		liveRev != desired.Metadata.Annotations[cellconfig.AnnotationRenderConfigRevision] {
 		drift = append(drift, provenanceDrift{Key: cellconfig.AnnotationRenderConfigRevision, Reason: "config changed"})
 	}
 	if liveHash := live.Metadata.Annotations[cellconfig.AnnotationRenderValuesHash]; liveHash != "" &&
@@ -480,9 +471,11 @@ func provenanceConfigRef(cell intmodel.Cell) (intmodel.CellConfigMetadata, bool)
 //   - A cell with usable provenance matches only the exact scope its
 //     BindingRef records (the same comparison cellIsScheduledBy makes), so a
 //     same-named Config at another scope never shadows the real one.
-//   - A cell without provenance (rendered before #1021) falls back to the
-//     legacy match: lineage label == Config name, same realm, and the
-//     Config's space/stack, when set, equal the cell's.
+//   - A cell without provenance falls back to the label match: lineage
+//     label == Config name, same realm, and the Config's space/stack, when
+//     set, equal the cell's. Every cell kukeon renders from a Config carries
+//     provenance, but a hand-written Cell applied with `kuke apply -f` can
+//     carry the lineage label without it.
 func cellBoundToConfig(cell intmodel.Cell, md intmodel.CellConfigMetadata) bool {
 	name := strings.TrimSpace(md.Name)
 	if label, ok := configLineage(cell); !ok || label != name {
@@ -517,7 +510,8 @@ func cellBoundToConfig(cell intmodel.Cell, md intmodel.CellConfigMetadata) bool 
 // Config at a deeper or shallower scope can neither shadow the real one nor
 // hide its deletion.
 //
-// Only a cell without provenance takes the legacy widening probe. Its
+// Only a cell without provenance (a hand-written Cell applied with the
+// lineage label, see cellBoundToConfig) takes the widening probe. Its
 // `kukeon.io/config` lineage label records only the Config name, not the
 // scope it was bound at, so the lookup probes progressively shallower scopes:
 // full (realm/space/stack) → space-only (realm/space) → realm-only (realm).

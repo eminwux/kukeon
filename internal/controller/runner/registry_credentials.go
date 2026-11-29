@@ -29,9 +29,8 @@ import (
 
 // registryCredentials resolves a Realm's spec.registryCredentials into the
 // credentials image pulls authenticate with — the registry delivery handler.
-// A Secret-backed entry is read from the Realm's own secrets: a basic-auth
-// Secret whose username and password (or token) are the registry login. An
-// inline entry is used as written.
+// Each entry names a basic-auth Secret of the Realm, whose username and
+// password (or token) are the registry login.
 //
 // The credentials accompany every container create in the Realm, whether or
 // not the image still has to be pulled, so an entry that cannot be resolved —
@@ -44,10 +43,10 @@ func (r *Exec) registryCredentials(realm intmodel.Realm) []ctr.RegistryCredentia
 	if len(entries) == 0 {
 		return nil
 	}
-	inline := make([]intmodel.RegistryCredentials, 0, len(entries))
+	resolvedAll := make([]ctr.RegistryCredentials, 0, len(entries))
 	for _, entry := range entries {
 		if entry.SecretRef == nil {
-			inline = append(inline, entry)
+			// Realm validation requires secretRef; nothing else names a login.
 			continue
 		}
 		resolved, err := resolveRegistrySecret(r.opts.RunPath, realm.Metadata.Name, entry)
@@ -57,9 +56,12 @@ func (r *Exec) registryCredentials(realm intmodel.Realm) []ctr.RegistryCredentia
 				"secret", entry.SecretRef.Name, "error", err)
 			continue
 		}
-		inline = append(inline, resolved)
+		resolvedAll = append(resolvedAll, resolved)
 	}
-	return ctr.ConvertRealmCredentials(inline)
+	if len(resolvedAll) == 0 {
+		return nil
+	}
+	return resolvedAll
 }
 
 // resolveRegistrySecret reads the basic-auth Secret a registry entry names.
@@ -67,23 +69,23 @@ func (r *Exec) registryCredentials(realm intmodel.Realm) []ctr.RegistryCredentia
 // never carries the Secret's material.
 func resolveRegistrySecret(
 	runPath, realm string, entry intmodel.RegistryCredentials,
-) (intmodel.RegistryCredentials, error) {
+) (ctr.RegistryCredentials, error) {
 	ref := intmodel.ContainerSecretRef{Name: strings.TrimSpace(entry.SecretRef.Name), Realm: realm}
 	meta, err := secretstore.ReadMeta(runPath, intmodel.SecretMetadata(ref))
 	if err != nil {
-		return intmodel.RegistryCredentials{}, err
+		return ctr.RegistryCredentials{}, err
 	}
 	if tag := strings.TrimSpace(meta.Connector); tag != "" && tag != connector.RegistryIdentityTag {
-		return intmodel.RegistryCredentials{}, fmt.Errorf(
+		return ctr.RegistryCredentials{}, fmt.Errorf(
 			"%w: secret %q is an identity of connector %q, not %q",
 			errdefs.ErrConnectorIdentity, ref.Name, tag, connector.RegistryIdentityTag)
 	}
 	spec, err := secretstore.Read(runPath, ref)
 	if err != nil {
-		return intmodel.RegistryCredentials{}, err
+		return ctr.RegistryCredentials{}, err
 	}
 	if spec.EffectiveType() != intmodel.SecretTypeBasicAuth || spec.BasicAuth == nil {
-		return intmodel.RegistryCredentials{}, fmt.Errorf(
+		return ctr.RegistryCredentials{}, fmt.Errorf(
 			"%w: secret %q is %s; a registry credential is a %s secret",
 			errdefs.ErrSecretTypeMismatch, ref.Name, spec.EffectiveType(), intmodel.SecretTypeBasicAuth)
 	}
@@ -91,7 +93,7 @@ func resolveRegistrySecret(
 	if password == "" {
 		password = spec.BasicAuth.Token
 	}
-	return intmodel.RegistryCredentials{
+	return ctr.RegistryCredentials{
 		Username:      spec.BasicAuth.Username,
 		Password:      password,
 		ServerAddress: entry.ServerAddress,

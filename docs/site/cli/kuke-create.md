@@ -307,9 +307,7 @@ immediately pull images that previously returned `403 Forbidden`.
 
 Re-running with the same `--server` rotates the Secret and updates that entry in
 place rather than appending a duplicate; a different `--server` appends a new
-entry. Existing entries for other servers are preserved. An entry for the server
-that still carries an inline `username` and `password` is replaced by the
-Secret-backed one, which is how an existing inline password moves into a Secret.
+entry. Existing entries for other servers are preserved.
 
 The token never enters argv: supply it via `--password-stdin` (read from stdin,
 docker-login style) or `--from-file` (read from a file). Exactly one of the two

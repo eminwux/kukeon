@@ -367,12 +367,10 @@ func installForwardAdmission(ctx context.Context, logger *slog.Logger) error {
 // `--no-daemon` reads of scope metadata), and would require init to
 // re-derive every scope layout the runner can produce. Instead every runner
 // subtree whose ownership or mode differs from the sweep's root:kukeon
-// 2750/0640 is pruned structurally by initSweepSkip, and the root-only
-// subtrees (secrets/, volume-meta/) are then restored to their runner
-// contract by healRootOnlyScopeSubdirs so hosts a pre-#1416 sweep already
-// widened stop leaking; blueprints/ and configs/
-// are deliberately still swept (their 0o755/0o644 runner modes are wider than
-// the sweep's, so the sweep only narrows world access). A new runner-owned
+// 2750/0640 is pruned structurally by initSweepSkip, so the root-only
+// subtrees (_secrets/, _volume-meta/) keep their runner contract; blueprints/
+// and configs/ are deliberately still swept (their 0o755/0o644 runner modes
+// are wider than the sweep's, so the sweep only narrows world access). A new runner-owned
 // subdir with a tighter or differently-owned contract must be added to
 // runnerOwnedScopeSubdirMaxDepth.
 func applyKukeonOwnership(
@@ -401,21 +399,9 @@ func applyKukeonOwnership(
 	); err != nil {
 		return r, fmt.Errorf("apply kukeon ownership to %q: %w", runPath, err)
 	}
-	if err := healRootOnlyScopeSubdirs(runPath, 0, ensure.GID); err != nil {
-		return r, fmt.Errorf("apply kukeon ownership to %q: %w", runPath, err)
-	}
 	r.RunPathApplied = true
 	return r, nil
 }
-
-// Runner contract for the root-only per-scope resource subdirs (secrets/ and
-// volume-meta/): mirrors secretsDirMode/secretFileMode in
-// internal/controller/runner/secret.go and volumeMetaDirMode/volumeMetaFileMode
-// in internal/controller/runner/volume_meta.go.
-const (
-	rootOnlyScopeSubdirDirMode  os.FileMode = 0o700
-	rootOnlyScopeSubdirFileMode os.FileMode = 0o600
-)
 
 // initSweepSkip returns the skip predicate applyKukeonOwnership hands to
 // sysuser.ChownTreeAndChmodSkip: it prunes every path whose ownership and
@@ -427,49 +413,6 @@ func initSweepSkip(runPath string) func(path string, info os.FileInfo) bool {
 	return func(path string, info os.FileInfo) bool {
 		return skipLiveCellState(path, info) || isRunnerOwnedScopeSubdir(dataRoot, path, info)
 	}
-}
-
-// healRootOnlyScopeSubdirs re-asserts the runner's root-only contract (dir
-// 0o700, files 0o600, root-owned) on every per-scope secrets/ and volume-meta/
-// dir. The main sweep prunes them so it never widens them again, but every
-// host that ran a pre-#1416 `kuke init` already has them at root:kukeon
-// 2750/0640 — and the runner re-chmods only on write (WriteSecret,
-// WriteVolumeMeta), so without this pass the kukeon group would keep reading
-// those secrets until each one is re-applied. The group is set to the kukeon
-// GID, matching what the runner itself produces under the setgid scope dirs
-// (MkdirAll inherits the parent's group); the 0o700/0o600 modes make it
-// irrelevant to access. Idempotent: a host already on the contract sees the
-// same owner and modes re-applied.
-func healRootOnlyScopeSubdirs(runPath string, uid, gid int) error {
-	dataRoot := fs.MetadataRoot(runPath)
-	skip := initSweepSkip(runPath)
-	err := filepath.Walk(dataRoot, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			if path == dataRoot && os.IsNotExist(walkErr) {
-				return filepath.SkipAll
-			}
-			return walkErr
-		}
-		if !info.IsDir() {
-			return nil
-		}
-		if isRootOnlyScopeSubdir(dataRoot, path, info) {
-			if err := sysuser.ChownTreeAndChmod(
-				path, uid, gid, rootOnlyScopeSubdirDirMode, rootOnlyScopeSubdirFileMode,
-			); err != nil {
-				return err
-			}
-			return filepath.SkipDir
-		}
-		if path != dataRoot && skip(path, info) {
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("restore root-only resource dirs: %w", err)
-	}
-	return nil
 }
 
 // Scope depths of a per-scope resource subdir, counted in path components
@@ -495,14 +438,14 @@ const (
 //     `make dev-init` (issue #1415). Pruned and left untouched.
 //   - _volume-meta/ (realm/space/stack): root-only reclaim manifests, dir
 //     0o700 / files 0o600 (runner volume_meta.go). The sweep widened them to
-//     kukeon-group-readable 2750/0640 (issue #1416). Pruned from the sweep,
-//     then restored by healRootOnlyScopeSubdirs.
+//     kukeon-group-readable 2750/0640 (issue #1416). Pruned and left
+//     untouched.
 //   - _secrets/ (realm/space/stack/cell): root-only secret bytes, dir 0o700 /
 //     files 0o600 (runner secret.go, issue #619). The sweep widened them to
 //     2750/0640, letting every kukeon-group member read every secret
 //     (issue #1416). Secrets are consumed only by root (the daemon, or
 //     `sudo kuke --no-daemon`), so the runner's root-only contract stands.
-//     Pruned from the sweep, then restored by healRootOnlyScopeSubdirs.
+//     Pruned and left untouched.
 func runnerOwnedScopeSubdirMaxDepth(name string) (int, bool) {
 	switch name {
 	case consts.KukeonVolumesSubdir, consts.KukeonVolumeMetaSubdir:
@@ -540,18 +483,6 @@ func isRunnerOwnedScopeSubdir(dataRoot, path string, info os.FileInfo) bool {
 	}
 	depth := len(strings.Split(rel, string(filepath.Separator)))
 	return depth >= realmScopeSubdirDepth && depth <= maxDepth
-}
-
-// isRootOnlyScopeSubdir reports whether path is a runner-owned scope subdir
-// (isRunnerOwnedScopeSubdir) whose contract is root-only — _secrets/ or
-// _volume-meta/ — and so is restored by healRootOnlyScopeSubdirs.
-func isRootOnlyScopeSubdir(dataRoot, path string, info os.FileInfo) bool {
-	switch info.Name() {
-	case consts.KukeonSecretsSubdir, consts.KukeonVolumeMetaSubdir:
-		return isRunnerOwnedScopeSubdir(dataRoot, path, info)
-	default:
-		return false
-	}
 }
 
 // skipLiveCellState reports whether the recursive `kuke init` ownership sweep

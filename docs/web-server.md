@@ -1006,8 +1006,7 @@ never written to the URL or browser storage. The server stores it as a
 `basic-auth` Secret of the realm — an identity of the `registry`
 [connector](site/concepts/connectors.md#registry), named `registry-<server>` —
 and binds the server to that Secret on the realm, so the realm document never
-carries the token; an entry that still has an inline password is replaced by
-the Secret-backed one. The response is
+carries the token. The response is
 `{ "realm", "server", "username", "secret", "action" }`, without the token.
 kukeond applies the updated realm as a compatible change (no realm recreate),
 and the list reloads after a successful save. Validation, permission, and daemon

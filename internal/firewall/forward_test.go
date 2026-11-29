@@ -290,53 +290,8 @@ func TestInstall_IsIdempotent(t *testing.T) {
 	}
 }
 
-// TestInstall_MigratesUntaggedRules locks in the upgrade-path migration:
-// when the chain already exists with the pre-#315 bare rules, Install must
-// flush it once before -A-ing the tagged variants so the chain does not end
-// up carrying both rule sets side by side.
-func TestInstall_MigratesUntaggedRules(t *testing.T) {
-	runner := &fakeRunner{
-		respond: map[string]fakeResp{
-			// Chain present (older bare-rule install).
-			// Migration check sees three untagged rules → must flush.
-			"-S KUKEON-FORWARD": {out: []byte(
-				"-N KUKEON-FORWARD\n" +
-					"-A KUKEON-FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n" +
-					"-A KUKEON-FORWARD -i k-+ -j ACCEPT\n" +
-					"-A KUKEON-FORWARD -o k-+ -j ACCEPT\n",
-			)},
-			// Jump already present (upgrade path migrates the child chain's
-			// rules, not the FORWARD jump) → ensureForwardJump no-ops.
-			"-S FORWARD": {out: []byte(
-				"-P FORWARD DROP\n" +
-					"-A FORWARD -j KUKEON-FORWARD\n",
-			)},
-		},
-	}
-	// After the flush, every -C against a tagged rule fails so each gets -A'd.
-	for _, rule := range firewall.AdmissionRules() {
-		check := strings.Join(append([]string{"-C"}, rule[1:]...), " ")
-		runner.respond[check] = fakeResp{err: errors.New("absent")}
-	}
-
-	if err := newInstaller(runner).Install(context.Background()); err != nil {
-		t.Fatalf("Install: %v", err)
-	}
-
-	if !wasCalled(runner, []string{"-F", "KUKEON-FORWARD"}) {
-		t.Errorf("expected -F KUKEON-FORWARD on upgrade path; calls = %v", runner.calls)
-	}
-	// After the flush, every tagged rule must be -A'd.
-	for _, r := range firewall.AdmissionRules() {
-		if !wasCalled(runner, r) {
-			t.Errorf("expected tagged rule install %v after migration flush; calls = %v", r, runner.calls)
-		}
-	}
-}
-
-// TestInstall_NoFlushOnFreshChain pins the no-double-append AC item: a
-// freshly created chain (no -A lines yet) must not trigger the migration
-// flush. Run the same fresh-host harness and assert -F is never called.
+// TestInstall_NoFlushOnFreshChain pins that Install never flushes the
+// chain: on a fresh host it only creates the chain and appends the rules.
 func TestInstall_NoFlushOnFreshChain(t *testing.T) {
 	runner := installFreshHostRunner()
 	if err := newInstaller(runner).Install(context.Background()); err != nil {

@@ -137,9 +137,6 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 					c.SecretRef.Name != "registry-ghcr-io" || c.SecretRef.Realm != "default" {
 					t.Errorf("unexpected credential: %+v (secretRef %+v)", c, c.SecretRef)
 				}
-				if c.Username != "" || c.Password != "" {
-					t.Errorf("the realm entry carries the login inline: %+v", c)
-				}
 			},
 			wantSecret: [3]string{"registry-ghcr-io", "alice", "s3cr3t"},
 			wantOut:    `applied to realm "default"`,
@@ -150,8 +147,14 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 			stdin: "newtoken",
 			getRealm: func(_ v1beta1.RealmDoc) (kukeonv1.GetRealmResult, error) {
 				return existingRealm("default.kukeon.io", []v1beta1.RegistryCredentials{
-					{ServerAddress: "ghcr.io", Username: "alice", Password: "old"},
-					{ServerAddress: "docker.io", Username: "carol", Password: "keep"},
+					{
+						ServerAddress: "ghcr.io",
+						SecretRef:     &v1beta1.ContainerSecretRef{Name: "old-ghcr", Realm: "default"},
+					},
+					{
+						ServerAddress: "docker.io",
+						SecretRef:     &v1beta1.ContainerSecretRef{Name: "keep", Realm: "default"},
+					},
 				}), nil
 			},
 			assertApplied: func(t *testing.T, doc v1beta1.RealmDoc) {
@@ -167,12 +170,10 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 						docker = c
 					}
 				}
-				// The inline password of the server moved into a Secret.
-				if ghcr.SecretRef == nil || ghcr.SecretRef.Name != "registry-ghcr-io" ||
-					ghcr.Username != "" || ghcr.Password != "" {
-					t.Errorf("ghcr.io not replaced by a secret-backed entry: %+v", ghcr)
+				if ghcr.SecretRef == nil || ghcr.SecretRef.Name != "registry-ghcr-io" {
+					t.Errorf("ghcr.io not bound to the new Secret: %+v", ghcr)
 				}
-				if docker.Username != "carol" || docker.Password != "keep" || docker.SecretRef != nil {
+				if docker.SecretRef == nil || docker.SecretRef.Name != "keep" {
 					t.Errorf("docker.io entry not preserved: %+v", docker)
 				}
 				if doc.Spec.RegistryCredentials[0].ServerAddress != "ghcr.io" {
@@ -188,7 +189,10 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 			stdin: "tok",
 			getRealm: func(_ v1beta1.RealmDoc) (kukeonv1.GetRealmResult, error) {
 				return existingRealm("default.kukeon.io", []v1beta1.RegistryCredentials{
-					{ServerAddress: "docker.io", Username: "carol", Password: "keep"},
+					{
+						ServerAddress: "docker.io",
+						SecretRef:     &v1beta1.ContainerSecretRef{Name: "keep", Realm: "default"},
+					},
 				}), nil
 			},
 			assertApplied: func(t *testing.T, doc v1beta1.RealmDoc) {
@@ -204,7 +208,7 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 			stdin: "tok2",
 			getRealm: func(_ v1beta1.RealmDoc) (kukeonv1.GetRealmResult, error) {
 				return existingRealm("default.kukeon.io", []v1beta1.RegistryCredentials{
-					{ServerAddress: "", Username: "old", Password: "old"},
+					{ServerAddress: "", SecretRef: &v1beta1.ContainerSecretRef{Name: "old", Realm: "default"}},
 				}), nil
 			},
 			assertApplied: func(t *testing.T, doc v1beta1.RealmDoc) {
@@ -212,7 +216,7 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 					t.Fatalf("want 1 credential (in-place), got %d", len(doc.Spec.RegistryCredentials))
 				}
 				c := doc.Spec.RegistryCredentials[0]
-				if c.SecretRef == nil || c.SecretRef.Name != "my-registry" || c.Password != "" {
+				if c.SecretRef == nil || c.SecretRef.Name != "my-registry" {
 					t.Errorf("empty-server entry not updated: %+v", c)
 				}
 			},

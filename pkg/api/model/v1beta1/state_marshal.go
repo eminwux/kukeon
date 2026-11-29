@@ -18,24 +18,43 @@ package v1beta1
 
 // JSON/YAML marshaling for the *State enum types. The serializers emit the
 // human-readable label (`Ready`, `Pending`, …) instead of the raw int form
-// that the encoding/json and gopkg.in/yaml.v3 defaults would produce.
-// Unmarshal accepts both forms — string is canonical going forward, int is
-// retained for one release so older on-disk metadata.json files persisted by
-// pre-fix daemons still round-trip through `kuke get -o yaml | kuke apply`.
-// Issue #474.
+// that the encoding/json and gopkg.in/yaml.v3 defaults would produce, and the
+// decoders accept only that label: an integer state fails with an error that
+// names the label form, so `kuke get -o yaml | kuke apply` round-trips.
 
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
-// yamlIntTag is the auto-resolved gopkg.in/yaml.v3 tag for an unquoted
-// integer scalar — the legacy on-disk encoding for state fields the
-// UnmarshalYAML methods accept for back-compat.
-const yamlIntTag = "!!int"
+// stateLabelJSON decodes a JSON state value, which must be a string label.
+func stateLabelJSON(kind string, data []byte) (string, error) {
+	var str string
+	if err := json.Unmarshal(data, &str); err != nil {
+		return "", fmt.Errorf("%s state: expected a string label such as %q, got %s", kind, StateReadyStr, string(data))
+	}
+	return str, nil
+}
+
+// stateLabelYAML decodes a YAML state value, which must be a string scalar.
+// An unquoted integer resolves to the !!int tag and is rejected by name so
+// the error points at the label form rather than reporting an unknown label.
+func stateLabelYAML(kind string, node *yaml.Node) (string, error) {
+	if node.Kind != yaml.ScalarNode {
+		return "", fmt.Errorf("%s state: expected scalar, got %v", kind, node.Kind)
+	}
+	if node.ShortTag() == "!!int" {
+		return "", fmt.Errorf(
+			"%s state: expected a string label such as %q, got integer %s",
+			kind,
+			StateReadyStr,
+			node.Value,
+		)
+	}
+	return node.Value, nil
+}
 
 // --- RealmState ---
 
@@ -48,29 +67,19 @@ func (s RealmState) MarshalYAML() (interface{}, error) {
 }
 
 func (s *RealmState) UnmarshalJSON(data []byte) error {
-	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
-		return parseRealmState(str, s)
+	str, err := stateLabelJSON("realm", data)
+	if err != nil {
+		return err
 	}
-	var i int
-	if err := json.Unmarshal(data, &i); err != nil {
-		return fmt.Errorf("realm state: expected string or int, got %s", string(data))
-	}
-	return assignRealmStateInt(i, s)
+	return parseRealmState(str, s)
 }
 
 func (s *RealmState) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind != yaml.ScalarNode {
-		return fmt.Errorf("realm state: expected scalar, got %v", node.Kind)
+	str, err := stateLabelYAML("realm", node)
+	if err != nil {
+		return err
 	}
-	if node.Tag == yamlIntTag {
-		i, err := strconv.Atoi(node.Value)
-		if err != nil {
-			return fmt.Errorf("realm state: %w", err)
-		}
-		return assignRealmStateInt(i, s)
-	}
-	return parseRealmState(node.Value, s)
+	return parseRealmState(str, s)
 }
 
 func parseRealmState(in string, out *RealmState) error {
@@ -93,15 +102,6 @@ func parseRealmState(in string, out *RealmState) error {
 	return nil
 }
 
-func assignRealmStateInt(i int, out *RealmState) error {
-	v := RealmState(i)
-	if v < RealmStatePending || v > RealmStateUnknown {
-		return fmt.Errorf("realm state: int %d out of range", i)
-	}
-	*out = v
-	return nil
-}
-
 // --- SpaceState ---
 
 func (s SpaceState) MarshalJSON() ([]byte, error) {
@@ -113,29 +113,19 @@ func (s SpaceState) MarshalYAML() (interface{}, error) {
 }
 
 func (s *SpaceState) UnmarshalJSON(data []byte) error {
-	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
-		return parseSpaceState(str, s)
+	str, err := stateLabelJSON("space", data)
+	if err != nil {
+		return err
 	}
-	var i int
-	if err := json.Unmarshal(data, &i); err != nil {
-		return fmt.Errorf("space state: expected string or int, got %s", string(data))
-	}
-	return assignSpaceStateInt(i, s)
+	return parseSpaceState(str, s)
 }
 
 func (s *SpaceState) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind != yaml.ScalarNode {
-		return fmt.Errorf("space state: expected scalar, got %v", node.Kind)
+	str, err := stateLabelYAML("space", node)
+	if err != nil {
+		return err
 	}
-	if node.Tag == yamlIntTag {
-		i, err := strconv.Atoi(node.Value)
-		if err != nil {
-			return fmt.Errorf("space state: %w", err)
-		}
-		return assignSpaceStateInt(i, s)
-	}
-	return parseSpaceState(node.Value, s)
+	return parseSpaceState(str, s)
 }
 
 func parseSpaceState(in string, out *SpaceState) error {
@@ -154,15 +144,6 @@ func parseSpaceState(in string, out *SpaceState) error {
 	return nil
 }
 
-func assignSpaceStateInt(i int, out *SpaceState) error {
-	v := SpaceState(i)
-	if v < SpaceStatePending || v > SpaceStateUnknown {
-		return fmt.Errorf("space state: int %d out of range", i)
-	}
-	*out = v
-	return nil
-}
-
 // --- StackState ---
 
 func (s StackState) MarshalJSON() ([]byte, error) {
@@ -174,29 +155,19 @@ func (s StackState) MarshalYAML() (interface{}, error) {
 }
 
 func (s *StackState) UnmarshalJSON(data []byte) error {
-	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
-		return parseStackState(str, s)
+	str, err := stateLabelJSON("stack", data)
+	if err != nil {
+		return err
 	}
-	var i int
-	if err := json.Unmarshal(data, &i); err != nil {
-		return fmt.Errorf("stack state: expected string or int, got %s", string(data))
-	}
-	return assignStackStateInt(i, s)
+	return parseStackState(str, s)
 }
 
 func (s *StackState) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind != yaml.ScalarNode {
-		return fmt.Errorf("stack state: expected scalar, got %v", node.Kind)
+	str, err := stateLabelYAML("stack", node)
+	if err != nil {
+		return err
 	}
-	if node.Tag == yamlIntTag {
-		i, err := strconv.Atoi(node.Value)
-		if err != nil {
-			return fmt.Errorf("stack state: %w", err)
-		}
-		return assignStackStateInt(i, s)
-	}
-	return parseStackState(node.Value, s)
+	return parseStackState(str, s)
 }
 
 func parseStackState(in string, out *StackState) error {
@@ -215,15 +186,6 @@ func parseStackState(in string, out *StackState) error {
 	return nil
 }
 
-func assignStackStateInt(i int, out *StackState) error {
-	v := StackState(i)
-	if v < StackStatePending || v > StackStateUnknown {
-		return fmt.Errorf("stack state: int %d out of range", i)
-	}
-	*out = v
-	return nil
-}
-
 // --- CellState ---
 
 func (s CellState) MarshalJSON() ([]byte, error) {
@@ -235,29 +197,19 @@ func (s CellState) MarshalYAML() (interface{}, error) {
 }
 
 func (s *CellState) UnmarshalJSON(data []byte) error {
-	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
-		return parseCellState(str, s)
+	str, err := stateLabelJSON("cell", data)
+	if err != nil {
+		return err
 	}
-	var i int
-	if err := json.Unmarshal(data, &i); err != nil {
-		return fmt.Errorf("cell state: expected string or int, got %s", string(data))
-	}
-	return assignCellStateInt(i, s)
+	return parseCellState(str, s)
 }
 
 func (s *CellState) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind != yaml.ScalarNode {
-		return fmt.Errorf("cell state: expected scalar, got %v", node.Kind)
+	str, err := stateLabelYAML("cell", node)
+	if err != nil {
+		return err
 	}
-	if node.Tag == yamlIntTag {
-		i, err := strconv.Atoi(node.Value)
-		if err != nil {
-			return fmt.Errorf("cell state: %w", err)
-		}
-		return assignCellStateInt(i, s)
-	}
-	return parseCellState(node.Value, s)
+	return parseCellState(str, s)
 }
 
 func parseCellState(in string, out *CellState) error {
@@ -284,15 +236,6 @@ func parseCellState(in string, out *CellState) error {
 	return nil
 }
 
-func assignCellStateInt(i int, out *CellState) error {
-	v := CellState(i)
-	if v < CellStatePending || v > CellStateDegraded {
-		return fmt.Errorf("cell state: int %d out of range", i)
-	}
-	*out = v
-	return nil
-}
-
 // --- ContainerState ---
 
 func (s ContainerState) MarshalJSON() ([]byte, error) {
@@ -304,29 +247,19 @@ func (s ContainerState) MarshalYAML() (interface{}, error) {
 }
 
 func (s *ContainerState) UnmarshalJSON(data []byte) error {
-	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
-		return parseContainerState(str, s)
+	str, err := stateLabelJSON("container", data)
+	if err != nil {
+		return err
 	}
-	var i int
-	if err := json.Unmarshal(data, &i); err != nil {
-		return fmt.Errorf("container state: expected string or int, got %s", string(data))
-	}
-	return assignContainerStateInt(i, s)
+	return parseContainerState(str, s)
 }
 
 func (s *ContainerState) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind != yaml.ScalarNode {
-		return fmt.Errorf("container state: expected scalar, got %v", node.Kind)
+	str, err := stateLabelYAML("container", node)
+	if err != nil {
+		return err
 	}
-	if node.Tag == yamlIntTag {
-		i, err := strconv.Atoi(node.Value)
-		if err != nil {
-			return fmt.Errorf("container state: %w", err)
-		}
-		return assignContainerStateInt(i, s)
-	}
-	return parseContainerState(node.Value, s)
+	return parseContainerState(str, s)
 }
 
 func parseContainerState(in string, out *ContainerState) error {
@@ -354,14 +287,5 @@ func parseContainerState(in string, out *ContainerState) error {
 	default:
 		return fmt.Errorf("container state: unknown label %q", in)
 	}
-	return nil
-}
-
-func assignContainerStateInt(i int, out *ContainerState) error {
-	v := ContainerState(i)
-	if v < ContainerStatePending || v > ContainerStateError {
-		return fmt.Errorf("container state: int %d out of range", i)
-	}
-	*out = v
 	return nil
 }

@@ -125,8 +125,7 @@ func SetDefaults(ctx context.Context, opts Options, roles, harnesses []string) (
 	if err != nil {
 		return DefaultsChange{}, err
 	}
-	all, _ := withLegacy(defaults, stored)
-	if err = checkDefaultsSources(defaults, all); err != nil {
+	if err = checkDefaultsSources(defaults, stored); err != nil {
 		return DefaultsChange{}, fmt.Errorf("defaults set: %w", err)
 	}
 	change, err := writeDefaults(ctx, opts.Client, defaults)
@@ -212,24 +211,13 @@ func storedTeams(ctx context.Context, client Client) ([]*config.Team, error) {
 	return out, nil
 }
 
-// writeDefaults validates and applies a TeamDefaults document. A document
-// written before #1643 is converted first (AC13): its sources are stored as
-// Sources in the same apply, and the notes say so.
+// writeDefaults validates and applies a TeamDefaults document.
 func writeDefaults(ctx context.Context, client Client, defaults *config.TeamDefaults) (DefaultsChange, error) {
-	var writes map[string]config.SourceSpec
-	var notes []string
-	if defaults.Spec.Defaults.Sources != nil {
-		stored, err := Sources(ctx, client)
-		if err != nil {
-			return DefaultsChange{}, err
-		}
-		defaults, writes, notes = convertDefaults(defaults, stored)
-	}
-	if err := applySources(ctx, client, writes, defaults, true); err != nil {
+	if err := applySources(ctx, client, nil, defaults, true); err != nil {
 		return DefaultsChange{}, err
 	}
 	inheriting, err := InheritingTeams(ctx, client)
-	return DefaultsChange{Inheriting: inheriting, Notes: notes}, err
+	return DefaultsChange{Inheriting: inheriting}, err
 }
 
 // inspect fetches a source, unless trees were injected, and walks it.

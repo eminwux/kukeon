@@ -203,18 +203,18 @@ func validateScopeDefaults(kind string, d *ext.ScopeDefaults) error {
 	return nil
 }
 
-// validateRegistryCredentials checks the Secret-backed entries of a Realm's
-// spec.registryCredentials (issue #1548): the Secret is named, lives at the
-// Realm's own scope, and the entry carries no inline username or password
-// next to it. Inline entries written before Secret-backed ones existed are
-// accepted as they are.
+// validateRegistryCredentials checks the entries of a Realm's
+// spec.registryCredentials (issue #1548): each names a Secret, at the Realm's
+// own scope. A username or password is refused when the entry is decoded.
 func validateRegistryCredentials(realm string, creds []ext.RegistryCredentials) error {
 	for i, cred := range creds {
+		field := fmt.Sprintf("realm spec.registryCredentials[%d]", i)
 		ref := cred.SecretRef
 		if ref == nil {
-			continue
+			return fmt.Errorf(
+				"%s.secretRef is required: a registry credential is a basic-auth Secret of the realm "+
+					"(kuke create registry-credential)", field)
 		}
-		field := fmt.Sprintf("realm spec.registryCredentials[%d]", i)
 		if strings.TrimSpace(ref.Name) == "" {
 			return fmt.Errorf("%s.secretRef.name is required", field)
 		}
@@ -227,10 +227,6 @@ func validateRegistryCredentials(realm string, creds []ext.RegistryCredentials) 
 			strings.TrimSpace(ref.Cell) != "" {
 			return fmt.Errorf(
 				"%s.secretRef names a space, stack or cell: a registry credential is realm-scoped", field)
-		}
-		if cred.Username != "" || cred.Password != "" {
-			return fmt.Errorf(
-				"%s sets both secretRef and an inline username or password; keep only secretRef", field)
 		}
 	}
 	return nil

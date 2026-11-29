@@ -18,7 +18,6 @@ package ctr
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -111,124 +110,34 @@ func TestKukeonContainerEnv_NoGitNoEntries(t *testing.T) {
 	}
 }
 
-// TestLegacyGitEnv asserts the pre-#1472 expansion is preserved verbatim for
-// containers created before the staged gitconfig existed: GIT_AUTHOR_* /
-// GIT_COMMITTER_* / GIT_CONFIG_* including gpg.format=ssh implied by
-// signingKey. Issue #618.
-func TestLegacyGitEnv(t *testing.T) {
-	got := gitEnvMap(legacyGitContainerEnv(intmodel.ContainerSpec{ID: "work", Git: fullGitSpec()}))
-	want := map[string]string{
-		"GIT_AUTHOR_NAME":     "Emiliano Spinella",
-		"GIT_AUTHOR_EMAIL":    "dev@eminwux.com",
-		"GIT_COMMITTER_NAME":  "Emiliano Spinella",
-		"GIT_COMMITTER_EMAIL": "dev@eminwux.com",
-		"GIT_CONFIG_COUNT":    "5",
-		"GIT_CONFIG_KEY_0":    "user.signingkey",
-		"GIT_CONFIG_VALUE_0":  "/home/claude/.ssh/id_ed25519.pub",
-		"GIT_CONFIG_KEY_1":    "gpg.format",
-		"GIT_CONFIG_VALUE_1":  "ssh",
-		"GIT_CONFIG_KEY_2":    "commit.gpgsign",
-		"GIT_CONFIG_VALUE_2":  "true",
-		"GIT_CONFIG_KEY_3":    "tag.gpgsign",
-		"GIT_CONFIG_VALUE_3":  "true",
-		"GIT_CONFIG_KEY_4":    "gpg.ssh.allowedSignersFile",
-		"GIT_CONFIG_VALUE_4":  "/home/claude/.ssh/allowed_signers",
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("legacy env[%q] = %q, want %q", k, got[k], v)
-		}
-	}
-	if _, ok := got[gitplan.ConfigEnv]; ok {
-		t.Errorf("legacy env must not point at a gitconfig the container cannot see")
-	}
-}
-
-// TestLegacyGitEnv_Shapes covers the remaining pre-#1472 renderings: identity
-// only (no GIT_CONFIG_* at all), signing without allowed signers (4 pairs),
-// and commits-only signing (3 pairs, no tag.gpgsign).
-func TestLegacyGitEnv_Shapes(t *testing.T) {
-	identity := gitEnvMap(gitEnv(&intmodel.ContainerGit{
-		Author:    &intmodel.GitIdentity{Name: "A", Email: "a@example.com"},
-		Committer: &intmodel.GitIdentity{Name: "A", Email: "a@example.com"},
-	}))
-	if identity["GIT_AUTHOR_NAME"] != "A" {
-		t.Errorf("GIT_AUTHOR_NAME = %q, want A", identity["GIT_AUTHOR_NAME"])
-	}
-	if _, ok := identity["GIT_CONFIG_COUNT"]; ok {
-		t.Errorf("identity-only block leaked GIT_CONFIG_COUNT")
-	}
-
-	noSigners := gitEnvMap(gitEnv(&intmodel.ContainerGit{
-		SigningKey: "/k.pub",
-		Sign:       []string{intmodel.GitSignCommits, intmodel.GitSignTags},
-	}))
-	if noSigners["GIT_CONFIG_COUNT"] != "4" {
-		t.Errorf("GIT_CONFIG_COUNT = %q, want 4", noSigners["GIT_CONFIG_COUNT"])
-	}
-	for i := range 4 {
-		if noSigners["GIT_CONFIG_KEY_"+strconv.Itoa(i)] == "gpg.ssh.allowedSignersFile" {
-			t.Errorf("GIT_CONFIG_KEY_%d unexpectedly = gpg.ssh.allowedSignersFile", i)
-		}
-	}
-
-	commitsOnly := gitEnvMap(gitEnv(&intmodel.ContainerGit{
-		SigningKey: "/k.pub",
-		Sign:       []string{intmodel.GitSignCommits},
-	}))
-	if commitsOnly["GIT_CONFIG_COUNT"] != "3" {
-		t.Errorf("GIT_CONFIG_COUNT = %q, want 3", commitsOnly["GIT_CONFIG_COUNT"])
-	}
-	for k, v := range commitsOnly {
-		if v == "tag.gpgsign" {
-			t.Errorf("found tag.gpgsign key %q with commits-only sign", k)
-		}
-	}
-	if gitEnv(nil) != nil {
-		t.Errorf("gitEnv(nil) must be nil")
-	}
-}
-
-// TestFreshProcessEnv_GitFollowsContainerMounts is the upgrade guard: a reused
-// container keeps the env rendering matching the mounts it was created with.
-// One created before #1472 has no /.kukeon/git mount, so pointing git at the
-// staged config would silently drop its identity; it keeps the legacy env. One
-// created after carries the mount and gets the config pointer.
-func TestFreshProcessEnv_GitFollowsContainerMounts(t *testing.T) {
+// TestFreshProcessEnv_GitPointsAtStagedConfig pins that a reused container's
+// refreshed env points git at the staged gitconfig and carries no
+// GIT_AUTHOR_* block. The pointer doesn't depend on the mounts the existing
+// OCI spec lists: every container is created with the staged git mount.
+func TestFreshProcessEnv_GitPointsAtStagedConfig(t *testing.T) {
 	ctx := context.Background()
 	in := intmodel.ContainerSpec{ID: "work", Git: fullGitSpec()}
-
-	for _, tc := range []struct {
-		name   string
-		mounts []runtimespec.Mount
-		legacy bool
-	}{
-		{name: "pre-1472 container", mounts: []runtimespec.Mount{{Destination: "/kept"}}, legacy: true},
-		{name: "container with staged git", mounts: []runtimespec.Mount{{Destination: gitplan.MountPath}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			spec := &runtimespec.Spec{
-				Process: &runtimespec.Process{Env: []string{"PATH=/bin"}},
-				Mounts:  tc.mounts,
-			}
-			if err := withOriginalImageEnv(ctx, nil, nil, spec); err != nil {
-				t.Fatal(err)
-			}
-			if err := WithFreshProcessEnv(in, "")(ctx, nil, nil, spec); err != nil {
-				t.Fatal(err)
-			}
-			got := gitEnvMap(spec.Process.Env)
-			_, hasPointer := got[gitplan.ConfigEnv]
-			_, hasAuthor := got["GIT_AUTHOR_NAME"]
-			if hasPointer == tc.legacy || hasAuthor != tc.legacy {
-				t.Errorf(
-					"legacy=%v: pointer=%v author=%v (env: %v)",
-					tc.legacy,
-					hasPointer,
-					hasAuthor,
-					spec.Process.Env,
-				)
-			}
-		})
+	spec := &runtimespec.Spec{
+		Process: &runtimespec.Process{Env: []string{"PATH=/bin"}},
+		Mounts:  []runtimespec.Mount{{Destination: "/kept"}},
+	}
+	if err := withOriginalImageEnv(ctx, nil, nil, spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := WithFreshProcessEnv(in, "")(ctx, nil, nil, spec); err != nil {
+		t.Fatal(err)
+	}
+	got := gitEnvMap(spec.Process.Env)
+	if got[gitplan.ConfigEnv] != gitplan.ConfigPath() {
+		t.Errorf(
+			"%s = %q, want %q (env: %v)",
+			gitplan.ConfigEnv,
+			got[gitplan.ConfigEnv],
+			gitplan.ConfigPath(),
+			spec.Process.Env,
+		)
+	}
+	if _, ok := got["GIT_AUTHOR_NAME"]; ok {
+		t.Errorf("refreshed env carries GIT_AUTHOR_NAME: %v", spec.Process.Env)
 	}
 }

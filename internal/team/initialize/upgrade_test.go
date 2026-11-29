@@ -44,33 +44,12 @@ func setupUpgrade(t *testing.T, withTeam bool, sourcePin *config.Source) (InitOp
 	if sourcePin != nil {
 		f.storeSource(config.KukeonSourceName, specOf(*sourcePin))
 	}
-	storeLegacyDefaults(t, f, InitialDefaults(config.DefaultRealm))
+	storeRawDefaults(t, f, InitialDefaults(config.DefaultRealm))
 	if withTeam {
-		storeLegacyTeam(t, f, config.Majordomo())
+		storeRawTeam(t, f, config.Majordomo())
 		// An install of this release stores the default team beside it
 		// (issue #1692).
 		storeTeam(t, f, config.DefaultTeam())
-	}
-	return upgradeTo(opts), f
-}
-
-// setupLegacyUpgrade stores the state a kukeon release before #1643 left:
-// the kuke team's kukeon entry at teamPin and the TeamDefaults' kukeon
-// source at defaultsPin (nil: not stored), and no Source.
-func setupLegacyUpgrade(t *testing.T, teamPin, defaultsPin *config.Source) (InitOptions, *fakeClient) {
-	t.Helper()
-	opts, f := setupInit(t)
-	if teamPin != nil {
-		team := config.Majordomo()
-		clonePath := team.Spec.Sources[0].ClonePath
-		team.Spec.Sources[0] = *teamPin
-		team.Spec.Sources[0].ClonePath = clonePath
-		storeLegacyTeam(t, f, team)
-	}
-	if defaultsPin != nil {
-		defaults := InitialDefaults(config.DefaultRealm)
-		defaults.Spec.Defaults.Sources = []config.Source{*defaultsPin}
-		storeLegacyDefaults(t, f, defaults)
 	}
 	return upgradeTo(opts), f
 }
@@ -170,42 +149,21 @@ func TestUpgradeKeepsConnectorPicks(t *testing.T) {
 	}
 }
 
-// TestUpgradeConvertsLegacyState is AC13 for --upgrade: the TeamDefaults'
-// sources become Sources, the kuke team's kukeon entry becomes a reference,
-// and the kukeon Source is stored at the build's revision, in one apply.
-func TestUpgradeConvertsLegacyState(t *testing.T) {
+// TestUpgradeRejectsStoredSourcesList pins that --upgrade refuses a stored
+// TeamDefaults listing spec.defaults.sources instead of converting it, and
+// writes nothing.
+func TestUpgradeRejectsStoredSourcesList(t *testing.T) {
+	opts, f := setupInit(t)
 	a := kukeonAt(commitA, "")
-	opts, f := setupLegacyUpgrade(t, &a, &a)
-	out, err := Init(t.Context(), opts)
-	if err != nil {
-		t.Fatal(err)
+	defaults := InitialDefaults(config.DefaultRealm)
+	defaults.Spec.Defaults.Sources = []config.Source{a}
+	storeRawDefaults(t, f, defaults)
+	_, err := Init(t.Context(), upgradeTo(opts))
+	if err == nil || !strings.Contains(err.Error(), "spec.defaults.sources") {
+		t.Fatalf("err = %v, want the spec.defaults.sources rejection", err)
 	}
-	if !slices.Equal(f.writes, []string{"apply-team kuke", "apply-team default"}) {
-		t.Fatalf("writes = %v, want the kuke team, then the default team", f.writes)
-	}
-	kinds, _ := appliedDocs(t, f.byTeam["kuke"])
-	if kinds[0] != "TeamDefaults" || !slices.Contains(kinds, "Source") || kinds[len(kinds)-1] != "Team" {
-		t.Fatalf("apply stream kinds = %v", kinds)
-	}
-	if got := storedDefaults(t, f).Spec.Defaults; got.Sources != nil ||
-		!slices.Equal(got.Harnesses, config.InitialHarnesses()) {
-		t.Fatalf("converted defaults = %+v", got)
-	}
-	if got := storedSource(t, f, config.KukeonSourceName); got.URL != config.KukeonSourceURL || got.Commit != commitB {
-		t.Fatalf("kukeon Source = %+v", got)
-	}
-	want := config.Source{Name: config.KukeonSourceName, ClonePath: "/home/user/kukeon-src"}
-	if got := storedTeam(t, f, "kuke").Spec.Sources[0]; got != want {
-		t.Fatalf("team kukeon entry = %+v, want %+v", got, want)
-	}
-	for _, note := range []string{
-		"converted 1 registered sources to Source documents",
-		"kuke team: its kukeon entry now reads the stored kukeon Source",
-		"Source kukeon: commit " + commitA + " -> commit " + commitB,
-	} {
-		if !hasNote(out.Result.Notes, note) {
-			t.Fatalf("notes = %v, want %q", out.Result.Notes, note)
-		}
+	if len(f.writes) != 0 {
+		t.Fatalf("writes = %v, want none", f.writes)
 	}
 }
 
@@ -260,25 +218,9 @@ func TestUpgradeNeverCreatesTheKukeTeam(t *testing.T) {
 			t.Fatalf("notes = %v", out.Notes)
 		}
 	})
-	t.Run("legacy defaults behind", func(t *testing.T) {
-		a := kukeonAt(commitA, "")
-		opts, f := setupLegacyUpgrade(t, nil, &a)
-		if _, err := Init(t.Context(), opts); err != nil {
-			t.Fatal(err)
-		}
-		if _, stored := f.teams["kuke"]; stored || !slices.Equal(f.writes, []string{"apply"}) {
-			t.Fatalf("writes = %v, want one plain apply", f.writes)
-		}
-		if got := storedSource(t, f, config.KukeonSourceName); got.Commit != commitB {
-			t.Fatalf("kukeon Source = %+v", got)
-		}
-		if storedDefaults(t, f).Spec.Defaults.Sources != nil {
-			t.Fatal("the legacy defaults were not converted")
-		}
-	})
 	t.Run("nothing stored", func(t *testing.T) {
-		opts, f := setupLegacyUpgrade(t, nil, nil)
-		out, err := Init(t.Context(), opts)
+		opts, f := setupInit(t)
+		out, err := Init(t.Context(), upgradeTo(opts))
 		if err != nil {
 			t.Fatal(err)
 		}

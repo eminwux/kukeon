@@ -29,8 +29,8 @@ const (
 	cniConfigAnnotation = "io.kukeon.cni.config"
 )
 
-// RegistryCredentials contains authentication information for a container registry.
-// This type matches the modelhub RegistryCredentials structure for use in the ctr package.
+// RegistryCredentials is the login an image pull authenticates with: the
+// username and password the runner resolves from a Realm's registry Secret.
 type RegistryCredentials struct {
 	// Username is the registry username.
 	Username string

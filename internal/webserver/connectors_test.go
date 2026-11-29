@@ -231,7 +231,10 @@ func devScopes() *connectorClient {
 			Spec: v1beta1.RealmSpec{
 				Namespace: "dev.kukeon.io",
 				RegistryCredentials: []v1beta1.RegistryCredentials{
-					{ServerAddress: "legacy.example.com", Username: "old", Password: "inline-password"},
+					{
+						ServerAddress: "ghcr.io",
+						SecretRef:     &v1beta1.ContainerSecretRef{Name: "registry-ghcr-io", Realm: "dev"},
+					},
 				},
 				Defaults: &v1beta1.ScopeDefaults{
 					Values: map[string]string{"REGION": "eu"},
@@ -604,19 +607,16 @@ func (f defaultsFixture) spaceDefaultKeepsContainerDefaults(t *testing.T) {
 }
 
 // Realm level: clearing removes the entry and keeps the Realm's other
-// defaults and its registry credentials — inline password included, as the
-// document was read from the daemon, not from a redacted view.
+// defaults and its registry credentials.
 func (f defaultsFixture) realmDefaultIsCleared(t *testing.T) {
 	t.Helper()
-	w := f.set(t, `{"realm":"dev"}`, `null`)
+	f.set(t, `{"realm":"dev"}`, `null`)
 	realm := appliedDoc[v1beta1.RealmDoc](t, f, 2)
 	if realm.Kind != v1beta1.KindRealm || realm.Spec.Defaults == nil || len(realm.Spec.Defaults.Secrets) != 0 ||
 		realm.Spec.Defaults.Values["REGION"] != "eu" || len(realm.Spec.RegistryCredentials) != 1 ||
-		realm.Spec.RegistryCredentials[0].Password != "inline-password" {
+		realm.Spec.RegistryCredentials[0].SecretRef == nil ||
+		realm.Spec.RegistryCredentials[0].SecretRef.Name != "registry-ghcr-io" {
 		t.Fatalf("applied realm = %s", f.client.applied[2])
-	}
-	if strings.Contains(w.Body.String(), "inline-password") {
-		t.Fatalf("response leaked the registry password: %s", w.Body)
 	}
 }
 

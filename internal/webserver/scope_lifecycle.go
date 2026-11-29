@@ -186,7 +186,7 @@ func deleteRealmAction(
 		return nil, err
 	}
 	return map[string]any{
-		"realm":                      redactRealm(result.Realm),
+		"realm":                      result.Realm,
 		"deleted":                    nonNil(result.Deleted),
 		"metadataDeleted":            result.MetadataDeleted,
 		"cgroupDeleted":              result.CgroupDeleted,
@@ -202,7 +202,7 @@ func purgeRealmAction(
 		return nil, err
 	}
 	return map[string]any{
-		"realm":          redactRealm(result.Realm),
+		"realm":          result.Realm,
 		"realmDeleted":   result.RealmDeleted,
 		"purgeSucceeded": result.PurgeSucceeded,
 		"deleted":        nonNil(result.Deleted),

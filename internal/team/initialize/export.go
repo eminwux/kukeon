@@ -61,7 +61,7 @@ func Export(ctx context.Context, client Client, name string, opts ExportOptions)
 	if err != nil {
 		return nil, err
 	}
-	all, _ := withLegacy(defaults, stored)
+	all := stored
 
 	out := &config.Team{
 		APIVersion: config.APIVersion, Kind: config.KindTeam,

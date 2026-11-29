@@ -179,9 +179,6 @@ func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
 // or harness of its own naming it where no alias of that name exists.
 func TeamReferencesSource(team string, spec config.TeamSpec, name string) bool {
 	resolves := func(entry config.Source, fallback string) bool {
-		if entry.URL != "" {
-			return false // A legacy definition names its own repository.
-		}
 		stored := entry.Stored
 		if stored == "" {
 			stored = fallback

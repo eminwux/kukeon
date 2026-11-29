@@ -182,11 +182,8 @@ func NewInstallerWithRunner(logger *slog.Logger, runner CommandRunner) *Installe
 // a healthy host produces no rule churn (every install step does -C before
 // -I/-A, mirroring the netpolicy pattern).
 //
-// Upgrade-path migration: when the chain already exists with untagged rules
-// from an older kukeon version, Install flushes it once before re-installing
-// the tagged rules so the chain does not end up carrying both the bare and
-// the tagged variants side by side. A host upgraded from a pre-#1076 layout
-// also carries the retired `:egress` blanket rule; pruneObsoleteEgressAdmission
+// iptables rules survive `kuke uninstall`, so a host reinstalled over a
+// pre-#1076 layout still carries the retired `:egress` blanket rule; pruneObsoleteEgressAdmission
 // strips it so the fail-open hole #1076 closes does not survive the upgrade.
 // A host upgraded from an intermediate #1076 layout carries the *unscoped*
 // ingress rule (`-o k-+ ...:ingress`, no `! -i k-+`); pruneUnscopedIngressAdmission
@@ -194,9 +191,6 @@ func NewInstallerWithRunner(logger *slog.Logger, runner CommandRunner) *Installe
 // either — leaving only the scoped `! -i k-+ -o k-+` ingress rule.
 func (i *Installer) Install(ctx context.Context) error {
 	if err := i.ensureChain(ctx, ForwardChainName); err != nil {
-		return fmt.Errorf("%w: %w", errdefs.ErrForwardAdmissionApply, err)
-	}
-	if err := i.migrateUntaggedRules(ctx); err != nil {
 		return fmt.Errorf("%w: %w", errdefs.ErrForwardAdmissionApply, err)
 	}
 	for _, args := range AdmissionRules() {
@@ -260,45 +254,6 @@ func (i *Installer) ensureRule(ctx context.Context, args []string) error {
 	return err
 }
 
-// migrateUntaggedRules flushes ForwardChainName when it carries any rule
-// without the kukeon-forward: comment tag. This handles the one-time
-// upgrade from the pre-#315 bare-rule layout: -C cannot match the new
-// tagged rules against the old bare ones, so without this flush Install
-// would -A the tagged variants alongside the bare ones (functionally
-// harmless but cosmetically noisy). On a freshly created chain (no -A
-// lines) or a chain already populated with tagged rules, this is a no-op.
-// A -S read failure is non-fatal: the subsequent ensureRule loop still
-// converges, just possibly with duplicate rules on the upgrade path.
-func (i *Installer) migrateUntaggedRules(ctx context.Context) error {
-	out, err := i.runner.Run(ctx, "-S", ForwardChainName)
-	if err != nil {
-		i.logger.DebugContext(ctx, "list chain for migration check (skipping)",
-			"chain", ForwardChainName, "err", err,
-		)
-		return nil
-	}
-	needsFlush := false
-	prefix := "-A " + ForwardChainName
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, prefix) {
-			continue
-		}
-		if !strings.Contains(line, commentTagPrefix+":") {
-			needsFlush = true
-			break
-		}
-	}
-	if !needsFlush {
-		return nil
-	}
-	i.logger.InfoContext(ctx, "flushing pre-tag rules from forward admission chain",
-		"chain", ForwardChainName,
-	)
-	_, flushErr := i.runner.Run(ctx, "-F", ForwardChainName)
-	return flushErr
-}
-
 // ensureForwardJump idempotently self-asserts the FORWARD → KUKEON-FORWARD
 // jump. It is the per-tick self-assert the daemon's network reconcile pass
 // drives via Install (#1074/#1075): a reboot wipes the jump and Docker churn
@@ -336,8 +291,8 @@ func (i *Installer) ensureForwardJump(ctx context.Context) error {
 // It reads `-S ForwardChainName` once and issues one canonical -D per matching
 // line — never an unbounded delete-until-absent loop, so a runner that reports
 // the rule present cannot livelock. Best-effort: a -S read failure or a -D
-// failure is logged at debug and tolerated, mirroring migrateUntaggedRules; the
-// chain converges on a later tick.
+// failure is logged at debug and tolerated; the chain converges on a later
+// tick.
 func (i *Installer) pruneObsoleteEgressAdmission(ctx context.Context) {
 	out, err := i.runner.Run(ctx, "-S", ForwardChainName)
 	if err != nil {

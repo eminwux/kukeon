@@ -300,8 +300,8 @@ func (b *Exec) storedSourceSpecs(realm string) (map[string]map[string]config.Sou
 }
 
 // summarizeTeam reads a stored Team for a list. The project's address comes
-// from the stored Source it resolves to (#1643), or from a legacy entry's own
-// url; its ref is the entry's, else the Source's.
+// from the stored Source it resolves to (#1643); its ref is the entry's, else
+// the Source's.
 func summarizeTeam(
 	team intmodel.Team, configs []intmodel.CellConfig, sources map[string]config.SourceSpec,
 ) (TeamSummary, error) {
@@ -316,15 +316,12 @@ func summarizeTeam(
 		HarnessesInherited: doc.Spec.Harnesses == nil,
 	}
 	if project := doc.Spec.ProjectSource; project != nil {
-		summary.ProjectURL = project.URL
 		summary.ProjectRef = firstNonEmpty(project.Branch, project.Tag, project.Commit)
-		if project.URL == "" {
-			stored := firstNonEmpty(project.Stored, team.Metadata.Name)
-			if spec, ok := sources[stored]; ok {
-				summary.ProjectURL = spec.URL
-				if summary.ProjectRef == "" {
-					summary.ProjectRef = firstNonEmpty(spec.Branch, spec.Tag, spec.Commit)
-				}
+		stored := firstNonEmpty(project.Stored, team.Metadata.Name)
+		if spec, ok := sources[stored]; ok {
+			summary.ProjectURL = spec.URL
+			if summary.ProjectRef == "" {
+				summary.ProjectRef = firstNonEmpty(spec.Branch, spec.Tag, spec.Commit)
 			}
 		}
 	}

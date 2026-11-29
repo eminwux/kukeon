@@ -101,7 +101,7 @@ func NewCreateTeamCommandWith(deps Deps) *cobra.Command {
 			if identity != "" {
 				opts.Identity = &config.SecretRef{Name: identity, Realm: config.DefaultRealm}
 			}
-			s, err := conn.open(cmd, deps, true)
+			s, err := conn.open(cmd, deps)
 			if err != nil {
 				return err
 			}

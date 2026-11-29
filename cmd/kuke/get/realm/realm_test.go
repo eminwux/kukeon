@@ -220,12 +220,10 @@ func TestNewRealmCmd_NamedSingleRow(t *testing.T) {
 	})
 }
 
-// TestNewRealmCmd_NeverPrintsRegistryPassword pins issue #1548: no output
-// format of `kuke get realm` — one realm or the list — carries a registry
-// password, whether the entry is a legacy inline one or names a Secret. The
-// rest of the entry (server, username, secretRef) is still shown.
-func TestNewRealmCmd_NeverPrintsRegistryPassword(t *testing.T) {
-	const password = "hunter2-do-not-print"
+// TestNewRealmCmd_PrintsRegistrySecretRef pins that `kuke get realm` shows a
+// registry entry's server and the Secret it names, and that no output format
+// carries a password field (issue #1548).
+func TestNewRealmCmd_PrintsRegistrySecretRef(t *testing.T) {
 	doc := v1beta1.RealmDoc{
 		APIVersion: v1beta1.APIVersionV1Beta1,
 		Kind:       v1beta1.KindRealm,
@@ -233,7 +231,6 @@ func TestNewRealmCmd_NeverPrintsRegistryPassword(t *testing.T) {
 		Spec: v1beta1.RealmSpec{
 			Namespace: "ns1",
 			RegistryCredentials: []v1beta1.RegistryCredentials{
-				{ServerAddress: "legacy.example.com", Username: "old-user", Password: password},
 				{
 					ServerAddress: "ghcr.io",
 					SecretRef:     &v1beta1.ContainerSecretRef{Name: "registry-ghcr-io", Realm: "r1"},
@@ -269,23 +266,17 @@ func TestNewRealmCmd_NeverPrintsRegistryPassword(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			out := buf.String()
-			if strings.Contains(out, password) {
-				t.Fatalf("output carries the registry password:\n%s", out)
-			}
 			if strings.Contains(out, "password") {
 				t.Errorf("output carries a password field:\n%s", out)
 			}
 			if len(args) >= 2 && (args[len(args)-1] == "yaml" || args[len(args)-1] == "json") {
-				for _, want := range []string{"legacy.example.com", "old-user", "registry-ghcr-io"} {
+				for _, want := range []string{"ghcr.io", "registry-ghcr-io"} {
 					if !strings.Contains(out, want) {
 						t.Errorf("output lost %q:\n%s", want, out)
 					}
 				}
 			}
 		})
-	}
-	if got := doc.Spec.RegistryCredentials[0].Password; got != password {
-		t.Errorf("printing modified the realm document (password = %q)", got)
 	}
 }
 

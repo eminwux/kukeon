@@ -143,8 +143,6 @@ func TestDeleteSource(t *testing.T) {
 	storeRaw(store, "Team", "kukeon", "apiVersion: v1beta1\nkind: Team\nmetadata: {name: kukeon, realm: default}\n"+
 		"spec:\n  projectSource: {name: project, source: kukeon, branch: main}\n"+
 		"  sources:\n    - {name: agents, branch: main, clonePath: /home/user/agents}\n")
-	storeRaw(store, "Team", "legacy", "apiVersion: v1beta1\nkind: Team\nmetadata: {name: legacy, realm: default}\n"+
-		"spec:\n  sources:\n    - {name: unused, url: github.com/elsewhere/unused, branch: main}\n")
 
 	err := exec.DeleteSource("kukeon", "")
 	if !errors.Is(err, errdefs.ErrSourceInUse) ||
@@ -155,7 +153,6 @@ func TestDeleteSource(t *testing.T) {
 		!strings.Contains(err.Error(), "team kukeon") {
 		t.Fatalf("delete agents: %v", err)
 	}
-	// A legacy entry with its own url does not reference the stored Source.
 	if err = exec.DeleteSource("unused", ""); err != nil {
 		t.Fatalf("delete unused: %v", err)
 	}

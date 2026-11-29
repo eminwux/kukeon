@@ -137,8 +137,8 @@ func TestGitIdentityRef(t *testing.T) {
 	}
 }
 
-// A Realm's registry credential may name a Secret of the Realm instead of
-// carrying a username and password.
+// A Realm's registry credential names a Secret of the Realm; an entry without
+// secretRef is refused, and so is a username or password (issue #1741).
 func TestRealmRegistryCredentialSecretRef(t *testing.T) {
 	realm := func(creds ...ext.RegistryCredentials) ext.RealmDoc {
 		return ext.RealmDoc{
@@ -152,27 +152,23 @@ func TestRealmRegistryCredentialSecretRef(t *testing.T) {
 			ServerAddress: "ghcr.io",
 			SecretRef:     &ext.ContainerSecretRef{Name: " registry-ghcr-io "},
 		},
-		ext.RegistryCredentials{ServerAddress: "docker.io", Username: "hub", Password: "inline"},
 	))
 	if err != nil {
 		t.Fatalf("ConvertRealmDocToInternal: %v", err)
 	}
 	creds := internal.Spec.RegistryCredentials
 	// The Secret is the Realm's own: the realm is filled in, whatever was written.
-	if len(creds) != 2 || creds[0].SecretRef == nil || creds[0].SecretRef.Name != "registry-ghcr-io" ||
-		creds[0].SecretRef.Realm != "ops" || creds[0].Username != "" || creds[0].Password != "" {
+	if len(creds) != 1 || creds[0].SecretRef == nil || creds[0].SecretRef.Name != "registry-ghcr-io" ||
+		creds[0].SecretRef.Realm != "ops" || creds[0].ServerAddress != "ghcr.io" {
 		t.Fatalf("secret-backed entry = %+v", creds)
-	}
-	if creds[1].SecretRef != nil || creds[1].Username != "hub" || creds[1].Password != "inline" {
-		t.Fatalf("inline entry = %+v", creds[1])
 	}
 	out, err := apischeme.BuildRealmExternalFromInternal(internal, apischeme.VersionV1Beta1)
 	if err != nil {
 		t.Fatalf("BuildRealmExternalFromInternal: %v", err)
 	}
 	got := out.Spec.RegistryCredentials
-	if len(got) != 2 || got[0].SecretRef == nil || got[0].SecretRef.Name != "registry-ghcr-io" ||
-		got[0].SecretRef.Realm != "ops" || got[1].Username != "hub" {
+	if len(got) != 1 || got[0].SecretRef == nil || got[0].SecretRef.Name != "registry-ghcr-io" ||
+		got[0].SecretRef.Realm != "ops" {
 		t.Fatalf("external credentials = %+v", got)
 	}
 
@@ -181,6 +177,7 @@ func TestRealmRegistryCredentialSecretRef(t *testing.T) {
 		cred ext.RegistryCredentials
 		want string
 	}{
+		{"no secretRef", ext.RegistryCredentials{ServerAddress: "docker.io"}, "secretRef is required"},
 		{"unnamed", ext.RegistryCredentials{SecretRef: &ext.ContainerSecretRef{}}, "secretRef.name is required"},
 		{
 			"another realm",
@@ -192,18 +189,10 @@ func TestRealmRegistryCredentialSecretRef(t *testing.T) {
 			ext.RegistryCredentials{SecretRef: &ext.ContainerSecretRef{Name: "x", Realm: "ops", Space: "s"}},
 			"a registry credential is realm-scoped",
 		},
-		{
-			"both forms",
-			ext.RegistryCredentials{SecretRef: &ext.ContainerSecretRef{Name: "x"}, Username: "u", Password: "p"},
-			"keep only secretRef",
-		},
 	} {
 		if _, err = apischeme.ConvertRealmDocToInternal(realm(tc.cred)); err == nil ||
 			!strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: err = %v, want %q", tc.name, err, tc.want)
-		}
-		if err != nil && strings.Contains(err.Error(), "\"p\"") {
-			t.Fatalf("%s: error echoes the password: %v", tc.name, err)
 		}
 	}
 }
