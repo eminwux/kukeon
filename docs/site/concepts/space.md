@@ -6,8 +6,8 @@ A **space** is one step inside a realm. It owns **one CNI network** and **one cg
 
 Creating a space materializes:
 
-1. **A CNI configuration file** at `/etc/cni/net.d/<realm>-<space>.conflist` (by default). The conflist points at the bridge and host-local plugins and owns the space's IP range.
-2. **A Linux bridge** on the host, named `kuke-<realm>-<space>` (truncated if needed — see [Networking](networking.md)). Every cell in the space gets a veth pair into this bridge.
+1. **A CNI configuration file** at `/opt/kukeon/data/<realm>/<space>/_network.conflist` (by default), for the CNI network `<realm>_<space>`. The conflist points at the bridge and host-local plugins and owns the space's IP range.
+2. **A Linux bridge** on the host, named `k-<13 hex>`: a hash of the network name (see [Networking](networking.md)). Every cell in the space gets a veth pair into this bridge.
 3. **A cgroup subtree** — `/sys/fs/cgroup/kukeon/<realm>/<space>` — parent of every stack and cell cgroup in the space.
 4. **Metadata** at `/opt/kukeon/data/<realm>/<space>/metadata.json`.
 
@@ -61,7 +61,7 @@ sudo kuke delete space mySpace --realm main --cascade
 
 ## Bridge name length limit
 
-Linux limits interface names to 15 characters (`IFNAMSIZ - 1`). Kukeon's bridge name scheme, `kuke-<realm>-<space>`, can exceed that for long names. Kukeon truncates safely before creating the bridge, but if an old conflist on disk has a too-long name from before the fix, re-run `kuke init --force-regenerate-cni` to regenerate it. See [Troubleshooting](../guides/troubleshooting.md).
+Linux limits interface names to 15 characters (`IFNAMSIZ - 1`). Kukeon's bridge name, `k-<13 hex>`, is always exactly 15 characters, whatever the realm and space names. If an old conflist on disk has a too-long bridge name from before the fix, re-run `kuke init --force-regenerate-cni` to regenerate it. See [Troubleshooting](../guides/troubleshooting.md).
 
 ## Related concepts
 

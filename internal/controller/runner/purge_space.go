@@ -90,9 +90,12 @@ func (r *Exec) PurgeSpace(space intmodel.Space) error {
 
 	// Find all containers in space
 	if err = r.ensureClientConnected(); err == nil {
-		pattern := fmt.Sprintf("%s-%s", spaceForOps.Spec.RealmName, spaceForOps.Metadata.Name)
+		var prefix string
 		var containers []string
-		containers, err = r.findContainersByPattern(internalRealm.Spec.Namespace, pattern)
+		prefix, err = naming.BuildSpaceContainerdIDPrefix(spaceForOps.Metadata.Name)
+		if err == nil {
+			containers, err = r.findContainersByPrefix(internalRealm.Spec.Namespace, prefix)
+		}
 		if err == nil {
 			for _, containerID := range containers {
 				netnsPath, _ := r.getContainerNetnsPath(internalRealm.Spec.Namespace, containerID)

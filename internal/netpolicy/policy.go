@@ -30,8 +30,9 @@
 package netpolicy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"hash/fnv"
 	"net"
 	"sort"
 	"strings"
@@ -194,17 +195,17 @@ func isLikelyDNSName(s string) bool {
 }
 
 // ChainName returns the deterministic iptables chain name for this policy.
-// Format: "KUKE-EGR-<8-hex-fnv>". The FNV-1a hash of "<realm>/<space>" keeps
-// the name short enough for any iptables version while avoiding collisions
-// across spaces in different realms.
+// Format: "KUKE-EGR-<13 hex>", the first 13 hex digits of the SHA-256 of
+// "<realm>/<space>" (22 chars, under the 28-char iptables limit). Chains are
+// host-wide, so the hash is wide enough to keep two spaces off the same chain.
 func (p *Policy) ChainName() string {
 	return chainName(p.RealmName, p.SpaceName)
 }
 
 func chainName(realmName, spaceName string) string {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(realmName + "/" + spaceName))
-	return fmt.Sprintf("KUKE-EGR-%08x", h.Sum32())
+	const hexLen = 13
+	sum := sha256.Sum256([]byte(realmName + "/" + spaceName))
+	return "KUKE-EGR-" + hex.EncodeToString(sum[:])[:hexLen]
 }
 
 // CommentTag returns the short identifier embedded in every rule's

@@ -66,7 +66,7 @@ cell relative to its lineage Config:
 
   CONTAINERS  ready/total — entries in status.containers whose
               state == Ready over the total length
-  BRIDGE      status.network.bridgeName (the canonical k-{8hex}
+  BRIDGE      status.network.bridgeName (the canonical k-{13hex}
               form) or "-" when empty
   DIVERGENCE  short divergence summary from status.outOfSyncReason
               (blank for Synced or no-lineage rows)
@@ -218,7 +218,7 @@ func renderContainers(c *v1beta1.CellDoc) string {
 	return fmt.Sprintf("%d/%d", ready, total)
 }
 
-// renderBridge returns the BRIDGE column value — the canonical k-{8hex}
+// renderBridge returns the BRIDGE column value — the canonical k-{13hex}
 // bridge name from status.network.bridgeName, or "-" when empty (matching
 // the dash convention used elsewhere for unset table cells).
 func renderBridge(c *v1beta1.CellDoc) string {

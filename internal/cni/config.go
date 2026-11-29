@@ -17,8 +17,9 @@
 package cni
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"hash/fnv"
 )
 
 // maxBridgeNameLen is the Linux IFNAMSIZ-1 limit for network interface names.
@@ -48,33 +49,22 @@ func NewCNINetworkConfigWithSubnet(name, subnetCIDR string) NetworkConfig {
 }
 
 // SafeBridgeName derives a Linux-legal bridge device name from a CNI network
-// name. The output is always "k-{8-hex FNV-1a hash}" (10 chars, well under
-// IFNAMSIZ-1=15) regardless of input length, so the bridge name never depends
-// on user-controlled realm/space lengths or charset. Same input → same hash;
-// the empty string is preserved so callers can detect "unset".
+// name. The output is always "k-" plus the first 13 hex digits of the SHA-256
+// of the name (15 chars, exactly IFNAMSIZ-1) regardless of input length, so the
+// bridge name never depends on user-controlled realm/space lengths or charset.
+// Bridges are host-wide, so the hash is as wide as the kernel limit allows to
+// keep two spaces off the same bridge. Same input → same hash; the empty string
+// is preserved so callers can detect "unset".
 func SafeBridgeName(name string) string {
 	if name == "" {
 		return ""
 	}
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(name))
-	return hashBridgeName(h.Sum32())
-}
-
-func hashBridgeName(sum uint32) string {
 	const (
-		hexLen     = 8
-		bitsPerHex = 4
-		hexMask    = 0xf
-		hex        = "0123456789abcdef"
-		prefix     = "k-"
+		prefix = "k-"
+		hexLen = 13
 	)
-	buf := make([]byte, 0, len(prefix)+hexLen)
-	buf = append(buf, prefix...)
-	for i := hexLen - 1; i >= 0; i-- {
-		buf = append(buf, hex[(sum>>(uint(i)*bitsPerHex))&hexMask])
-	}
-	return string(buf)
+	sum := sha256.Sum256([]byte(name))
+	return prefix + hex.EncodeToString(sum[:])[:hexLen]
 }
 
 // BuildDefaultConflist generates a default conflist JSON using provided parameters.

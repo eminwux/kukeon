@@ -124,7 +124,7 @@ func TestBuildRootCNINetworkName_DeterministicWhenSpaceMissing(t *testing.T) {
 	// No space metadata is seeded under the tmpdir RunPath, so GetSpace would
 	// fail here — the exact condition that used to leave networkName empty.
 	got := r.buildRootCNINetworkName("default", "nonexistent-space")
-	want := "default-nonexistent-space"
+	want := "default_nonexistent-space"
 	if got != want {
 		t.Errorf("buildRootCNINetworkName() = %q, want %q when space metadata is absent", got, want)
 	}
@@ -215,7 +215,7 @@ func TestContainsExactContainerID(t *testing.T) {
 // file must survive — purging either would leak or corrupt a live reservation.
 func TestPurgeCNIForContainer_RemovesOnlyMatchingIPAMFile(t *testing.T) {
 	const (
-		networkName  = "default-myspace"
+		networkName  = "default_myspace"
 		containerID  = "cid-100"
 		matchingIP   = "10.88.0.5"
 		siblingIP    = "10.88.0.6"
@@ -349,11 +349,10 @@ func TestPurgeCNIForContainer_CallsDelWithEmptyNetns(t *testing.T) {
 // unimplemented run-path fallback) always missed for space networks, silently
 // skipping the CNI DEL and leaking the bridge plugin's per-container masquerade
 // nat chains on every networked-cell purge. The realm name here carries a '-'
-// to exercise the no-reverse-split resolution (the network name "<realm>-<space>"
-// is matched by recomputing it per space dir, not by splitting on '-').
+// to show the lookup splits the network name "<realm>_<space>" on '_' only.
 func TestFindCNIConfigPath_ResolvesRunPathConflist(t *testing.T) {
 	const (
-		realmName = "dev-init-attach" // '-' in realm name: name is not reversible by split
+		realmName = "dev-init-attach" // '-' in realm name: only '_' separates realm and space
 		spaceName = "ds"
 	)
 	runPath := t.TempDir()
@@ -364,7 +363,7 @@ func TestFindCNIConfigPath_ResolvesRunPathConflist(t *testing.T) {
 	if err = os.MkdirAll(filepath.Dir(confPath), 0o750); err != nil {
 		t.Fatalf("mkdir conflist dir: %v", err)
 	}
-	if err = os.WriteFile(confPath, []byte(`{"cniVersion":"0.4.0","name":"dev-init-attach-ds","plugins":[]}`), 0o600); err != nil {
+	if err = os.WriteFile(confPath, []byte(`{"cniVersion":"0.4.0","name":"dev-init-attach_ds","plugins":[]}`), 0o600); err != nil {
 		t.Fatalf("write conflist: %v", err)
 	}
 
@@ -532,10 +531,10 @@ func TestCNIMasqChainName(t *testing.T) {
 // deletes don't renumber later ones), then flushes and deletes the chain.
 func TestSweepCNIMasqChain(t *testing.T) {
 	const (
-		network     = "default-default"
+		network     = "default_default"
 		containerID = "default_default_natleak-test_root"
 	)
-	chain := cniMasqChainName(network, containerID) // CNI-e12a15b29243523ec04d02b9
+	chain := cniMasqChainName(network, containerID)
 
 	// Canned `iptables -t nat -L POSTROUTING --line-numbers -n`: two rules jump
 	// to our chain (lines 2 and 4); the header rows and unrelated rules must be
@@ -614,7 +613,7 @@ func TestSweepCNIMasqChain_NoChainNoMarker(t *testing.T) {
 	t.Cleanup(func() { cniIptablesRun = prev })
 
 	r := &Exec{ctx: context.Background(), logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	marker, err := r.sweepCNIMasqChain("default-default", "default_default_natleak-test_root")
+	marker, err := r.sweepCNIMasqChain("default_default", "default_default_natleak-test_root")
 	if err != nil {
 		t.Fatalf("sweepCNIMasqChain error = %v, want nil (chain already gone)", err)
 	}
@@ -631,7 +630,7 @@ func TestSweepCNIMasqChain_NoChainNoMarker(t *testing.T) {
 // the host must be returned, not logged and dropped.
 func TestSweepCNIMasqChain_SurfacesFailures(t *testing.T) {
 	const (
-		network     = "default-default"
+		network     = "default_default"
 		containerID = "default_default_natleak-test_root"
 	)
 	chain := cniMasqChainName(network, containerID)
@@ -691,7 +690,7 @@ func TestSweepCNIMasqChain_NoIptablesBinary(t *testing.T) {
 	t.Cleanup(func() { cniIptablesRun = prev })
 
 	r := &Exec{ctx: context.Background(), logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	marker, err := r.sweepCNIMasqChain("default-default", "default_default_natleak-test_root")
+	marker, err := r.sweepCNIMasqChain("default_default", "default_default_natleak-test_root")
 	if err != nil || marker != "" {
 		t.Fatalf("sweepCNIMasqChain = (%q, %v), want (\"\", nil)", marker, err)
 	}

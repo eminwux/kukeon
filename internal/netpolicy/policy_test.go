@@ -18,6 +18,7 @@ package netpolicy_test
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -152,7 +153,48 @@ func TestChainNameStableAndScoped(t *testing.T) {
 	if !strings.HasPrefix(p1.ChainName(), "KUKE-EGR-") {
 		t.Fatalf("chain prefix: got %q", p1.ChainName())
 	}
-	if len(p1.ChainName()) > 20 {
+	if !chainNameRE.MatchString(p1.ChainName()) {
+		t.Fatalf("chain name %q does not match %s", p1.ChainName(), chainNameRE)
+	}
+	if len(p1.ChainName()) > 28 {
 		t.Fatalf("chain name too long for iptables: %q (%d chars)", p1.ChainName(), len(p1.ChainName()))
+	}
+}
+
+// chainNameRE is the chainName contract: "KUKE-EGR-" plus 13 lowercase hex
+// digits (22 characters, under the 28-character iptables limit).
+var chainNameRE = regexp.MustCompile(`^KUKE-EGR-[0-9a-f]{13}$`)
+
+// TestChainNameDistinctAcrossRealms pins issue #1724: the spaces whose
+// "<realm>-<space>" network names used to coincide get different chains.
+func TestChainNameDistinctAcrossRealms(t *testing.T) {
+	pairs := [][2][2]string{
+		{{"team-a", "web"}, {"team", "a-web"}},
+		{{"r", "x-xx"}, {"r-x-xxx", "x"}},
+	}
+	chain := func(realm, space string) string {
+		t.Helper()
+		p, err := netpolicy.FromInternal(realm, space, "br", &intmodel.EgressPolicy{
+			Default: intmodel.EgressDefaultDeny,
+		})
+		if err != nil {
+			t.Fatalf("FromInternal(%q, %q): %v", realm, space, err)
+		}
+		return p.ChainName()
+	}
+	for _, pair := range pairs {
+		a := chain(pair[0][0], pair[0][1])
+		b := chain(pair[1][0], pair[1][1])
+		if a == b {
+			t.Errorf("spaces %v and %v share chain %q", pair[0], pair[1], a)
+		}
+		if a != chain(pair[0][0], pair[0][1]) {
+			t.Errorf("chain name not deterministic for %v", pair[0])
+		}
+		for _, got := range []string{a, b} {
+			if !chainNameRE.MatchString(got) {
+				t.Errorf("chain %q does not match %s", got, chainNameRE)
+			}
+		}
 	}
 }

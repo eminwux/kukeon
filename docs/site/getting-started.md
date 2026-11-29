@@ -182,7 +182,7 @@ Apply it:
 sudo kuke apply -f docs/examples/hello-world.yaml
 ```
 
-Confirm the cell is ready, find its IP on the default-default bridge, and curl it:
+Confirm the cell is ready, find its IP on the `default_default` space network's bridge, and curl it:
 
 ```bash
 kuke get cells --realm default --space default --stack default

@@ -61,7 +61,7 @@ const ForwardChainName = "KUKEON-FORWARD"
 
 // BridgeIfaceMatch is the iptables -i / -o interface match that scopes the
 // admission rules to kukeon-managed bridges. The interface name is derived
-// in internal/cni.SafeBridgeName as "k-<8 hex>" so the "+" wildcard matches
+// in internal/cni.SafeBridgeName as "k-<13 hex>" so the "+" wildcard matches
 // the hex suffix and admits any kukeon bridge regardless of which space hash
 // it represents.
 const BridgeIfaceMatch = "k-+"
