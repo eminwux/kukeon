@@ -36,7 +36,7 @@ Not directly. Kukeon needs Linux-specific primitives: cgroup v2, netlink, contai
 - `/opt/kukeon` persists — your realm/space/stack/cell metadata is intact.
 - `/run/kukeon/{kukeond.sock,kukeond.pid}` disappears (tmpfs).
 - `/sys/fs/cgroup/kukeon/...` disappears (runtime).
-- CNI conflists in `/etc/cni/net.d` persist.
+- Space CNI conflists persist with the rest of `/opt/kukeon`: each space's is `/opt/kukeon/data/<realm>/<space>/_network.conflist`.
 - Running containers do not persist — containerd tasks don't survive reboot.
 
 On systemd hosts the installer installs `/etc/systemd/system/kukeond.service`, so kukeond comes back automatically after a reboot. On systemd-less hosts (or installs that skipped the unit), bring the daemon up manually with `sudo kuke daemon start`.
@@ -47,7 +47,7 @@ Yes. [`kuke serve`](cli/kuke-serve.md) runs a local web server, in the foregroun
 
 ## Where does Kukeon write files on the host?
 
-See [Architecture → Storage layout](architecture/storage-layout.md). The short list: `/opt/kukeon`, `/run/kukeon`, `/sys/fs/cgroup/kukeon`, `/etc/cni/net.d/*.conflist`, containerd's own store (via namespaces `<realm>.kukeon.io`).
+See [Architecture → Storage layout](architecture/storage-layout.md). The short list: `/opt/kukeon`, `/run/kukeon`, `/sys/fs/cgroup/kukeon`, containerd's own store (via namespaces `<realm>.kukeon.io`).
 
 ## Can I run multiple kukeon daemons on the same host?
 
