@@ -8,7 +8,6 @@ metadata:
   labels: {}
 spec:
   realmId: main
-  cniConfigPath: /etc/cni/net.d
   network:
     egress:
       default: deny
@@ -32,7 +31,9 @@ The realm that owns this space. Matches the realm's `metadata.name`.
 
 ### `spec.cniConfigPath` (string, optional)
 
-Directory where Kukeon writes this space's CNI conflist. Defaults to the system CNI config directory (`/etc/cni/net.d`). Override when you want per-space conflist isolation.
+The path of this space's CNI conflist file (not a directory), set by Kukeon. When it provisions the space, Kukeon writes the conflist to `<run-path>/data/<realm>/<space>/_network.conflist` (`/opt/kukeon/data/...` by default) and stores that path here.
+
+Setting it does not move the conflist. A value given when the space is created is replaced by the path above. Leave the field out of manifests: re-applying a space whose manifest sets a different value fails with a breaking change on `spec.cniConfigPath`.
 
 ### `spec.network.egress` (object, optional)
 
