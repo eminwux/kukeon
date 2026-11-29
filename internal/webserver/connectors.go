@@ -92,6 +92,9 @@ type tokenForGitView struct {
 	Name      string   `json:"name"`
 	// TokenName is the github identity's default name.
 	TokenName string `json:"tokenName"`
+	// Account reports that POST /api/connectors/{connector}/account reads
+	// the account a token belongs to, which fills the commit author.
+	Account bool `json:"account"`
 }
 
 // connectorMethodView is one way a connector reaches a cell.
@@ -133,7 +136,7 @@ func viewConnector(conn *connector.Connector) connectorView {
 		view.TokenForGit = &tokenForGitView{
 			Connector: intconnector.GitIdentityTag,
 			Hosts:     []string{intconnector.GitHubTokenHost}, Username: intconnector.GitHubTokenUsername,
-			Name: githubtoken.DefaultGitName, TokenName: githubtoken.DefaultName,
+			Name: githubtoken.DefaultGitName, TokenName: githubtoken.DefaultName, Account: true,
 		}
 	}
 	if len(conn.Spec.Methods) == 0 {
@@ -194,6 +197,9 @@ func decodeJSONBody(r *http.Request, limit int64, out any) error {
 // connectorAPI serves the connectors routes over one catalog.
 type connectorAPI struct {
 	catalog *connector.Catalog
+	// github is where a token's account is looked up: GitHubAPI and the
+	// default client, unless a test points it elsewhere.
+	github githubAPI
 	// dial and starts serve the login sessions started in the background
 	// (startLogin): they outlive the request and its client.
 	dial   Dial
@@ -201,7 +207,7 @@ type connectorAPI struct {
 }
 
 func registerConnectorRoutes(mux *http.ServeMux, dial Dial, catalog *connector.Catalog) {
-	api := connectorAPI{catalog: catalog, dial: dial, starts: newLoginStarts()}
+	api := connectorAPI{catalog: catalog, dial: dial, starts: newLoginStarts(), github: defaultGitHubAPI}
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, api.list())
 	})
@@ -211,6 +217,7 @@ func registerConnectorRoutes(mux *http.ServeMux, dial Dial, catalog *connector.C
 	mux.HandleFunc("POST /api/connectors/{connector}/identities", resourceRoute(dial, api.createIdentity))
 	mux.HandleFunc(gitImportPath, resourceRoute(dial, api.importGit))
 	mux.HandleFunc("POST /api/configs/connector", resourceRoute(dial, api.pickForConfig))
+	mux.HandleFunc("POST /api/connectors/{connector}/account", api.accountHandler)
 	registerLoginIdentityRoutes(mux, dial, api)
 }
 
@@ -474,6 +481,14 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 	if err != nil {
 		return nil, redactCreationError(err, input.material())
 	}
+	if conn.Metadata.Name == intconnector.GitHubIdentityTag {
+		if account := a.tokenAccount(ctx, input.Value); account != "" {
+			if doc.Spec.Identity == nil {
+				doc.Spec.Identity = map[string]string{}
+			}
+			doc.Spec.Identity[intconnector.IdentityAccount] = account
+		}
+	}
 	var defaultTarget scopedefaults.Target
 	makeDefault := input.MakeDefault != nil && *input.MakeDefault
 	switch {
@@ -607,6 +622,7 @@ func (a connectorAPI) createTokenForGit(
 	}
 	plan, err := githubtoken.Build(a.catalog, githubtoken.Options{
 		Scope: scope, Name: input.Name, Token: input.Value, Git: input.Git,
+		Account: a.tokenAccount(ctx, input.Value),
 	}, existing)
 	if err != nil {
 		return nil, tokenError(err)

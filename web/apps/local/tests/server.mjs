@@ -324,6 +324,14 @@ export async function mockConnectorAPI(page, world) {
     const connector = world.connectors.find(item => item.name === decodeURIComponent(parts[2]));
     if (request.method() !== "POST" || !connector) return route.fulfill(fail(400, "invalid_request", `unknown connector "${parts[2]}"`));
     const body = record(request);
+    // The account a token belongs to: a token starting "refused" is refused by the forge, one starting
+    // "offline" finds it unreachable, any other is world.account (or the test account). Never stored.
+    if (parts[3] === "account") {
+      if (!connector.tokenForGit?.account) return route.fulfill(fail(400, "invalid_request", `connector "${connector.name}" has no account lookup`));
+      if (String(body.value).startsWith("refused")) return route.fulfill(fail(422, "token_refused", "GitHub refused the token"));
+      if (String(body.value).startsWith("offline")) return route.fulfill(fail(502, "github_unavailable", "GitHub could not be reached"));
+      return route.fulfill({ json: world.account ?? { login: "forge-dev", name: "Forge Dev", email: "forge-dev@example.com", emailSource: "primary" } });
+    }
     // The import of a git-delivered connector's identity from the server's
     // host (#1591): `.ssh/absent` stands for a key the server cannot read.
     if (parts[3] === "import") {

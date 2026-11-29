@@ -1164,3 +1164,6 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .cell-details-tab[aria-selected="true"] { border-color: var(--line); background: var(--selected); color: var(--text); font-weight: 600; }
 .cell-details-tab:focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring); }
 .update-host-notice .panel-body p { margin: 0 0 8px; line-height: 1.6; }
+/* An inline action inside a line of text, styled as a link. */
+.link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.link-button:hover { color: var(--text); }

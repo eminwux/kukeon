@@ -67,6 +67,7 @@ func TestConnectorCatalogOffersTokenForGit(t *testing.T) {
 		}
 		want := &tokenForGitView{
 			Connector: "git", Hosts: []string{"github.com"}, Username: "x-access-token", Name: "github-git", TokenName: "github-token",
+			Account: true,
 		}
 		if !reflect.DeepEqual(view.TokenForGit, want) {
 			t.Errorf("github tokenForGit = %+v, want %+v", view.TokenForGit, want)
@@ -91,7 +92,9 @@ func TestConnectorTokenForGitStoresBothAndDefaults(t *testing.T) {
 		token.Spec.Connector != "github" || token.Spec.Type != "" || token.Spec.Data != tokenCanary {
 		t.Errorf("github identity = %+v", token)
 	}
-	wantIdentity := map[string]string{"hosts": "github.com", "kukeon.io/token-from": "github-token@dev"}
+	wantIdentity := map[string]string{
+		"hosts": "github.com", "kukeon.io/token-from": "github-token@dev", "kukeon.io/account": "octocat",
+	}
 	if git.Metadata != (v1beta1.SecretMetadata{Name: "github-git", Realm: "dev"}) ||
 		git.Spec.Connector != "git" || git.Spec.Type != v1beta1.SecretTypeBasicAuth ||
 		git.Spec.BasicAuth == nil || git.Spec.BasicAuth.Username != "x-access-token" ||

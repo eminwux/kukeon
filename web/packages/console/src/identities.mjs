@@ -43,11 +43,11 @@ export const secretIncomplete = "incomplete";
 // secretStatus is the status of a Secret identity, from what can be read of it: its type and readable
 // fields. A Secret is never read back, so Ready means stored and complete, not that the value still
 // works. missing names the required fields that are empty; account is the account the value was
-// checked against when it was stored (the identity's `account` field), if any.
+// checked against when it was stored (the reserved key kukeon.io/account), if any.
 export function secretStatus(connector, identity) {
   const fields = identity?.identity ?? identity?.fields ?? {};
   const missing = identityFields(connector, text(identity?.type)).filter(field => field.required && !text(fields[field.name])).map(field => field.name);
-  return { state: missing.length ? secretIncomplete : secretReady, missing, account: text(fields.account) };
+  return { state: missing.length ? secretIncomplete : secretReady, missing, account: text(fields["kukeon.io/account"]) };
 }
 
 const configKey = config => [config.realm, config.space ?? "", config.stack ?? "", config.name].join("/");

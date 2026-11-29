@@ -1156,7 +1156,10 @@ defaults load. The method picked in step 1 is the one it applies to, and the
 Secret type picked in step 1 is the one stored; a **Secret type** choice is
 shown only for a method whose connector accepts several. On a connector that
 advertises `tokenForGit` (GitHub) the form also has **Also use this token for
-git on github.com**, on by default, with an optional **Commit author** and
+git on github.com**, on by default, with a **Commit author** that fills itself
+from the token's account (`POST /api/connectors/{connector}/account`, half a
+second after the token is pasted; fields the user typed in are kept, and
+**Fill again from GitHub** takes the account's values back) and an optional
 **Username**. A login asks for a name and _Where can cells use it?_, the same
 control, and the login method when the connector has several, and offers
 **Create and log in** — the identity cell's terminal — and **Create without
@@ -2000,6 +2003,16 @@ submitted material.
   reference (`name`, `realm`, optional `space` and `stack`), and `null` clears
   it. Response `{ "connector", "method", "scope", "level", "identity",
 "action" }`.
+- `POST /api/connectors/{connector}/account` reads the account a token of the
+  github connector belongs to, for the identity form's commit author. Body
+  `{ "value" }` (the token, sent only to GitHub and never stored or echoed);
+  response `{ "login", "name", "email", "emailSource" }`, where `emailSource`
+  is `public`, `primary` (the primary verified address, which needs the
+  token's email permission) or `noreply` (GitHub's no-reply address). A token
+  GitHub refuses is `422 token_refused`; GitHub unreachable is
+  `502 github_unavailable`. Storing a github identity records the login it was
+  checked against under the reserved identity key `kukeon.io/account`, on the
+  linked git identity too; a lookup that fails stores the token without it.
 - `POST /api/connectors/{connector}/identities` creates or rotates an identity.
   Body `{ "scope", "name", "type", "identity" }` plus the material for the
   type: `value`, or `username` and `password`, or `privateKey` with optional

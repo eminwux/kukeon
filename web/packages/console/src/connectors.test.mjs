@@ -5,7 +5,7 @@ import {
   groupComponents, identitiesFor, listedConnectors, identityErrors, identityFields, identityPayload, importPayload, importsFromHost, isRegistry, loginMethods, methodChoices, methodStatuses, originLabel, refKey, refLabel,
   emptySecretForm, registryEntries, sameRef, scopeAt, scopeFromParts, scopeLevel, scopeQuery, secretErrors, secretPayload, secretRef, secretTypeOf, storesNoValue, takesIdentity, targetScope, teamOf, unresolvedConnectors, usageFor,
   harnessEphemeral, harnessPersistent, keepsLogin, loginBody, loginEmpty, loginIdentitiesFor, loginLoggedIn, loginNameError, loginStateText, loginTone, picksIdentity, sessionScope, stateText, statusIdentity,
-  emptyGitForm, joinPerson, personError, splitPerson, identityDefaultOn, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload,
+  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaultOn, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload,
 } from "./connectors.mjs";
 import { blueprintForm, buildSpec, componentsWithoutIdentity, connectorsWithoutIdentity, emptyAnswers, formSections, groupChoice, missingAnswers } from "./config-form.mjs";
 
@@ -476,7 +476,8 @@ const forge = {
 };
 
 test("a connector whose token serves git is read from the catalog alone", () => {
-  assert.deepEqual(tokenForGit(forge), { connector: "repo", hosts: ["forge.example.com"], username: "x-access-token", name: "forge-git", tokenName: "forge-token" });
+  assert.deepEqual(tokenForGit(forge), { connector: "repo", hosts: ["forge.example.com"], username: "x-access-token", name: "forge-git", tokenName: "forge-token", account: false });
+  assert.equal(tokenForGit({ tokenForGit: { ...forge.tokenForGit, account: true } }).account, true);
   assert.equal(tokenForGit(example), undefined);
   assert.deepEqual(tokenConnectors([example, forge, repo]).map(item => item.name), ["forge"]);
   // A new form starts on the advertised name; a rotation keeps the identity's own.
@@ -593,4 +594,23 @@ test("responseWarnings and connectorWarnings read the daemon's warnings", () => 
 test("sharedLoginNote no longer says the one-role rule is absolute", () => {
   assert.doesNotMatch(sharedLoginNote, /^One login identity serves one role/);
   assert.match(sharedLoginNote, /may share it at your risk/);
+});
+
+test("fillAuthor fills the commit author from a token's account and keeps what the user typed", () => {
+  const account = { login: "octocat", name: "The Octocat", email: "octocat@example.com", emailSource: "primary" };
+  const empty = emptyGitForm(true);
+  assert.deepEqual(fillAuthor(empty, account), { ...empty, gitAuthorName: "The Octocat", gitAuthorEmail: "octocat@example.com" });
+  const typed = { ...empty, gitAuthorName: "Me", gitAuthorEmail: "" };
+  assert.deepEqual(fillAuthor(typed, account, { name: true }), { ...empty, gitAuthorName: "Me", gitAuthorEmail: "octocat@example.com" });
+  // A touched field the user emptied is filled again; force overwrites both.
+  assert.equal(fillAuthor({ ...empty, gitAuthorName: " " }, account, { name: true }).gitAuthorName, "The Octocat");
+  assert.deepEqual(fillAuthor(typed, account, { name: true, email: true }, true), { ...empty, gitAuthorName: "The Octocat", gitAuthorEmail: "octocat@example.com" });
+  assert.equal(fillAuthor(empty, { ...account, name: "" }).gitAuthorName, "octocat");
+  assert.equal(fillAuthor(empty, undefined), empty);
+});
+
+test("accountNote says where the author came from", () => {
+  assert.equal(accountNote({ login: "octocat", emailSource: "public" }), "From GitHub account @octocat, with its public email.");
+  assert.equal(accountNote({ login: "octocat", emailSource: "noreply" }), "From GitHub account @octocat, with GitHub's no-reply address.");
+  assert.equal(accountNote(undefined), "");
 });

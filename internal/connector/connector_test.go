@@ -156,6 +156,12 @@ func TestCheckSecret(t *testing.T) {
 		{"token-from that is not a reference", tagged(v1beta1.SecretTypeBasicAuth, map[string]string{
 			"hosts": "github.com", connector.IdentityTokenFrom: "a@b/c/d/e",
 		}), `identity key "kukeon.io/token-from"`},
+		{"account a token was checked against", tagged(v1beta1.SecretTypeBasicAuth, map[string]string{
+			"hosts": "github.com", connector.IdentityAccount: "octocat",
+		}), ""},
+		{"account that is not an account name", tagged(v1beta1.SecretTypeBasicAuth, map[string]string{
+			"hosts": "github.com", connector.IdentityAccount: "Dev <dev@example.com>",
+		}), `identity key "kukeon.io/account" must be an account name`},
 		{"unknown reserved key", tagged(v1beta1.SecretTypeBasicAuth, map[string]string{
 			"hosts": "github.com", "kukeon.io/other": "x",
 		}), `identity key "kukeon.io/other" is reserved`},

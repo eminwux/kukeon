@@ -385,7 +385,7 @@ export const identityTokenFrom = `${reservedIdentityPrefix}token-from`;
 export function tokenForGit(connector) {
   const offer = connector?.tokenForGit;
   if (!offer || typeof offer !== "object") return undefined;
-  return { connector: text(offer.connector), hosts: list(offer.hosts).filter(host => typeof host === "string"), username: text(offer.username), name: text(offer.name), tokenName: text(offer.tokenName) };
+  return { connector: text(offer.connector), hosts: list(offer.hosts).filter(host => typeof host === "string"), username: text(offer.username), name: text(offer.name), tokenName: text(offer.tokenName), account: offer.account === true };
 }
 // tokenConnectors are the connectors whose token can serve git: the git
 // connector's New identity page offers them as "Use a GitHub token".
@@ -433,6 +433,25 @@ export function tokenGitPayload(form) {
   if (author) git.author = author;
   if (trimmed(form?.gitUsername)) git.username = trimmed(form.gitUsername);
   return git;
+}
+// fillAuthor fills the commit author of a git form from the account a token
+// belongs to (POST /api/connectors/{name}/account). A field the user typed in
+// (touched) keeps its value unless force (Fill again from GitHub) is set; an
+// empty one is always filled.
+export function fillAuthor(form, account, touched = {}, force = false) {
+  if (!account) return form;
+  const keep = (field, value) => !force && touched[field] && trimmed(value);
+  return {
+    ...form,
+    gitAuthorName: keep("name", form?.gitAuthorName) ? form.gitAuthorName : text(account.name) || text(account.login),
+    gitAuthorEmail: keep("email", form?.gitAuthorEmail) ? form.gitAuthorEmail : text(account.email),
+  };
+}
+// accountNote says where a filled-in commit author came from.
+export function accountNote(account) {
+  if (!account?.login) return "";
+  const source = account.emailSource === "public" ? "its public email" : account.emailSource === "primary" ? "its primary email" : "GitHub's no-reply address";
+  return `From GitHub account @${account.login}, with ${source}.`;
 }
 export function tokenGitErrors(form) {
   const problem = form?.git ? personError("Commit author", joinPerson(form.gitAuthorName, form.gitAuthorEmail)) : undefined;

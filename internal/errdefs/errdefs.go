@@ -728,6 +728,12 @@ var (
 	// unsafe name, a git identity of that name that is not linked to it
 	// (issue #1693).
 	ErrGitHubToken = errors.New("store GitHub token")
+	// ErrGitHubTokenRefused is returned when GitHub answers a token's account
+	// lookup with 401: the token is wrong, expired or revoked.
+	ErrGitHubTokenRefused = errors.New("GitHub refused the token")
+	// ErrGitHubUnavailable is returned when a token's account lookup cannot
+	// reach GitHub or gets an answer it cannot read.
+	ErrGitHubUnavailable = errors.New("GitHub could not be reached")
 	// ErrBlueprintComponentGroup is returned when a CellConfig enables two
 	// components of one group.
 	ErrBlueprintComponentGroup = errors.New("components of one group are mutually exclusive")

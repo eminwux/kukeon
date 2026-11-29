@@ -1,15 +1,15 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { teamsLink, workspaceLink } from "./routes";
 import {
   allowedLevels, blockingConnectors, blocksCells, clearMaterial, connectorStatuses, connectorTitle, defaultTargets, emptyGitForm, emptyIdentityForm, fieldList, fieldPerson, fieldSecret,
-  defaultRow, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaultOn, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
+  accountNote, defaultRow, fillAuthor, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaultOn, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
   secretBasicAuth, secretOpaque, secretRef, secretSSHKey, secretTypeChoices, secretTypesOf, sessionScope, staleGitNotice, stateResolved, stateText, statusIdentity, storesNoValue, takesIdentity, targetScope, teamOf, tokenForGit, tokenGitErrors, tokenGitPayload,
   joinPerson, responseWarnings, sharedLoginNote, splitPerson,
 } from "./connectors.mjs";
-import type { ConfigMetadata, Connector, ConnectorStatus, FormField, Identity, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, VolumeRef } from "./connectors.mjs";
+import type { ConfigMetadata, Connector, ConnectorStatus, FormField, Identity, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, TokenAccount, VolumeRef } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
 import { navigate, routeHref } from "./router";
 import { recordLogin } from "./login-return";
@@ -30,7 +30,7 @@ export async function sendJSON<T>(path: string, body: unknown): Promise<T> {
   if (!response.ok) throw result.error ?? { code: "http_error", message: `HTTP ${response.status}` };
   return result as T;
 }
-export function connectorAPI(connector: string, action: "defaults" | "identities" | "import" | "logins" | "login"): string {
+export function connectorAPI(connector: string, action: "defaults" | "identities" | "import" | "logins" | "login" | "account"): string {
   return `/connectors/${encodeURIComponent(connector)}/${action}`;
 }
 // connectorCatalogLink opens the connector catalog, the Daemon page's Connectors tab (#1790), or one
@@ -306,6 +306,36 @@ function SecretTypeChoice({ connector, value, onChange, disabled }: { connector:
 
 // PersonFields asks for a person — a commit author — as two boxes, Name and Email (#1745), in the markup
 // of the Config form's IdentityFields. The caller joins them into the `Name <email>` string requests carry.
+// useTokenAccount reads the account a token belongs to (POST
+// /api/connectors/{name}/account), once per token value, half a second after
+// the last keystroke. The token goes to the server only, which asks GitHub.
+function useTokenAccount(connector: string, token: string, enabled: boolean): { account?: TokenAccount; error?: Failure; pending: boolean } {
+  const [state, setState] = useState<{ account?: TokenAccount; error?: Failure; pending: boolean }>({ pending: false });
+  const value = enabled ? token.trim() : "";
+  useEffect(() => {
+    setState({ pending: false });
+    if (!value) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setState({ pending: true });
+      sendJSON<TokenAccount>(connectorAPI(connector, "account"), { value })
+        .then(account => { if (!cancelled) setState({ account, pending: false }); })
+        .catch(caught => { if (!cancelled) setState({ error: toFailure(caught), pending: false }); });
+    }, 500);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [connector, value]);
+  return state;
+}
+
+// AccountNote is the line under the commit author of a token for git: where it
+// was filled from, or why it could not be.
+function AccountNote({ lookup, onFill }: { lookup: { account?: TokenAccount; error?: Failure; pending: boolean }; onFill: () => void }) {
+  if (lookup.pending) return <small className="description" role="status">Reading the GitHub account…</small>;
+  if (lookup.error) return <small className="field-error" role="status">{lookup.error.code === "token_refused" ? "GitHub refused the token: check it, or enter the author by hand." : "GitHub could not be reached: enter the author by hand."}</small>;
+  if (!lookup.account) return <small className="description">Optional. The name and email of commits made with this identity; filled from the token's GitHub account once you paste it.</small>;
+  return <small className="description" role="status">{accountNote(lookup.account)} <button type="button" className="link-button" onClick={onFill}>Fill again from GitHub</button></small>;
+}
+
 function PersonFields({ label, required = false, name, email, onChange, disabled, help }: { label: string; required?: boolean; name: string; email: string; onChange: (name: string, email: string) => void; disabled: boolean; help?: ReactNode }) {
   const mark = required && <b aria-label="required"> *</b>;
   return <div className="schema-field person-fields" role="group" aria-label={label}>
@@ -415,6 +445,14 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   const title = connector.title || connector.name;
   const where = scopeParts(scope).join(" / ");
   const withGit = !!offer && git.git && form.type === secretOpaque;
+  // The commit author fills itself from the token's GitHub account; a field the user typed in is kept. A
+  // rotation of a linked git identity keeps its stored author unless Fill again from GitHub is asked.
+  const [touched, setTouched] = useState<{ name?: boolean; email?: boolean }>({});
+  const lookup = useTokenAccount(connector.name, form.value ?? "", !!offer?.account && withGit);
+  useEffect(() => {
+    if (lookup.account && !linked) setGit(old => fillAuthor(old, lookup.account, touched));
+  }, [lookup.account]);
+  const fillAgain = () => { setGit(old => fillAuthor(old, lookup.account, {}, true)); setTouched({}); };
   const hosts = offer?.hosts.join(", ") ?? "";
   const set = (next: Partial<IdentityFormState>) => { setForm(old => ({ ...old, ...next })); setError(undefined); };
 
@@ -458,7 +496,13 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       <label className="schema-check"><input type="checkbox" checked={git.git} disabled={pending} onChange={event => { setGit(old => ({ ...old, git: event.target.checked })); setError(undefined); }} />Also use this token for git on {hosts}</label>
       {git.git ? <>
         <p className="description">{linked ? <>Rotates the linked git identity <code>{linked.name}</code> too.</> : <>Also stored as the git identity <code>{offer.name}</code>: username and token, for HTTPS on {hosts} only.</>} Signing needs an SSH key: <a href={newIdentityLink(undefined, scope, `${offer.connector}/import`)}>Import from this machine</a>.</p>
-        <PersonFields label="Commit author" name={git.gitAuthorName} email={git.gitAuthorEmail} disabled={pending} help={<small>Optional. The name and email of commits made with this identity.</small>} onChange={(gitAuthorName, gitAuthorEmail) => { setGit(old => ({ ...old, gitAuthorName, gitAuthorEmail })); setError(undefined); }} />
+        <PersonFields label="Commit author" name={git.gitAuthorName} email={git.gitAuthorEmail} disabled={pending}
+          help={offer?.account ? <AccountNote lookup={lookup} onFill={fillAgain} /> : <small>Optional. The name and email of commits made with this identity.</small>}
+          onChange={(gitAuthorName, gitAuthorEmail) => {
+            // A field the user typed in is theirs until they empty it again.
+            setTouched(old => ({ name: gitAuthorName !== git.gitAuthorName ? !!gitAuthorName.trim() : old.name, email: gitAuthorEmail !== git.gitAuthorEmail ? !!gitAuthorEmail.trim() : old.email }));
+            setGit(old => ({ ...old, gitAuthorName, gitAuthorEmail })); setError(undefined);
+          }} />
         <label className="schema-field"><span>Username</span><input value={git.gitUsername} placeholder={offer.username} disabled={pending} autoComplete="off" spellCheck={false} onChange={event => { setGit(old => ({ ...old, gitUsername: event.target.value })); setError(undefined); }} /><small>Optional. {title} accepts any non-empty username with a personal access token; empty stores <code>{offer.username}</code>.</small></label>
       </> : <p className="description">Git is unchanged: the token reaches cells as an API token only.{linked && <> The linked git identity <code>{linked.name}</code> keeps the previous token: check the box to rotate it too.</>}</p>}
     </div>}

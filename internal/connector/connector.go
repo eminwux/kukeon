@@ -213,6 +213,9 @@ func ValidateIdentity(desc v1beta1.BlueprintConnector, secretType string, identi
 	return nil
 }
 
+// maxAccountLength bounds the account name of IdentityAccount.
+const maxAccountLength = 100
+
 // refCheckRealm is the realm a scope-less Secret reference is checked
 // against: only its syntax is checked, so any realm would do.
 const refCheckRealm = "default"
@@ -220,6 +223,12 @@ const refCheckRealm = "default"
 // validateReserved checks one reserved identity key: only the keys kukeon
 // defines are accepted, each as its own type.
 func validateReserved(name, value string) error {
+	if name == IdentityAccount {
+		if value = strings.TrimSpace(value); len(value) > maxAccountLength || strings.ContainsAny(value, " \t\r\n<>@") {
+			return fmt.Errorf("%w: identity key %q must be an account name", errdefs.ErrConnectorIdentity, name)
+		}
+		return nil
+	}
 	if name != IdentityTokenFrom {
 		return fmt.Errorf("%w: identity key %q is reserved", errdefs.ErrConnectorIdentity, name)
 	}

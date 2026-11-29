@@ -166,6 +166,8 @@ test("secretStatus is Ready for a complete identity and Incomplete without a req
   assert.deepEqual(secretStatus(git, { type: "ssh-key", identity: {} }), { state: secretIncomplete, missing: ["hosts"], account: "" });
   // A field required for another type does not count.
   assert.equal(secretStatus(git, { type: "opaque", identity: {} }).state, secretReady);
-  assert.deepEqual(secretStatus({ name: "forge", fields: [] }, { type: "opaque", identity: { account: "octocat" } }), { state: secretReady, missing: [], account: "octocat" });
+  assert.deepEqual(secretStatus({ name: "forge", fields: [] }, { type: "opaque", identity: { "kukeon.io/account": "octocat" } }), { state: secretReady, missing: [], account: "octocat" });
+  // A connector's own `account` field is not the account a token was checked against.
+  assert.equal(secretStatus({ name: "forge", fields: [] }, { type: "opaque", identity: { account: "gamma" } }).account, "");
   assert.equal(secretStatus(undefined, undefined).state, secretReady);
 });

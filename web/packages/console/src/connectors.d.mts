@@ -32,7 +32,8 @@ export type Connector = {
   tokenForGit?: TokenForGit;
 };
 // A connector whose token can also be stored as a git identity (#1693).
-export type TokenForGit = { connector: string; hosts: string[]; username: string; name: string; tokenName: string };
+export type TokenForGit = { connector: string; hosts: string[]; username: string; name: string; tokenName: string; account: boolean };
+export type TokenAccount = { login: string; name: string; email: string; emailSource: "public" | "primary" | "noreply" };
 export type GitForm = { git: boolean; gitAuthorName: string; gitAuthorEmail: string; gitUsername: string };
 export type SecretTypeChoice = { type: string; label: string; description: string };
 export type ScopeChoice = { level: string; label: string; recommended: boolean };
@@ -137,6 +138,8 @@ export function staleGitNotice(result: { staleGit?: Partial<SecretRef> } | undef
 export function emptyGitForm(on: boolean): GitForm;
 export function tokenGitPayload(form: Partial<GitForm> | undefined): Record<string, string>;
 export function tokenGitErrors(form: Partial<GitForm> | undefined): string[];
+export function fillAuthor<T extends Partial<GitForm>>(form: T, account: TokenAccount | undefined, touched?: { name?: boolean; email?: boolean }, force?: boolean): T;
+export function accountNote(account: TokenAccount | undefined): string;
 export function splitPerson(value: string | undefined): { name: string; email: string };
 export function joinPerson(name: string | undefined, email: string | undefined): string;
 export function personError(label: string, value: string | undefined): string | undefined;

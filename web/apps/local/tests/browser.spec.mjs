@@ -4284,6 +4284,47 @@ test("an unticked first identity is stored with no default", async ({ page }) =>
   expect(world.defaults.dev?.["repo:"]).toBeUndefined();
 });
 
+test("a token for git fills its commit author from the token's account, keeping what the user typed", async ({ page }) => {
+  const world = await mockConnectors(page);
+  const forge = structuredClone(testTokenConnector);
+  forge.tokenForGit.account = true;
+  world.connectors.push(forge);
+  await page.goto(`${server.url}#/identities/forge/new-identity`);
+  const create = page.getByRole("form", { name: "New Forge identity" });
+  const author = create.getByRole("group", { name: "Commit author" });
+  const name = author.getByRole("textbox", { name: "Commit author name" });
+  const email = author.getByRole("textbox", { name: "Commit author email" });
+  const token = create.getByRole("textbox", { name: /^Token/ });
+  await expect(author).toContainText("filled from the token's GitHub account once you paste it");
+  // Pasting the token fills both fields and says where they came from.
+  await token.fill("f0rge-token-one");
+  await expect(name).toHaveValue("Forge Dev");
+  await expect(email).toHaveValue("forge-dev@example.com");
+  await expect(author).toContainText("From GitHub account @forge-dev, with its primary email.");
+  expect(world.posts("/api/connectors/forge/account").map(request => request.body)).toEqual([{ value: "f0rge-token-one" }]);
+  // The user overrides the name; another token's account fills only the email.
+  await name.fill("Me");
+  world.account = { login: "other", name: "Other Person", email: "other@example.com", emailSource: "noreply" };
+  await token.fill("f0rge-token-two");
+  await expect(email).toHaveValue("other@example.com");
+  await expect(name).toHaveValue("Me");
+  await expect(author).toContainText("From GitHub account @other, with GitHub's no-reply address.");
+  // Fill again from GitHub takes both back.
+  await author.getByRole("button", { name: "Fill again from GitHub" }).click();
+  await expect(name).toHaveValue("Other Person");
+  // A refused token says so and leaves the fields editable.
+  await token.fill("refused-token");
+  await expect(author).toContainText("GitHub refused the token: check it, or enter the author by hand.");
+  await expect(name).toBeEditable();
+  await token.fill("offline-token");
+  await expect(author).toContainText("GitHub could not be reached: enter the author by hand.");
+  // What is stored is what the form finally holds.
+  await name.fill("Final Name");
+  await create.getByRole("button", { name: "Create identity" }).click();
+  await expect(toasts(page).filter({ hasText: "Forge identity forge-token created in dev." })).toBeVisible();
+  expect(world.posts("/api/connectors/forge/identities")[0].body.git).toEqual({ author: "Final Name <other@example.com>" });
+});
+
 test("a connector page shows its title with the slug as context, and its scope pickers sit under labelled groups", async ({ page }) => {
   const world = await mockConnectors(page);
   await page.goto(`${server.url}#/daemon/connectors/example-token`);
@@ -9402,7 +9443,7 @@ test("Log in from the Identities list comes back to the list when the login ends
 test("a stored Secret identity reads Ready in the Identities table, and Incomplete without a required field", async ({ page }) => {
   const host = onboardingHost({ initialized: true });
   host.secrets.push(
-    { metadata: { name: "demo-key", realm: "default" }, spec: { connector: "demo", type: "opaque", identity: { account: "octocat" } } },
+    { metadata: { name: "demo-key", realm: "default" }, spec: { connector: "demo", type: "opaque", identity: { "kukeon.io/account": "octocat" } } },
     { metadata: { name: "repo-key", realm: "default" }, spec: { connector: "repo", type: "ssh-key", identity: { hosts: "example.com" } } },
     { metadata: { name: "repo-broken", realm: "default" }, spec: { connector: "repo", type: "ssh-key", identity: {} } },
   );
