@@ -265,6 +265,6 @@ The daemon's log level is set separately via `kukeond --log-level` in the cell s
 
 ## When all else fails
 
-- The full runtime state lives in `/opt/kukeon` (persistent), `/run/kukeon` (tmpfs), `/sys/fs/cgroup/kukeon` (runtime), `/etc/cni/net.d/*.conflist` (cache), and containerd namespaces `<realm>.kukeon.io`. Those are the only places Kukeon writes state.
+- The full runtime state lives in `/opt/kukeon` (persistent), `/run/kukeon` (tmpfs), `/sys/fs/cgroup/kukeon` (runtime), and containerd namespaces `<realm>.kukeon.io`. Those are the only places Kukeon writes state.
 - The "nuclear reset" sequence is in [Init and reset → Full host wipe](init-and-reset.md#full-host-wipe).
 - Bug reports and questions welcome at [github.com/eminwux/kukeon/issues](https://github.com/eminwux/kukeon/issues).

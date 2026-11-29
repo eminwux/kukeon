@@ -140,7 +140,7 @@ See [Getting Started → Daily use without sudo](../getting-started.md#daily-use
 | `/opt/kukeon`                     | Default run path. Stores per-realm/space/stack metadata and runtime state. Configurable via `--run-path`.                                 |
 | `/run/kukeon/kukeond.sock`        | Default daemon socket. Configurable via `--socket` (kukeond) and `--host` (kuke).                                                         |
 | `/run/kukeon/kukeond.pid`         | Daemon PID file.                                                                                                                          |
-| `/etc/cni/net.d`                  | Generated CNI conflists for each space.                                                                                                   |
+| `/opt/cni/net.d`, `/opt/cni/bin`  | Created by `kuke init` if missing. Kukeon writes no conflists here; each space's is `_network.conflist` under the run path.               |
 | `/sys/fs/cgroup/kukeon/...`       | Kukeon's cgroup subtree.                                                                                                                  |
 | `/var/lib/kukebuild/<namespace>/` | BuildKit build cache, written by `kuke build` — one subdirectory per realm containerd namespace. Swept per-namespace by `kuke uninstall`. |
 

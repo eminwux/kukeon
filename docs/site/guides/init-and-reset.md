@@ -22,7 +22,7 @@ sudo kuke init
 That command:
 
 1. Creates the kukeon cgroup root at `/sys/fs/cgroup/kukeon`.
-2. Ensures `/etc/cni/net.d` and `/opt/cni/bin` exist.
+2. Ensures `/opt/cni/net.d` and `/opt/cni/bin` exist.
 3. Creates the `kukeon` system user/group so the socket can be group-readable.
 4. Creates the `default` user realm (containerd namespace `default.kukeon.io`) and its default space and stack.
 5. Creates the `kuke-system` system realm (containerd namespace `kuke-system.kukeon.io`) and the `kukeond` cell underneath it.
@@ -124,9 +124,6 @@ mount | awk '$3 ~ "^/run/kukeon" {print $3}' | xargs -r sudo umount -l
 # 5. Wipe on-disk state and cgroups
 sudo rm -rf /opt/kukeon /run/kukeon
 sudo rm -rf /sys/fs/cgroup/kukeon 2>/dev/null || true
-
-# 6. Wipe generated CNI conflists (skip if you run other CNI apps on this host)
-sudo rm -f /etc/cni/net.d/*.conflist
 ```
 
 ## Related

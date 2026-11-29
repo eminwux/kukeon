@@ -10,23 +10,23 @@ Always runs as root: it touches `/sys/fs/cgroup`, containerd namespaces, `/opt/k
 
 ## Flags
 
-| Flag                              | Default                            | Description                                                                                                                                                   |
-| --------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--realm`                         | `default`                          | Name of the default user realm                                                                                                                                |
-| `--space`                         | `default`                          | Name of the default space inside the user realm                                                                                                               |
-| `--kukeond-image`                 | `ghcr.io/eminwux/kukeon:<version>` | Image to run the daemon cell. See [image resolution](#image-resolution).                                                                                      |
-| `--server-configuration`          | `/etc/kukeon/kukeond.yaml`         | `ServerConfiguration` YAML to seed the daemon with; absent file uses hardcoded defaults                                                                       |
-| `--cgroup-root`                   | `/kukeon`                          | Cgroup root under which all realms / spaces / stacks / cells live                                                                                             |
-| `--containerd-namespace-suffix`   | `kukeon.io`                        | Suffix appended to every realm name to form its containerd namespace (`default` → `default.kukeon.io`)                                                        |
-| `--no-wait`                       | `false`                            | Don't wait for the daemon socket after bootstrap                                                                                                              |
-| `--force-regenerate-cni`          | `false`                            | Rewrite every space's CNI conflist even if it exists. See [Troubleshooting](../guides/troubleshooting.md#kuke-init-fails-with-numerical-result-out-of-range). |
+| Flag                            | Default                            | Description                                                                                                                                                   |
+| ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--realm`                       | `default`                          | Name of the default user realm                                                                                                                                |
+| `--space`                       | `default`                          | Name of the default space inside the user realm                                                                                                               |
+| `--kukeond-image`               | `ghcr.io/eminwux/kukeon:<version>` | Image to run the daemon cell. See [image resolution](#image-resolution).                                                                                      |
+| `--server-configuration`        | `/etc/kukeon/kukeond.yaml`         | `ServerConfiguration` YAML to seed the daemon with; absent file uses hardcoded defaults                                                                       |
+| `--cgroup-root`                 | `/kukeon`                          | Cgroup root under which all realms / spaces / stacks / cells live                                                                                             |
+| `--containerd-namespace-suffix` | `kukeon.io`                        | Suffix appended to every realm name to form its containerd namespace (`default` → `default.kukeon.io`)                                                        |
+| `--no-wait`                     | `false`                            | Don't wait for the daemon socket after bootstrap                                                                                                              |
+| `--force-regenerate-cni`        | `false`                            | Rewrite every space's CNI conflist even if it exists. See [Troubleshooting](../guides/troubleshooting.md#kuke-init-fails-with-numerical-result-out-of-range). |
 
 Plus all [global flags](kuke.md).
 
 ## What it does
 
 1. Creates `/sys/fs/cgroup/kukeon` if missing (or the directory matching `--cgroup-root`).
-2. Creates `/etc/cni/net.d` and `/opt/cni/bin` if missing.
+2. Creates `/opt/cni/net.d` and `/opt/cni/bin` if missing.
 3. Creates the user realm (`--realm`, default `default`): containerd namespace `<realm>.kukeon.io`, cgroup, metadata. The realm is left empty so `kuke purge --cascade` on it can never take down the daemon.
 4. Creates the default space (`--space`, default `default`) inside the user realm: CNI conflist, bridge, cgroup, metadata.
 5. Creates the default stack (`default`) inside the default space: cgroup, metadata.
