@@ -103,6 +103,8 @@ pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .empty-state p { max-width: 340px; margin: 12px auto; line-height: 1.7; }
 .error { margin: 12px; padding: 12px; background: var(--error-bg); color: var(--error); border-radius: 6px; font-size: var(--font-sm); overflow-wrap: anywhere; }
 .error p { margin: 5px 0 0; }
+/* A failure may quote a container's last output lines (issue #1825). */
+.error .error-message { white-space: pre-wrap; }
 .stale { color: var(--warning); font-weight: 550; }
 footer { color: var(--muted); font-size: var(--font-sm); margin-top: 18px; }
 .menu-toggle { display: none; }

@@ -23,6 +23,7 @@ package loginidentity_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
@@ -192,6 +193,57 @@ func TestStart_Sessions(t *testing.T) {
 		}
 	})
 
+	// Issue #1825: the identity cell's container exits within the startup
+	// grace window. The daemon's error quotes the container's last output
+	// and points at `kuke log`; once the cell is removed that command can
+	// only answer "cell not found", so the hint goes and the output stays.
+	for _, tc := range []struct {
+		name  string
+		store bool // the failed create left its cell for Start to remove
+	}{
+		{"an immediate exit quotes the output, not kuke log", true},
+		{"an immediate exit whose cell is already reaped", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newSessionClient()
+			c.create = func(c *sessionClient, doc v1beta1.CellDoc) (kukeonv1.CreateCellResult, error) {
+				if tc.store {
+					c.cells[cellKeyOf(doc)] = doc
+				}
+				return kukeonv1.CreateCellResult{}, immediateExit(doc.Metadata.Name)
+			}
+			_, err := loginidentity.Start(context.Background(), c, loginCatalog(t), startRequest(realm))
+			if err == nil {
+				t.Fatal("Start: want the create error")
+			}
+			msg := err.Error()
+			if strings.Contains(msg, "kuke log") {
+				t.Errorf("error %q still points at kuke log for the removed cell", msg)
+			}
+			if !strings.HasSuffix(msg, "(task status=stopped); last output:\n  "+sse42Exit) {
+				t.Errorf("error %q does not end with the container's output", msg)
+			}
+			if !errors.Is(err, errdefs.ErrCreateCell) {
+				t.Errorf("errors.Is(_, ErrCreateCell) = false on %v; the error class must survive", err)
+			}
+			if len(c.cells) != 0 {
+				t.Errorf("cells = %d, want the failed cell removed", len(c.cells))
+			}
+		})
+	}
+
+	t.Run("an immediate exit leaves the hint for another client's cell", func(t *testing.T) {
+		c := newSessionClient()
+		c.create = func(c *sessionClient, doc v1beta1.CellDoc) (kukeonv1.CreateCellResult, error) {
+			storeSession(t, c, realm, v1beta1.CellStatePending, false)
+			return kukeonv1.CreateCellResult{}, immediateExit(doc.Metadata.Name)
+		}
+		_, err := loginidentity.Start(context.Background(), c, loginCatalog(t), startRequest(realm))
+		if err == nil || !strings.Contains(err.Error(), "kuke log") {
+			t.Errorf("err = %v; want the hint kept while the cell exists", err)
+		}
+	})
+
 	// Another client stored the cell between this start's lookup and its
 	// create; this create then fails: the other client's cell stays.
 	t.Run("a failed start leaves another client's cell", func(t *testing.T) {
@@ -222,5 +274,18 @@ func TestStart_Sessions(t *testing.T) {
 			t.Errorf("attached=%v cell labels=%v; want the other client's session",
 				session.Attached, session.Cell.Metadata.Labels)
 		}
+	})
+}
+
+const sse42Exit = "error: this CPU is missing SSE4.2 support, which Bun requires."
+
+// immediateExit is the error kukeond returns over the wire for an identity
+// cell whose container exits within the startup grace window (issue #1825).
+func immediateExit(cell string) error {
+	return kukeonv1.FromAPIError(&kukeonv1.APIError{
+		Kind: "CreateCell",
+		Message: "failed to start cell containers: cell wound down immediately after start: cell \"" + cell +
+			"\": container \"login\" exited within startup grace window (task status=stopped); run `kuke log " +
+			cell + " --container login` for details; last output:\n  " + sse42Exit,
 	})
 }

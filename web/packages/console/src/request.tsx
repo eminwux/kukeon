@@ -52,5 +52,5 @@ export function failureTitle(error: Failure, kind = "Realm"): string {
 }
 
 export function ErrorNotice({ error, kind = "Realm" }: { error: Failure; kind?: string }) {
-  return <div className="error" role="alert"><strong>{failureTitle(error, kind)}</strong><p>{error.message}</p></div>;
+  return <div className="error" role="alert"><strong>{failureTitle(error, kind)}</strong><p className="error-message">{error.message}</p></div>;
 }

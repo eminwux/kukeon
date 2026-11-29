@@ -87,15 +87,9 @@ type containerStream struct {
 	attachable bool
 }
 
-// resolveContainerStream finds the output stream of the container doc names.
-// The format comes from the file chosen, never from its bytes: a runtime log
-// may begin with a JSON object that passes an asciicast header test.
-//
-//   - Attachable: capture.cast (asciicast) when it exists; otherwise the raw
-//     capture a container started before issue #1783 still writes, when it
-//     exists; otherwise capture.cast, so a missing-file error names the file
-//     the container will write.
-//   - Any other container: the runtime shim's log (raw).
+// resolveContainerStream finds the output stream of the container doc names;
+// containerlog.Locate documents which file that is and how its format is
+// chosen.
 func (c *Client) resolveContainerStream(doc v1beta1.ContainerDoc) (containerStream, error) {
 	internal, _, err := apischeme.NormalizeContainer(doc)
 	if err != nil {
@@ -112,32 +106,11 @@ func (c *Client) resolveContainerStream(doc v1beta1.ContainerDoc) (containerStre
 }
 
 // pickContainerStream is resolveContainerStream's choice for a container
-// whose spec is known.
+// whose spec is known: containerlog.Locate, which the post-start liveness
+// check also reads (issue #1825).
 func pickContainerStream(runPath string, spec intmodel.ContainerSpec) containerStream {
-	if !spec.Attachable {
-		return containerStream{
-			path: fs.ContainerLogPath(
-				runPath, spec.RealmName, spec.SpaceName, spec.StackName, spec.CellName, spec.ID,
-			),
-			format: containerlog.FormatRaw,
-		}
-	}
-	cast := fs.ContainerCapturePath(runPath, spec.RealmName, spec.SpaceName, spec.StackName, spec.CellName, spec.ID)
-	if !isNotExist(cast) {
-		return containerStream{path: cast, format: containerlog.FormatAsciicast, attachable: true}
-	}
-	raw := fs.ContainerRawCapturePath(runPath, spec.RealmName, spec.SpaceName, spec.StackName, spec.CellName, spec.ID)
-	if !isNotExist(raw) {
-		return containerStream{path: raw, format: containerlog.FormatRaw, attachable: true}
-	}
-	return containerStream{path: cast, format: containerlog.FormatAsciicast, attachable: true}
-}
-
-// isNotExist reports whether path is known not to exist. Any other stat
-// error counts as existing, so the read that follows reports it.
-func isNotExist(path string) bool {
-	_, err := os.Stat(path)
-	return errors.Is(err, os.ErrNotExist)
+	s := containerlog.Locate(runPath, spec)
+	return containerStream{path: s.Path, format: s.Format, attachable: s.Attachable}
 }
 
 // readSupervisorLog reads the terminal supervisor's log of the container doc
