@@ -926,7 +926,7 @@ allocator state, and the CNI result cache, and returns them over its
 Unix-socket API. `kuke serve` never reads `/opt/kukeon` or `/var/lib/cni`
 itself. Refresh re-reads every runtime value.
 
-- **Space**: network name (`<realm>-<space>`), bridge, subnet (also the Spaces
+- **Space**: network name (`<realm>_<space>`), bridge, subnet (also the Spaces
   table's **CIDR** column), CNI config path,
   whether the CNI network (conflist) is present, the egress default, and the
   egress allow rules (host or CIDR, with ports).

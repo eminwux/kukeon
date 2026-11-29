@@ -19,6 +19,7 @@ package runner
 import (
 	"context"
 	"crypto/sha512"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -484,7 +485,10 @@ func (r *Exec) purgeCNIForNetwork(networkName string) error {
 		r.logger.WarnContext(r.ctx, "failed to remove CNI network directory", "network", networkName, "error", err)
 	}
 
-	// Remove all related cache entries (files containing network name)
+	// Remove the libcni cache entries recorded for this network. The file name
+	// is "<network>-<container id>-<ifname>" and both network and container ID
+	// may contain '-', so the name cannot be matched exactly; the networkName
+	// field inside the file can.
 	cacheDirs := []string{
 		filepath.Join(r.cniConf.CniCacheDir, "results"),
 		"/var/lib/cni/results",
@@ -508,9 +512,8 @@ func (r *Exec) purgeCNIForNetwork(networkName string) error {
 			if entry.IsDir() {
 				continue
 			}
-			// Check if filename contains network name
-			if strings.Contains(entry.Name(), networkName) {
-				filePath := filepath.Join(cacheDir, entry.Name())
+			filePath := filepath.Join(cacheDir, entry.Name())
+			if r.cniCacheFileNetwork(filePath) == networkName {
 				if err = os.Remove(filePath); err == nil {
 					purged = append(purged, fmt.Sprintf("cache-entry:%s", entry.Name()))
 					r.logger.DebugContext(
@@ -533,6 +536,57 @@ func (r *Exec) purgeCNIForNetwork(networkName string) error {
 	}
 
 	return nil
+}
+
+// cniCacheFileNetwork returns the networkName recorded in a libcni cache file
+// (libcni's cachedInfo JSON), or "" when the file cannot be read or decoded.
+// Unreadable files are left alone by the caller and logged at debug.
+func (r *Exec) cniCacheFileNetwork(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		r.logger.DebugContext(r.ctx, "skipping unreadable CNI cache entry", "file", path, "error", err)
+		return ""
+	}
+	var cached struct {
+		NetworkName string `json:"networkName"`
+	}
+	if err = json.Unmarshal(data, &cached); err != nil {
+		r.logger.DebugContext(r.ctx, "skipping unparsable CNI cache entry", "file", path, "error", err)
+		return ""
+	}
+	return cached.NetworkName
+}
+
+// purgeRealmCNINetworks purges the IPAM/cache state of every leftover space
+// network the realm owns, including networks whose space metadata is already
+// gone. A lease folder under cni.CNINetworksDir belongs to the realm only when
+// its name parses (naming.ParseSpaceNetworkName) to exactly this realm, so a
+// sibling realm whose name shares a prefix ("team" vs "team-a") keeps its
+// leases.
+func (r *Exec) purgeRealmCNINetworks(realmName string) {
+	if realmName == "" {
+		return
+	}
+	cniNetworksDir := cni.CNINetworksDir
+	entries, err := os.ReadDir(cniNetworksDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			r.logger.WarnContext(r.ctx, "failed to read CNI networks directory", "dir", cniNetworksDir, "error", err)
+		}
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		networkName := entry.Name()
+		owner, _, ok := naming.ParseSpaceNetworkName(networkName)
+		if !ok || owner != realmName {
+			continue
+		}
+		r.logger.DebugContext(r.ctx, "purging CNI network for realm", "realm", realmName, "network", networkName)
+		_ = r.purgeCNIForNetwork(networkName)
+	}
 }
 
 // findOrphanedContainers lists all containers in containerd namespace matching a pattern,
@@ -589,57 +643,18 @@ func (r *Exec) findCNIConfigPath(networkName string) (string, error) {
 	// CniConfigDir — so the standard-location lookup above always misses for
 	// space networks, silently skipping the CNI DEL and leaking the bridge
 	// plugin's per-container masquerade nat chains on purge (issue #1324). The
-	// network name is BuildSpaceNetworkName(realm, space) = "<realm>-<space>",
-	// but realm and space names may themselves contain '-', so the name is not
-	// reliably reversible by splitting. Enumerate realm/space dirs and match by
-	// the recomputed network name instead — the same enumeration teardownRealmCNI
-	// relies on.
-	if runConfigPath, err := r.findSpaceConflistByNetworkName(networkName); err == nil {
-		return runConfigPath, nil
-	}
-
-	return "", fmt.Errorf("CNI config not found for network %q", networkName)
-}
-
-// findSpaceConflistByNetworkName walks the run-path metadata tree
-// (<RunPath>/<metadata>/<realm>/<space>) and returns the _network.conflist for
-// the space whose recomputed network name (naming.BuildSpaceNetworkName) equals
-// networkName. Returns an error when no space dir matches or none carries a
-// conflist on disk.
-func (r *Exec) findSpaceConflistByNetworkName(networkName string) (string, error) {
-	metaRoot := fs.MetadataRoot(r.opts.RunPath)
-	realmEntries, err := os.ReadDir(metaRoot)
-	if err != nil {
-		return "", err
-	}
-	for _, realmEntry := range realmEntries {
-		if !realmEntry.IsDir() {
-			continue
-		}
-		realmName := realmEntry.Name()
-		spaceEntries, rerr := os.ReadDir(fs.RealmMetadataDir(r.opts.RunPath, realmName))
-		if rerr != nil {
-			continue
-		}
-		for _, spaceEntry := range spaceEntries {
-			if !fs.IsChildScope(spaceEntry) {
-				continue
-			}
-			spaceName := spaceEntry.Name()
-			candidate, nerr := naming.BuildSpaceNetworkName(realmName, spaceName)
-			if nerr != nil || candidate != networkName {
-				continue
-			}
-			confPath, perr := fs.SpaceNetworkConfigPath(r.opts.RunPath, realmName, spaceName)
-			if perr != nil {
-				continue
-			}
+	// network name is BuildSpaceNetworkName(realm, space) = "<realm>_<space>",
+	// which parses back to exactly one realm and space.
+	if realmName, spaceName, ok := naming.ParseSpaceNetworkName(networkName); ok {
+		confPath, err := fs.SpaceNetworkConfigPath(r.opts.RunPath, realmName, spaceName)
+		if err == nil {
 			if _, statErr := os.Stat(confPath); statErr == nil {
 				return confPath, nil
 			}
 		}
 	}
-	return "", fmt.Errorf("CNI config not found in run path for network %q", networkName)
+
+	return "", fmt.Errorf("CNI config not found for network %q", networkName)
 }
 
 // getContainerNetnsPath attempts to get the network namespace path for a container.
@@ -666,40 +681,36 @@ func (r *Exec) getContainerNetnsPath(namespace, containerID string) (string, err
 	return "", errors.New("container task has no PID")
 }
 
-// findContainersByPattern finds all containers matching a naming pattern.
-// Pattern format: realm-space-stack-cell or realm-space-stack-cell-container.
-func (r *Exec) findContainersByPattern(namespace, pattern string) ([]string, error) {
-	r.logger.DebugContext(r.ctx, "finding containers by pattern", "namespace", namespace, "pattern", pattern)
-	containers, err := r.findOrphanedContainers(namespace, pattern)
+// findContainersByPrefix lists the containers in a containerd namespace whose
+// ID starts with prefix. Callers pass naming.BuildSpaceContainerdIDPrefix or
+// BuildStackContainerdIDPrefix, which end in the '_' separator no name may
+// contain, so the match is exactly the scope's own containers.
+func (r *Exec) findContainersByPrefix(namespace, prefix string) ([]string, error) {
+	if prefix == "" {
+		// An empty prefix would match every container in the realm.
+		return nil, errdefs.ErrSpaceNameRequired
+	}
+	containers, err := r.findOrphanedContainers(namespace, "")
 	if err != nil {
-		r.logger.ErrorContext(r.ctx, "failed to find orphaned containers for pattern", "pattern", pattern, "error", err)
+		r.logger.ErrorContext(r.ctx, "failed to list containers for prefix", "prefix", prefix, "error", err)
 		return nil, err
 	}
-
-	// Filter containers that match the exact pattern
 	var matched []string
-	patternParts := strings.Split(pattern, "-")
 	for _, containerID := range containers {
-		containerParts := strings.Split(containerID, "-")
-		if len(containerParts) < len(patternParts) {
-			continue
-		}
-		// Check if container ID starts with pattern
-		if strings.HasPrefix(containerID, pattern) {
+		if strings.HasPrefix(containerID, prefix) {
 			matched = append(matched, containerID)
 		}
 	}
 	r.logger.DebugContext(
 		r.ctx,
-		"filtered containers by pattern",
+		"filtered containers by prefix",
 		"total_found",
 		len(containers),
 		"matched",
 		len(matched),
-		"pattern",
-		pattern,
+		"prefix",
+		prefix,
 	)
-
 	return matched, nil
 }
 
@@ -906,10 +917,20 @@ func isValidationError(err error) bool {
 		errors.Is(err, errdefs.ErrContainerNameRequired)
 }
 
-// ContainerIDMinimumParts is the minimum number of parts needed in a container ID
-// to extract the network name. Container ID format: realm-space-cell-container
-// We need at least realm and space to form the network name: realm-space.
-const ContainerIDMinimumParts = 2
+// containerSpaceNetworkName derives the space network name of a containerd ID
+// built by naming.BuildContainerdID / BuildRootContainerdID in realmName's
+// namespace. Returns "" when the ID carries no space segment.
+func containerSpaceNetworkName(realmName, containerID string) string {
+	spaceName := naming.SpaceFromContainerdID(containerID)
+	if spaceName == "" {
+		return ""
+	}
+	networkName, err := naming.BuildSpaceNetworkName(realmName, spaceName)
+	if err != nil {
+		return ""
+	}
+	return networkName
+}
 
 // getRootContainerContainerdID extracts the containerd ID of the root container from a cell spec.
 // It finds the container in cell.Spec.Containers where container.ID == cell.Spec.RootContainerID
@@ -949,7 +970,7 @@ func (r *Exec) getRootContainerContainerdID(cell intmodel.Cell) (string, error) 
 // single stuck container does not strand the rest — but the log line is the
 // only signal the caller has to surface the residual containers in the
 // "namespace not empty" precondition error from DeleteNamespace.
-func (r *Exec) processOrphanedContainers(ctx context.Context, namespace string, containers []string) {
+func (r *Exec) processOrphanedContainers(ctx context.Context, realmName, namespace string, containers []string) {
 	if len(containers) == 0 {
 		return
 	}
@@ -990,11 +1011,9 @@ func (r *Exec) processOrphanedContainers(ctx context.Context, namespace string, 
 		// Get netns and purge CNI
 		r.logger.DebugContext(ctx, "getting container netns path", "id", containerID)
 		netnsPath, _ := r.getContainerNetnsPath(namespace, containerID)
-		// Try to determine network name from container ID pattern
-		// Container ID format: realm-space-cell-container
-		parts := strings.Split(containerID, "-")
-		if len(parts) >= ContainerIDMinimumParts {
-			networkName := fmt.Sprintf("%s-%s", parts[0], parts[1])
+		// Containerd IDs are <space>_<stack>_<cell>_<container> inside the
+		// realm's namespace, so the space network is (realm, first segment).
+		if networkName := containerSpaceNetworkName(realmName, containerID); networkName != "" {
 			r.logger.DebugContext(ctx, "purging CNI resources for container", "id", containerID, "network", networkName)
 			_ = r.purgeCNIForContainer(containerID, netnsPath, networkName)
 		}

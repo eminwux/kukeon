@@ -75,7 +75,7 @@ func writeStaleConflist(t *testing.T, runPath, realmName, spaceName, staleBridge
 	// bridge field carries the raw network name, which exceeds IFNAMSIZ-1.
 	contents := `{
   "cniVersion": "0.4.0",
-  "name": "` + realmName + `-` + spaceName + `",
+  "name": "` + realmName + `_` + spaceName + `",
   "plugins": [
     {
       "type": "bridge",
@@ -128,7 +128,7 @@ func TestEnsureSpaceCNIConfig_HealsStaleBridgeName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadBridgeName after ensure: %v", err)
 	}
-	want := cni.SafeBridgeName(realmName + "-" + spaceName)
+	want := cni.SafeBridgeName(realmName + "_" + spaceName)
 	if got != want {
 		t.Errorf("bridge after self-heal = %q, want %q", got, want)
 	}
@@ -143,7 +143,7 @@ func TestEnsureSpaceCNIConfig_LeavesMatchingConflistAlone(t *testing.T) {
 
 	const realmName = "kuke-system"
 	const spaceName = "kukeon"
-	correctBridge := cni.SafeBridgeName(realmName + "-" + spaceName)
+	correctBridge := cni.SafeBridgeName(realmName + "_" + spaceName)
 	confPath := writeStaleConflist(t, runPath, realmName, spaceName, correctBridge)
 
 	before, err := os.ReadFile(confPath)
@@ -174,7 +174,7 @@ func TestEnsureSpaceCNIConfig_ForceRegenerateCNIOverwrites(t *testing.T) {
 
 	const realmName = "kuke-system"
 	const spaceName = "kukeon"
-	correctBridge := cni.SafeBridgeName(realmName + "-" + spaceName)
+	correctBridge := cni.SafeBridgeName(realmName + "_" + spaceName)
 	confPath := writeStaleConflist(t, runPath, realmName, spaceName, correctBridge)
 
 	before, err := os.ReadFile(confPath)
@@ -229,7 +229,7 @@ func TestEnsureSpaceCNIConfig_CreatesWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadBridgeName: %v", err)
 	}
-	if want := cni.SafeBridgeName(realmName + "-" + spaceName); got != want {
+	if want := cni.SafeBridgeName(realmName + "_" + spaceName); got != want {
 		t.Errorf("bridge on created conflist = %q, want %q", got, want)
 	}
 }
@@ -357,7 +357,7 @@ func TestEnsureSpaceCNIConfig_PreservesLegacySharedSubnet(t *testing.T) {
 	// ForceRegenerateCNI flag, which this test does not set.
 	const realmName = "default"
 	const spaceName = "alpha"
-	correctBridge := cni.SafeBridgeName(realmName + "-" + spaceName)
+	correctBridge := cni.SafeBridgeName(realmName + "_" + spaceName)
 	confPath := writeStaleConflist(t, runPath, realmName, spaceName, correctBridge)
 
 	space := intmodel.Space{

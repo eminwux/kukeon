@@ -81,18 +81,16 @@ Both `kuke` and `kukeond` default `--run-path` to `/opt/kukeon` — they share t
 
 ## CNI conflists
 
-Each space writes a conflist into the system CNI config directory:
+Each space writes a conflist into its own metadata directory:
 
 ```
-/etc/cni/net.d/
-├── main-default.conflist
-├── main-monitoring.conflist
-└── ...
+/opt/kukeon/data/
+└── main/
+    ├── default/_network.conflist       (CNI network main_default)
+    └── monitoring/_network.conflist    (CNI network main_monitoring)
 ```
 
-The path is `<realm>-<space>.conflist` by default. It can be overridden with `spec.cniConfigPath` on the space manifest.
-
-Kukeon keeps a **copy** of the active conflist under `/opt/kukeon/data/<realm>/<space>/_network.conflist` so the state is self-contained per realm. The authoritative one for CNI plugin invocation is still the file in `/etc/cni/net.d`.
+The path is `/opt/kukeon/data/<realm>/<space>/_network.conflist` by default. It can be overridden with `spec.cniConfigPath` on the space manifest. The CNI network name inside it is `<realm>_<space>`, which also names the space's host-local IP lease folder `/var/lib/cni/networks/<realm>_<space>/`. No realm or space name can contain `_`, so these names never collide across realms.
 
 ## cgroup tree
 

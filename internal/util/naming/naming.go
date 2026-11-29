@@ -24,7 +24,16 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 )
 
-// BuildSpaceNetworkName constructs the canonical network name for a space.
+// spaceNetworkSeparator joins realm and space in a space network name. No
+// realm or space name may contain '_' (ValidateRealmName /
+// ValidateHierarchyName), so the join is unambiguous and reversible; CNI
+// accepts '_' in network names.
+const spaceNetworkSeparator = "_"
+
+// BuildSpaceNetworkName constructs the canonical network name for a space:
+// "<realm>_<space>". The same name keys the space's CNI conflist, its IPAM
+// lease folder under /var/lib/cni/networks and its libcni cache files, all of
+// which are host-wide, so it must be unique across realms.
 func BuildSpaceNetworkName(realmName, spaceName string) (string, error) {
 	spaceName = strings.TrimSpace(spaceName)
 	if spaceName == "" {
@@ -34,7 +43,58 @@ func BuildSpaceNetworkName(realmName, spaceName string) (string, error) {
 	if realmName == "" {
 		return "", errdefs.ErrRealmNameRequired
 	}
-	return fmt.Sprintf("%s-%s", realmName, spaceName), nil
+	return realmName + spaceNetworkSeparator + spaceName, nil
+}
+
+// ParseSpaceNetworkName splits a space network name built by
+// BuildSpaceNetworkName back into its realm and space. It returns ok=false for
+// any name that is not exactly one non-empty realm and one non-empty space
+// joined by a single '_' (no '_', more than one, or an empty side).
+func ParseSpaceNetworkName(name string) (string, string, bool) {
+	realmName, spaceName, found := strings.Cut(name, spaceNetworkSeparator)
+	if !found || realmName == "" || spaceName == "" ||
+		strings.Contains(spaceName, spaceNetworkSeparator) {
+		return "", "", false
+	}
+	return realmName, spaceName, true
+}
+
+// BuildSpaceContainerdIDPrefix returns the prefix every containerd ID of a
+// space's containers starts with: "<space>_". Containerd IDs are
+// "<space>_<stack>_<cell>_<container>" inside the realm's namespace, and no
+// name contains '_', so the prefix matches the space's own containers and no
+// sibling space's.
+func BuildSpaceContainerdIDPrefix(spaceName string) (string, error) {
+	spaceName = strings.TrimSpace(spaceName)
+	if spaceName == "" {
+		return "", errdefs.ErrSpaceNameRequired
+	}
+	return spaceName + "_", nil
+}
+
+// BuildStackContainerdIDPrefix returns the prefix every containerd ID of a
+// stack's containers starts with: "<space>_<stack>_".
+func BuildStackContainerdIDPrefix(spaceName, stackName string) (string, error) {
+	spacePrefix, err := BuildSpaceContainerdIDPrefix(spaceName)
+	if err != nil {
+		return "", err
+	}
+	stackName = strings.TrimSpace(stackName)
+	if stackName == "" {
+		return "", errdefs.ErrStackNameRequired
+	}
+	return spacePrefix + stackName + "_", nil
+}
+
+// SpaceFromContainerdID returns the space segment of a containerd ID built by
+// BuildContainerdID / BuildRootContainerdID, or "" when the ID has no '_'
+// separator (not a kukeon cell container).
+func SpaceFromContainerdID(containerdID string) string {
+	spaceName, _, found := strings.Cut(containerdID, "_")
+	if !found {
+		return ""
+	}
+	return spaceName
 }
 
 // BuildRootContainerdID constructs a root container containerd ID using hierarchical format.

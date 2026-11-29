@@ -76,8 +76,7 @@ That rewrites every space's conflist with the current naming scheme. The daemon 
 If that still doesn't clear it, the file on disk wasn't regenerated for some reason — delete it explicitly:
 
 ```bash
-sudo rm /opt/kukeon/data/<realm>/<space>/network.conflist
-sudo rm /etc/cni/net.d/<realm>-<space>.conflist
+sudo rm /opt/kukeon/data/<realm>/<space>/_network.conflist
 sudo kuke init
 ```
 
@@ -223,8 +222,9 @@ If that still doesn't clear everything, the tail end is usually:
 # Dangling cgroup
 sudo rmdir /sys/fs/cgroup/kukeon/<realm>/<space>/<stack>/<cell> 2>/dev/null || true
 
-# Dangling bridge (only if the space is gone too)
-sudo ip link delete kuke-<realm>-<space> 2>/dev/null || true
+# Dangling bridge (only if the space is gone too). The bridge is k-<13 hex>;
+# read the name from the space's conflist, or list them with `ip link show type bridge`.
+sudo ip link delete k-<13 hex> 2>/dev/null || true
 ```
 
 ## `pull access denied` / `403` on a private image

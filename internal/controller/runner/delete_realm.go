@@ -19,10 +19,8 @@ package runner
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
@@ -62,7 +60,7 @@ func (r *Exec) DeleteRealm(realm intmodel.Realm) error {
 		r.logger.WarnContext(r.ctx, "failed to find orphaned containers", "error", err)
 	} else {
 		r.logger.DebugContext(r.ctx, "found orphaned containers", "count", len(containers))
-		r.processOrphanedContainers(r.ctx, internalRealm.Spec.Namespace, containers)
+		r.processOrphanedContainers(r.ctx, internalRealm.Metadata.Name, internalRealm.Spec.Namespace, containers)
 	}
 
 	// Clean up all namespace resources (images, snapshots, blobs) before deleting namespace
@@ -103,29 +101,9 @@ func (r *Exec) DeleteRealm(realm intmodel.Realm) error {
 		return teardownErr
 	}
 
-	// Purge IPAM/cache state for any leftover networks the realm owned.
-	// Network names follow the pattern: {realmName}-{spaceName}
-	// Scan /var/lib/cni/networks/ for all networks starting with realm name
-	cniNetworksDir := cni.CNINetworksDir
-	entries, err := os.ReadDir(cniNetworksDir)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			r.logger.WarnContext(r.ctx, "failed to read CNI networks directory", "dir", cniNetworksDir, "error", err)
-		}
-	} else {
-		realmPrefix := internalRealm.Metadata.Name + "-"
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			networkName := entry.Name()
-			// Check if network name starts with realm name prefix
-			if strings.HasPrefix(networkName, realmPrefix) {
-				r.logger.DebugContext(r.ctx, "purging CNI network for realm", "realm", internalRealm.Metadata.Name, "network", networkName)
-				_ = r.purgeCNIForNetwork(networkName)
-			}
-		}
-	}
+	// Purge IPAM/cache state for any leftover networks the realm owned,
+	// matched by exact realm so a sibling realm's leases survive.
+	r.purgeRealmCNINetworks(internalRealm.Metadata.Name)
 
 	// Delete containerd namespace
 	if err = r.ctrClient.DeleteNamespace(internalRealm.Spec.Namespace); err != nil {

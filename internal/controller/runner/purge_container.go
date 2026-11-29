@@ -64,12 +64,9 @@ func (r *Exec) PurgeContainer(realm intmodel.Realm, containerID string) error {
 	// Get netns path if container is running
 	netnsPath, _ := r.getContainerNetnsPath(namespace, containerID)
 
-	// Try to determine network name from container ID
-	parts := strings.Split(containerID, "-")
-	networkName := ""
-	if len(parts) >= ContainerIDMinimumParts {
-		networkName = fmt.Sprintf("%s-%s", parts[0], parts[1])
-	}
+	// Containerd IDs are <space>_<stack>_<cell>_<container> inside the realm's
+	// namespace, so the space network is (realm, first segment).
+	networkName := containerSpaceNetworkName(realmName, containerID)
 
 	// Purge CNI resources
 	_ = r.purgeCNIForContainer(containerID, netnsPath, networkName)

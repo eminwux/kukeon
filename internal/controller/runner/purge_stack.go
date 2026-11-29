@@ -25,6 +25,7 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/util/naming"
 )
 
 // PurgeStack performs comprehensive cleanup of a stack, including CNI resources and orphaned containers.
@@ -89,14 +90,12 @@ func (r *Exec) PurgeStack(stack intmodel.Stack) error {
 
 	// Find all containers in stack
 	if err = r.ensureClientConnected(); err == nil {
-		pattern := fmt.Sprintf(
-			"%s-%s-%s",
-			stackForOps.Spec.RealmName,
-			stackForOps.Spec.SpaceName,
-			stackForOps.Metadata.Name,
-		)
+		var prefix string
 		var containers []string
-		containers, err = r.findContainersByPattern(realmNamespace, pattern)
+		prefix, err = naming.BuildStackContainerdIDPrefix(stackForOps.Spec.SpaceName, stackForOps.Metadata.Name)
+		if err == nil {
+			containers, err = r.findContainersByPrefix(realmNamespace, prefix)
+		}
 		if err == nil {
 			for _, containerID := range containers {
 				netnsPath, _ := r.getContainerNetnsPath(realmNamespace, containerID)

@@ -128,7 +128,7 @@ spec:
 
 ## Bridge naming
 
-The Linux bridge that backs the space is derived from `<realm>-<space>`, truncated safely to fit the 15-character `IFNAMSIZ` limit. The space manifest does not expose a `bridgeName` field today — Kukeon picks the name and records it in the generated conflist. See [Concepts → Networking](../concepts/networking.md).
+The Linux bridge that backs the space is `k-` plus 13 hex digits of the SHA-256 of the space's CNI network name `<realm>_<space>`, exactly the 15-character `IFNAMSIZ` limit. The space manifest does not expose a `bridgeName` field today — Kukeon picks the name and records it in the generated conflist. See [Concepts → Networking](../concepts/networking.md).
 
 ## Minimal
 

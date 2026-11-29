@@ -84,9 +84,13 @@ func (r *Exec) DeleteSpace(space intmodel.Space) error {
 	if realmErr != nil {
 		r.logger.WarnContext(r.ctx, "failed to get realm for CNI cleanup", "error", realmErr)
 	} else {
-		// Find containers by pattern and purge CNI for each
-		pattern := fmt.Sprintf("%s-%s", realmName, internalSpace.Metadata.Name)
-		containers, findErr := r.findContainersByPattern(internalRealm.Spec.Namespace, pattern)
+		// Find the space's own containers by containerd ID prefix and purge
+		// CNI for each.
+		var containers []string
+		prefix, findErr := naming.BuildSpaceContainerdIDPrefix(internalSpace.Metadata.Name)
+		if findErr == nil {
+			containers, findErr = r.findContainersByPrefix(internalRealm.Spec.Namespace, prefix)
+		}
 		if findErr == nil {
 			networkName, _ := r.getSpaceNetworkName(internalSpace)
 			for _, containerID := range containers {

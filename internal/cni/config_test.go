@@ -18,10 +18,16 @@ package cni_test
 
 import (
 	"encoding/json"
+	"regexp"
 	"testing"
 
 	cni "github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/util/naming"
 )
+
+// bridgeNameRE is the SafeBridgeName contract: "k-" plus 13 lowercase hex
+// digits, exactly IFNAMSIZ-1 (15) characters.
+var bridgeNameRE = regexp.MustCompile(`^k-[0-9a-f]{13}$`)
 
 func TestNewCNINetworkConfig(t *testing.T) {
 	tests := []struct {
@@ -77,8 +83,8 @@ func TestSafeBridgeName(t *testing.T) {
 		wantEmpty bool
 	}{
 		{name: "empty stays empty", input: "", wantLen: 0, wantEmpty: true},
-		{name: "short input is hashed", input: "default-default", wantLen: 10},
-		{name: "long input is hashed", input: "kuke-system-kukeon", wantLen: 10},
+		{name: "short input is hashed", input: "default_default", wantLen: 15},
+		{name: "long input is hashed", input: "kuke-system_kukeon", wantLen: 15},
 	}
 
 	for _, tt := range tests {
@@ -93,8 +99,8 @@ func TestSafeBridgeName(t *testing.T) {
 				}
 				return
 			}
-			if got[:2] != "k-" {
-				t.Errorf("SafeBridgeName(%q) = %q, want k-{hash} prefix", tt.input, got)
+			if !bridgeNameRE.MatchString(got) {
+				t.Errorf("SafeBridgeName(%q) = %q, want k- plus 13 lowercase hex digits", tt.input, got)
 			}
 			if cni.SafeBridgeName(tt.input) != got {
 				t.Errorf("SafeBridgeName is not deterministic for %q", tt.input)
@@ -109,9 +115,9 @@ func TestSafeBridgeName(t *testing.T) {
 // hash)".
 func TestSafeBridgeName_Determinism(t *testing.T) {
 	cases := []string{
-		"default-alpha",
-		"kuke-system-kukeon",
-		"some-very-long-realm-name-foo-bar-baz",
+		"default_alpha",
+		"kuke-system_kukeon",
+		"some-very-long-realm-name_foo-bar-baz",
 	}
 	for _, in := range cases {
 		t.Run(in, func(t *testing.T) {
@@ -120,16 +126,45 @@ func TestSafeBridgeName_Determinism(t *testing.T) {
 			if a != b {
 				t.Errorf("SafeBridgeName(%q) non-deterministic: %q vs %q", in, a, b)
 			}
-			if got := len(a); got != 10 {
-				t.Errorf("SafeBridgeName(%q) length = %d, want 10 (got %q)", in, got, a)
+			if got := len(a); got != 15 {
+				t.Errorf("SafeBridgeName(%q) length = %d, want 15 (got %q)", in, got, a)
 			}
 		})
 	}
 	// Different inputs should generally hash to different outputs (this is
 	// not a collision-resistance proof — just a sanity check that we are
 	// not constant-folding to a single bucket).
-	if cni.SafeBridgeName("default-alpha") == cni.SafeBridgeName("default-beta") {
+	if cni.SafeBridgeName("default_alpha") == cni.SafeBridgeName("default_beta") {
 		t.Errorf("two different network names hash to the same bridge — generator regressed")
+	}
+}
+
+// TestSafeBridgeName_DistinctAcrossRealms pins issue #1724: spaces whose
+// "<realm>-<space>" join used to coincide get different network names and so
+// different bridges.
+func TestSafeBridgeName_DistinctAcrossRealms(t *testing.T) {
+	pairs := [][2][2]string{
+		{{"team-a", "web"}, {"team", "a-web"}},
+		{{"r", "x-xx"}, {"r-x-xxx", "x"}},
+	}
+	for _, pair := range pairs {
+		netA, err := naming.BuildSpaceNetworkName(pair[0][0], pair[0][1])
+		if err != nil {
+			t.Fatalf("BuildSpaceNetworkName(%v): %v", pair[0], err)
+		}
+		netB, err := naming.BuildSpaceNetworkName(pair[1][0], pair[1][1])
+		if err != nil {
+			t.Fatalf("BuildSpaceNetworkName(%v): %v", pair[1], err)
+		}
+		a, b := cni.SafeBridgeName(netA), cni.SafeBridgeName(netB)
+		if a == b {
+			t.Errorf("spaces %v and %v share bridge %q", pair[0], pair[1], a)
+		}
+		for _, got := range []string{a, b} {
+			if !bridgeNameRE.MatchString(got) {
+				t.Errorf("bridge %q does not match %s", got, bridgeNameRE)
+			}
+		}
 	}
 }
 

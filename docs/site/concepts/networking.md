@@ -8,7 +8,7 @@ One space → one CNI network → one Linux bridge → one IP range.
 
 Concretely, when you create a space:
 
-- Kukeon writes a CNI conflist at `/etc/cni/net.d/<realm>-<space>.conflist` (path configurable via `spec.cniConfigPath`).
+- Kukeon writes a CNI conflist at `/opt/kukeon/data/<realm>/<space>/_network.conflist` (path configurable via `spec.cniConfigPath`). Its CNI network name is `<realm>_<space>`; no realm or space name can contain `_`, so the name is unique across realms.
 - The conflist references the `bridge` plugin with a bridge name derived from the space (see below).
 - The `host-local` plugin is used for IPAM.
 - On first cell creation, the kernel bridge appears on the host as a regular `ip link show` interface.
@@ -17,13 +17,13 @@ For the out-of-the-box `main/default` space, the bridge sits on `10.88.0.0/16`.
 
 ## Bridge names and the 15-character limit
 
-Linux interface names have a hard 15-character limit (`IFNAMSIZ - 1 = 15`). Kukeon's default bridge naming scheme — `kuke-<realm>-<space>` — can blow past that on long names:
+Linux interface names have a hard 15-character limit (`IFNAMSIZ - 1 = 15`), and a name built from the realm and space could blow past it on long names. Kukeon instead names every bridge `k-` plus the first 13 hex digits of the SHA-256 of the network name `<realm>_<space>`:
 
 ```
-kuke-main-default        # 16 chars, too long
+k-3200b4ac8f9c1          # realm default, space default: always 15 chars
 ```
 
-Kukeon **truncates safely** before creating the bridge, using a stable hashing scheme so the same `(realm, space)` pair always produces the same bridge name. The CNI conflist records the actual bridge name that was used, and the daemon reads it back rather than recomputing.
+The same `(realm, space)` pair always produces the same bridge name, and the `k-` prefix lets the firewall match every kukeon bridge with `k-+`. The CNI conflist records the bridge name, and a conflist whose bridge differs from the current scheme is rewritten on the next reconcile.
 
 ### Recovering from a stale conflist
 

@@ -68,7 +68,7 @@ sudo ctr -n default.kukeon.io tasks attach default_default_hello-world_web
 
 ## 4. Find the cell IP and curl it
 
-The default-default space bridge is `10.88.0.0/16`. The cell gets one IP on that bridge. To find it, get the root container's pid from containerd, then peek into its network namespace:
+The bridge of the `default_default` space network is `10.88.0.0/16`. The cell gets one IP on that bridge. To find it, get the root container's pid from containerd, then peek into its network namespace:
 
 ```bash
 ROOT_PID=$(sudo ctr -n default.kukeon.io task ls | awk '/default_default_hello-world_root/ {print $2}')

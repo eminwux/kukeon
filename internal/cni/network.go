@@ -184,8 +184,8 @@ func (m *Manager) CreateNetworkWithConfig(cfg NetworkConfig) (string, error) {
 	if bridge == "" {
 		bridge = defaultBridgeName
 	}
-	// Defense-in-depth: SafeBridgeName is supposed to keep the bridge under
-	// IFNAMSIZ (it always emits k-{8hex} = 10 chars), but a caller that
+	// Defense-in-depth: SafeBridgeName is supposed to keep the bridge within
+	// IFNAMSIZ-1 (it always emits k-{13hex} = 15 chars), but a caller that
 	// bypasses it (or a future bug there) would otherwise write a conflist
 	// that fails at bridge-create time with netlink ERANGE — a far less
 	// diagnosable error than this one.

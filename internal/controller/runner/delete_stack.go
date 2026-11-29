@@ -28,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/util/naming"
 )
 
 func (r *Exec) DeleteStack(stack intmodel.Stack) error {
@@ -81,14 +82,16 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 		if spaceErr == nil {
 			networkName, _ := r.getSpaceNetworkName(internalSpace)
 
-			// Find containers by pattern and purge CNI for each
-			pattern := fmt.Sprintf(
-				"%s-%s-%s",
-				internalStack.Spec.RealmName,
+			// Find the stack's own containers by containerd ID prefix and
+			// purge CNI for each.
+			var containers []string
+			prefix, findErr := naming.BuildStackContainerdIDPrefix(
 				internalStack.Spec.SpaceName,
 				internalStack.Metadata.Name,
 			)
-			containers, findErr := r.findContainersByPattern(internalRealm.Spec.Namespace, pattern)
+			if findErr == nil {
+				containers, findErr = r.findContainersByPrefix(internalRealm.Spec.Namespace, prefix)
+			}
 			if findErr == nil {
 				for _, containerID := range containers {
 					netnsPath, _ := r.getContainerNetnsPath(internalRealm.Spec.Namespace, containerID)

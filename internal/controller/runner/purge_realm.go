@@ -19,10 +19,8 @@ package runner
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -74,7 +72,7 @@ func (r *Exec) PurgeRealm(realm intmodel.Realm) (bool, error) {
 		r.logger.WarnContext(r.ctx, "failed to find orphaned containers", "error", err)
 	} else {
 		r.logger.DebugContext(r.ctx, "found orphaned containers", "count", len(containers))
-		r.processOrphanedContainers(r.ctx, realmForOps.Spec.Namespace, containers)
+		r.processOrphanedContainers(r.ctx, realmForOps.Metadata.Name, realmForOps.Spec.Namespace, containers)
 	}
 
 	// Tear down each conflist + bridge link for this realm. Driven from
@@ -85,29 +83,9 @@ func (r *Exec) PurgeRealm(realm intmodel.Realm) (bool, error) {
 		return false, teardownErr
 	}
 
-	// Purge IPAM/cache state for any leftover networks the realm owned.
-	// Network names follow the pattern: {realmName}-{spaceName}
-	// Scan /var/lib/cni/networks/ for all networks starting with realm name
-	cniNetworksDir := cni.CNINetworksDir
-	entries, err := os.ReadDir(cniNetworksDir)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			r.logger.WarnContext(r.ctx, "failed to read CNI networks directory", "dir", cniNetworksDir, "error", err)
-		}
-	} else {
-		realmPrefix := realmForOps.Metadata.Name + "-"
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			networkName := entry.Name()
-			// Check if network name starts with realm name prefix
-			if strings.HasPrefix(networkName, realmPrefix) {
-				r.logger.DebugContext(r.ctx, "purging CNI network for realm", "realm", realmForOps.Metadata.Name, "network", networkName)
-				_ = r.purgeCNIForNetwork(networkName)
-			}
-		}
-	}
+	// Purge IPAM/cache state for any leftover networks the realm owned,
+	// matched by exact realm so a sibling realm's leases survive.
+	r.purgeRealmCNINetworks(realmForOps.Metadata.Name)
 
 	// Clean up all namespace resources (images, snapshots) before deleting namespace
 	// Namespace must be empty before deletion
