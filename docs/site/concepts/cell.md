@@ -11,7 +11,7 @@ Creating a cell materializes:
 1. **A cgroup subtree** — `/sys/fs/cgroup/kukeon/<realm>/<space>/<stack>/<cell>` — parent of every container in the cell.
 2. **A Linux network namespace**, entered by the root container and shared by the rest.
 3. **A veth pair** between the cell's network namespace and the space's bridge, configured by the CNI bridge plugin and `host-local` IPAM.
-4. **Metadata** at `/opt/kukeon/data/<realm>/<space>/<stack>/<cell>/metadata.json`.
+4. **Metadata** at `/opt/kukeon/data/<realm>/<space>/<stack>/<cell>/_metadata.json`.
 
 ## What runs in a cell
 

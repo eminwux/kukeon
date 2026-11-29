@@ -3412,9 +3412,11 @@ test("Images view distinguishes loading, missing image, permission, outdated dae
   await expect(content(page).getByRole("alert")).toContainText("Image no longer exists");
 });
 
-test("realm registry credentials list server and username on the Images page, keep the token write-only and refresh the list", async ({ page }) => {
+test("realm registry credentials list server and Secret on the Images page, keep the token write-only and refresh the list", async ({ page }) => {
   const token = "s3cr3t-registry-token";
-  let credentials = [{ serverAddress: "ghcr.io", username: "bot", password: "" }, { username: "fallback", password: "" }];
+  // Each save stores the credential in a Secret named after the login, so a refreshed row names a new Secret.
+  const secretOf = (server, username) => ({ name: `registry-${server || "default"}-${username}` });
+  let credentials = [{ serverAddress: "ghcr.io", secretRef: secretOf("ghcr.io", "bot") }, { secretRef: secretOf("", "fallback") }];
   const posts = [];
   let mode = "ok";
   await mock(page, (path, request) => {
@@ -3423,10 +3425,10 @@ test("realm registry credentials list server and username on the Images page, ke
       if (mode === "invalid") return { status: 400, json: { error: { code: "invalid_request", message: "configuration error: server must be a registry host such as ghcr.io" } } };
       if (mode === "permission") return { status: 403, json: { error: { code: "permission_denied", message: "dial kukeond: permission denied" } } };
       const { server, username } = request.postDataJSON();
-      const entry = { ...(server ? { serverAddress: server } : {}), username, password: "" };
+      const entry = { ...(server ? { serverAddress: server } : {}), secretRef: secretOf(server, username) };
       const index = credentials.findIndex(cred => (cred.serverAddress ?? "") === server);
       credentials = index >= 0 ? credentials.map((cred, i) => i === index ? entry : cred) : [...credentials, entry];
-      return { json: { realm: "dev", server, username, action: "updated" } };
+      return { json: { realm: "dev", server, username, secret: entry.secretRef.name, action: "updated" } };
     }
     if (path === "/api/realms/dev") return { json: { ...doc(["dev"]), spec: { namespace: "dev.kukeon.io", registryCredentials: credentials } } };
     return undefined;
@@ -3439,8 +3441,9 @@ test("realm registry credentials list server and username on the Images page, ke
   await realmImages.getByRole("link", { name: "manage in Images" }).click();
   await expect(page).toHaveURL(/#\/images\/dev$/);
   const panel = page.getByRole("region", { name: "Registry credentials" });
-  await expect(panel.getByRole("row", { name: /ghcr\.io/ })).toContainText("bot");
+  await expect(panel.getByRole("row", { name: /ghcr\.io/ })).toContainText("registry-ghcr.io-bot");
   await expect(panel.getByRole("row", { name: /fallback/ })).toContainText("Default (registry from image reference)");
+  await expect(panel.getByRole("columnheader", { name: "Username" })).toHaveCount(0);
 
   const form = panel.getByRole("form", { name: "Add or replace registry credential" });
   await panel.getByRole("button", { name: "Replace credential for ghcr.io" }).click();
@@ -3451,7 +3454,7 @@ test("realm registry credentials list server and username on the Images page, ke
   await form.getByRole("button", { name: "Replace credential" }).click();
   await expect(toasts(page)).toContainText(["Saved credential for ghcr.io (user robot)"]);
   await expect(panel.getByText("Saved credential", { exact: false })).toHaveCount(0);
-  await expect(panel.getByRole("row", { name: /ghcr\.io/ })).toContainText("robot");
+  await expect(panel.getByRole("row", { name: /ghcr\.io/ })).toContainText("registry-ghcr.io-robot");
   await expect(panel.getByRole("row")).toHaveCount(3);
   expect(posts).toHaveLength(1);
   expect(posts[0].body).toEqual({ server: "ghcr.io", username: "robot", password: token });
@@ -3465,7 +3468,7 @@ test("realm registry credentials list server and username on the Images page, ke
   await form.getByLabel("Username").fill("default-user");
   await form.getByLabel("Token").fill(token);
   await form.getByRole("button", { name: "Replace credential" }).click();
-  await expect(panel.getByRole("row", { name: /Default/ })).toContainText("default-user");
+  await expect(panel.getByRole("row", { name: /Default/ })).toContainText("registry-default-default-user");
   expect(posts[1].body.server).toBe("");
 
   mode = "invalid";
@@ -5545,25 +5548,27 @@ test("the registry-delivered connector is managed on the Images page, which save
   await page.goto(`${server.url}#/images/dev`);
   await expect(page.getByRole("region", { name: "Images list" })).toBeVisible();
 
-  // The Realm's entries: a Secret-backed one names its Secret, a legacy inline one its username.
+  // The Realm's entries: each names its server and the Secret holding the credential (#1741).
   const panel = page.getByRole("region", { name: "Registry credentials" });
   await expect(panel.getByRole("row")).toHaveCount(3);
+  await expect(panel.getByRole("columnheader")).toHaveText(["Server", "Secret", "Actions"]);
   await expect(panel.getByRole("row", { name: /^ghcr\.io/ }).getByRole("link", { name: "registry-ghcr.io" })).toHaveAttribute("href", "#/secrets/dev/registry-ghcr.io");
-  const legacy = panel.getByRole("row", { name: /^legacy\.example\.com/ });
-  await expect(legacy).toContainText("old");
-  await expect(legacy).toContainText("Inline (legacy)");
+  const other = panel.getByRole("row", { name: /^registry\.example\.com/ });
+  await expect(other.getByRole("link", { name: "registry-registry.example.com" })).toHaveAttribute("href", "#/secrets/dev/registry-registry.example.com");
 
-  // Saving the legacy entry again moves it into a Secret; the token stays write-only.
-  await panel.getByRole("button", { name: "Replace credential for legacy.example.com" }).click();
+  // Replacing an entry asks for the login again: the username lives only in the Secret.
+  // The token stays write-only.
+  await panel.getByRole("button", { name: "Replace credential for registry.example.com" }).click();
   const form = panel.getByRole("form", { name: "Add or replace registry credential" });
-  await expect(form.getByLabel("Server")).toHaveValue("legacy.example.com");
-  await expect(form.getByLabel("Username")).toHaveValue("old");
+  await expect(form.getByLabel("Server")).toHaveValue("registry.example.com");
+  await expect(form.getByLabel("Username")).toHaveValue("");
+  await form.getByLabel("Username").fill("old");
   await form.getByLabel("Token").fill(token);
   await form.getByRole("button", { name: "Replace credential" }).click();
-  await expect(legacy.getByRole("link", { name: "registry-legacy.example.com" })).toHaveAttribute("href", "#/secrets/dev/registry-legacy.example.com");
-  await expect(panel.getByText("Inline (legacy)")).toHaveCount(0);
+  await expect(toasts(page)).toContainText(["Saved credential for registry.example.com (user old)"]);
+  await expect(other.getByRole("link", { name: "registry-registry.example.com" })).toHaveAttribute("href", "#/secrets/dev/registry-registry.example.com");
   expect(world.posts("/api/realms/dev/registry-credentials")).toHaveLength(1);
-  expect(world.posts("/api/realms/dev/registry-credentials")[0].body).toEqual({ server: "legacy.example.com", username: "old", password: token });
+  expect(world.posts("/api/realms/dev/registry-credentials")[0].body).toEqual({ server: "registry.example.com", username: "old", password: token });
   await expect(form.getByLabel("Token")).toHaveValue("");
   expect(await page.content()).not.toContain(token);
 

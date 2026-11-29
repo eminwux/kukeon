@@ -149,7 +149,7 @@ export function connectorWorld() {
       config("teams", "dev", ["demo-login", "example-token"], { labels: { "kukeon.io/team": "kukeon" }, secrets: { "example-token": { secretRef: { name: "example-team", realm: "dev" } } }, values: { STATE_VOLUME: "kukeon-dev-demo-state", STATE_VOLUME_REALM: "dev", STATE_VOLUME_SPACE: "shared", STATE_VOLUME_STACK: "services" } }),
       config("other", "prod", ["example-token"]),
     ],
-    registry: { dev: [{ serverAddress: "ghcr.io", secretRef: { name: "registry-ghcr.io", realm: "dev" } }, { serverAddress: "legacy.example.com", username: "old", password: "" }] },
+    registry: { dev: [{ serverAddress: "ghcr.io", secretRef: { name: "registry-ghcr.io", realm: "dev" } }, { serverAddress: "registry.example.com", secretRef: { name: "registry-registry.example.com", realm: "dev" } }] },
     // Every mutating request the page sent, in order.
     requests: [],
   };

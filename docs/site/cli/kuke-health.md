@@ -140,7 +140,7 @@ unknown kind.
 
 A health report is a `v1beta1` **`HealthReport`** in the `kuke-system` realm.
 kukeond stores each report as the validated document under the system realm's
-metadata tree (`<run path>/data/kuke-system/healthreports/<name>`), so reports
+metadata tree (`<run path>/data/kuke-system/_healthreports/<name>.yaml`), so reports
 survive a kukeond restart and go with the realm when it is purged. They are
 operational state, not a system of record: storing a report files nothing
 anywhere. A report is immutable; it can be stored and deleted, never changed.

@@ -311,14 +311,16 @@ This is the structural parallel with a [`CellBlueprint`](blueprint.md): both are
 The daemon writes the config document to a root-owned, world-readable file under the scope's metadata tree:
 
 ```
-<runPath>/data/<realm>/configs/<name>                         # realm-scoped
-<runPath>/data/<realm>/<space>/configs/<name>                 # space-scoped
-<runPath>/data/<realm>/<space>/<stack>/configs/<name>         # stack-scoped
+<runPath>/data/<realm>/_configs/<name>.yaml                  # realm-scoped
+<runPath>/data/<realm>/<space>/_configs/<name>.yaml          # space-scoped
+<runPath>/data/<realm>/<space>/<stack>/_configs/<name>.yaml  # stack-scoped
 ```
 
-The `configs/` directory is `0755` and each config document is `0644`, both owned by root. A config carries only references (a blueprint name, repo URLs, secretRefs) — no credential bytes — so the directory is world-readable, unlike `secrets/`. Because `configs/` nests inside the scope's metadata directory, the same teardown that reclaims a scope (`kuke purge` / `kuke delete`) reclaims its configs.
+The `_` prefix keeps kukeon's entries apart from child scopes; see [Storage layout → Kukeon's entries and child scopes](../architecture/storage-layout.md#kukeons-entries-and-child-scopes).
 
-The [`status.schedule`](#status) of a scheduled Config is stored beside the document, not in it, at `<scope>/config-status/<name>` with the same ownership and modes. Keeping it out of the document means an apply never overwrites it and the scheduler's writes never change the document. `kuke delete config` removes it with the Config.
+The `_configs/` directory is `0755` and each config document is `0644`, both owned by root. A config carries only references (a blueprint name, repo URLs, secretRefs) — no credential bytes — so the directory is world-readable, unlike `_secrets/`. Because `_configs/` nests inside the scope's metadata directory, the same teardown that reclaims a scope (`kuke purge` / `kuke delete`) reclaims its configs.
+
+The [`status.schedule`](#status) of a scheduled Config is stored beside the document, not in it, at `<scope>/_config-status/<name>.yaml` with the same ownership and modes. Keeping it out of the document means an apply never overwrites it and the scheduler's writes never change the document. `kuke delete config` removes it with the Config.
 
 ## Invariants
 

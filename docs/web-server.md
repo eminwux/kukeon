@@ -942,18 +942,18 @@ itself. Refresh re-reads every runtime value.
 
 Every parameter renders, even when it is unset:
 
-| Shown                                           | Meaning                                                                                               |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Allow (default, not set)**                    | `spec.network.egress` (or its `default`) is absent, so egress is admit-all                            |
-| **Any port**                                    | An allow rule lists no ports, so it admits every port on that destination                             |
-| **Not allocated (allocated from 10.88.0.0/16)** | The space has no subnet yet; the daemon carves a `/24` from the `spaceSubnetCIDR` parent block        |
-| **(legacy conflist)**                           | A space created before the subnet allocator; the subnet is read from the conflist, not `network.json` |
-| **(default)**                                   | The CNI config path is the daemon's default location rather than a `spec.cniConfigPath` override      |
-| **Inherited from space**                        | The container has no `cniConfigPath` of its own and uses the space's conflist                         |
-| **Not running**                                 | The cell's root container task is not running, so it has no IPv4                                      |
-| **Not assigned (no CNI attachment cached)**     | The root container runs, but no CNI result is cached for it                                           |
-| **Host network (no CNI attachment)**            | The cell shares the host network namespace and is not attached to the space bridge                    |
-| **No (default)**                                | `hostNetwork` or `hostPID` is false or unset                                                          |
+| Shown                                           | Meaning                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Allow (default, not set)**                    | `spec.network.egress` (or its `default`) is absent, so egress is admit-all                             |
+| **Any port**                                    | An allow rule lists no ports, so it admits every port on that destination                              |
+| **Not allocated (allocated from 10.88.0.0/16)** | The space has no subnet yet; the daemon carves a `/24` from the `spaceSubnetCIDR` parent block         |
+| **(legacy conflist)**                           | A space created before the subnet allocator; the subnet is read from the conflist, not `_network.json` |
+| **(default)**                                   | The CNI config path is the daemon's default location rather than a `spec.cniConfigPath` override       |
+| **Inherited from space**                        | The container has no `cniConfigPath` of its own and uses the space's conflist                          |
+| **Not running**                                 | The cell's root container task is not running, so it has no IPv4                                       |
+| **Not assigned (no CNI attachment cached)**     | The root container runs, but no CNI result is cached for it                                            |
+| **Host network (no CNI attachment)**            | The cell shares the host network namespace and is not attached to the space bridge                     |
+| **No (default)**                                | `hostNetwork` or `hostPID` is false or unset                                                           |
 
 The section is read-only; edit egress rules and network settings through the
 resource documents. Permission and daemon failures use the same notices as
@@ -993,14 +993,15 @@ credentials**, the per-realm private-registry pull credentials
 `kuke create registry-credential` manages: they authenticate the Realm's image
 pulls, and nothing of them is injected into a cell. A realm's overview shows how
 many are configured in its Images panel and links to the Images page.
-The table lists each entry's server and username; an entry with an empty
+The table lists each entry's server and Secret; an entry with an empty
 server is the default, which applies to the registry named in the image
 reference. Passwords and tokens are never displayed.
 
 The form adds a credential, or replaces the entry for the same server while
-keeping every other entry. **Replace** on a row pre-fills its server and
-username; the token must be typed again. The token is sent only in the JSON
-body of `POST /api/realms/{realm}/registry-credentials`
+keeping every other entry. **Replace** on a row pre-fills its server; the
+username and token must be typed again, since both live only in the Secret.
+The token is sent only in the JSON body of
+`POST /api/realms/{realm}/registry-credentials`
 (`{ "server", "username", "password" }`), cleared from the form on submit, and
 never written to the URL or browser storage. The server stores it as a
 `basic-auth` Secret of the realm — an identity of the `registry`

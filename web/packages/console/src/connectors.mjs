@@ -599,12 +599,11 @@ export function secretPayload(form, replace = false) {
 // and is managed on the Images page (#1630). Only the delivery handler decides.
 export function listedConnectors(connectors) { return list(connectors).filter(connector => !isRegistry(connector)); }
 
-// registryEntries reads a Realm's registry credentials: a Secret-backed entry
-// names its Secret, a legacy inline entry its username. A password is never
-// part of either.
+// registryEntries reads a Realm's registry credentials: each entry is a server
+// and the realm Secret holding its credential (#1741).
 export function registryEntries(realm) {
   return list(realm?.spec?.registryCredentials).map(entry => {
     const ref = entry?.secretRef && trimmed(entry.secretRef.name) ? { name: trimmed(entry.secretRef.name), realm: trimmed(entry.secretRef.realm) || trimmed(realm?.metadata?.name) } : undefined;
-    return { server: text(entry?.serverAddress), username: text(entry?.username), ...(ref ? { secret: ref } : {}) };
+    return { server: text(entry?.serverAddress), ...(ref ? { secret: ref } : {}) };
   });
 }

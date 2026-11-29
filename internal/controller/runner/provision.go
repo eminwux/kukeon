@@ -1137,7 +1137,7 @@ func (r *Exec) provisionNewCell(cell intmodel.Cell) (intmodel.Cell, error) {
 		return cell, nil
 	}()
 	if err != nil && provisionStarted {
-		r.markCellFailed(cell, "CreateCellFailed", err)
+		r.markCellFailed(cell, ReasonCreateCellFailed, err)
 	}
 	return out, err
 }
