@@ -417,7 +417,18 @@ type identityRequest struct {
 	// Git, on a connector that offers it (tokenForGit), also stores the token
 	// as a git identity limited to its hosts (issue #1693). The token is the
 	// request's value: it is sent once, and both Secrets are built from it.
-	Git *githubtoken.Git `json:"git,omitempty"`
+	Git *tokenGitRequest `json:"git,omitempty"`
+}
+
+// tokenGitRequest is the git identity stored from a token, and its own
+// default choice.
+type tokenGitRequest struct {
+	githubtoken.Git
+
+	// MakeDefault is the request's makeDefault for the git identity, read the
+	// same three ways. The two are independent: each identity is the default
+	// of its own connector, and either may have one already.
+	MakeDefault *bool `json:"makeDefault,omitempty"`
 }
 
 // material lists the request's secret material, for masking errors.
@@ -552,22 +563,23 @@ func (a connectorAPI) defaultResolves(
 	return err != nil || resolves
 }
 
-// defaultPick is which stored identities makeDefault makes their connector's
-// default: all (true), none (false), or — unasked — each one whose connector
-// has no default resolving at its scope yet.
+// defaultPick is which identities stored from a token become their
+// connector's default. Each follows its own makeDefault — the request's for
+// the token, git.makeDefault for the git identity: true, false, or — unasked
+// — only where no default of its connector resolves at its scope yet.
 func (a connectorAPI) defaultPick(
-	ctx context.Context, c kukeonv1.Client, makeDefault *bool,
+	ctx context.Context, c kukeonv1.Client, input identityRequest,
 ) func(v1beta1.SecretDoc) bool {
-	switch {
-	case makeDefault == nil:
-		return func(doc v1beta1.SecretDoc) bool {
-			conn, ok := a.catalog.Find(doc.Spec.Connector)
-			return ok && !a.defaultResolves(ctx, c, conn, doc, "")
+	return func(doc v1beta1.SecretDoc) bool {
+		makeDefault := input.MakeDefault
+		if doc.Spec.Connector == intconnector.GitIdentityTag {
+			makeDefault = input.Git.MakeDefault
 		}
-	case *makeDefault:
-		return githubtoken.AllDefaults
-	default:
-		return githubtoken.NoDefaults
+		if makeDefault != nil {
+			return *makeDefault
+		}
+		conn, ok := a.catalog.Find(doc.Spec.Connector)
+		return ok && !a.defaultResolves(ctx, c, conn, doc, "")
 	}
 }
 
@@ -621,13 +633,13 @@ func (a connectorAPI) createTokenForGit(
 		return nil, err
 	}
 	plan, err := githubtoken.Build(a.catalog, githubtoken.Options{
-		Scope: scope, Name: input.Name, Token: input.Value, Git: input.Git,
+		Scope: scope, Name: input.Name, Token: input.Value, Git: &input.Git.Git,
 		Account: a.tokenAccount(ctx, input.Value),
 	}, existing)
 	if err != nil {
 		return nil, tokenError(err)
 	}
-	stored, err := githubtoken.Store(ctx, c, a.catalog, plan, a.defaultPick(ctx, c, input.MakeDefault))
+	stored, err := githubtoken.Store(ctx, c, a.catalog, plan, a.defaultPick(ctx, c, input))
 	if err != nil {
 		return nil, err
 	}

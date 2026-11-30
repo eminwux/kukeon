@@ -61,9 +61,6 @@ type Account struct {
 	EmailSource string `json:"emailSource"`
 }
 
-// Author is the account as a commit author, `Name <email>`.
-func (a Account) Author() string { return a.Name + " <" + a.Email + ">" }
-
 // LookupAccount reads the account a token belongs to from the GitHub API at
 // apiBase (GitHubAPI): its login and name, and an email — the public one,
 // else the primary verified one, else GitHub's no-reply address. A 401 is

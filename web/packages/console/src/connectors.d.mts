@@ -125,7 +125,7 @@ export function importPayload(form: Partial<ImportForm> | undefined): Record<str
 export function emptyIdentityForm(connector: { secretTypes?: string[]; tokenForGit?: unknown } | undefined, existing?: { name?: string; type?: string; identity?: Record<string, string> }): IdentityForm;
 export function parseList(value: string | undefined): string[];
 export function identityErrors(connector: { fields?: ConnectorField[]; secretTypes?: string[]; methods?: unknown[]; delivery?: string } | undefined, form: IdentityForm): string[];
-export function identityPayload(connector: { fields?: ConnectorField[]; secretTypes?: string[]; methods?: unknown[]; delivery?: string; tokenForGit?: unknown } | undefined, scope: Partial<Scope>, form: IdentityForm, options?: { makeDefault?: boolean; method?: string; git?: Record<string, string> }): Record<string, unknown>;
+export function identityPayload(connector: { fields?: ConnectorField[]; secretTypes?: string[]; methods?: unknown[]; delivery?: string; tokenForGit?: unknown } | undefined, scope: Partial<Scope>, form: IdentityForm, options?: { makeDefault?: boolean; method?: string; git?: Record<string, string | boolean> }): Record<string, unknown>;
 export const reservedIdentityPrefix: string;
 export const identityTokenFrom: string;
 export function tokenForGit(connector: { tokenForGit?: unknown } | undefined): TokenForGit | undefined;
@@ -146,7 +146,8 @@ export function personError(label: string, value: string | undefined): string | 
 export function secretTypeChoices(connector: { secretTypes?: string[]; methods?: unknown[]; delivery?: string } | undefined): SecretTypeChoice[];
 export function scopeChoices(connector: { scopes?: string[] } | undefined, realm: string | undefined): ScopeChoice[];
 export function scopeAtLevel(scope: Partial<Scope> | undefined, level: string, spaces?: (realm: string) => string[], stacks?: (realm: string, space: string) => string[]): Scope | undefined;
-export function identityDefaultOn(defaults: unknown[] | undefined, connector: Connector | undefined, target: DefaultTarget | undefined): boolean;
+export type DefaultBox = { on: boolean; current?: SecretRef; makeDefault?: boolean };
+export function identityDefaults(input: { connector: Connector | undefined; target: DefaultTarget | undefined; git?: string; defaults: unknown[] | undefined; chosen?: { own?: boolean; git?: boolean }; rotating?: boolean }): { own?: DefaultBox; git?: DefaultBox; method?: string };
 export function clearMaterial(form: IdentityForm): IdentityForm;
 export function registryEntries(realm: unknown): RegistryEntry[];
 export const secretTypes: string[];

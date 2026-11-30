@@ -418,12 +418,15 @@ export async function mockConnectorAPI(page, world) {
     // With git off, the git identity linked to the token is not rotated: the result names it (#1707).
     const stale = offer && !body.git ? world.secrets.find(item => item.connector === offer.connector && item.identity?.["kukeon.io/token-from"] === link && scopePath(item) === scopePath(body.scope)) : undefined;
     if (stale) result.staleGit = refOf(stale);
-    // Like the server: true makes each stored identity the default, false none, and absent each one whose
-    // target has no default at the scope yet.
-    if (body.makeDefault !== false) {
+    // Like the server: true makes the identity the default, false does not, and absent only where its target
+    // has no default at the scope yet. The git identity follows git.makeDefault the same way, on its own. True
+    // names the method of a connector that has several.
+    const slots = connector.methods.filter(item => item.slot);
+    if (!body.git && body.makeDefault === true && slots.length > 1 && !slots.some(item => item.name === body.method)) return route.fulfill(fail(400, "invalid_request", `config error: connector "${connector.name}": name the method the default is for (one of: ${slots.map(item => item.name).join(", ")})`));
+    if (body.makeDefault !== false || (gitSecret && body.git.makeDefault !== false)) {
       const fills = world.defaults[scopePath(body.scope)] ??= {};
       const method = connector.methods.find(item => item.name === body.method) ?? (connector.methods.filter(item => item.slot).length === 1 ? connector.methods.find(item => item.slot) : undefined);
-      const wanted = (owner, ownerMethod) => body.makeDefault === true || !fills[targetKey(owner, ownerMethod)];
+      const wanted = (makeDefault, owner, ownerMethod) => makeDefault ?? !fills[targetKey(owner, ownerMethod)];
       const set = (owner, ownerMethod, made) => {
         const key = targetKey(owner, ownerMethod);
         const previous = fills[key];
@@ -434,8 +437,8 @@ export async function mockConnectorAPI(page, world) {
       // A connector that takes no default (no method with a slot, not git-delivered) is left alone unasked.
       const takesDefault = !!method || connector.delivery === "git";
       result.defaults = [];
-      if (takesDefault && wanted(connector, method)) result.defaults.push(set(connector, method, secret));
-      if (gitOwner && wanted(gitOwner, undefined)) result.defaults.push(set(gitOwner, undefined, gitSecret));
+      if (takesDefault && wanted(body.makeDefault, connector, method)) result.defaults.push(set(connector, method, secret));
+      if (gitOwner && wanted(body.git.makeDefault, gitOwner, undefined)) result.defaults.push(set(gitOwner, undefined, gitSecret));
       if (!result.defaults.length) delete result.defaults;
       if (!Object.keys(fills).length) delete world.defaults[scopePath(body.scope)];
     }

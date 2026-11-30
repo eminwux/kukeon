@@ -35,7 +35,7 @@ The git identity records where its token came from, in the identity key `kukeon.
 
 A token cannot sign. To sign commits, import an SSH key as well ([section 2](#2-import-your-git-identity)) and make it the git default instead.
 
-In the web UI, pick the GitHub **token** card of **New identity** (opened on the `git` connector, it is offered too). Paste the token and leave **Also use this token for git on github.com** and **Make this the default** checked. **Commit author** fills itself from the token's GitHub account once you paste it — its name, and its public email, else its primary email, else GitHub's no-reply address — and you can change either field; what you type is kept. **Username** is optional. Saving stores the same two identities and defaults. If the second write or a default fails, the error says what was stored and what was not, and never contains the token.
+In the web UI, pick the GitHub **token** card of **New identity** (opened on the `git` connector, it is offered too). Paste the token and leave **Also use this token for git on github.com** checked, and with it **Make this the GitHub default** and **Make this the git default**. Each starts unchecked when its default is already set, and names that default; checking it replaces it. **Commit author** fills itself from the token's GitHub account once you paste it — its name, and its public email, else its primary email, else GitHub's no-reply address — and you can change either field; what you type is kept. **Username** is optional. Saving stores the same two identities, and sets the defaults you left checked. If the second write or a default fails, the error says what was stored and what was not, and never contains the token.
 
 ## 2. Import your git identity
 

@@ -1160,7 +1160,9 @@ git on github.com**, on by default, with a **Commit author** that fills itself
 from the token's account (`POST /api/connectors/{connector}/account`, half a
 second after the token is pasted; fields the user typed in are kept, and
 **Fill again from GitHub** takes the account's values back) and an optional
-**Username**. A login asks for a name and _Where can cells use it?_, the same
+**Username**. With it on there are two default boxes, **Make this the GitHub
+default** and **Make this the git default**, each checked unless its own
+default already resolves. A login asks for a name and _Where can cells use it?_, the same
 control, and the login method when the connector has several, and offers
 **Create and log in** — the identity cell's terminal — and **Create without
 logging in**. **Import from this machine** opens the import form, with a realm
@@ -1994,7 +1996,10 @@ submitted material.
   GitHub refuses is `422 token_refused`; GitHub unreachable is
   `502 github_unavailable`. Storing a github identity records the login it was
   checked against under the reserved identity key `kukeon.io/account`, on the
-  linked git identity too; a lookup that fails stores the token without it.
+  linked git identity too; a lookup that fails stores the token without it. A
+  kukeond built before that key refuses such an identity when it renders a
+  cell, so upgrade kukeond before, or together with, `kuke serve`
+  ([connectors](site/concepts/connectors.md#git)).
 - `POST /api/connectors/{connector}/identities` creates or rotates an identity.
   Body `{ "scope", "name", "type", "identity" }` plus the material for the
   type: `value`, or `username` and `password`, or `privateKey` with optional
@@ -2005,10 +2010,13 @@ submitted material.
   none resolves yet. `POST /api/connectors/git/import` takes the same three-way
   `makeDefault`. On a connector whose view carries
   `tokenForGit` (`{connector, hosts, username, name, tokenName}`), `git:
-{name?, hosts?, author?, username?}` also stores the same `value` as a
+{name?, hosts?, author?, username?, makeDefault?}` also stores the same `value` as a
   basic-auth identity of the git connector, linked to it by the identity key
   `kukeon.io/token-from`; storing the identity again with `git` rotates the
-  linked one. Both Secrets are checked before either is written. Response
+  linked one. `git.makeDefault` is the git identity's own three-way choice: the
+  top-level `makeDefault` is about the connector's default only, and neither
+  sets nor replaces the other's. Both Secrets are checked before either is
+  written. Response
   `{ "name", "scope", "connector", "type", "identity", "action" }`, plus `git`
   (the git identity, same shape) and `defaults` (each default set: `connector`,
   `method`, `scope`, `level`, `identity`, `previous`, `action`): the material

@@ -267,17 +267,20 @@ export function teamsAfter(teams, forms) {
 }
 
 // targetOf is what a role resolves to, in words the screens show: a login identity — named, with its
-// state and Volume when GET /api/connectors/logins lists it — or a token method.
+// state and Volume when GET /api/connectors/logins lists it — or a token method. id tells targets apart:
+// the same name in two scopes is two login identities, so a login's id is its full reference. An own login
+// not created yet has no scope to read: its id is its name, which holds its team and role.
 export function targetOf(resolved, connector, team, role, logins, realm = "default") {
   const choice = normalChoice(resolved?.choice);
   if (!keepsLoginMethod(connector, choice.method)) {
-    return { kind: "token", name: `token ${choice.method ?? ""}${choice.state ? ` · ${choice.state}` : ""}`.trim(), state: "" };
+    const name = `token ${choice.method ?? ""}${choice.state ? ` · ${choice.state}` : ""}`.trim();
+    return { kind: "token", id: name, name, state: "" };
   }
   const items = loginIdentitiesFor(logins, connector?.name);
   const ref = choice.identity ? parseNotation(choice.identity, realm) : undefined;
   const name = ref?.name ?? ownVolumeName(team, role, connector);
   const item = ref ? items.find(entry => refKey(entry.volume) === refKey(ref)) : items.find(entry => entry.volume.name === name);
-  return { kind: "login", name, own: !ref, state: item?.state ?? "", found: !!item, volume: item?.volume, method: item?.method ?? "", session: item?.session };
+  return { kind: "login", id: refKey(item?.volume ?? ref) || name, name, notation: identityNotation(item?.volume ?? ref), own: !ref, state: item?.state ?? "", found: !!item, volume: item?.volume, method: item?.method ?? "", session: item?.session };
 }
 
 // roleTargets are the roles that run a connector's harness, each with what it resolves to.
@@ -323,24 +326,35 @@ export function defaultOf({ defaults, connector, system }) {
   return { pick, choice: own ? normalChoice(own) : undefined, text: own ? ruleText(pick, own, connector, system, "defaults") : "each role its own login" };
 }
 
+// targetLabels are how a screen names each login identity it shows, by target id: its name, or its notation
+// (`name@realm/space/stack`) when another one shown has the same name.
+export function targetLabels(targets) {
+  const shown = new Map(list(targets).filter(target => target?.kind === "login").map(target => [target.id, target]));
+  const names = [...shown.values()].map(target => target.name);
+  return new Map([...shown].map(([id, target]) => [id, names.filter(name => name === target.name).length > 1 && target.notation ? target.notation : target.name]));
+}
+
 // harnessSummary is the Overview card of a connector: the default every agent uses, how many teams and
 // roles choose otherwise, and the problems — login identities roles use that hold no login, each with the
 // roles using it.
 export function harnessSummary({ defaults, teams, connector, logins, system }) {
-  const byName = new Map();
-  for (const item of roleTargets({ defaults, teams, connector, logins, system })) {
+  const targets = roleTargets({ defaults, teams, connector, logins, system });
+  const labels = targetLabels(targets.map(item => item.target));
+  const problems = new Map();
+  for (const item of targets) {
     if (item.target.kind !== "login" || item.target.state === loginLoggedIn) continue;
-    const entry = byName.get(item.target.name) ?? { name: item.target.name, state: item.target.state, found: item.target.found, volume: item.target.volume, method: item.target.method, session: item.target.session, roles: [] };
+    const entry = problems.get(item.target.id) ?? { id: item.target.id, name: item.target.name, label: labels.get(item.target.id), state: item.target.state, found: item.target.found, volume: item.target.volume, method: item.target.method, session: item.target.session, roles: [] };
     entry.roles.push(`${item.team}/${item.role}`);
-    byName.set(item.target.name, entry);
+    problems.set(item.target.id, entry);
   }
-  return { default: defaultOf({ defaults, connector, system }), exceptions: exceptionsOf({ defaults, teams, connector, system }).length, problems: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+  return { default: defaultOf({ defaults, connector, system }), exceptions: exceptionsOf({ defaults, teams, connector, system }).length, problems: [...problems.values()].sort((a, b) => a.label.localeCompare(b.label)) };
 }
 
-// draftChanges are the roles whose identity a draft changes, before → after, for Review.
+// draftChanges are the roles whose identity a draft changes, before → after, for Review: another
+// identity of the same name, in another scope, is a change too.
 export function draftChanges(before, after) {
   const was = new Map(list(before).map(item => [item.key, item]));
-  return list(after).filter(item => was.get(item.key)?.target.name !== item.target.name)
+  return list(after).filter(item => was.get(item.key)?.target.id !== item.target.id)
     .map(item => ({ key: item.key, team: item.team, role: item.role, from: was.get(item.key)?.target, to: item.target }));
 }
 
@@ -348,14 +362,14 @@ export function draftChanges(before, after) {
 // the roles of the stored teams that resolve to one, and the other roles already using it (usedBy in GET
 // /api/connectors/logins, which names roles no team lists, such as kuke/majordomo).
 export function sharedAfter(after, changes, logins) {
-  const changed = new Map(list(changes).filter(item => item.to?.kind === "login").map(item => [item.to.name, item.to]));
+  const changed = new Map(list(changes).filter(item => item.to?.kind === "login").map(item => [item.to.id, item.to]));
   const listed = new Set(list(after).map(item => `${item.team}/${item.role}`));
   const out = [];
-  for (const [name, target] of changed) {
-    const roles = new Set(list(after).filter(item => item.target.kind === "login" && item.target.name === name).map(item => `${item.team}/${item.role}`));
+  for (const [id, target] of changed) {
+    const roles = new Set(list(after).filter(item => item.target.kind === "login" && item.target.id === id).map(item => `${item.team}/${item.role}`));
     const login = target.volume ? list(logins).find(item => refKey(item?.volume) === refKey(target.volume)) : undefined;
     for (const user of list(login?.usedBy)) if (text(user?.role) && !listed.has(text(user.role))) roles.add(text(user.role));
-    if (roles.size > 1) out.push({ name, roles: [...roles].sort() });
+    if (roles.size > 1) out.push({ id, name: target.name, roles: [...roles].sort() });
   }
   return out;
 }

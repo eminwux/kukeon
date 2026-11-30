@@ -19,6 +19,7 @@ package webserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -430,6 +432,80 @@ func TestLoginIdentityImmediateExit(t *testing.T) {
 	close(c.hold)
 	if len(listed) != 1 || listed[0].StartError != "" {
 		t.Errorf("list after a new login = %+v, want no start error", listed)
+	}
+}
+
+// TestLoginJoinClearsStartError: a login that joins a session started
+// elsewhere — here by another server, as by the CLI — drops the failure of an
+// earlier start: the session it joined did start.
+func TestLoginJoinClearsStartError(t *testing.T) {
+	name := loginConnectorName(t)
+	c := &loginClient{connectorClient: *devScopes()}
+	c.startErr = func(string) error { return errors.New("image pull failed") }
+	handler := loginHandler(t, c)
+	login := func(h http.Handler) loginResult {
+		t.Helper()
+		w := connectorRequest(t, h, http.MethodPost, "/api/connectors/"+name+"/login",
+			`{"name":"personal","scope":{"realm":"dev"}}`)
+		if w.Code != http.StatusOK {
+			t.Fatalf("login status=%d body=%s", w.Code, w.Body)
+		}
+		return decodeBody[loginResult](t, w)
+	}
+	startError := func() string {
+		t.Helper()
+		listed := decodeBody[[]loginIdentityView](t,
+			connectorRequest(t, handler, http.MethodGet, "/api/connectors/logins", ""))
+		if len(listed) != 1 {
+			t.Fatalf("list = %+v, want the identity", listed)
+		}
+		return listed[0].StartError
+	}
+
+	login(handler)
+	waitFor(t, "the start failure", func() bool { return startError() != "" })
+
+	c.mu.Lock()
+	c.startErr = nil
+	c.mu.Unlock()
+	if other := login(loginHandler(t, c)); other.Attached {
+		t.Fatalf("login elsewhere = %+v, want a new session", other)
+	}
+	waitFor(t, "the session started elsewhere", func() bool { return c.cellCount() == 1 })
+	if startError() == "" {
+		t.Fatal("the failure is gone before the join, so the join is not what clears it")
+	}
+	if joined := login(handler); !joined.Attached {
+		t.Fatalf("login = %+v, want the running session joined", joined)
+	}
+	if got := startError(); got != "" {
+		t.Errorf("start error after the join = %q, want none", got)
+	}
+}
+
+// TestLoginStartsJoinedKeepsOtherEntries: a join drops only a failure from
+// before it. A start still running keeps its entry, so its failure is still
+// reported, and so does a failure recorded while the join was under way.
+func TestLoginStartsJoinedKeepsOtherEntries(t *testing.T) {
+	ref := v1beta1.VolumeRef{Name: "personal", Realm: "dev"}
+	key := loginidentity.IdentityKey(ref)
+	asked := time.Now()
+	for name, tc := range map[string]struct {
+		start loginStart
+		kept  bool
+	}{
+		"an earlier failure":        {loginStart{nonce: "a", err: "failed", at: asked.Add(-time.Minute)}, false},
+		"a start still running":     {loginStart{nonce: "a", at: asked.Add(-time.Minute)}, true},
+		"a failure during the join": {loginStart{nonce: "a", err: "failed", at: asked.Add(time.Millisecond)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			starts := newLoginStarts()
+			starts.last[key] = tc.start
+			starts.joined(ref, asked)
+			if _, kept := starts.last[key]; kept != tc.kept {
+				t.Errorf("entry kept = %v, want %v", kept, tc.kept)
+			}
+		})
 	}
 }
 

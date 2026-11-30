@@ -13,7 +13,7 @@ import { harnessStates, loginLoggedIn, sharedLoginNote } from "./connectors.mjs"
 import type { Connector } from "./connectors.mjs";
 import {
   applyDrafts, choiceOf, choiceOptions, defaultOf, defaultsBody, draftChanges, exceptionsOf, harnessConnectors, harnessSummary, inheritingTeams, ownLoginNames,
-  pickInherit, pickMethod, roleRuns, roleTargets, sharedAfter, systemNotation, teamsAfter,
+  pickInherit, pickMethod, roleRuns, roleTargets, sharedAfter, systemNotation, targetLabels, teamsAfter,
 } from "./assignments.mjs";
 import type { Draft, Drafts, Exception, Problem, RoleTarget, Target } from "./assignments.mjs";
 
@@ -99,10 +99,10 @@ function HowAssignmentsWork() {
   </details>;
 }
 
-function TargetText({ target }: { target: Target | undefined }) {
+function TargetText({ target, labels }: { target: Target | undefined; labels: Map<string, string> }) {
   if (!target) return <span className="description">—</span>;
   if (target.kind === "token") return <span>{target.name}</span>;
-  return <span><code>{target.name}</code> {target.found ? <LoginStateBadge state={target.state} /> : <span className="badge">Not created yet</span>}</span>;
+  return <span><code>{labels.get(target.id) ?? target.name}</code> {target.found ? <LoginStateBadge state={target.state} /> : <span className="badge">Not created yet</span>}</span>;
 }
 
 function LogIn({ connector, item, onStarted }: { connector: Connector; item: Problem | Target; onStarted: () => void }) {
@@ -253,8 +253,8 @@ function HarnessCard({ connector, summary, onEdit, onStarted }: { connector: Con
     <div className="assignment-card-heading"><h3>{title(connector)}</h3><button type="button" onClick={onEdit}>Change</button></div>
     <p className="assignment-card-default">Agents log in with <strong>{summary.default.text}</strong>.</p>
     <p className="description">{summary.exceptions ? `${summary.exceptions} ${summary.exceptions === 1 ? "team or role chooses" : "teams or roles choose"} otherwise.` : "No team or role chooses otherwise."}</p>
-    {summary.problems.length > 0 ? <ul className="assignment-problems" aria-label={`${title(connector)} logins to fix`}>{summary.problems.map(item => <li key={item.name}>
-      <span>{item.roles.length} {item.roles.length === 1 ? "role uses" : "roles use"} <code>{item.name}</code>, {item.found ? "which is not logged in" : "not created yet"} <span className="description">({item.roles.join(", ")})</span></span>
+    {summary.problems.length > 0 ? <ul className="assignment-problems" aria-label={`${title(connector)} logins to fix`}>{summary.problems.map(item => <li key={item.id}>
+      <span>{item.roles.length} {item.roles.length === 1 ? "role uses" : "roles use"} <code>{item.label}</code>, {item.found ? "which is not logged in" : "not created yet"} <span className="description">({item.roles.join(", ")})</span></span>
       <LogIn connector={connector} item={item} onStarted={onStarted} />
     </li>)}</ul> : <p className="assignment-ok" role="status">Every role's login is logged in.</p>}
   </section>;
@@ -275,6 +275,7 @@ function EditScreen({ connector, teams, defaults, logins, system, drafts, after,
     if (same) delete next.defaults; else next.defaults = draft;
     return next;
   });
+  const labels = targetLabels(after.map(item => item.target));
   const storedExceptions = exceptionsOf({ defaults, teams, connector, system });
   // The exceptions on screen: the stored ones with their drafts, minus those removed, plus the added ones.
   const shown: Array<Exception & { draft?: Draft }> = [
@@ -315,7 +316,7 @@ function EditScreen({ connector, teams, defaults, logins, system, drafts, after,
     <details className="assignment-section assignment-effective">
       <summary>Who uses what</summary>
       <table aria-label={`Who uses what for ${title(connector)}`}><thead><tr><th scope="col">Team / role</th><th scope="col">Logs in with</th></tr></thead>
-        <tbody>{after.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.target} /></td></tr>)}</tbody></table>
+        <tbody>{after.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.target} labels={labels} /></td></tr>)}</tbody></table>
     </details>
     <div className="connector-actions assignment-actions">
       <button type="button" className="primary-action" disabled={!changed || !!pending} aria-busy={pending === "preview" || undefined} onClick={onReview}>{pending === "preview" ? "Preparing the review…" : changed ? `Review changes (${changes} ${changes === 1 ? "role" : "roles"})` : "Review changes"}</button>
@@ -363,18 +364,19 @@ function ReviewScreen({ connector, changes, after, logins, preview, drafts, defa
   pending: string; failure: Failure | undefined; onApply: () => void; onBack: () => void; onStarted: () => void;
 }) {
   const shared = sharedAfter(after, changes, logins);
-  const notLoggedIn = [...new Map(changes.filter(item => item.to.kind === "login" && item.to.state !== loginLoggedIn).map(item => [item.to.name, item.to])).values()];
+  const labels = targetLabels(changes.flatMap(item => [item.from, item.to]));
+  const notLoggedIn = [...new Map(changes.filter(item => item.to.kind === "login" && item.to.state !== loginLoggedIn).map(item => [item.to.id, item.to])).values()];
   const failed = (preview ?? []).filter(item => item.error);
   const serverWarnings = (preview ?? []).flatMap(item => (item.outcome?.connectors ?? []).map(row => row.warning ?? "").filter(Boolean));
   return <div className="assignment-review" role="region" aria-label={`Review ${title(connector)} assignments`}>
     {drafts.defaults && <p>The default for every agent becomes <strong>{defaultsText}</strong>.</p>}
     {changes.length ? <table className="assignment-changes" aria-label="Changes"><thead><tr><th scope="col">Team / role</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
-      <tbody>{changes.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.from} /></td><td><TargetText target={item.to} /></td></tr>)}</tbody></table>
+      <tbody>{changes.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.from} labels={labels} /></td><td><TargetText target={item.to} labels={labels} /></td></tr>)}</tbody></table>
       : <p className="description" role="status">No role changes identity: only the stored choices change.</p>}
     <ul className="assignment-consequences" aria-label="What follows">
       {changes.length > 0 && <li>Running cells of {changes.length === 1 ? "this role keep their" : "these roles keep their"} current login until they restart.</li>}
-      {shared.map(item => <li key={item.name} className="connector-warning">Login identity <code>{item.name}</code> would be shared by roles {item.roles.join(", ")}. {sharedLoginNote}</li>)}
-      {notLoggedIn.map(item => <li key={item.name}><code>{item.name}</code> {item.found ? "is not logged in" : "is not created yet"}: its roles cannot start a harness until it is. <LogIn connector={connector} item={item} onStarted={onStarted} /></li>)}
+      {shared.map(item => <li key={item.id} className="connector-warning">Login identity <code>{labels.get(item.id) ?? item.name}</code> would be shared by roles {item.roles.join(", ")}. {sharedLoginNote}</li>)}
+      {notLoggedIn.map(item => <li key={item.id}><code>{labels.get(item.id) ?? item.name}</code> {item.found ? "is not logged in" : "is not created yet"}: its roles cannot start a harness until it is. <LogIn connector={connector} item={item} onStarted={onStarted} /></li>)}
       {serverWarnings.map(item => <li key={item} className="connector-warning">{item}</li>)}
     </ul>
     {failed.map(item => <div key={item.team} className="error" role="alert"><strong>Preview failed: {item.team}</strong><p>{item.error!.message}</p></div>)}

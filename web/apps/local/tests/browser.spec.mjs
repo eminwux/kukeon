@@ -4266,6 +4266,67 @@ test("the first git identity becomes the default unless unticked, also before th
   expect(world.defaults.dev["repo:"]).toEqual({ name: "repo-first", realm: "dev" });
 });
 
+// The token and its git identity are defaults of two connectors, and either may have one already.
+test("a token for git decides its own default and git's separately", async ({ page }) => {
+  const world = await mockConnectors(page);
+  world.connectors.push(structuredClone(testTokenConnector));
+  const create = page.getByRole("form", { name: "New Forge identity" });
+  const own = create.getByRole("checkbox", { name: "Make this the Forge default in dev" });
+  const git = create.getByRole("checkbox", { name: "Make this the git default in dev" });
+  const old = name => ({ name, realm: "dev" });
+  const open = async fills => {
+    world.defaults.dev = fills;
+    world.secrets = world.secrets.filter(item => !item.name.startsWith("forge-"));
+    await page.goto(`${server.url}#/identities`);
+    await page.goto(`${server.url}#/identities/forge/new-identity`);
+    // The form starts over when its scope settles: type once it has.
+    await expect(own).toBeVisible();
+    await create.getByRole("textbox", { name: /^Token/ }).fill("f0rge-token-canary");
+  };
+  const save = async () => {
+    await create.getByRole("button", { name: "Create identity" }).click();
+    await expect(create).toHaveCount(0);
+    return world.posts("/api/connectors/forge/identities").at(-1).body;
+  };
+
+  // Only a Forge default: its box is off and names it, the git box is on, and that is what happens.
+  await open({ "forge:token": old("old-token") });
+  await expect(own).not.toBeChecked();
+  await expect(git).toBeChecked();
+  await expect(create).toContainText("Current default: old-token.");
+  let body = await save();
+  expect(body).not.toHaveProperty("makeDefault");
+  expect(body.git).toEqual({ makeDefault: true });
+  await expect(toasts(page).filter({ hasText: "forge-git is now the git default in dev." })).toBeVisible();
+  expect(world.defaults.dev).toEqual({ "forge:token": old("old-token"), "repo:": old("forge-git") });
+
+  // Unticked, the git default stays unset.
+  await open({ "forge:token": old("old-token") });
+  await expect(own).not.toBeChecked();
+  await git.uncheck();
+  body = await save();
+  expect(body.git).toEqual({ makeDefault: false });
+  expect(world.defaults.dev).toEqual({ "forge:token": old("old-token") });
+
+  // Only a git default: the ticked Forge box does not replace it.
+  await open({ "repo:": old("old-git") });
+  await expect(git).not.toBeChecked();
+  await expect(own).toBeChecked();
+  await expect(create).toContainText("Current default: old-git.");
+  body = await save();
+  expect(body.makeDefault).toBe(true);
+  expect(body.git).toEqual({});
+  expect(world.defaults.dev).toEqual({ "forge:token": old("forge-token"), "repo:": old("old-git") });
+
+  // Replacing it takes its own box, which names what it replaces.
+  await open({ "repo:": old("old-git") });
+  await expect(git).not.toBeChecked();
+  await git.check();
+  await expect(create).toContainText("Current default: old-git, which this replaces.");
+  await save();
+  expect(world.defaults.dev).toEqual({ "forge:token": old("forge-token"), "repo:": old("forge-git") });
+});
+
 test("an unticked first identity is stored with no default", async ({ page }) => {
   const world = await mockConnectors(page);
   const create = page.getByRole("form", { name: "New Repo identity" });
@@ -4322,7 +4383,7 @@ test("a token for git fills its commit author from the token's account, keeping 
   await name.fill("Final Name");
   await create.getByRole("button", { name: "Create identity" }).click();
   await expect(toasts(page).filter({ hasText: "Forge identity forge-token created in dev." })).toBeVisible();
-  expect(world.posts("/api/connectors/forge/identities")[0].body.git).toEqual({ author: "Final Name <other@example.com>" });
+  expect(world.posts("/api/connectors/forge/identities")[0].body.git).toEqual({ author: "Final Name <other@example.com>", makeDefault: true });
 });
 
 test("a connector page shows its title with the slug as context, and its scope pickers sit under labelled groups", async ({ page }) => {
@@ -4494,7 +4555,9 @@ test("a token connector stores its token for git too, and makes both the default
   const git = create.getByRole("checkbox", { name: "Also use this token for git on forge.example.com" });
   const makeDefault = create.getByRole("checkbox", { name: "Make this the default in dev" });
   await expect(git).toBeChecked();
-  await expect(makeDefault).toBeChecked();
+  // One box per default.
+  await expect(create.getByRole("checkbox", { name: "Make this the Forge default in dev" })).toBeChecked();
+  await expect(create.getByRole("checkbox", { name: "Make this the git default in dev" })).toBeChecked();
   await expect(create).toContainText("Also stored as the git identity forge-git");
   await expect(create.getByRole("link", { name: "Import from this machine" })).toHaveAttribute("href", `#/identities/new?type=${encodeURIComponent("repo/import")}&scope=${encodeURIComponent(JSON.stringify(["dev"]))}`);
   await expect(create.getByLabel("Username")).toHaveAttribute("placeholder", "x-access-token");
@@ -4511,7 +4574,7 @@ test("a token connector stores its token for git too, and makes both the default
   await create.getByRole("button", { name: "Create identity" }).click();
   await expect(toasts(page).filter({ hasText: "Forge identity forge-token created in dev. Git identity forge-git created for forge.example.com. Both are now the defaults in dev." })).toBeVisible();
   expect(posts().map(request => request.body)).toEqual([{
-    scope: { realm: "dev" }, name: "forge-token", type: "opaque", value: token, git: { author: "Dev <dev@example.com>" }, makeDefault: true, method: "token",
+    scope: { realm: "dev" }, name: "forge-token", type: "opaque", value: token, git: { author: "Dev <dev@example.com>", makeDefault: true }, makeDefault: true, method: "token",
   }]);
   // Two identities, both defaults of dev.
   expect(world.secrets.find(item => item.name === "forge-git")).toEqual({
@@ -4636,6 +4699,23 @@ const acmeConnector = {
     { name: "api-key", component: "acme-key", delivery: "env", slot: "acme-key", envName: "ACME_KEY", description: "An API key, billed per token." },
   ],
 };
+// A connector with several token methods: makeDefault says nothing without the method.
+test("rotating a token of a connector with several methods names the method it becomes the default of", async ({ page }) => {
+  const world = await mockConnectors(page);
+  world.connectors.push(structuredClone(acmeConnector));
+  world.secrets.push({ name: "acme-key", realm: "dev", connector: "acme" });
+  await page.goto(`${server.url}#/identities/acme/rotate-identity?identity=${encodeURIComponent(JSON.stringify(["dev", "acme-key"]))}`);
+  const rotate = page.getByRole("form", { name: "Rotate Acme identity acme-key" });
+  const defaultsLoaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/connectors/defaults").catch(() => undefined);
+  await page.reload();
+  await defaultsLoaded;
+  await expect(rotate.getByRole("checkbox", { name: "Make this the default in dev" })).toBeChecked();
+  await rotate.getByLabel("Value").fill("acme-rotated-canary");
+  await rotate.getByRole("button", { name: "Rotate identity" }).click();
+  await expect(toasts(page).filter({ hasText: "Acme identity acme-key rotated in dev. It is now the default in dev." })).toBeVisible();
+  expect(world.posts("/api/connectors/acme/identities")[0].body).toEqual({ scope: { realm: "dev" }, name: "acme-key", type: "opaque", value: "acme-rotated-canary", makeDefault: true, method: "subscription-key" });
+});
+
 test("the New identity wizard builds its cards from the catalog, fixes the picked method, forgets step 2 on Back, and keeps the historical routes", async ({ page }) => {
   const world = await mockConnectors(page);
   world.connectors.push(structuredClone(acmeConnector));

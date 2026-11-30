@@ -4,8 +4,9 @@ import {
   cellState, choiceOf, defaultsBody, identityNotation, identityOptions, inheritingTeams,
   mergeChoice, nextDefaults, ownLoginNames, ownVolumeName, parseNotation, pickerGroups, pickInherit, pickOf, pickOwn, pickSystem, resolve, roleRuns,
   ruleText, systemNotation, targetOf, withRoleChoice, withTeamChoice,
-  applyDrafts, choiceOptions, defaultOf, draftChanges, exceptionsOf, harnessSummary, roleTargets, sharedAfter, teamsAfter,
+  applyDrafts, choiceOptions, defaultOf, draftChanges, exceptionsOf, harnessSummary, roleTargets, sharedAfter, targetLabels, teamsAfter,
 } from "./assignments.mjs";
+import { refKey } from "./connectors.mjs";
 
 // A test-only harness connector with a login method and a token method — nothing the UI knows by name.
 const agent = { name: "agent", title: "Agent", harness: "agent", methods: [
@@ -127,7 +128,7 @@ test("a role resolves to its choice's identity, else its own Volume, else a toke
   const shared = targetOf({ found: true, choice: { identity: "work-max@default" }, from: "team" }, agent, "kukeon", "dev", items);
   assert.deepEqual([shared.name, shared.state, shared.own], ["work-max", "logged in", false]);
   // A token method has no login identity.
-  assert.deepEqual(targetOf({ found: true, choice: { method: "key", state: "ephemeral" }, from: "team" }, agent, "kukeon", "dev", items), { kind: "token", name: "token key · ephemeral", state: "" });
+  assert.deepEqual(targetOf({ found: true, choice: { method: "key", state: "ephemeral" }, from: "team" }, agent, "kukeon", "dev", items), { kind: "token", id: "token key · ephemeral", name: "token key · ephemeral", state: "" });
   assert.equal(ownVolumeName("kukeon", "dev", agent), "kukeon-dev-agent-state");
 });
 
@@ -205,11 +206,38 @@ test("a draft writes the defaults and each team it edits, and Review lists the r
   // Pointing both teams at one login identity: Review names the roles sharing it.
   const both = applyDrafts({ defaults: {}, teams, connector: agent, drafts: { rows: { "team:web": { pick: "id:work-max@default", choice: { method: "login", identity: "work-max@default" } } } }, inheritedRoles: [] });
   const shared = roleTargets({ defaults: both.defaults, teams: teamsAfter(teams, both.forms), connector: agent, logins, system });
-  assert.deepEqual(sharedAfter(shared, draftChanges(before, shared)), [{ name: "work-max", roles: ["api/dev", "web/dev"] }]);
+  const workId = refKey({ name: "work-max", realm: "default" });
+  assert.deepEqual(sharedAfter(shared, draftChanges(before, shared)), [{ id: workId, name: "work-max", roles: ["api/dev", "web/dev"] }]);
   // A role no team lists that already uses it counts too.
   const used = logins.map(item => item.volume.name === "work-max" ? { ...item, usedBy: [{ name: "m", realm: "default", role: "kuke/majordomo" }] } : item);
   const withUsed = roleTargets({ defaults: both.defaults, teams: teamsAfter(teams, both.forms), connector: agent, logins: used, system });
-  assert.deepEqual(sharedAfter(withUsed, draftChanges(before, withUsed), used), [{ name: "work-max", roles: ["api/dev", "kuke/majordomo", "web/dev"] }]);
+  assert.deepEqual(sharedAfter(withUsed, draftChanges(before, withUsed), used), [{ id: workId, name: "work-max", roles: ["api/dev", "kuke/majordomo", "web/dev"] }]);
+});
+
+test("login identities of the same name in two scopes are told apart", () => {
+  const at = (realm, state) => ({ connector: "agent", volume: { name: "work", realm }, login: { state }, usedBy: realm === "other" ? [{ name: "m", realm, role: "kuke/majordomo" }] : [] });
+  const twins = [at("default", "empty"), at("other", "empty")];
+  const pick = identity => ({ pick: `id:${identity}`, choice: { method: "login", identity } });
+  const targets = rows => {
+    const teams = screenTeams();
+    const plan = applyDrafts({ defaults: {}, teams, connector: agent, drafts: { rows }, inheritedRoles: [] });
+    return { teams: teamsAfter(teams, plan.forms), after: roleTargets({ defaults: plan.defaults, teams: teamsAfter(teams, plan.forms), connector: agent, logins: twins, system }) };
+  };
+  // Both teams on work@default, then web moves to work@other: Review lists the move, naming both in full.
+  const { after: before } = targets({ "team:web": pick("work@default"), "team:api": pick("work@default") });
+  const { teams, after } = targets({ "team:web": pick("work@other"), "team:api": pick("work@default") });
+  const changes = draftChanges(before, after);
+  assert.deepEqual(changes.map(item => [item.key, item.from.notation, item.to.notation]), [["role:web/dev", "work@default", "work@other"]]);
+  assert.deepEqual([...targetLabels(changes.flatMap(item => [item.from, item.to])).values()].sort(), ["work@default", "work@other"]);
+  // Only the roles of the same identity share it: api/dev is on the other one.
+  assert.deepEqual(sharedAfter(after, changes, twins), [{ id: refKey({ name: "work", realm: "other" }), name: "work", roles: ["kuke/majordomo", "web/dev"] }]);
+  assert.deepEqual(sharedAfter(after, changes), []);
+  // The Overview keeps a problem per identity, each with its own Volume to log in to.
+  assert.deepEqual(harnessSummary({ defaults: {}, teams, connector: agent, logins: twins, system }).problems.map(item => [item.label, item.volume.realm, item.roles]), [
+    ["work@default", "default", ["api/dev"]], ["work@other", "other", ["web/dev"]],
+  ]);
+  // A name shown once stays a plain name.
+  assert.deepEqual([...targetLabels(before.map(item => item.target)).values()], ["work"]);
 });
 
 test("choiceOptions offer following the level above, the login identities and the token methods", () => {

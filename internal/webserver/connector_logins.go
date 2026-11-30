@@ -214,13 +214,16 @@ func (a connectorAPI) startLogin(ctx context.Context, c kukeonv1.Client, r *http
 	if err != nil {
 		return nil, err
 	}
+	asked := time.Now()
 	prepared, err := loginidentity.Prepare(ctx, c, a.catalog, req)
 	if err != nil {
 		return nil, loginError(err)
 	}
 	session := prepared.Session
 	ref := v1beta1.VolumeRef(session.Volume.Metadata)
-	if !session.Attached {
+	if session.Attached {
+		a.starts.joined(ref, asked)
+	} else {
 		a.starts.launch(context.WithoutCancel(ctx), a.dial, ref, prepared)
 	}
 	identity := a.identityOf(ctx, c, session.Volume)
@@ -279,6 +282,19 @@ func (s *loginStarts) launch(ctx context.Context, dial Dial, ref v1beta1.VolumeR
 	}()
 }
 
+// joined drops the start failure an identity had when a login joined a
+// session already running for it (one the CLI started, say): that session
+// did start. A start still running keeps its entry, and a failure recorded
+// after asked — when the join began — may be the joined session's own.
+func (s *loginStarts) joined(ref v1beta1.VolumeRef, asked time.Time) {
+	key := loginidentity.IdentityKey(ref)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if start, ok := s.last[key]; ok && start.err != "" && start.at.Before(asked) {
+		delete(s.last, key)
+	}
+}
+
 func startPrepared(ctx context.Context, dial Dial, prepared loginidentity.Prepared) error {
 	client, err := dial(ctx)
 	if err != nil {
@@ -290,7 +306,8 @@ func startPrepared(ctx context.Context, dial Dial, prepared loginidentity.Prepar
 }
 
 // failure is the last start failure of an identity; empty when its last
-// start succeeded, is still running, or failed too long ago.
+// start succeeded, is still running, or failed too long ago, or when a login
+// has joined a running session since.
 func (s *loginStarts) failure(ref v1beta1.VolumeRef) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

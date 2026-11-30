@@ -496,11 +496,30 @@ export function scopeAtLevel(scope, level, spaces, stacks) {
   const stack = pick(stacks?.(realm, space), trimmed(scope?.stack));
   return stack ? { realm, space, stack } : undefined;
 }
-// identityDefaultOn is the initial state of "Make this the default": on when
-// no default resolves for the target at the scope.
-export function identityDefaultOn(defaults, connector, target) {
-  if (!target) return false;
-  return !defaultRow(defaults, { connector: connector?.name, component: target.component, method: target.method })?.effective;
+// identityDefaults are the "Make this the default" boxes of the identity form,
+// one per default a save can set: own is the connector's, at target, and git
+// the one of the git connector (named by git) its token is also stored for.
+// Each is { on, current, makeDefault }: whether it shows ticked, the default
+// that resolves now, and what the request says. A box starts ticked — also
+// while the scope's defaults load — unless a default already resolves, until
+// the user sets it (chosen). An untouched box sends true when it shows ticked
+// over loaded defaults, and nothing otherwise: the server then sets the default
+// only where none resolves, so a box ticked before the defaults loaded never
+// replaces one. method is the one the connector's default is of. A rotation
+// names it only when it asks something of that default: unasked, the server
+// leaves the defaults of a connector with several methods alone.
+export function identityDefaults({ connector, target, git, defaults, chosen = {}, rotating = false } = {}) {
+  if (!target) return {};
+  const box = (name, place, set) => {
+    const current = defaults ? secretRef(defaultRow(defaults, { connector: name, component: place.component, method: place.method })?.effective) : undefined;
+    const on = set ?? !current;
+    return { on, current, makeDefault: set ?? (defaults && on ? true : undefined) };
+  };
+  const own = box(connector?.name, target, chosen.own);
+  return {
+    own, ...(git ? { git: box(git, { component: git, method: "" }, chosen.git) } : {}),
+    ...(rotating && own.makeDefault === undefined ? {} : { method: target.method }),
+  };
 }
 // parseList reads a comma-separated list field.
 export function parseList(value) { return text(value).split(",").map(item => item.trim()).filter(Boolean); }
@@ -551,7 +570,8 @@ export function identityErrors(connector, form) {
 // identityPayload builds the body of POST /api/connectors/{name}/identities.
 // Material is only ever placed here — never in a URL, a log or the page.
 // options.makeDefault and options.method make it the connector's default at
-// its scope; options.git (#1693) also stores the token for git. A reserved
+// its scope; options.git (#1693) also stores the token for git, and
+// options.git.makeDefault is that git identity's own choice. A reserved
 // identity key the identity already carries is kept.
 export function identityPayload(connector, scope, form, options = {}) {
   const type = secretTypesOf(connector).includes(form?.type) ? form.type : secretTypesOf(connector)[0];

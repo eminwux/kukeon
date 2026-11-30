@@ -95,9 +95,6 @@ func TestLookupAccount(t *testing.T) {
 			if err != nil || got != tc.want {
 				t.Fatalf("LookupAccount = %+v, %v; want %+v", got, err, tc.want)
 			}
-			if got.Author() != tc.want.Name+" <"+tc.want.Email+">" {
-				t.Errorf("Author = %q", got.Author())
-			}
 		})
 	}
 }

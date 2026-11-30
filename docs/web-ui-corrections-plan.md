@@ -9,6 +9,9 @@ differs in these points:
   git, not connector YAML.
 - The server looks up the account itself when it stores a token, and records
   it under the reserved key `kukeon.io/account`.
+- A token also stored for git has a default box, and a `makeDefault`, for each
+  of its two identities. An untouched box sends `true` when it shows ticked
+  over loaded defaults, and nothing otherwise.
 - `kuke connector import` keeps its `--default` flag; there is no
   `--no-default`.
 - The Assignments Review screen says that running cells keep their login until

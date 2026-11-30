@@ -75,12 +75,12 @@ func TestConnectorCatalogOffersTokenForGit(t *testing.T) {
 	}
 }
 
-// TestConnectorTokenForGitStoresBothAndDefaults: with git and makeDefault,
-// the one token is stored as the github identity and as a basic-auth git
+// TestConnectorTokenForGitStoresBothAndDefaults: with git and makeDefault on
+// both, the one token is stored as the github identity and as a basic-auth git
 // identity for github.com that names it, and both become the Realm defaults.
 func TestConnectorTokenForGitStoresBothAndDefaults(t *testing.T) {
 	c := devScopes()
-	w, result := postToken(t, c, tokenBody(tokenCanary+`\n`, `,"git":{},"makeDefault":true`))
+	w, result := postToken(t, c, tokenBody(tokenCanary+`\n`, `,"git":{"makeDefault":true},"makeDefault":true`))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body)
 	}
@@ -380,11 +380,77 @@ func TestConnectorTokenDefaultUnasked(t *testing.T) {
 
 	// Unticked: the first identity of a fresh Realm is not made the default.
 	fresh := devScopes()
-	w, result = postToken(t, fresh, tokenBody(tokenCanary, `,"git":{},"makeDefault":false`))
+	w, result = postToken(t, fresh, tokenBody(tokenCanary, `,"git":{"makeDefault":false},"makeDefault":false`))
 	if w.Code != http.StatusOK || len(result.Defaults) != 0 {
 		t.Fatalf("status=%d result=%+v, want no default", w.Code, result)
 	}
 	if d := fresh.realm.Spec.Defaults; d != nil && (d.Git != nil || d.Secrets["github-token"].SecretRef != nil) {
 		t.Errorf("realm defaults = %+v, want none set", d)
+	}
+}
+
+// TestConnectorTokenDefaultsAreIndependent: the token and its git identity
+// each follow their own makeDefault, so a choice about one connector's
+// default never sets or replaces the other's.
+func TestConnectorTokenDefaultsAreIndependent(t *testing.T) {
+	const (
+		oldToken, oldGit = "old-token", "old-git"
+		newToken, newGit = "github-token", "github-git"
+	)
+	for name, tc := range map[string]struct {
+		token, git         string // the defaults set before, if any
+		choice             string
+		wantToken, wantGit string
+	}{
+		"only a github default, git kept off": {
+			token: oldToken, choice: `,"git":{"makeDefault":false}`, wantToken: oldToken,
+		},
+		"only a github default, git asked": {
+			token: oldToken, choice: `,"git":{"makeDefault":true}`, wantToken: oldToken, wantGit: newGit,
+		},
+		"only a git default, github asked": {
+			git: oldGit, choice: `,"git":{},"makeDefault":true`, wantToken: newToken, wantGit: oldGit,
+		},
+		"only a git default, both asked": {
+			git: oldGit, choice: `,"git":{"makeDefault":true},"makeDefault":true`, wantToken: newToken, wantGit: newGit,
+		},
+		"no default, github refused and git unasked": {
+			choice: `,"git":{},"makeDefault":false`, wantGit: newGit,
+		},
+		"a git default, github refused and git unasked": {
+			git: oldGit, choice: `,"git":{},"makeDefault":false`, wantGit: oldGit,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := devScopes()
+			if c.realm.Spec.Defaults == nil {
+				c.realm.Spec.Defaults = &v1beta1.ScopeDefaults{}
+			}
+			defaults := c.realm.Spec.Defaults
+			if tc.token != "" {
+				defaults.Secrets["github-token"] = v1beta1.CellConfigSecretFill{
+					SecretRef: &v1beta1.ContainerSecretRef{Name: tc.token, Realm: "dev"},
+				}
+			}
+			if tc.git != "" {
+				defaults.Git = &v1beta1.ContainerGit{
+					IdentityRef: &v1beta1.ContainerSecretRef{Name: tc.git, Realm: "dev"},
+				}
+			}
+			w, _ := postToken(t, c, tokenBody(tokenCanary, tc.choice))
+			if w.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body)
+			}
+			var gotToken, gotGit string
+			if ref := c.realm.Spec.Defaults.Secrets["github-token"].SecretRef; ref != nil {
+				gotToken = ref.Name
+			}
+			if git := c.realm.Spec.Defaults.Git; git != nil && git.IdentityRef != nil {
+				gotGit = git.IdentityRef.Name
+			}
+			if gotToken != tc.wantToken || gotGit != tc.wantGit {
+				t.Errorf("defaults: github %q, git %q; want %q, %q", gotToken, gotGit, tc.wantToken, tc.wantGit)
+			}
+		})
 	}
 }
