@@ -1024,7 +1024,9 @@ test("the inventory refreshes at the Profile's interval, 10 s by default", async
 });
 
 test("the unread check and the grid thumbnails poll at their own Profile intervals, 2 s and 5 s by default", async ({ page }) => {
-  await page.clock.install();
+  // Frozen before the page loads: on a running clock a slow load counts toward the first 5 s interval.
+  await page.clock.install({ time: new Date("2026-11-26T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-26T12:00:01Z"));
   let screenReads = 0;
   await mock(page, path => { if (path.endsWith("/screenshot")) { screenReads++; return screen("$ "); } });
   const activity = await mockActivity(page, { "dev/shared/services/api": counters(1), "prod/shared/services/api": counters(1) });
@@ -2895,7 +2897,9 @@ test("deleting a config confirms the full scope and known Cells, shows refusals 
 });
 
 test("lifecycle toasts update in place, auto-dismiss after a hover pause, and errors persist until dismissed", async ({ page }) => {
-  await page.clock.install();
+  // Frozen before the page loads: on a running clock slow steps count toward the toast's 5 s.
+  await page.clock.install({ time: new Date("2026-11-26T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-26T12:00:01Z"));
   const posts = [];
   let release = () => {};
   let fail = false;
