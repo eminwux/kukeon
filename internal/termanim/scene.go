@@ -29,11 +29,13 @@ type Status struct {
 	// Uptime is how long the container has been running, when known.
 	Uptime time.Duration
 	// Phase is the supervisor phase (Config, Repos, Stages, Running,
-	// Exited) or, before kuketty runs, the client-side wait (Pending,
-	// Created).
+	// Exited) or, before kuketty runs, the client-side wait (Pulling,
+	// Unpacking, Pending, Created).
 	Phase string
-	// Step is the repo or stage in progress.
+	// Step is the repo or stage in progress, or the image being pulled.
 	Step string
+	// Pull is the image pull's progress, for the starting scene.
+	Pull *PullProgress
 	// Error is the failure the failed scene names.
 	Error string
 	// ExitCode is the container's exit code, when it has one.
@@ -45,6 +47,17 @@ type Status struct {
 	// Action is what the stopping scene names: ActionStopping,
 	// ActionKilling or ActionRestarting.
 	Action Action
+}
+
+// PullProgress is how far an image pull is.
+type PullProgress struct {
+	// BytesTotal is 0 until the image's size is known.
+	BytesDone, BytesTotal int64
+	// BytesPerSecond is the download rate, 0 when unknown.
+	BytesPerSecond int64
+	// Stalled reports a pull that has made no progress for StalledFor.
+	Stalled    bool
+	StalledFor time.Duration
 }
 
 // Action is the teardown the stopping scene announces.
@@ -107,10 +120,13 @@ const (
 )
 
 // Text block geometry: a gap row and up to maxTextLines lines below the mark
-// or wordmark, plus a margin row above and below for the full tier.
+// or wordmark. fullTextRows is the rows the full tier leaves for the gap, the
+// text and the margins: a margin row above and below four lines, one margin
+// row in all with a fifth (the starting scene's pull bar). The compact tier's
+// wordmark, gap and five lines take 9 of its at least LineMinRows rows.
 const (
-	maxTextLines = 4
-	fullTextRows = 1 + maxTextLines + 2
+	maxTextLines = 5
+	fullTextRows = 7
 )
 
 // Animation timing.
@@ -133,15 +149,20 @@ func spinner(elapsed time.Duration) rune {
 //
 //nolint:gochecknoglobals // constant table
 var phaseLabels = map[string]string{
-	"":        "starting",
-	"Pending": "waiting for the cell",
-	"Created": "waiting for the container to start",
-	"Config":  "reading the configuration",
-	"Repos":   "cloning repositories",
-	"Stages":  "running setup stages",
-	"Running": "starting the workload",
-	"Exited":  "exited",
+	"":           "starting",
+	phasePulling: "pulling image",
+	"Unpacking":  "unpacking image",
+	"Pending":    "waiting for the cell",
+	"Created":    "waiting for the container to start",
+	"Config":     "reading the configuration",
+	"Repos":      "cloning repositories",
+	"Stages":     "running setup stages",
+	"Running":    "starting the workload",
+	"Exited":     "exited",
 }
+
+// phasePulling is the phase the starting scene draws a progress bar in.
+const phasePulling = "Pulling"
 
 // PhaseLabel describes phase for a status line; an unknown phase is shown
 // as is.
@@ -340,9 +361,26 @@ func (s startingScene) Frame(elapsed time.Duration, cols, rows int, st Status) G
 	if st.Cell != "" {
 		head += " cell " + st.Cell
 	}
+	what, step := PhaseLabel(st.Phase), describe(st.Phase, st.Step)
+	bar := ""
+	waiting := Style{FG: pal.Text}
+	if st.Pull != nil && st.Phase == phasePulling {
+		bar = pullLine(*st.Pull, cols)
+		switch {
+		case st.Pull.Stalled:
+			what, step = pullStalled, pullStalled
+			if st.Step != "" {
+				step += " · " + st.Step
+			}
+			waiting.FG = pal.Error
+		case st.Pull.BytesTotal > 0:
+			what += " " + st.Pull.percent()
+		}
+	}
 	lines := []textLine{
 		{head, Style{FG: pal.Text, Attr: AttrBold}},
-		{capitalize(describe(st.Phase, st.Step)), Style{FG: pal.Text}},
+		{capitalize(step), waiting},
+		{bar, Style{FG: pal.Text}},
 		{identity(st), Style{FG: pal.Muted}},
 		{"^C to cancel", Style{FG: pal.Muted}},
 	}
@@ -351,7 +389,7 @@ func (s startingScene) Frame(elapsed time.Duration, cols, rows int, st Status) G
 		inner = pal.Highlight
 	}
 	color := toneColors(pal.Primary, inner, pal.Highlight, 0, 0, 0, false)
-	summary := textLine{spin + " kukeon · starting " + st.Cell + " · " + PhaseLabel(st.Phase), Style{FG: pal.Text}}
+	summary := textLine{spin + " kukeon · starting " + st.Cell + " · " + what, waiting}
 	return s.p.layout(cols, rows, lines, color, summary)
 }
 
