@@ -1070,7 +1070,7 @@ func cellSpaceBridgeName(cell intmodel.Cell) (string, error) {
 	return cni.SafeBridgeName(networkName), nil
 }
 
-func (r *Exec) provisionNewCell(cell intmodel.Cell) (intmodel.Cell, error) {
+func (r *Exec) provisionNewCell(cell intmodel.Cell, provisioned intmodel.CellState) (intmodel.Cell, error) {
 	// The inner closure owns the actual provisioning work. The outer
 	// function captures provisionStarted via closure and, on any error
 	// past the stub write, flips the on-disk record to Failed with a
@@ -1131,7 +1131,7 @@ func (r *Exec) provisionNewCell(cell intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, err
 		}
 
-		markCellMaterialized(&cell)
+		markCellMaterialized(&cell, provisioned)
 
 		// Update cell metadata
 		if err = r.UpdateCellMetadata(cell); err != nil {

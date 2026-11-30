@@ -21,6 +21,7 @@ package controller_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -30,6 +31,7 @@ import (
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -597,6 +599,20 @@ func (f *fakeRunner) EnsureCell(cell intmodel.Cell) (intmodel.Cell, error) {
 		return f.EnsureCellFn(cell)
 	}
 	return intmodel.Cell{}, errors.New("unexpected call to EnsureCell")
+}
+
+// CreateAndStartCell runs the fake's two steps as the real runner does.
+func (f *fakeRunner) CreateAndStartCell(cell intmodel.Cell) (intmodel.Cell, error) {
+	created, err := f.CreateCell(cell)
+	if err != nil {
+		return intmodel.Cell{}, err
+	}
+	created.Spec.RuntimeEnv = cell.Spec.RuntimeEnv
+	started, err := f.StartCell(created)
+	if err != nil {
+		return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrStartNewCell, err)
+	}
+	return started, nil
 }
 
 func (f *fakeRunner) StartCell(cell intmodel.Cell) (intmodel.Cell, error) {

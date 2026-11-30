@@ -1285,7 +1285,7 @@ func TestReconcileCell_MaterializedCellStaysStopped(t *testing.T) {
 	for _, rootOnly := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rootOnly=%v", rootOnly), func(t *testing.T) {
 			r, cell := durableStoppedFixture(t, rootOnly, taskNotFound, intmodel.CellStatus{})
-			markCellMaterialized(&cell)
+			markCellMaterialized(&cell, intmodel.CellStateStopped)
 			got := reconcileTicks(t, r, cell, 3)
 			if got.Status.State != intmodel.CellStateStopped {
 				t.Errorf("State = %v, want Stopped (a never-started cell did not exit)", got.Status.State)
@@ -1362,7 +1362,7 @@ func TestReconcileCell_StoppedWithExternalTaskDerivesReady(t *testing.T) {
 		t.Run(origin, func(t *testing.T) {
 			r, cell := durableStoppedFixture(t, false, running, intmodel.CellStatus{})
 			if origin == "materialized" {
-				markCellMaterialized(&cell)
+				markCellMaterialized(&cell, intmodel.CellStateStopped)
 			} else {
 				cell.Status = intmodel.CellStatus{State: intmodel.CellStateStopped, ReadyObserved: true}
 				markCellOperatorStopped(&cell)

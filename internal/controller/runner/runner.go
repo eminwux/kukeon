@@ -101,6 +101,11 @@ type Runner interface {
 	ListCells(realmName, spaceName, stackName string) ([]intmodel.Cell, error)
 	ListContainers(realmName, spaceName, stackName, cellName string) ([]intmodel.ContainerSpec, error)
 	CreateCell(cell intmodel.Cell) (intmodel.Cell, error)
+	// CreateAndStartCell is CreateCell followed by StartCell under one hold
+	// of the cell's lock. A new cell stays Pending until its start succeeds
+	// or fails, so readers can tell it from a stopped one (issue #1850). An
+	// error from the start wraps errdefs.ErrStartNewCell.
+	CreateAndStartCell(cell intmodel.Cell) (intmodel.Cell, error)
 	EnsureCell(cell intmodel.Cell) (intmodel.Cell, error)
 	StartCell(cell intmodel.Cell) (intmodel.Cell, error)
 	StopCell(cell intmodel.Cell) (intmodel.Cell, error)

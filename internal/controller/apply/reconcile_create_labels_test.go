@@ -17,6 +17,7 @@
 package apply_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/consts"
@@ -40,6 +41,20 @@ func (f *createLabelsFakeRunner) GetCell(_ intmodel.Cell) (intmodel.Cell, error)
 func (f *createLabelsFakeRunner) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	f.created = &cell
 	return cell, nil
+}
+
+// CreateAndStartCell runs the fake's two steps as the real runner does.
+func (f *createLabelsFakeRunner) CreateAndStartCell(cell intmodel.Cell) (intmodel.Cell, error) {
+	created, err := f.CreateCell(cell)
+	if err != nil {
+		return intmodel.Cell{}, err
+	}
+	created.Spec.RuntimeEnv = cell.Spec.RuntimeEnv
+	started, err := f.StartCell(created)
+	if err != nil {
+		return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrStartNewCell, err)
+	}
+	return started, nil
 }
 
 func (f *createLabelsFakeRunner) StartCell(cell intmodel.Cell) (intmodel.Cell, error) {

@@ -139,11 +139,13 @@ func normalizeCellInputs(cell *intmodel.Cell) (string, string, string, string, e
 }
 
 // acquireOrCreateCell branches on whether the cell record already exists.
-// On the "not found" path, runner.CreateCell creates a fresh record. On the
+// On the "not found" path, runner.CreateCell creates a fresh record, or, when
+// start is set, runner.CreateAndStartCell creates and starts one. On the
 // "found" path, the cell's pre-state (cgroup/root-container existence,
 // container ID set) is recorded into res and preContainerExists, then
 // runner.EnsureCell reconciles any missing resources. The bool return is
-// wasCreated — true for the fresh-record path, false for the existing path.
+// wasCreated — true for the fresh-record path, false for the existing path,
+// which the caller still has to start.
 //
 // Extracted from createCellInternal to keep that function under the funlen
 // budget after #818's startAfterCreate branch was added.
@@ -151,6 +153,7 @@ func (b *Exec) acquireOrCreateCell(
 	cell, lookupCell intmodel.Cell,
 	res *CreateCellResult,
 	preContainerExists map[string]bool,
+	start bool,
 ) (intmodel.Cell, bool, error) {
 	internalCellPre, getErr := b.runner.GetCell(lookupCell)
 	if getErr != nil {
@@ -158,7 +161,14 @@ func (b *Exec) acquireOrCreateCell(
 			return intmodel.Cell{}, false, fmt.Errorf("%w: %w", errdefs.ErrGetCell, getErr)
 		}
 		res.MetadataExistsPre = false
-		resultCell, createErr := b.runner.CreateCell(cell)
+		create := b.runner.CreateCell
+		if start {
+			create = b.runner.CreateAndStartCell
+		}
+		resultCell, createErr := create(cell)
+		if errors.Is(createErr, errdefs.ErrStartNewCell) {
+			return intmodel.Cell{}, false, createErr
+		}
 		if createErr != nil {
 			return intmodel.Cell{}, false, fmt.Errorf("%w: %w", errdefs.ErrCreateCell, createErr)
 		}
@@ -230,28 +240,27 @@ func (b *Exec) createCellInternal(cell intmodel.Cell, startAfterCreate bool) (Cr
 		},
 	}
 
-	resultCell, wasCreated, err := b.acquireOrCreateCell(cell, lookupCell, &res, preContainerExists)
+	resultCell, wasCreated, err := b.acquireOrCreateCell(
+		cell, lookupCell, &res, preContainerExists, startAfterCreate)
 	if err != nil {
 		return res, err
 	}
 
-	// Start cell containers when the caller asked for it. MaterializeCell
-	// (#818) skips this step so the cell record is left in a stopped state for
-	// the operator to start explicitly with `kuke start <name>`.
-	if startAfterCreate {
+	// Start an existing cell's containers when the caller asked for it; a new
+	// cell was started as it was created. MaterializeCell (#818) skips this
+	// step so the cell record is left in a stopped state for the operator to
+	// start explicitly with `kuke start <name>`.
+	if startAfterCreate && !wasCreated {
 		// Carry `kuke run --env` runtime entries onto the cell handed to the
-		// runner. acquireOrCreateCell returns either the freshly-created cell
-		// (provisionNewCell already saw RuntimeEnv on the input `cell` and
-		// applied it during createCellContainers) or the existing cell from
-		// disk (RuntimeEnv stripped at persistence). Either way, the
-		// downstream runner.StartCell rebuilds the non-root container OCI
+		// runner. The existing cell comes from disk, where RuntimeEnv is
+		// stripped, and runner.StartCell rebuilds the non-root container OCI
 		// specs, so it needs the runtime env from the inbound RPC. Issue #834.
 		resultCell.Spec.RuntimeEnv = cell.Spec.RuntimeEnv
 		resultCell, err = b.runner.StartCell(resultCell)
 		if err != nil {
 			return res, fmt.Errorf("failed to start cell containers: %w", err)
 		}
-	} else if wasCreated {
+	} else if !startAfterCreate && wasCreated {
 		// MaterializeCell on a freshly-provisioned cell. The materialise path
 		// has no start step, so the never-started cell must persist as Stopped
 		// — not Ready with no running task, which made `kuke run <cell>` refuse

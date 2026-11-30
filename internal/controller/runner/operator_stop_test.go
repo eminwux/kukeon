@@ -137,7 +137,7 @@ func TestMarkCellMaterialized(t *testing.T) {
 		ReadyObserved: true,
 		ReadyAt:       time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}}
-	markCellMaterialized(&cell)
+	markCellMaterialized(&cell, intmodel.CellStateStopped)
 	if cell.Status.State != intmodel.CellStateStopped {
 		t.Errorf("State = %v, want Stopped", cell.Status.State)
 	}
@@ -169,7 +169,7 @@ func TestMaterializedCell_PersistsWithoutReadyAt(t *testing.T) {
 			Containers: []intmodel.ContainerSpec{},
 		},
 	}
-	markCellMaterialized(&cell)
+	markCellMaterialized(&cell, intmodel.CellStateStopped)
 	if err := r.UpdateCellMetadata(cell); err != nil {
 		t.Fatalf("UpdateCellMetadata: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestReconcileCell_CreateOnlyAutoDeleteCellSurvives(t *testing.T) {
 
 	cell := reconcileRmCell(realm, space, stack, cellName, rootID, workloadID, rootCID, workCID,
 		intmodel.CellStatus{})
-	markCellMaterialized(&cell)
+	markCellMaterialized(&cell, intmodel.CellStateStopped)
 	persistForTick(t, r, cell)
 
 	for tick := 1; tick <= 2; tick++ {
