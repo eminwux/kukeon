@@ -412,6 +412,10 @@ type ContainerStatus struct {
 	// as-is, as ConnectorStatus is in cellconfig.go: it is display data
 	// copied from the document, with no internal-only fields. Issue #1711.
 	Supervisor *v1beta1.SupervisorStatus
+	// ImagePull is the image pull the container is waiting for, overlaid on
+	// each status read from the ctr client's memory and never persisted.
+	// The v1beta1 type is used as-is, as for Supervisor. Issue #1845.
+	ImagePull *v1beta1.ImagePullStatus
 }
 
 // RepoStatus mirrors the v1beta1 RepoStatus payload. Issue #617.

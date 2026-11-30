@@ -665,6 +665,53 @@ type ContainerStatus struct {
 	// non-attachable containers and until a document has been read. Issue
 	// #1711.
 	Supervisor *SupervisorStatus `json:"supervisor,omitempty" yaml:"supervisor,omitempty"`
+	// ImagePull is the download or unpack of the container's image the
+	// container is waiting for. Set only while it is in flight, read from
+	// the daemon's memory, and never written to the cell's metadata. Issue
+	// #1845.
+	ImagePull *ImagePullStatus `json:"imagePull,omitempty"  yaml:"imagePull,omitempty"`
+}
+
+// ImagePullState is the step an image pull is in.
+type ImagePullState string
+
+const (
+	// ImagePullPulling means the image's layers are being downloaded.
+	ImagePullPulling ImagePullState = "Pulling"
+	// ImagePullUnpacking means the image's layers are being unpacked into
+	// the snapshotter.
+	ImagePullUnpacking ImagePullState = "Unpacking"
+)
+
+// ImagePullStatus is the progress of the image pull a container waits for.
+// Containers waiting for the same image of a realm share one download and
+// report the same progress. Unpacking reports no bytes or layers. Issue
+// #1845.
+type ImagePullStatus struct {
+	// Ref is the normalized image reference.
+	Ref   string         `json:"ref"            yaml:"ref"`
+	State ImagePullState `json:"state"          yaml:"state"`
+	// BytesDone and BytesTotal count the image's compressed layers, layers
+	// the realm already had included. BytesTotal is 0 until the image's
+	// manifest has been read.
+	BytesDone   int64 `json:"bytesDone"      yaml:"bytesDone"`
+	BytesTotal  int64 `json:"bytesTotal"     yaml:"bytesTotal"`
+	LayersDone  int   `json:"layersDone"     yaml:"layersDone"`
+	LayersTotal int   `json:"layersTotal"    yaml:"layersTotal"`
+	// BytesPerSecond is the download rate over the last few seconds.
+	BytesPerSecond int64     `json:"bytesPerSecond" yaml:"bytesPerSecond"`
+	StartedAt      time.Time `json:"startedAt"      yaml:"startedAt"`
+	// LastProgress is when BytesDone last grew, or StartedAt before it did.
+	LastProgress time.Time `json:"lastProgress"   yaml:"lastProgress"`
+}
+
+// DeepCopy returns a copy of s; nil for nil.
+func (s *ImagePullStatus) DeepCopy() *ImagePullStatus {
+	if s == nil {
+		return nil
+	}
+	out := *s
+	return &out
 }
 
 // RepoStatus is the resolved state of a single ContainerRepo after kuketty's

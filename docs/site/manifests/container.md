@@ -484,6 +484,7 @@ Set this only for cells that hosts a nested runtime (containerd, runc, dockerd, 
 | `repos`        | array                                                                                                    | Per-repo outcome of the wrapper's clone/fetch step: `name`, `target`, `state` (`cloned`, `fetched` or `failed`), `commit`, `error`. Reported in every state, including after a failure.                                                                                          |
 | `stages`       | array                                                                                                    | Per-stage outcome of the `runOn: create` stages: `index`, `state` (`done` or `failed`), `error`, `hash`                                                                                                                                                                          |
 | `supervisor`   | object                                                                                                   | What the kuketty wrapper (attachable containers only) last reported (see [Supervisor status](#supervisor-status))                                                                                                                                                                |
+| `imagePull`    | object                                                                                                   | The download or unpack of its image the container waits for, only while it is in flight (see [Image pull status](#image-pull-status))                                                                                                                                            |
 
 ### Supervisor status
 
@@ -504,6 +505,38 @@ An attachable container's kuketty wrapper is the container's terminal supervisor
 sbsh reports each change of a terminal (its state, an attach or detach, its exit) to the wrapper as it happens, so `terminals[]` is current without polling. `terminals[].exit` is how the workload exited: its `code`, or, when a signal killed it, the `signal` (`SIGKILL`) with a `code` of 128 plus its number, as a shell reports it; `at` is when sbsh saw the exit.
 
 kukeond deletes a leftover `tty/supervisor.json` before every start, so a record from the previous run is never credited to the next one. The workload can write to `tty/`, so the document is display data: kukeond reads at most 256 KiB, refuses symlinks and other non-regular files, requires `apiVersion: v1beta1` and `kind: TerminalSupervisor`, and logs why it ignored a document. Without a valid document the last reported values stay only once the task is gone (after a wind-down or a reboot). A running or freshly exited task with no valid document shows no `supervisor` or `repos`. If it failed, its reason is `SupervisorStatusUnavailable`, never the previous run's. A container started by a kuketty older than its kukeond writes no document until it is recreated.
+
+### Image pull status
+
+While kukeond downloads or unpacks the image a container needs, `status.imagePull` shows how far it is. The field is absent otherwise: it goes away when the pull and unpack finish, and kukeond keeps it in memory only, never in the cell's metadata. A pull that fails leaves the cell in `Failed`, with the error in its `message`. `kukeon.internal/*` images are never pulled, but can be unpacked.
+
+| Field            | Description                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ref`            | The normalized image reference                                                                                    |
+| `state`          | `Pulling` (downloading the layers) or `Unpacking` (into the snapshotter). `Unpacking` reports no bytes or layers. |
+| `bytesDone`      | Bytes of the image's compressed layers the realm has, including layers it had before                              |
+| `bytesTotal`     | Size of the image's compressed layers; `0` until the image's manifest has been read                               |
+| `layersDone`     | Layers the realm has in full                                                                                      |
+| `layersTotal`    | Layers in the image                                                                                               |
+| `bytesPerSecond` | Download rate over the last few seconds                                                                           |
+| `startedAt`      | When the pull or unpack started                                                                                   |
+| `lastProgress`   | When `bytesDone` last grew. The starting screen calls a pull stalled once this is 30 seconds old.                 |
+
+Containers that wait for the same image in the same realm share one download, so they report the same progress. The root container's base image is not reported while its cell is first created.
+
+```yaml
+status:
+  imagePull:
+    ref: ghcr.io/eminwux/kukeon/codex:v0.10.0
+    state: Pulling
+    bytesDone: 171000000
+    bytesTotal: 327000000
+    layersDone: 4
+    layersTotal: 5
+    bytesPerSecond: 200000
+    startedAt: 2026-11-29T17:46:02Z
+    lastProgress: 2026-11-29T17:51:24Z
+```
 
 ### Failure reasons
 
