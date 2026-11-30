@@ -1998,11 +1998,11 @@ submitted material.
 - `POST /api/connectors/{connector}/identities` creates or rotates an identity.
   Body `{ "scope", "name", "type", "identity" }` plus the material for the
   type: `value`, or `username` and `password`, or `privateKey` with optional
-  `passphrase`, `publicKey`, `certificate` and `knownHosts`. `makeDefault:
-  true` (with `method` for a connector with several) also makes the identity
-  the connector's default at its own scope, `false` leaves the defaults alone,
-  and an absent `makeDefault` makes it the default only where none resolves
-  yet. `POST /api/connectors/git/import` takes the same three-way
+  `passphrase`, `publicKey`, `certificate` and `knownHosts`.
+  `makeDefault: true` (with `method` for a connector with several) also makes
+  the identity the connector's default at its own scope, `false` leaves the
+  defaults alone, and an absent `makeDefault` makes it the default only where
+  none resolves yet. `POST /api/connectors/git/import` takes the same three-way
   `makeDefault`. On a connector whose view carries
   `tokenForGit` (`{connector, hosts, username, name, tokenName}`), `git:
 {name?, hosts?, author?, username?}` also stores the same `value` as a
