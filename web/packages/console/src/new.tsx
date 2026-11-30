@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { blockingConnectors, connectorTitle, responseWarnings } from "./connectors.mjs";
-import { postCell, readCell, readInterval, settledCell, type CreateFailure } from "./create-cell";
+import { newRequestId, postCell, readCreated, readInterval, settledCell, type CreateFailure, type Creation } from "./create-cell";
 import type { RealmImage } from "./images";
 import type { Doc, InventoryResource } from "./inventory";
 import { NewAgentPage, type AgentAnswers, type CreatedAgent } from "./new-agent";
 import type { CreatedOptions } from "./new-cell";
-import { cellNameError, commonImages, configTarget, defaultCommand, defaultTarget, nextName, realmImages, resolveTeamAgent, shellContainer, shellPayload, shellPrefix, teamAgentTree, type NewOption } from "./new-entry.mjs";
+import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, nextName, realmImages, resolveTeamAgent, shellContainer, shellPayload, shellPrefix, teamAgentTree, type NewOption } from "./new-entry.mjs";
 import { ChoiceCards, StepFrame } from "./new-steps";
 import { ErrorNotice, useResource } from "./request";
 import { manualCellLink, newCellLink, newLink, resourceLink, teamsLink } from "./routes";
@@ -107,7 +107,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
   const [failure, setFailure] = useState<CreateFailure & { cell?: string[] }>();
   // The cell being created. kukeond pulls the image inside the create request, so the cell is read
   // meanwhile and its starting screen, which shows the pull (#1845), opens once it is Pending.
-  const [creating, setCreating] = useState<string[]>();
+  const [creating, setCreating] = useState<Creation>();
   const [screen, setScreen] = useState(false);
   const seen = useRef(false);
   const pending = !!creating;
@@ -116,7 +116,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
     let stopped = false;
     let timer = 0;
     const read = async () => {
-      const cell = await readCell(creating);
+      const cell = await readCreated(creating);
       if (stopped) return;
       if (cell?.status?.state === "Pending") { seen.current = true; setScreen(true); return; }
       timer = window.setTimeout(() => void read(), readInterval);
@@ -138,19 +138,23 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
   async function create() {
     if (!target || !placed || !image || pending || nameError) return;
     const scope = [target.realm, target.space, target.stack, cellName];
+    const creation = { scope, request: newRequestId() };
     seen.current = false;
-    setScreen(false); setFailure(undefined); setCreating(scope);
+    setScreen(false); setFailure(undefined); setCreating(creation);
     const finish = (cell: Doc) => onCreated(cell, { start: true, attach: true, warnings: responseWarnings(cell) });
     try {
-      finish(await postCell("/cells/manual/create", shellPayload({ image, command: command.trim(), name: cellName, ...target })));
+      const created = await postCell("/cells/manual/create", shellPayload({ image, command: command.trim(), name: cellName, ...target, request: creation.request }));
+      // When two creates of one name overlap, kukeond can answer the second with the first one's cell.
+      if (!createdBy(created, creation.request)) throw { code: "already_exists", message: `Another client created cell ${cellName} at the same time.`, unconfirmed: false } satisfies CreateFailure;
+      finish(created);
     } catch (error) {
       const failed = error as CreateFailure;
       // Without a confirmed outcome the cell's own state has it: kukeond goes on when the web server stops
-      // waiting, and a failed pull leaves the cell Failed with the reason. Only a cell seen Pending is known
-      // to be the one this request creates, so no other is started.
-      const now = failed.unconfirmed ? await readCell(scope) : undefined;
+      // waiting, and a failed pull leaves the cell Failed with the reason. The reads return only the cell that
+      // carries this request's ID, so another client's cell of the same name is never followed or started.
+      const now = failed.unconfirmed ? await readCreated(creation) : undefined;
       if (now?.status?.state === "Pending") seen.current = true;
-      const cell = failed.unconfirmed && seen.current ? await settledCell(scope) : now;
+      const cell = failed.unconfirmed && seen.current ? await settledCell(creation) : now;
       if (cell && seen.current && cell.status?.state !== "Failed") finish(cell);
       else {
         setFailure(cell?.status?.state === "Failed" ? { ...failed, message: cell.status.message || cell.status.reason || failed.message, cell: scope } : failed);
@@ -187,7 +191,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
   return <StepFrame label="Shell" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
     intro="A cell with one interactive container.">
     {creating && screen && (settings.attachScreens
-      ? <StartingScreen scope={creating} container={shellContainer} theme={theme} skipBoot={false} active onDone={() => setScreen(false)} />
+      ? <StartingScreen scope={creating.scope} container={shellContainer} theme={theme} skipBoot={false} active onDone={() => setScreen(false)} />
       : <p role="status">kukeond is creating the cell. An image that is not stored yet is being pulled.</p>)}
     {failure && <div className="error" role="alert"><strong>{failure.cell ? "Cell creation failed" : "Cell not created"}</strong><p>{failure.message}</p>{failure.cell && <p><a href={resourceLink(failure.cell)}>View cell {failure.cell.at(-1)}</a></p>}</div>}
     <p className="description new-path-more"><a href={manualCellLink({ image, command, name: cellName })}>Full specification</a>: every cell and container field, with these values.</p>

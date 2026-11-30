@@ -9965,7 +9965,7 @@ async function mockShell(page, { answer, cells = [] } = {}) {
   await page.route("**/api/cells/manual/create", async route => {
     const body = route.request().postDataJSON();
     host.creates.push(body);
-    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
+    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: body.annotations }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
     if (answer) return answer(route, host, cell);
     host.cell = cell;
     return route.fulfill({ json: cell });
@@ -10014,7 +10014,7 @@ test("Shell offers common, realm and typed images, prefills command and name, an
   await form.getByLabel(/^Name/).fill("");
   await create(form).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/kali-2$/);
-  expect(host.creates).toEqual([{ name: "kali-2", realm: "dev", space: "shared", stack: "services", labels: {}, annotations: {}, spec: { containers: [{ id: "shell", image: "docker.io/kalilinux/kali-rolling:latest", command: "/bin/bash", args: [], attachable: true }], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false } }]);
+  expect(host.creates).toEqual([{ name: "kali-2", realm: "dev", space: "shared", stack: "services", labels: {}, annotations: { "kukeon.io/create-request": expect.stringMatching(/^[0-9a-f]{32}$/) }, spec: { containers: [{ id: "shell", image: "docker.io/kalilinux/kali-rolling:latest", command: "/bin/bash", args: [], attachable: true }], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false } }]);
   await expect.poll(() => host.starts).toEqual(["/api/realms/dev/spaces/shared/stacks/services/cells/kali-2/start"]);
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
 });
@@ -10085,6 +10085,54 @@ test("Shell follows a cell whose pull outlasts the web server's deadline to its 
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/debian-1$/);
   await expect.poll(() => host.starts.length).toBe(1);
   expect(host.creates).toHaveLength(1);
+});
+
+// Another client's cell of the same name, created after the page read the inventory.
+const anotherClients = (cell, state) => ({ ...cell, metadata: { name: cell.metadata.name, annotations: { "kukeon.io/create-request": "another-request" } }, status: { state } });
+
+test("Shell never follows or starts another client's Pending cell when its own create request is lost", async ({ page }) => {
+  let lose;
+  const host = await mockShell(page, { answer: async (route, world, cell) => {
+    world.cell = anotherClients(cell, "Pending");
+    await new Promise(resolve => { lose = resolve; });
+    return route.abort("connectionfailed");
+  } });
+  let reads = 0;
+  page.on("response", response => { if (response.request().method() === "GET" && response.url().endsWith("/cells/debian-1")) reads += 1; });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  const screen = form.getByRole("status", { name: /^Starting screen for/ });
+  await next(form); await next(form);
+  await create(form).click();
+  // The page has read the other cell more than once, and shows nothing of it.
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await expect(screen).toHaveCount(0);
+  lose();
+  await expect(form.getByRole("alert")).toContainText("could not be confirmed");
+  await expect(form.getByRole("alert").getByRole("link")).toHaveCount(0);
+  // Nor is it started once it has left Pending.
+  host.cell = { ...host.cell, status: { state: "Stopped" } };
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/#\/new\/shell$/);
+  expect(host.screens).toEqual([]);
+  expect(host.starts).toEqual([]);
+  expect(host.creates).toHaveLength(1);
+});
+
+test("Shell does not start another client's cell that answers its create request", async ({ page }) => {
+  const host = await mockShell(page, { answer: (route, world, cell) => {
+    world.cell = anotherClients(cell, "Stopped");
+    return route.fulfill({ json: world.cell });
+  } });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await next(form); await next(form);
+  await create(form).click();
+  await expect(form.getByRole("alert")).toContainText("Another client created cell debian-1 at the same time.");
+  // The name is taken now, so the next default is offered.
+  await expect(form.getByLabel(/^Name/)).toHaveValue("debian-2");
+  await expect(page).toHaveURL(/#\/new\/shell$/);
+  expect(host.starts).toEqual([]);
 });
 
 test("Shell says why a pull failed, links the failed cell and moves on to the next name", async ({ page }) => {

@@ -10,7 +10,6 @@ export function shellPrefix(image: string): string;
 export function cellNameError(value: string): string;
 export type ImageChoice = { image: string; label: string; disabled: boolean };
 export function realmImages(declared: { name: string; ref: string; digest?: string; built?: boolean }[] | undefined, stored: { name: string }[] | undefined): ImageChoice[];
-export const reservedTeam: string;
 export type TeamHarness = { harness: string; config: Doc };
 export type TeamRole = { role: string; harnesses: TeamHarness[] };
 export type TeamAgents = { team: string; roles: TeamRole[] };
@@ -22,5 +21,7 @@ export function configTarget(metadata: { realm?: string; space?: string; stack?:
 export function defaultTarget(rows: Row[][]): CellTarget | undefined;
 export const shellContainer: string;
 export type ManualSeed = { image: string; command: string; name: string };
-export function shellPayload(input: ManualSeed & CellTarget): Record<string, unknown>;
+export const createRequestAnnotation: string;
+export function createdBy(cell: Doc | undefined, request: string): boolean;
+export function shellPayload(input: ManualSeed & CellTarget & { request: string }): Record<string, unknown>;
 export function manualSeed(raw: string | null | undefined): ManualSeed | undefined;

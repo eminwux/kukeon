@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cellNameError, commonImages, configTarget, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree } from "./new-entry.mjs";
+import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree } from "./new-entry.mjs";
 
 test("nextName takes the lowest unused number of its prefix", () => {
   assert.equal(nextName("claude", []), "claude-1");
@@ -131,11 +131,19 @@ test("defaultTarget prefers default at each level, else the first", () => {
   assert.equal(defaultTarget(rows()), undefined);
 });
 
-test("shellPayload is one attachable container", () => {
-  assert.deepEqual(shellPayload({ image: "alpine", command: "/bin/sh", name: "alpine-1", realm: "r", space: "s", stack: "k" }), {
-    name: "alpine-1", realm: "r", space: "s", stack: "k", labels: {}, annotations: {},
+test("shellPayload is one attachable container, annotated with its request", () => {
+  assert.deepEqual(shellPayload({ image: "alpine", command: "/bin/sh", name: "alpine-1", realm: "r", space: "s", stack: "k", request: "1a2b" }), {
+    name: "alpine-1", realm: "r", space: "s", stack: "k", labels: {}, annotations: { "kukeon.io/create-request": "1a2b" },
     spec: { containers: [{ id: "shell", image: "alpine", command: "/bin/sh", args: [], attachable: true }], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false },
   });
+});
+
+test("createdBy takes only a cell with the request's ID", () => {
+  const cell = annotations => ({ metadata: { name: "alpine-1", annotations } });
+  assert.equal(createdBy(cell({ "kukeon.io/create-request": "1a2b" }), "1a2b"), true);
+  for (const other of [cell({ "kukeon.io/create-request": "3c4d" }), cell({}), cell(undefined), undefined]) assert.equal(createdBy(other, "1a2b"), false);
+  // Without an ID no cell matches, not even one without the annotation.
+  for (const request of ["", undefined]) assert.equal(createdBy(cell({ "kukeon.io/create-request": request }), request), false);
 });
 
 test("manualSeed reads an object of strings only", () => {

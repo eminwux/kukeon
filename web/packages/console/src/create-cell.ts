@@ -1,5 +1,6 @@
 import { apiFetch } from "@kukeon/api-client";
 import type { Doc } from "./inventory";
+import { createdBy } from "./new-entry.mjs";
 import { apiPath } from "./routes";
 
 // The create request of the New page's Team agent and Shell paths (#1854).
@@ -23,23 +24,34 @@ export async function postCell(path: string, payload: unknown): Promise<Doc> {
   throw { code, message, unconfirmed: false } satisfies CreateFailure;
 }
 
-export async function readCell(scope: string[]): Promise<Doc | undefined> {
+// A cell being created: where it goes, and the ID of the create request (createRequestAnnotation).
+export type Creation = { scope: string[]; request: string };
+
+// newRequestId is a random ID. crypto.randomUUID is missing on a page served over plain HTTP.
+export function newRequestId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// readCreated reads the cell a create request made. Undefined when the read fails, and when the cell there
+// is not that request's: another client's cell can have the same name.
+export async function readCreated({ scope, request }: Creation): Promise<Doc | undefined> {
   try {
     const response = await apiFetch(apiPath(scope), { headers: { Accept: "application/json" } });
-    return response.ok ? await response.json() as Doc : undefined;
+    const cell = response.ok ? await response.json() as Doc : undefined;
+    return createdBy(cell, request) ? cell : undefined;
   } catch { return undefined; }
 }
 
 export const readInterval = 1000;
 const maxMisses = 10;
 
-// settledCell reads a cell until it leaves Pending. kukeond pulls the images inside the create request and
+// settledCell reads the cell a create request made until it leaves Pending. kukeond pulls the images inside the create request and
 // finishes it when the web server has stopped waiting (creationTimeout in internal/webserver/server.go),
-// so a cell that was seen Pending still tells how its creation ended. Undefined after ten failed reads in
-// a row.
-export async function settledCell(scope: string[]): Promise<Doc | undefined> {
+// so a cell that was seen Pending still tells how its creation ended. Undefined after ten reads in a row
+// without that cell.
+export async function settledCell(creation: Creation): Promise<Doc | undefined> {
   for (let misses = 0; misses < maxMisses;) {
-    const cell = await readCell(scope);
+    const cell = await readCreated(creation);
     if (cell && cell.status?.state !== "Pending") return cell;
     misses = cell ? 0 : misses + 1;
     await new Promise(resolve => window.setTimeout(resolve, readInterval));

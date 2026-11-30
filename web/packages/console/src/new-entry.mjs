@@ -68,7 +68,7 @@ export function realmImages(declared, stored) {
 }
 
 // The reserved team whose templates the Standalone agent path copies; the Team agent path leaves it out.
-export const reservedTeam = "default";
+const reservedTeam = "default";
 
 // teamAgentTree groups the Config catalog by team, role and harness, each sorted by name. Task Configs,
 // templates, the default team and Configs missing one of the three labels are left out. One Config runs
@@ -134,10 +134,19 @@ export function defaultTarget(rows) {
 // The container of a Shell cell.
 export const shellContainer = "shell";
 
-// shellPayload is the body of POST /cells/manual/create for a Shell: one attachable container.
-export function shellPayload({ image, command, name, realm, space, stack }) {
+// The annotation that ties a Shell cell to the create request that made it: a random ID per request. A
+// name does not: another client can create a cell with the same one. kukeond stores annotations before it
+// pulls an image, and never adds a request's annotations to a cell that exists.
+export const createRequestAnnotation = "kukeon.io/create-request";
+
+// createdBy says whether the create request with this ID made the cell.
+export const createdBy = (cell, request) => !!request && cell?.metadata?.annotations?.[createRequestAnnotation] === request;
+
+// shellPayload is the body of POST /cells/manual/create for a Shell: one attachable container. request is
+// the ID of this create request.
+export function shellPayload({ image, command, name, realm, space, stack, request }) {
   return {
-    name, realm, space, stack, labels: {}, annotations: {},
+    name, realm, space, stack, labels: {}, annotations: { [createRequestAnnotation]: request },
     spec: {
       containers: [{ id: shellContainer, image, command, args: [], attachable: true }],
       autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false,

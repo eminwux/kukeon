@@ -2231,6 +2231,11 @@ until it leaves **Pending**, then starts and attaches it. When the creation
 failed, the page shows the cell's reason and links the cell, which keeps its
 name until it is deleted.
 
+Each create request puts a random ID on its cell, the
+`kukeon.io/create-request` annotation. The page checks it in the response and on
+every read, so it never follows, starts or reports another client's cell of the
+same name.
+
 ### Create a Cell
 
 The full form, **New Cell** (`#/new-cell`), is the advanced page behind the
