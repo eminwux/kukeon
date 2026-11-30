@@ -322,6 +322,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 			cfgDoc := *doc.CellConfigDoc
 			if team != "" {
 				cfgDoc.Metadata.Labels = stampTeamLabel(cfgDoc.Metadata.Labels, team)
+				cfgDoc.Metadata.Annotations = b.keepDisplayName(cfgDoc.Metadata)
 			}
 			config, _, err := apischeme.NormalizeCellConfig(cfgDoc)
 			if err != nil {

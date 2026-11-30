@@ -273,3 +273,67 @@ func TestTeamWritesNeedTheLock(t *testing.T) {
 		t.Fatalf("written without the lock: %+v", got)
 	}
 }
+
+const teamConfigYAML = `apiVersion: v1beta1
+kind: CellBlueprint
+metadata: {name: bp, realm: default, labels: {kukeon.io/shared: "true"}}
+spec:
+  prefix: bp
+  cell:
+    containers:
+      - {id: work, image: busybox}
+---
+apiVersion: v1beta1
+kind: CellConfig
+metadata:
+  name: alpha-dev
+  realm: default
+  annotations: {example.test/composed: "yes"}
+spec:
+  blueprint: {name: bp, realm: default}
+`
+
+// TestTeamApplyKeepsDisplayNames: composition never renders a display name,
+// so a team apply keeps the one a person gave a Config. A document that
+// carries one still sets it.
+func TestTeamApplyKeepsDisplayNames(t *testing.T) {
+	ctx := context.Background()
+	client, _ := teamClient(t)
+	apply := func(raw string) map[string]string {
+		t.Helper()
+		result, err := client.ApplyDocumentsForTeam(ctx, []byte(raw), "alpha")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range result.Resources {
+			if r.Error != "" {
+				t.Fatalf("%s/%s: %s", r.Kind, r.Name, r.Error)
+			}
+		}
+		got, err := client.GetConfig(ctx, v1beta1.CellConfigDoc{
+			Metadata: v1beta1.CellConfigMetadata{Name: "alpha-dev", Realm: "default"},
+		})
+		if err != nil || !got.MetadataExists {
+			t.Fatalf("GetConfig = %+v, %v", got, err)
+		}
+		return got.Config.Metadata.Annotations
+	}
+	if got := apply(teamConfigYAML); len(got) != 1 {
+		t.Fatalf("annotations of a new Config = %v", got)
+	}
+	if _, err := client.SetDisplayName(ctx, kukeonv1.SetDisplayNameRequest{
+		Target:      kukeonv1.DisplayNameTarget{Kind: "config", Name: "alpha-dev", Realm: "default"},
+		DisplayName: "Ada",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := apply(teamConfigYAML)
+	if got[v1beta1.AnnotationDisplayName] != "Ada" || got["example.test/composed"] != "yes" {
+		t.Fatalf("annotations after a second apply = %v, want the display name kept", got)
+	}
+	named := strings.Replace(teamConfigYAML, "annotations: {",
+		"annotations: {"+v1beta1.AnnotationDisplayName+": Grace, ", 1)
+	if got = apply(named); got[v1beta1.AnnotationDisplayName] != "Grace" {
+		t.Fatalf("annotations = %v, want the document's display name", got)
+	}
+}

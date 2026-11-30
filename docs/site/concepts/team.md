@@ -97,6 +97,7 @@ spec:
   instances on that cell. It is not a label: Config labels are copied onto
   cells and drive grouping and OutOfSync, annotations do neither. Renaming an
   agent or an instance never restarts, recreates or marks a cell OutOfSync.
+  Applying a team keeps its Configs' display names.
 - **Reapply and prune.** A copy has no `kukeon.io/team` label, so applying the
   `default` team never prunes it: `kuke team init --reapply` keeps every agent
   and its cells. A template is pruned like any team Config when the team stops
