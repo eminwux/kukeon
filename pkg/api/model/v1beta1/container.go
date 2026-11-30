@@ -870,6 +870,7 @@ func NewContainerDoc(from *ContainerDoc) *ContainerDoc {
 	out.Status.Repos = cloneRepoStatuses(out.Status.Repos)
 	out.Status.Stages = cloneStageStatuses(out.Status.Stages)
 	out.Status.Supervisor = out.Status.Supervisor.DeepCopy()
+	out.Status.ImagePull = out.Status.ImagePull.DeepCopy()
 
 	if out.Spec.Capabilities != nil {
 		caps := *out.Spec.Capabilities
