@@ -235,7 +235,12 @@ func (c *deleteCellFakeClient) ContainerRootChainID(string, string) (string, err
 	return "", nil
 }
 
-func (c *deleteCellFakeClient) PullImage(string, string) error   { return nil }
+func (c *deleteCellFakeClient) PullImage(string, string) error { return nil }
+
+func (c *deleteCellFakeClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
+	return ctr.PullProgress{}, false
+}
+
 func (c *deleteCellFakeClient) DeleteImage(string, string) error { return nil }
 func (c *deleteCellFakeClient) PruneImages(string) (ctr.PruneResult, error) {
 	return ctr.PruneResult{}, nil

@@ -202,6 +202,11 @@ func (c *subtreeRecorderClient) ContainerRootChainID(string, string) (string, er
 }
 
 func (c *subtreeRecorderClient) PullImage(string, string) error { return nil }
+
+func (c *subtreeRecorderClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
+	return ctr.PullProgress{}, false
+}
+
 func (c *subtreeRecorderClient) DeleteImage(string, string) error {
 	panic("unexpected")
 }

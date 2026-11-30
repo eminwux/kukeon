@@ -385,7 +385,7 @@ func (c *client) CreateContainer(
 	}
 
 	// Pull the image if needed
-	image, err := c.pullImage(namespace, spec.Image, creds)
+	image, err := c.pullImage(namespace, spec.Image, spec.ID, creds)
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +398,7 @@ func (c *client) CreateContainer(
 
 	// Ensure image is unpacked before creating container
 	// Use spec.Snapshotter if provided, otherwise empty string for default snapshotter
-	if err = c.ensureImageUnpacked(namespace, image, spec.Snapshotter); err != nil {
+	if err = c.ensureImageUnpacked(namespace, image, spec.Snapshotter, spec.ID); err != nil {
 		return nil, fmt.Errorf("failed to ensure image is unpacked: %w", err)
 	}
 

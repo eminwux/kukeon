@@ -50,8 +50,11 @@ type ImageInfo struct {
 }
 
 // ensureImageUnpacked ensures that an image is unpacked for the given snapshotter.
-// If the image is not unpacked, it will be unpacked. Returns an error if unpacking fails.
-func (c *client) ensureImageUnpacked(namespace string, image containerd.Image, snapshotter string) error {
+// If the image is not unpacked, it will be unpacked, and ImagePullStatus reports the
+// unpack for containerID meanwhile. Returns an error if unpacking fails.
+func (c *client) ensureImageUnpacked(
+	namespace string, image containerd.Image, snapshotter, containerID string,
+) error {
 	nsCtx := c.namespaceCtx(namespace)
 
 	// Check if image is already unpacked
@@ -75,7 +78,9 @@ func (c *client) ensureImageUnpacked(namespace string, image containerd.Image, s
 
 	// Image is not unpacked, unpack it
 	c.logger.DebugContext(c.ctx, "unpacking image", "image", image.Name(), "snapshotter", snapshotter)
-	err = image.Unpack(nsCtx, snapshotter)
+	err = c.pulls.trackUnpack(pullKey{namespace, image.Name()}, containerID, func() error {
+		return image.Unpack(nsCtx, snapshotter)
+	})
 	if err != nil {
 		c.logger.ErrorContext(
 			c.ctx,
@@ -106,7 +111,12 @@ func (c *client) ensureImageUnpacked(namespace string, image containerd.Image, s
 // network pull against the non-routable host. The build→run path is exercised
 // by the dev-init smoke; this layer's contract is the no-pull short-circuit
 // itself.
-func (c *client) pullImage(namespace string, imageRef string, creds []RegistryCredentials) (containerd.Image, error) {
+//
+// While the pull runs, ImagePullStatus reports its progress for containerID,
+// the container that needs the image; empty when no container does (#1845).
+func (c *client) pullImage(
+	namespace, imageRef, containerID string, creds []RegistryCredentials,
+) (containerd.Image, error) {
 	nsCtx := c.namespaceCtx(namespace)
 	cc := c.conn()
 
@@ -136,7 +146,7 @@ func (c *client) pullImage(namespace string, imageRef string, creds []RegistryCr
 	}
 
 	// Image not found locally, pull it
-	c.logger.DebugContext(c.ctx, "image not found locally, pulling", "image", imageRef)
+	c.logger.InfoContext(c.ctx, "image not found locally, pulling", "image", imageRef, "namespace", namespace)
 
 	// Create a lease for the pull operation to avoid lease management issues
 	// The lease will be automatically cleaned up when the context is done
@@ -185,7 +195,14 @@ func (c *client) pullImage(namespace string, imageRef string, creds []RegistryCr
 		c.logger.DebugContext(c.ctx, "pulling image anonymously", "image", imageRef)
 	}
 
-	image, err = cc.Pull(nsCtx, imageRef, pullOpts...)
+	err = c.pulls.trackPull(
+		c.namespaceCtx(namespace), cc.ContentStore(), pullKey{namespace, imageRef}, containerID,
+		func(wrap func(images.Handler) images.Handler) error {
+			var pullErr error
+			image, pullErr = cc.Pull(nsCtx, imageRef, append(pullOpts, containerd.WithImageHandlerWrapper(wrap))...)
+			return pullErr
+		},
+	)
 	if err != nil {
 		c.logger.ErrorContext(c.ctx, "failed to pull image", "image", imageRef, "err", formatError(err))
 		return nil, fmt.Errorf("failed to pull image %s: %w", imageRef, err)
@@ -199,7 +216,7 @@ func (c *client) pullImage(namespace string, imageRef string, creds []RegistryCr
 // so `kuke daemon recreate` can fetch the kukeond image before it stops the
 // running daemon. kukeon.internal refs keep pullImage's no-pull contract.
 func (c *client) PullImage(namespace, ref string) error {
-	_, err := c.pullImage(namespace, ref, nil)
+	_, err := c.pullImage(namespace, ref, "", nil)
 	return err
 }
 

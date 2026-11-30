@@ -45,6 +45,8 @@ type client struct {
 	cgroupMountpointOnce sync.Once
 	cgroupMountpoint     string
 	cgroupMountpointErr  error
+	// pulls tracks the image pulls and unpacks in flight (issue #1845).
+	pulls pullTracker
 }
 
 type Client interface {
@@ -183,6 +185,13 @@ type Client interface {
 	// anonymously. kukeon.internal refs are never pulled; a local miss on
 	// one returns errdefs.ErrInternalImageNotBuilt.
 	PullImage(namespace, ref string) error
+
+	// ImagePullStatus returns the progress of the image pull or unpack
+	// that CreateContainer / CreateContainerFromSpec is running for
+	// containerID, the containerd ID of the container being created.
+	// False when that container waits for no image. It reads memory only,
+	// and only this client's own pulls. Issue #1845.
+	ImagePullStatus(namespace, containerID string) (PullProgress, bool)
 
 	// PruneImages reclaims dangling image layers and the orphaned leases
 	// pinning them in the specified containerd namespace, leaving tagged
