@@ -101,6 +101,25 @@ func TestTeamKindsAccepted(t *testing.T) {
 	}
 }
 
+// TestTeamStatusIsIgnored: the output of kuke get team NAME -o yaml can be
+// applied unchanged, and no applied document sets a Team's status (#1849). A
+// status of a newer kuke, with fields this one does not know, is ignored too.
+func TestTeamStatusIsIgnored(t *testing.T) {
+	for _, status := range []string{
+		"status: {}\n",
+		"status:\n  sources:\n    - {name: kukeon, url: u, ref: branch main, commit: abc}\n",
+		"status: {fromTheFuture: true}\n",
+	} {
+		doc, err := parseAndValidate(validTeam + status)
+		if err != nil {
+			t.Fatalf("%s: %v", status, err)
+		}
+		if doc.TeamDoc.Status != nil {
+			t.Fatalf("%s: the document set the status: %+v", status, doc.TeamDoc.Status)
+		}
+	}
+}
+
 func TestTeamKindsRejected(t *testing.T) {
 	tests := []struct {
 		name string
@@ -114,8 +133,8 @@ func TestTeamKindsRejected(t *testing.T) {
 		},
 		{
 			name: "unknown top-level field",
-			raw:  validTeam + "status: {}\n",
-			want: "status",
+			raw:  validTeam + "statuz: {}\n",
+			want: "statuz",
 		},
 		{
 			name: "old apiVersion",

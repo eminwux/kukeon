@@ -227,6 +227,9 @@ type Runner interface {
 	// nil) when no running cell mounts it.
 	VolumeMountedByLiveCell(volume intmodel.Volume) (cellRef string, mounted bool, err error)
 
+	// LockTeams takes the lock a team apply or delete holds from its first
+	// check to its last write (issue #1849). The caller calls release once.
+	LockTeams() (release func(), err error)
 	// WriteTeam persists a `kind: Team`'s validated document under its realm
 	// (issue #1618) and reports whether it was newly created.
 	WriteTeam(team intmodel.Team) (created bool, err error)

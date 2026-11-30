@@ -62,7 +62,36 @@ func DecodeStrict(r io.Reader, out any) error {
 	return decodeDocument(r, out)
 }
 
+// DecodeStrictSpec is DecodeStrict for a document an operator supplies: it
+// ignores a top-level status, which only kukeond writes. The output of
+// `kuke get team NAME -o yaml` can then be applied unchanged (issue #1849).
+func DecodeStrictSpec(r io.Reader, out any) error {
+	return decodeNode(r, out, dropStatus)
+}
+
 func decodeDocument(r io.Reader, out any) error {
+	return decodeNode(r, out, nil)
+}
+
+// dropStatus removes the top-level status entries of a document's mapping.
+func dropStatus(root *yaml.Node) {
+	if root.Kind != yaml.MappingNode {
+		return
+	}
+	const pair = 2
+	kept := make([]*yaml.Node, 0, len(root.Content))
+	for i := 0; i+1 < len(root.Content); i += pair {
+		if root.Content[i].Kind == yaml.ScalarNode && root.Content[i].Value == "status" {
+			continue
+		}
+		kept = append(kept, root.Content[i], root.Content[i+1])
+	}
+	root.Content = kept
+}
+
+// decodeNode decodes one document into out; prepare, when set, edits its root
+// node before the schema check.
+func decodeNode(r io.Reader, out any, prepare func(*yaml.Node)) error {
 	input := &errorReader{Reader: r}
 	decoder := yaml.NewDecoder(input)
 	var doc yaml.Node
@@ -78,6 +107,9 @@ func decodeDocument(r io.Reader, out any) error {
 	}
 	if len(doc.Content) != 1 {
 		return errors.New("config: empty YAML document")
+	}
+	if prepare != nil {
+		prepare(doc.Content[0])
 	}
 	if schemaErr := checkNode(doc.Content[0], reflect.TypeOf(out).Elem(), "", map[*yaml.Node]bool{}); schemaErr != nil {
 		return schemaErr

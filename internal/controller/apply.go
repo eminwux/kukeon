@@ -116,7 +116,20 @@ func (r ResourceResult) MarshalYAML() (interface{}, error) {
 // Blueprint / Config objects carrying the same team label, deleting those
 // not in the applied set. The empty-string team preserves the historical
 // no-stamp, no-prune behavior of `kuke apply -f`.
+//
+// A team apply holds the team lock throughout (issue #1849).
 func (b *Exec) ApplyDocuments(docs []parser.Document, team string) (ApplyResult, error) {
+	if team == "" {
+		return b.applyDocuments(docs, "", TeamApply{})
+	}
+	return b.ApplyTeam(docs, TeamApply{Team: team})
+}
+
+// applyDocuments is ApplyDocuments with a team apply's extras. A caller that
+// sets team holds the team lock.
+//
+//nolint:gocognit,gocyclo,cyclop,funlen // one case per kind; splitting them hides the shared flow
+func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApply) (ApplyResult, error) {
 	result := ApplyResult{
 		Resources: make([]ResourceResult, 0, len(docs)),
 	}
@@ -142,6 +155,11 @@ func (b *Exec) ApplyDocuments(docs []parser.Document, team string) (ApplyResult,
 	pendingTeam, teamErr := b.pendingTeam(docs, team)
 	if teamErr != nil {
 		return result, teamErr
+	}
+	if team != "" {
+		if err := b.prepareTeamApply(pendingTeam, extra); err != nil {
+			return result, err
+		}
 	}
 
 	// Sort documents by dependency order
@@ -429,7 +447,7 @@ func (b *Exec) ApplyDocuments(docs []parser.Document, team string) (ApplyResult,
 	}
 
 	if pendingTeam != nil {
-		result.Resources = append(result.Resources, b.storeTeam(*pendingTeam, result.Resources))
+		result.Resources = append(result.Resources, b.storeTeam(*pendingTeam, extra.Status, result.Resources))
 	}
 
 	return result, nil
@@ -504,8 +522,11 @@ func (b *Exec) pendingTeam(docs []parser.Document, team string) (*parser.Documen
 
 // storeTeam writes the team apply's Team document last, and only when every
 // other document of the call applied and the prune removed what it had to:
-// a stored Team never promises Configs that are not there.
-func (b *Exec) storeTeam(doc parser.Document, applied []ResourceResult) ResourceResult {
+// a stored Team never promises Configs that are not there. status is stored
+// in the same document; a status the applied document carries is not.
+func (b *Exec) storeTeam(
+	doc parser.Document, status *v1beta1.TeamStatus, applied []ResourceResult,
+) ResourceResult {
 	out := ResourceResult{
 		Index: doc.Index, Kind: string(v1beta1.KindTeam), Name: doc.TeamDoc.Metadata.Name,
 		Details: map[string]string{"realm": doc.TeamDoc.Metadata.Realm},
@@ -522,7 +543,9 @@ func (b *Exec) storeTeam(doc parser.Document, applied []ResourceResult) Resource
 			errdefs.ErrWriteTeam, failed)
 		return out
 	}
-	stored, err := apischeme.NormalizeTeam(*doc.TeamDoc)
+	teamDoc := *doc.TeamDoc
+	teamDoc.Status = status
+	stored, err := apischeme.NormalizeTeam(teamDoc)
 	if err != nil {
 		out.Action, out.Error = actionFailed, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 		return out

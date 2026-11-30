@@ -177,10 +177,10 @@ func Resolve(cfg *TeamDefaults, team *Team) (Defaults, error) {
 // DecodeTeamDeclaration decodes a strict Team document before caller-supplied
 // naming defaults/overrides: metadata.name and metadata.realm may be left
 // out, as in a repository's kuketeam.yaml. Resolve validates its final name
-// and selections.
+// and selections. A top-level status is ignored (DecodeStrictSpec).
 func DecodeTeamDeclaration(r io.Reader) (*Team, error) {
 	var team Team
-	if err := decodeDocument(r, &team); err != nil {
+	if err := DecodeStrictSpec(r, &team); err != nil {
 		return nil, err
 	}
 	if err := validateTeamBody(&team); err != nil {

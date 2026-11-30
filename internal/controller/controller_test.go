@@ -39,6 +39,7 @@ import (
 // fakeRunner implements runner.Runner interface for testing.
 type fakeRunner struct {
 	// Team methods (issue #1618)
+	LockTeamsFn         func() (func(), error)
 	WriteTeamFn         func(team intmodel.Team) (bool, error)
 	GetTeamFn           func(team intmodel.Team) (intmodel.Team, error)
 	ListTeamsFn         func(realmName string) ([]intmodel.Team, error)
@@ -472,6 +473,13 @@ func (f *fakeRunner) DeleteConfig(config intmodel.CellConfig) error {
 		return f.DeleteConfigFn(config)
 	}
 	return errors.New("unexpected call to DeleteConfig")
+}
+
+func (f *fakeRunner) LockTeams() (func(), error) {
+	if f.LockTeamsFn != nil {
+		return f.LockTeamsFn()
+	}
+	return func() {}, nil
 }
 
 func (f *fakeRunner) WriteTeam(team intmodel.Team) (bool, error) {

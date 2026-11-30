@@ -171,6 +171,11 @@ func (b *Exec) DeleteTeam(name, realm string) (DeleteTeamResult, error) {
 	if name == config.SystemTeamName {
 		return res, fmt.Errorf("team %s is a %w", name, errdefs.ErrTeamReserved)
 	}
+	release, err := b.runner.LockTeams()
+	if err != nil {
+		return res, err
+	}
+	defer release()
 	stored := intmodel.Team{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}}
 	got, err := b.runner.GetTeam(stored)
 	if err != nil {

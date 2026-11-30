@@ -802,6 +802,15 @@ func (s *KukeonV1Service) ApplyDocuments(args *kukeonv1.ApplyDocumentsArgs, repl
 	return nil
 }
 
+// ApplyTeam is a team apply with its status, precondition and secrets
+// (issue #1849).
+func (s *KukeonV1Service) ApplyTeam(args *kukeonv1.ApplyTeamArgs, reply *kukeonv1.ApplyDocumentsReply) error {
+	result, err := s.core.ApplyTeam(s.ctx, args.Request)
+	reply.Result = result
+	reply.Err = kukeonv1.ToAPIError(err)
+	return nil
+}
+
 // ---- Delete (file-driven) ----
 
 func (s *KukeonV1Service) DeleteDocuments(
