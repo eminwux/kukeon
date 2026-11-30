@@ -66,6 +66,7 @@ type deleteCellFakeClient struct {
 	// existsNamespaceFn drives the realm containerd-namespace probe for the
 	// parent health tests (#1381); unset reports the namespace absent.
 	existsNamespaceFn func(namespace string) (bool, error)
+	imagePullStatusFn func(namespace, id string) (ctr.PullProgress, bool)
 }
 
 func (c *deleteCellFakeClient) Connect() error { return nil }
@@ -237,7 +238,10 @@ func (c *deleteCellFakeClient) ContainerRootChainID(string, string) (string, err
 
 func (c *deleteCellFakeClient) PullImage(string, string) error { return nil }
 
-func (c *deleteCellFakeClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
+func (c *deleteCellFakeClient) ImagePullStatus(namespace, id string) (ctr.PullProgress, bool) {
+	if c.imagePullStatusFn != nil {
+		return c.imagePullStatusFn(namespace, id)
+	}
 	return ctr.PullProgress{}, false
 }
 
