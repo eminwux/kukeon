@@ -3,8 +3,9 @@ kind: Team
 metadata: { name: kukeon }
 spec:
   # The project is this repository: the Source named like the team, kukeon,
-  # which kuke team init stores already.
-  projectSource: { url: github.com/eminwux/kukeon }
+  # which kuke team init stores already, pinned to the installed kuke's
+  # revision. `branch` overrides that pin for this team alone.
+  projectSource: { url: github.com/eminwux/kukeon, branch: main }
   sources:
     - name: agents
       url: github.com/eminwux/agents
