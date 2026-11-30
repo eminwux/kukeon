@@ -1073,16 +1073,16 @@ team chose are written as fills on its Configs. See
 #### Mapping teams and roles to identities from the web UI
 
 The web UI's **Identities → Assignments** tab edits these choices for the
-connectors that authenticate a harness, without YAML: one row for the
-TeamDefaults (**All teams**), then each team with its roles under it, and a
-column per harness connector. A role's cell shows the login identity it ends
-up with and whether it holds a login, with **Log in**. **Change** opens an
-editor with four choices: the level above (**Same as team** / **Same as All
-teams**), the role's own login (`<team>-<role>-<harness>-state`; **Each role
-its own login** on a team), **A shared login** — the System default (the
-`default` team's `agent` login identity, `default-agent-<harness>-state`) or
-another login identity — and **A token instead of a login** with its harness
-state. It writes the same fields as above:
+connectors that authenticate a harness, without YAML, in three screens.
+**Overview** shows how a choice resolves (**All teams → Team → Role**) and, per
+harness, the login every agent uses and the logins roles use that hold none,
+with **Log in**. **Edit** sets the **Default for every agent** (the
+TeamDefaults' choice) and the **Exceptions** — the teams and roles that choose
+themselves: the role's own login (`<team>-<role>-<harness>-state`; **Each role
+its own login** on a team), a shared login — the System default (the `default`
+team's `agent` login identity, `default-agent-<harness>-state`) or another login
+identity — or a token with its harness state. **Review** lists, per role, the
+identity it uses now and after. It writes the same fields as above:
 
 ```yaml
 # kind: Team — after setting the team to work-max and "Its own login" on pm
@@ -1098,7 +1098,7 @@ spec:
 
 A role entry that names a method replaces the team's choice for that role
 whole, so **Its own login** is the `manual` method with no identity. Every change
-is previewed against each team it recomposes — with the cross-role warning
+is previewed against each team it recomposes before Review — with the cross-role warning
 when roles would share a login identity — and applied on confirm; running
 cells keep their identity until they restart. A team the user does not touch
 renders exactly as before, and the system teams' picks survive

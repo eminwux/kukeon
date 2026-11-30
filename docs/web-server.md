@@ -1278,85 +1278,67 @@ open; the historical `#/identities?connector=<name>&scope=[…]` and
 ### Assignments tab
 
 The Identities page's second tab, **Assignments** (`#/identities/assignments`),
-maps teams and roles to identities. Its rows are **All teams** (the
-TeamDefaults), then each stored team as a header row with its roles indented
-under it; its columns are the connectors that authenticate a harness
-(`claude`, `codex`). Git and GitHub identities per role are not columns: they
-are set in Edit team › Credentials, and the tab's introduction links the
-[Teams](#teams) page.
+sets which login identity — or token — each team and role authenticates a
+harness with, for the connectors that authenticate one (`claude`, `codex`). It
+has three screens with a step bar, **Overview · Edit · Review**; the screen and
+harness are in the route (`?harness=<connector>&step=edit|review`), and the
+edits are drafts kept in memory only — a reload on Edit or Review opens Edit
+with what is stored. Git and GitHub identities per role are not here: they are
+set in Edit team › Credentials, on the [Teams](#teams) page.
 
-A cell shows the result, not the rule:
+**Overview** starts with **How it works**, a picture of the three levels — **All
+teams → Team → Role**, each used unless the next one sets its own — collapsible
+and remembered in the browser. A role that nothing chooses for keeps
+`<team>-<role>-<harness>-state`. Then one card per harness: the login every
+agent uses (`Agents log in with …`), how many teams and roles choose otherwise,
+and each login identity roles use that holds no login (or is not created yet),
+with the roles using it and **Log in**, which comes back to the tab when the
+login ends. **Change** opens Edit on that harness.
 
-- a **role** row names the login identity the role ends up with and its login
-  state (**Logged in**, **Empty**, or **Not created yet**), with **Log in** /
-  **Log in again** — the identity cell's terminal, as on the Identities tab; a
-  role resolving to a token method shows `<method> · <state>`. The login
-  identity is the resolved choice's `identity`, else the login identity the
-  role's Configs use (`usedBy[].role` of `GET /api/connectors/logins`), else
-  `<team>-<role>-<harness>-state`, the compose rule;
-- a **team** row the rule in words — `same as All teams`, `each role its own`,
-  a login identity's name, the System default, or a method — and how many of
-  its roles are logged in (`0 of 1 logged in`);
-- the **All teams** row its rule (`each role its own` when nothing is set).
+**Edit** has:
 
-Above the grid each column sums up its connector's login identities and how
-many hold a login (`Claude: 16 login identities · 10 logged in`), with
-**Share one login…**, which opens the All teams editor on **A shared login**.
-**Only overrides** keeps the rows that set a choice of their own (with their
-team header), **Not logged in** the role rows whose login identity holds no
-login; the All teams row stays. A role that runs no harness of any column (a
-`script` role) is not a row: its team shows one line,
-`1 role runs no harness here: pipeline`.
+- **Default for every agent** — the All teams choice
+  (`TeamDefaults.spec.defaults.connectors.<name>`): **Each role its own login**,
+  a shared login identity — **Shared** first, the System default leading it by
+  name (`default-agent-claude-state (System default)`, the login identity of the
+  `default` team's `agent` role), then **Other roles' own logins** — or a token
+  method (**Token: `<method>`**), whose harness state (`persistent` or
+  `ephemeral`) is under **Advanced**;
+- **Exceptions** — only the teams and roles that choose themselves, each with
+  the same select (a role's first choice is **Its own login**
+  `<team>-<role>-<harness>-state`, which the shared list does not repeat) and
+  **Remove**, which makes it follow the level above again (with **Undo**).
+  **Add exception** picks a team, optionally one of its roles that runs the
+  harness, and a choice. Every login identity stays selectable: kukeon does not
+  decide which roles may share one;
+- **Who uses what** — collapsed: every role that runs the harness and what it
+  logs in with once the drafts are applied. A role that runs no harness here (a
+  `script` role) is not listed.
 
-**Change** on a cell opens its editor in place; one editor is open at a time.
-It has four choices, which write the same values as the earlier per-cell
-select:
+**Review changes (N roles)** previews every team the drafts recompose
+(`POST /api/teams/preview`) and opens **Review**: the new default in words, a
+**Now → After** row for each role whose identity changes, and what follows —
+running cells keep their login until they restart; a login identity several
+roles would share (the cross-role warning of #1789, naming the roles, those
+already using it included); a login identity that is not logged in, with **Log
+in**. **Show details** reveals the per-team plans. **Apply** writes; **Back**
+returns to Edit with the drafts kept.
 
-- **Same as team `<team>`** on a role row, **Same as All teams** on a team row
-  (each says what that resolves to, in compose's order: role, then team, then
-  the defaults — only for a team that declares no connector choices of its own —
-  else each role its own), **Not set — each role its own** on the All teams
-  row;
-- **Its own login** `<team>-<role>-<harness>-state` on a role row, **Each role
-  its own login** on the others: the login method with no identity;
-- **A shared login**, with a select of the connector's login identities:
-  **Shared** first — the System default leading it by name,
-  `default-agent-claude-state (System default)`, the login identity of the
-  `default` team's `agent` role — then **Other roles' own logins**
-  (`<team>-<role>-<harness>-state` of a stored team). The row's own Volume is
-  not listed: it is **Its own login**. Every other login identity stays
-  selectable: kukeon does not decide which roles may share one;
-- **A token instead of a login**: a token method, with its harness state
-  (`persistent` or `ephemeral`).
-
-A pick is held as one pending change: the cell shows the new value marked
-**Pending**, **Change** on every other cell is disabled until it is applied or
-cancelled, and picking the stored value again drops it. The change's summary,
-the cross-role warning and **Preview** / **Apply** / **Cancel** stay in view at
-the bottom of the window while the grid scrolls; the previews render under the
-grid.
-
-A cell writes the existing fields and nothing new: the All teams row
+The writes are the existing fields and nothing new: the All teams choice
 `TeamDefaults.spec.defaults.connectors.<name>` (`POST /api/team-defaults` with
-`connectors`), a team row `Team.spec.connectors.<name>`, a role row
+`connectors`), a team exception `Team.spec.connectors.<name>`, a role exception
 `Team.spec.roles[].connectors.<name>` (both through the team form). A team that
-inherits the defaults' choices declares them when one of its cells is picked —
-the defaults' entries are copied, so only the picked connector changes — and
-inherits again when its choices match the defaults'; a role pick on a team that
-inherits its roles declares the defaults' roles the same way.
-
-A change is not applied at once. **Preview** composes every team it
-recomposes (`POST /api/teams/preview`): the one team of a team or role row, or
-every team that inherits the defaults' connector choices for the All teams
-row. Pointing a role at a login identity another role already uses shows the
-cross-role warning of #1789, naming the roles. **Apply** stores the change —
-for the All teams row it writes the TeamDefaults and then reapplies each
-inheriting team — and running cells keep their identity until they are
-restarted. Nothing changes until the user picks: a team that sets nothing keeps
-`<team>-<role>-<harness>-state`, and the compose fallback is not changed. The
-system teams `kuke` and `default` are rows like any other; `kuke team init` and
-`--upgrade` recompose their stored declarations, so a pick survives both, and
-`--force` resets it. `kuke team export <team>` prints the choices stored.
+inherits the defaults' choices declares them when it gets an exception — the
+defaults' entries are copied, so only that connector changes — and inherits
+again when its choices match the defaults'; a role exception on a team that
+inherits its roles declares the defaults' roles the same way. Apply writes the
+TeamDefaults first, then saves each team the drafts edit and reapplies each
+other team that inherits the defaults. Nothing changes until the user applies:
+a team that sets nothing keeps `<team>-<role>-<harness>-state`, and the compose
+fallback is not changed. The system teams `kuke` and `default` are teams like
+any other; `kuke team init` and `--upgrade` recompose their stored
+declarations, so a choice survives both, and `--force` resets it.
+`kuke team export <team>` prints the choices stored.
 
 ## Teams
 

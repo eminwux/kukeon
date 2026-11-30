@@ -102,36 +102,10 @@ export function choiceOf(pick, connector, system, state = "") {
   return {};
 }
 
-// cellText words a resolved choice for a cell: the login identity, own per role, or the method.
-export function cellText(resolved, connector, system, realm = "default") {
-  if (!resolved?.found) return "own per role";
-  const pick = pickOf(resolved.choice, connector, system, realm);
-  if (pick === pickOwn) return "own per role";
-  if (pick === pickSystem) return "System default";
-  if (pick.startsWith(pickIdentity)) return pick.slice(pickIdentity.length).split("@")[0];
-  const state = resolved.choice.state ? ` · ${resolved.choice.state}` : "";
-  return `${pick.slice(pickMethod.length)}${state}`;
-}
-
 // roleRuns reports whether a role runs a connector's harness: its pinned harness, else any of the team's.
 export function roleRuns(role, teamHarnesses, connector) {
   const harness = text(connector?.harness);
   return text(role?.harness) ? text(role.harness) === harness : list(teamHarnesses).some(item => text(item?.name ?? item) === harness);
-}
-
-// gridRows builds the rows: All teams, then each team and its roles. defaults is the TeamDefaults'
-// connector choices; teams are GET /api/teams/<name> views (with view and form).
-export function gridRows(defaults, teams) {
-  const rows = [{ key: "defaults", kind: "defaults", label: "All teams (defaults)" }];
-  for (const team of list(teams)) {
-    const name = text(team?.summary?.name);
-    if (!name || !team.form) continue;
-    rows.push({ key: `team:${name}`, kind: "team", team: name, label: name, system: !!team.summary.system });
-    for (const role of list(team.view?.roles?.items)) {
-      rows.push({ key: `role:${name}/${role.name}`, kind: "role", team: name, role: text(role.name), label: text(role.name), harness: text(role.harness) });
-    }
-  }
-  return rows;
 }
 
 // formRoleChoice is a role's item for a connector in the team form, as the server sends it.
@@ -250,32 +224,6 @@ export function ownLoginNames(teams, connector) {
   return list(teams).flatMap(team => list(team?.view?.roles?.items).map(role => ownVolumeName(team?.summary?.name, role?.name, connector))).filter(Boolean);
 }
 
-// roleLogin is the login identity a role row resolves to (#1812), or undefined when it resolves to a
-// token method: the resolved choice's identity; else the login identity the role's Configs use (usedBy[].role
-// is `<team>/<role>` in GET /api/connectors/logins); else the Volume `<team>-<role>-<harness>-state`. found
-// says whether GET /api/connectors/logins lists it; own whether it is the role's own login.
-export function roleLogin({ logins, connector, team, role, resolved, realm = "default" }) {
-  const choice = normalChoice(resolved?.choice);
-  if (!keepsLoginMethod(connector, choice.method)) return undefined;
-  const items = loginIdentitiesFor(logins, connector?.name);
-  if (choice.identity) {
-    const ref = parseNotation(choice.identity, realm);
-    const item = items.find(entry => refKey(entry.volume) === refKey(ref));
-    return item ? { ...item, name: item.volume.name, found: true, own: false } : { name: ref?.name ?? choice.identity, volume: ref, state: "", exists: false, found: false, own: false };
-  }
-  const name = ownVolumeName(team, role, connector);
-  const used = items.find(item => item.usedBy.some(user => user?.role === `${team}/${role}`)) ?? items.find(item => item.volume.name === name);
-  return used ? { ...used, name: used.volume.name, found: true, own: used.volume.name === name } : { name, state: "", exists: false, found: false, own: true };
-}
-// roleLoggedIn reports whether a role's login identity holds a login.
-export function roleLoggedIn(login) { return login?.state === loginLoggedIn; }
-
-// loginSummary counts a connector's login identities and how many hold a login, for the column summary.
-export function loginSummary(logins, connector) {
-  const items = loginIdentitiesFor(logins, connector?.name);
-  return { total: items.length, loggedIn: items.filter(item => item.state === loginLoggedIn).length };
-}
-
 // ruleText words a cell's own value — the rule it sets — for a team or All teams row (#1812): the level
 // above, each role its own, the System default, a login identity's name, or a token method.
 export function ruleText(pick, choice, connector, system, kind) {
@@ -287,50 +235,140 @@ export function ruleText(pick, choice, connector, system, kind) {
   return `${pick.slice(pickMethod.length)}${value.state ? ` · ${value.state}` : ""}`;
 }
 
-// runsAny reports whether a role runs the harness of any of the columns; foldedRoles are a team's roles that
-// run none, shown as one line under the team instead of a row of dashes.
-export function runsAny(role, teamHarnesses, connectors) { return list(connectors).some(connector => roleRuns(role, teamHarnesses, connector)); }
-export function foldedRoles(team, connectors) {
-  return list(team?.view?.roles?.items).filter(role => !runsAny(role, team?.view?.harnesses?.items, connectors)).map(role => text(role.name)).filter(Boolean);
+// The Assignments screens (Overview · Edit · Review): one harness connector at a time. A draft is the
+// Edit screen's pending choices for one connector — defaults, the All teams choice, and rows, the team
+// (`team:<team>`) and role (`role:<team>/<role>`) exceptions — each { pick, choice }, choice undefined for
+// pickInherit (the row follows the level above again). Nothing is written until Review applies it.
+
+// applyDrafts is what a draft writes: the TeamDefaults' connector map after it, whether it changed, and
+// the form of each team the draft edits (forms: team name → form). A team exception is computed against
+// the new defaults, so a team that inherits them keeps inheriting when it picks the same thing.
+export function applyDrafts({ defaults, teams, connector, drafts, inheritedRoles }) {
+  const name = connector?.name;
+  const defaultsChanged = !!drafts?.defaults;
+  const next = defaultsChanged ? nextDefaults(defaults, name, drafts.defaults.choice) : { ...record(defaults) };
+  const forms = new Map();
+  const keys = Object.keys(record(drafts?.rows)).sort((a, b) => (a.startsWith("team:") ? 0 : 1) - (b.startsWith("team:") ? 0 : 1));
+  for (const key of keys) {
+    const draft = drafts.rows[key];
+    const path = key.slice(key.indexOf(":") + 1);
+    const [teamName, roleName] = path.split("/");
+    const team = list(teams).find(item => text(item?.summary?.name) === teamName);
+    if (!team?.form) continue;
+    const form = forms.get(teamName) ?? team.form;
+    forms.set(teamName, key.startsWith("team:") ? withTeamChoice(form, name, draft.choice, next) : withRoleChoice(form, roleName, name, draft.choice, inheritedRoles));
+  }
+  return { defaults: next, defaultsChanged, forms };
 }
 
-// keepRows applies the grid's filters (#1812). flags maps a row key to { own, empty }: whether the row
-// sets a choice of its own in any column, and — for a role row — whether a login identity it resolves to
-// holds no login. Only overrides keeps the rows with a choice of their own; Not logged in keeps the role
-// rows whose login identity is empty. A team header stays with any role row kept, and the All teams row
-// always stays: Share one login opens its editor.
-export function keepRows(rows, flags, { overrides = false, notLoggedIn = false } = {}) {
-  if (!overrides && !notLoggedIn) return list(rows);
-  const flag = row => record(record(flags)[row.key]);
-  const keepRole = row => (!overrides || !!flag(row).own) && (!notLoggedIn || !!flag(row).empty);
-  const keptRoles = new Set(list(rows).filter(row => row.kind === "role" && keepRole(row)).map(row => row.team));
-  return list(rows).filter(row => row.kind === "defaults" || (row.kind === "role" ? keepRole(row) : keptRoles.has(row.team) || (overrides && !notLoggedIn && !!flag(row).own)));
+// teamsAfter are the teams with the forms a draft writes.
+export function teamsAfter(teams, forms) {
+  return list(teams).map(team => forms?.has?.(text(team?.summary?.name)) ? { ...team, form: forms.get(team.summary.name) } : team);
 }
 
-// affectedRoles are the roles, `<team>/<role>`, a change hands a connector choice to: the role of a role
-// row; the team's roles that run the harness and choose nothing themselves for a team row; those of every
-// team inheriting the defaults' choices for the All teams row.
-export function affectedRoles(teams, row, connector) {
+// targetOf is what a role resolves to, in words the screens show: a login identity — named, with its
+// state and Volume when GET /api/connectors/logins lists it — or a token method.
+export function targetOf(resolved, connector, team, role, logins, realm = "default") {
+  const choice = normalChoice(resolved?.choice);
+  if (!keepsLoginMethod(connector, choice.method)) {
+    return { kind: "token", name: `token ${choice.method ?? ""}${choice.state ? ` · ${choice.state}` : ""}`.trim(), state: "" };
+  }
+  const items = loginIdentitiesFor(logins, connector?.name);
+  const ref = choice.identity ? parseNotation(choice.identity, realm) : undefined;
+  const name = ref?.name ?? ownVolumeName(team, role, connector);
+  const item = ref ? items.find(entry => refKey(entry.volume) === refKey(ref)) : items.find(entry => entry.volume.name === name);
+  return { kind: "login", name, own: !ref, state: item?.state ?? "", found: !!item, volume: item?.volume, method: item?.method ?? "", session: item?.session };
+}
+
+// roleTargets are the roles that run a connector's harness, each with what it resolves to.
+export function roleTargets({ defaults, teams, connector, logins, system }) {
   const out = [];
   for (const team of list(teams)) {
-    const name = text(team?.summary?.name);
-    if (!name || (row.kind !== "defaults" && name !== row.team)) continue;
-    if (row.kind === "defaults" && !team.form?.connectors?.inherit) continue;
+    const teamName = text(team?.summary?.name);
+    if (!teamName || !team.form) continue;
     for (const role of list(team.view?.roles?.items)) {
-      if (row.kind === "role" && role.name !== row.role) continue;
       if (!roleRuns(role, team.view?.harnesses?.items, connector)) continue;
-      if (row.kind !== "role" && formRoleChoice(team.form, role.name, connector.name)?.set) continue;
-      out.push(`${name}/${role.name}`);
+      const row = { key: `role:${teamName}/${role.name}`, kind: "role", team: teamName, role: text(role.name), label: text(role.name) };
+      const state = cellState({ row, connector, defaults, team, system });
+      out.push({ key: row.key, team: teamName, role: row.role, target: targetOf(state.resolved, connector, teamName, row.role, logins) });
     }
   }
   return out;
 }
 
-// sharedRoles are the roles that would keep their harness state in one login identity after a change:
-// the roles already using it (GET /api/connectors/logins) and the ones the change points at it.
-export function sharedRoles(logins, notation, affected) {
-  const ref = parseNotation(notation);
-  if (!ref) return [];
-  const login = list(logins).find(item => refKey(item?.volume) === refKey(ref));
-  return [...new Set([...list(login?.usedBy).map(user => text(user?.role)), ...list(affected)].filter(Boolean))].sort();
+// exceptionsOf are the teams and roles that choose for a connector themselves, instead of following the
+// level above: their row key, what they set (pick, choice) and that rule in words.
+export function exceptionsOf({ defaults, teams, connector, system }) {
+  const out = [];
+  for (const team of list(teams)) {
+    const teamName = text(team?.summary?.name);
+    if (!teamName || !team.form) continue;
+    const teamRow = { key: `team:${teamName}`, kind: "team", team: teamName, label: teamName };
+    const own = cellState({ row: teamRow, connector, defaults, team, system });
+    if (own.own) out.push({ key: teamRow.key, kind: "team", team: teamName, role: "", pick: own.pick, choice: own.own, text: ruleText(own.pick, own.own, connector, system, "team") });
+    for (const role of list(team.view?.roles?.items)) {
+      if (!roleRuns(role, team.view?.harnesses?.items, connector)) continue;
+      const row = { key: `role:${teamName}/${role.name}`, kind: "role", team: teamName, role: text(role.name), label: text(role.name) };
+      const state = cellState({ row, connector, defaults, team, system });
+      if (state.own) out.push({ key: row.key, kind: "role", team: teamName, role: row.role, pick: state.pick, choice: state.own, text: ruleText(state.pick, state.own, connector, system, "role") });
+    }
+  }
+  return out;
+}
+
+// defaultOf is the All teams choice of a connector: its pick and that rule in words.
+export function defaultOf({ defaults, connector, system }) {
+  const own = record(defaults)[connector?.name];
+  const pick = own ? pickOf(own, connector, system) : pickInherit;
+  return { pick, choice: own ? normalChoice(own) : undefined, text: own ? ruleText(pick, own, connector, system, "defaults") : "each role its own login" };
+}
+
+// harnessSummary is the Overview card of a connector: the default every agent uses, how many teams and
+// roles choose otherwise, and the problems — login identities roles use that hold no login, each with the
+// roles using it.
+export function harnessSummary({ defaults, teams, connector, logins, system }) {
+  const byName = new Map();
+  for (const item of roleTargets({ defaults, teams, connector, logins, system })) {
+    if (item.target.kind !== "login" || item.target.state === loginLoggedIn) continue;
+    const entry = byName.get(item.target.name) ?? { name: item.target.name, state: item.target.state, found: item.target.found, volume: item.target.volume, method: item.target.method, session: item.target.session, roles: [] };
+    entry.roles.push(`${item.team}/${item.role}`);
+    byName.set(item.target.name, entry);
+  }
+  return { default: defaultOf({ defaults, connector, system }), exceptions: exceptionsOf({ defaults, teams, connector, system }).length, problems: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+// draftChanges are the roles whose identity a draft changes, before → after, for Review.
+export function draftChanges(before, after) {
+  const was = new Map(list(before).map(item => [item.key, item]));
+  return list(after).filter(item => was.get(item.key)?.target.name !== item.target.name)
+    .map(item => ({ key: item.key, team: item.team, role: item.role, from: was.get(item.key)?.target, to: item.target }));
+}
+
+// sharedAfter are the login identities several roles would use after a draft, among those it changes:
+// the roles of the stored teams that resolve to one, and the other roles already using it (usedBy in GET
+// /api/connectors/logins, which names roles no team lists, such as kuke/majordomo).
+export function sharedAfter(after, changes, logins) {
+  const changed = new Map(list(changes).filter(item => item.to?.kind === "login").map(item => [item.to.name, item.to]));
+  const listed = new Set(list(after).map(item => `${item.team}/${item.role}`));
+  const out = [];
+  for (const [name, target] of changed) {
+    const roles = new Set(list(after).filter(item => item.target.kind === "login" && item.target.name === name).map(item => `${item.team}/${item.role}`));
+    const login = target.volume ? list(logins).find(item => refKey(item?.volume) === refKey(target.volume)) : undefined;
+    for (const user of list(login?.usedBy)) if (text(user?.role) && !listed.has(text(user.role))) roles.add(text(user.role));
+    if (roles.size > 1) out.push({ name, roles: [...roles].sort() });
+  }
+  return out;
+}
+
+// choiceOptions are the choices of one select of the Edit screen, for the All teams default, a team or
+// a role: following the level above or each role its own, the login identities (the System default
+// first), and the token methods. Each is { value: a pick, label, group }.
+export function choiceOptions(logins, connector, system, { kind, team = "", role = "", ownNames = [] } = {}) {
+  const own = kind === "role" ? ownVolumeName(team, role, connector) : "";
+  const first = kind === "defaults" ? [{ value: pickInherit, label: "Each role its own login", group: "" }]
+    : kind === "team" ? [{ value: pickOwn, label: "Each role its own login", group: "" }]
+      : [{ value: pickOwn, label: `Its own login (${own})`, group: "" }];
+  const identities = loginMethods(connector).length ? pickerGroups(logins, connector, system, { ownNames, exclude: own }).flatMap(group => group.items.map(item => ({ value: item.value, label: `${item.label}${item.state ? ` — ${item.state}` : ""}`, group: group.label }))) : [];
+  const tokens = list(connector?.methods).filter(method => !keepsLoginMethod(connector, method?.name)).map(method => ({ value: `${pickMethod}${method.name}`, label: `Token: ${method.name}`, group: "Tokens" }));
+  return [...(loginMethods(connector).length ? first : []), ...identities, ...tokens];
 }
