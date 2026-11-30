@@ -191,6 +191,58 @@ func TestRemoveCell_LegacyDirs(t *testing.T) {
 	}
 }
 
+// TestRecreateThenDeleteCell_LegacyDirs pins that recreating a cell created
+// before issue #1851 removes its old containers' files. The recreate replaces
+// the CellName that says where they are, so a later delete can't find them.
+// The files of a container that could not be deleted stay.
+func TestRecreateThenDeleteCell_LegacyDirs(t *testing.T) {
+	const twoID = "sp_st_elsewhere_two"
+	for name, deleteErr := range map[string]error{
+		"old containers deleted":        nil,
+		"an old container stays behind": os.ErrPermission,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := startableClient()
+			fake.deleteContainerFn = func(_, id string, _ ctr.ContainerDeleteOptions) error {
+				if id == twoID {
+					return deleteErr
+				}
+				return nil
+			}
+			r := newRecreateCellTestExec(t, fake)
+			seedDeleteCellRealm(t, r, strayRealm)
+			seedRecreateCellSpace(t, r, strayRealm, straySpace)
+			legacy := mismatchedCell()
+			legacy.Spec.Containers[0].ContainerdID = "sp_st_app1-id_root"
+			legacy.Spec.Containers[1].CellName = "app1-id"
+			legacy.Spec.Containers[1].ContainerdID = "sp_st_app1-id_one"
+			legacy.Spec.Containers[2].ContainerdID = twoID
+			if err := r.UpdateCellMetadata(legacy); err != nil {
+				t.Fatal(err)
+			}
+			writeStrayLog(t, r, "app1-id", "one")
+			two := writeStrayLog(t, r, "elsewhere", "two")
+			shared := writeStrayLog(t, r, "elsewhere", "of-another-cell")
+
+			recreated, err := r.RecreateCell(mismatchedCell())
+			if err != nil {
+				t.Fatalf("RecreateCell: %v", err)
+			}
+			assertPresence(t, strayDir(r, "app1-id"), false)
+			assertPresence(t, two, deleteErr != nil)
+			assertPresence(t, shared, true)
+
+			if err = r.DeleteCell(recreated); err != nil {
+				t.Fatalf("DeleteCell: %v", err)
+			}
+			assertPresence(t, strayDir(r, "app1"), false)
+			assertPresence(t, strayDir(r, "app1-id"), false)
+			assertPresence(t, two, deleteErr != nil)
+			assertPresence(t, shared, true)
+		})
+	}
+}
+
 // TestContainerCellName pins that an existing container keeps the CellName its
 // files are under, and a new one uses the cell's name.
 func TestContainerCellName(t *testing.T) {

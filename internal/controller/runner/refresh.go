@@ -732,14 +732,19 @@ func (r *Exec) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcom
 	// metadata is gone. The post-reboot heal (#855) is unaffected: on a
 	// genuine reboot the metadata survives, so GetCell succeeds here.
 	//
-	// The state the guards below act on comes from the same read: a stop,
-	// start or create that held the lock may have changed it since the list.
-	// A stale Ready would let this tick auto-delete a `--rm` cell the
-	// operator just stopped (#1371).
+	// The rest of the tick acts on the cell from that same read, spec and
+	// status together: a stop, start, create or update that held the lock may
+	// have changed either since the list. A stale Ready would let this tick
+	// auto-delete a `--rm` cell the operator just stopped (#1371). A stale
+	// spec beside a fresh Ready would let it restart a container the listed
+	// spec has no ContainerdID for, and use up a retry. Only the listed
+	// container statuses are kept, as what changes are detected against:
+	// GetCell returns live ones.
+	listedContainers := cell.Status.Containers
 	current, getErr := r.GetCell(cell)
 	switch {
 	case getErr == nil:
-		adoptPersistedState(&cell.Status, current.Status)
+		cell = current
 	case errors.Is(getErr, errdefs.ErrCellNotFound):
 		r.logger.DebugContext(r.ctx, "reconcile: cell metadata gone, skipping",
 			"cell", cell.Metadata.Name,
@@ -753,6 +758,7 @@ func (r *Exec) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcom
 	}
 
 	originalStatus := cell.Status
+	originalStatus.Containers = listedContainers
 
 	// Sticky terminal states are preserved instead of re-derived
 	// (cellStateIsSticky): CellStateFailed (a kukeon bring-up fault, #407) and
@@ -1203,10 +1209,10 @@ func cellStateIsSticky(s intmodel.CellState) bool {
 		s == intmodel.CellStateError
 }
 
-// adoptPersistedState copies the fields the reconcile and refresh guards
-// decide on from current, the status read under the cell's lock, onto status,
-// which the caller listed before it waited for that lock. The container
-// statuses stay as listed: they are what changes are detected against.
+// adoptPersistedState copies the fields RefreshCell's guards decide on from
+// current, the status read under the cell's lock, onto status, which the
+// caller listed before it waited for that lock. The container statuses stay
+// as listed: they are what changes are detected against.
 func adoptPersistedState(status *intmodel.CellStatus, current intmodel.CellStatus) {
 	status.State = current.State
 	status.Reason = current.Reason

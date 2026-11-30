@@ -90,10 +90,13 @@ func (r *Exec) RecreateCell(desired intmodel.Cell) (_ intmodel.Cell, retErr erro
 		return intmodel.Cell{}, fmt.Errorf("failed to get realm: %w", err)
 	}
 
-	// Delete all containers in the cell
+	// Delete all containers in the cell. deleted collects the ones that are
+	// gone; one that could not be deleted may still use its files.
+	deleted := make([]intmodel.ContainerSpec, 0, len(existing.Spec.Containers))
 	for _, containerSpec := range existing.Spec.Containers {
 		containerID := containerSpec.ContainerdID
 		if containerID == "" {
+			deleted = append(deleted, containerSpec)
 			continue
 		}
 
@@ -119,7 +122,9 @@ func (r *Exec) RecreateCell(desired intmodel.Cell) (_ intmodel.Cell, retErr erro
 				"container", containerID,
 				"error", err,
 			)
+			continue
 		}
+		deleted = append(deleted, containerSpec)
 	}
 
 	// Delete root container
@@ -200,6 +205,17 @@ func (r *Exec) RecreateCell(desired intmodel.Cell) (_ intmodel.Cell, retErr erro
 	_, err = r.createCellContainers(&desired)
 	if err != nil {
 		return intmodel.Cell{}, fmt.Errorf("failed to recreate cell containers: %w", err)
+	}
+
+	// The new containers keep their files in the cell's own directory. Remove
+	// what the old ones kept elsewhere (issue #1851) before the write below
+	// replaces their CellName, the only record of where that is. A failure
+	// doesn't stop the recreate: deleting the stack removes what is left.
+	old := existing
+	old.Spec.Containers = deleted
+	if strayErr := r.removeStrayCellDirs(old); strayErr != nil {
+		r.logger.WarnContext(r.ctx, "failed to remove the old containers' files, continuing",
+			"cell", existing.Metadata.Name, "error", strayErr)
 	}
 
 	// Persist the recreated container records (new root spec + freshly assigned
