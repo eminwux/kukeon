@@ -4,7 +4,7 @@
 
 The UI has two views that share one top bar (#1635). **Workbench** is for the
 day-to-day job, working in cell terminals: the terminal grid, the cell screen,
-a cell's container pages and New Cell. **Manage** is for the occasional job,
+a cell's container pages, New and New Cell. **Manage** is for the occasional job,
 configuring resources: the Overview and every resource and administration page.
 The view is a function of the URL (`viewOf(route)`), never stored; the top
 bar's **Workbench | Manage** switch is two links, to the grid (`#/`) and to the
@@ -28,8 +28,17 @@ group, with controls to reveal more. On narrow screens it opens from the menu
 button and closes after selection.
 
 The cell terminal (`#/workspace/<realm>/<space>/<stack>/<cell>`) shows the selected cell's terminal first, followed by status,
-overview, references, and containers. The toolbar's **New Cell** opens a global workflow with
-Config-based and manual specification creation. Both create, start and attach
+overview, references, and containers. The toolbar's **New** (`#/new`), in both
+views, is the one entry point for running cells (#1854). It offers **Standalone
+agent**, **Team agent** and **Shell** (`#/new/<option>`), each a short sequence
+of steps that ends in a created, started and attached cell; stepping back keeps
+the answers. Default names have no spaces and take the lowest unused number
+(`claude-1`, `debian-1`). kukeond pulls images inside the create request, so
+Shell reads the new cell meanwhile and shows its starting screen. The common
+images are one module (`new-entry.mjs`), which an image catalog can replace.
+The full forms, From Config and Manual (`#/new-cell`), are the advanced pages
+behind **More options** and **Full specification**, and behind **Create Cell
+from this Config**. Both create, start and attach
 in one click, with an optional preview in its own panel; creating stopped or
 without a terminal are opt-outs. Terminal sessions belong to the app
 shell: switching cells, container tabs or views keeps inactive attachments mounted,
@@ -180,10 +189,12 @@ is not complete yet.
 ### Routes
 
 A create page is `#/new-<kind>`, as `#/new-cell`, `#/new-config`, `#/new-secret`
-and `#/new-team` already are. `#/<kind>/new` is not used where an entity's page
+and `#/new-team` already are. `#/new` is the chooser for running cells, with its
+paths at `#/new/<option>`. `#/<kind>/new` is not used where an entity's page
 is `#/<kind>/<name>` (Teams, Sources), because it would make an entity named
 `new` unreachable; `routes.ts` already records this for `#/new-team`.
-`#/identities/new` and `#/agents/new` exist and keep working.
+`#/identities/new` and `#/agents/new` exist and keep working; `#/agents/new`
+opens the Standalone agent path.
 
 ### Entity table
 
@@ -194,7 +205,7 @@ completes a row replaces its link with "—".
 
 | Entity               | Create                                                                 | Read                     | Update                                                                               | Delete                                           | List                                | Built by                                                |
 | -------------------- | ---------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------- | ------------------------------------------------------- |
-| Cells                | Top-bar **New** (`#/new`): Standalone agent, Team agent, Shell         | Cell page                | Not available: cells cannot be edited. The display name can be renamed.              | Row, bulk, page                                  | Search, filters, bulk, **New cell** | [step 2](https://github.com/eminwux/kukeon/issues/1854) |
+| Cells                | Top-bar **New** (`#/new`): Standalone agent, Team agent, Shell         | Cell page                | Not available: cells cannot be edited. The display name can be renamed.              | Row, bulk, page                                  | Search, filters, bulk, **New cell** | —                                                       |
 | Realms               | **New realm** (`#/new-realm`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
 | Spaces               | **New space** (`#/new-space`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
 | Stacks               | **New stack** (`#/new-stack`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |

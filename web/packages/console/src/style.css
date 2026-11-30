@@ -1027,8 +1027,11 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .rename-form input { min-width: 0; width: min(22em, 100%); }
 .rename-form .error { flex-basis: 100%; margin: 0; }
 .template-badge { white-space: nowrap; }
-.new-agent { display: grid; gap: 16px; max-width: 720px; }
-.new-agent > .description { margin: 0; }
+/* The New page (#1854): the chooser's cards and the steps of a path. */
+.new-options, .new-path { max-width: 720px; }
+.agent-card.new-option { grid-template-columns: minmax(0, 1fr); align-content: start; color: inherit; text-decoration: none; }
+.agent-card.new-option:hover { border-color: var(--accent); }
+.new-path .description { margin: 0; }
 .agent-harnesses { margin: 0; padding: 0; border: 0; min-width: 0; }
 .agent-harnesses legend { margin-bottom: 8px; font-weight: 600; }
 .agent-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
@@ -1038,9 +1041,9 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .agent-card .badge { justify-self: start; }
 .agent-card.is-selected { border-color: var(--accent); background: var(--selected); }
 .agent-card.is-missing { cursor: default; opacity: .7; }
-.new-agent-form { display: grid; gap: 12px; }
-.new-agent-form > label { display: grid; gap: 4px; max-width: 26em; font-weight: 600; }
-.new-agent-form input { font-weight: 400; }
+.new-path-form { display: grid; gap: 12px; }
+.new-path-form > label { display: grid; gap: 4px; max-width: 32em; font-weight: 600; }
+.new-path-form > label :is(input, select, small) { font-weight: 400; }
 .new-agent-missing { padding: 40px 24px; }
 /* First-run onboarding (#1694): the Initialize prompt, the Get started card and the login prompts. */
 .initialize-prompt { display: grid; justify-items: start; gap: 8px; }

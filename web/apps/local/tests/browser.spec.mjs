@@ -490,7 +490,7 @@ test("the Workbench grid is home and the Overview keeps resource summaries and t
   await expect(page.locator(".resources-nav")).toHaveCount(0);
   // The toolbar no longer repeats the breadcrumb root, which leads to the Overview on Manage pages.
   await expect(page.locator(".toolbar-actions").getByRole("link", { name: "Overview" })).toHaveCount(0);
-  await expect(page.locator(".toolbar-actions").getByRole("link", { name: "New Cell", exact: true })).toBeVisible();
+  await expect(page.locator(".toolbar-actions").getByRole("link", { name: "New", exact: true })).toBeVisible();
   await expect(page.locator(".breadcrumbs").getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("href", "#/resources");
   await expect(page.locator(".summary-card").filter({ hasText: "Cells" }).getByRole("list", { name: "Cell states" })).toContainText("Running");
   const attention = page.getByRole("region", { name: "Cells needing attention" });
@@ -793,6 +793,8 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   // Every overview field shown before is still there.
   // …and the IP address row (#1630), from the same network read as the Network section.
   await expect(details.locator(".resource-overview dt")).toHaveText(["Config", "IP address", "Labels", "Name", "Kind", "Scope", "API version"]);
+  // A kind that cannot be edited says so on its page (the CRUDL guideline).
+  await expect(details.locator(".resource-overview")).toContainText("Cells cannot be edited here.");
   await expect(details.locator(".resource-overview dt:text-is('IP address') + dd")).toHaveText("10.88.1.5 · root container root");
 
   // Each summary is keyboard-operable: Enter opens Network, Space opens Cgroup.
@@ -878,7 +880,7 @@ test("cell sidebar uses full scope for duplicate names and switching reuses inve
   await expect(page.getByRole("heading", { name: "Containers" })).toBeVisible();
   await expect(page.locator("#cell-terminal")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "+ New Cell" })).toHaveCount(0);
-  await expect(page.locator(".toolbar").getByRole("link", { name: "New Cell", exact: true })).toHaveAttribute("href", "#/new-cell");
+  await expect(page.locator(".toolbar").getByRole("link", { name: "New", exact: true })).toHaveAttribute("href", "#/new");
   await cells.getByRole("link", { name: "Open prod / shared / services / api" }).click();
   await expect(page).toHaveURL(/#\/workspace\/prod\/shared\/services\/api$/);
   await expect(cells.getByRole("link", { name: "Open prod / shared / services / api" })).toHaveAttribute("aria-current", "page");
@@ -1024,7 +1026,9 @@ test("the inventory refreshes at the Profile's interval, 10 s by default", async
 });
 
 test("the unread check and the grid thumbnails poll at their own Profile intervals, 2 s and 5 s by default", async ({ page }) => {
-  await page.clock.install();
+  // Frozen before the page loads: on a running clock a slow load counts toward the first 5 s interval.
+  await page.clock.install({ time: new Date("2026-11-26T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-26T12:00:01Z"));
   let screenReads = 0;
   await mock(page, path => { if (path.endsWith("/screenshot")) { screenReads++; return screen("$ "); } });
   const activity = await mockActivity(page, { "dev/shared/services/api": counters(1), "prod/shared/services/api": counters(1) });
@@ -1062,21 +1066,22 @@ test("initial inventory failure is distinct from an empty inventory", async ({ p
   await expect(page.getByLabel("Daemon connection").getByRole("status")).toHaveText("Unavailable");
 });
 
-test("empty inventory keeps the toolbar New Cell entry point without inventing cells", async ({ page }) => {
+test("empty inventory keeps the toolbar New entry point without inventing cells", async ({ page }) => {
   await mockCatalog(page);
   await page.unroute("**/api/realms**");
   await page.route("**/api/realms**", route => route.fulfill({ json: [] }));
   await page.goto(server.url);
   await expect(page.getByRole("region", { name: "All cells" })).toContainText("No cells found");
   await expect(page.locator(".page-heading h1")).toHaveText("Workbench");
-  // The grid's empty state offers New Cell too (#1635).
+  // The grid's empty state offers New too (#1635, #1854).
   const grid = page.getByRole("region", { name: "Cell terminals" });
   await expect(grid.getByRole("heading", { name: "No active cells" })).toBeVisible();
-  await expect(grid.getByRole("link", { name: "New Cell", exact: true })).toHaveAttribute("href", "#/new-cell");
+  await expect(grid.locator(".empty-state-actions").getByRole("link")).toHaveText(["New"]);
+  await expect(grid.getByRole("link", { name: "New", exact: true })).toHaveAttribute("href", "#/new");
   await expect(grid.locator(".cell-tile")).toHaveCount(0);
-  await page.locator(".toolbar").getByRole("link", { name: "New Cell", exact: true }).click();
-  await expect(page).toHaveURL(/#\/new-cell$/);
-  await expect(page.locator(".page-heading h1")).toHaveText("New Cell");
+  await page.locator(".toolbar").getByRole("link", { name: "New", exact: true }).click();
+  await expect(page).toHaveURL(/#\/new$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("New");
 });
 
 for (const type of ["Realms", "Spaces", "Stacks", "Cells"]) {
@@ -1480,7 +1485,7 @@ test("mobile cell navigation closes after selection and the Workbench fits the s
   await mock(page);
   await page.goto(server.url);
   await expect(page.locator(".page-heading h1")).toHaveText("Workbench");
-  await expect(page.locator(".toolbar").getByRole("link", { name: "New Cell", exact: true })).toBeVisible();
+  await expect(page.locator(".toolbar").getByRole("link", { name: "New", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toHaveCount(0);
   await expect(page.getByRole("separator", { name: "Resize sidebar" })).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
@@ -2894,7 +2899,9 @@ test("deleting a config confirms the full scope and known Cells, shows refusals 
 });
 
 test("lifecycle toasts update in place, auto-dismiss after a hover pause, and errors persist until dismissed", async ({ page }) => {
-  await page.clock.install();
+  // Frozen before the page loads: on a running clock slow steps count toward the toast's 5 s.
+  await page.clock.install({ time: new Date("2026-11-26T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-26T12:00:01Z"));
   const posts = [];
   let release = () => {};
   let fail = false;
@@ -6893,7 +6900,7 @@ const finding = signature => ({ signature, classification: "kukeon", severity: "
 test("each route family shows its view's sidebar and side of the switch", async ({ page }) => {
   await mock(page, path => path.endsWith("/containers") ? { json: [{ id: "shell", attachable: true }] } : undefined);
   await mockCatalog(page);
-  const workbench = ["#/", "#/workspace/dev/shared/services/api", "#/new-cell", "#/resource/dev/shared/services/api", "#/resource/dev/shared/services/api?document=1", "#/resource/dev/shared/services/api/web"];
+  const workbench = ["#/", "#/workspace/dev/shared/services/api", "#/new", "#/new/shell", "#/agents/new", "#/new-cell", "#/resource/dev/shared/services/api", "#/resource/dev/shared/services/api?document=1", "#/resource/dev/shared/services/api/web"];
   const manage = ["#/resources", "#/realms", "#/cells", "#/resource/dev", "#/resource/dev/shared/services", "#/configs", "#/new-config", "#/secrets", "#/identities", "#/identities/assignments", "#/daemon/connectors", "#/teams", "#/new-team", "#/sources", "#/images", "#/daemon", "#/daemon/logs", "#/health", "#/daemon/health"];
   // The settings routes; each one shows Profile, the only section (#1745).
   const settings = ["#/settings", "#/settings/profile", "#/settings/nothing"];
@@ -6917,8 +6924,8 @@ test("each route family shows its view's sidebar and side of the switch", async 
     }
     // No page renders a horizontal navigation row.
     await expect(page.locator(".resources-nav, .nav-more"), hash).toHaveCount(0);
-    // New Cell, Majordomo, refresh and the user menu stay in the top bar.
-    for (const name of [/^New Cell$/, /majordomo panel/, /^Refresh$/, /^User menu/]) await expect(page.locator(".toolbar").getByRole(name.source.includes("New Cell") ? "link" : "button", { name }), `${hash} ${name}`).toHaveCount(1);
+    // New, Majordomo, refresh and the user menu stay in the top bar.
+    for (const name of [/^New$/, /majordomo panel/, /^Refresh$/, /^User menu/]) await expect(page.locator(".toolbar").getByRole(name.source === "^New$" ? "link" : "button", { name }), `${hash} ${name}`).toHaveCount(1);
   }
   // The switch links home and to the Overview, and the breadcrumb root follows the view.
   await expect(page.locator(".view-switch").getByRole("link", { name: "Workbench" })).toHaveAttribute("href", "#/");
@@ -7856,8 +7863,8 @@ test("at 390×844 the switch shows named icons, the grid is one column and nothi
   const lefts = await grid(page).locator(".cell-tile").evaluateAll(tiles => [...new Set(tiles.map(el => Math.round(el.getBoundingClientRect().left)))]);
   expect(lefts).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  // The toolbar wraps without overlapping: the switch, New Cell and the refresh button do not intersect.
-  const boxes = await Promise.all([page.locator(".view-switch"), page.locator(".toolbar").getByRole("link", { name: "New Cell", exact: true }), page.locator(".toolbar").getByRole("button", { name: "Refresh" })].map(locator => locator.boundingBox()));
+  // The toolbar wraps without overlapping: the switch, New and the refresh button do not intersect.
+  const boxes = await Promise.all([page.locator(".view-switch"), page.locator(".toolbar").getByRole("link", { name: "New", exact: true }), page.locator(".toolbar").getByRole("button", { name: "Refresh" })].map(locator => locator.boundingBox()));
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const [a, b] = [boxes[i], boxes[j]];
     expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
@@ -8609,14 +8616,16 @@ test("New agent creates a named Codex agent, opens its terminal and shows its di
   const world = agentWorld();
   await world.install(page);
   await page.goto(server.url);
-  // Linked from the Workbench heading and its empty state.
-  await expect(grid(page).getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/agents/new");
-  await page.locator(".page-heading").getByRole("link", { name: "New agent" }).click();
-  await expect(page).toHaveURL(/#\/agents\/new$/);
-  await expect(page.locator(".page-heading h1")).toHaveText("New agent");
-  const form = page.getByRole("region", { name: "New agent" });
+  // The Workbench heading has no button of its own any more (#1854).
+  await expect(page.locator(".page-heading").getByRole("link")).toHaveCount(0);
+  await page.locator(".toolbar").getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("link", { name: /^Standalone agent/ }).click();
+  await expect(page).toHaveURL(/#\/new\/standalone$/);
+  const form = page.getByRole("region", { name: "Standalone agent" });
   await expect(form.locator(".agent-card")).toHaveText([/Claude.*Template ready/, /Codex.*Template ready/]);
   await form.getByRole("radio", { name: /Codex/ }).check();
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByLabel(/^Name/)).toHaveValue("codex-1");
   await form.getByLabel(/^Name/).fill("Docs bot");
   await form.getByRole("button", { name: "Create" }).click();
   // The new cell's terminal opens.
@@ -8720,7 +8729,7 @@ test("New agent says when no template exists, and names the step that failed aft
   const none = agentWorld({ templates: [] });
   await none.install(page);
   await page.goto(`${server.url}#/agents/new`);
-  const form = page.getByRole("region", { name: "New agent" });
+  const form = page.getByRole("region", { name: "Standalone agent" });
   await expect(form.getByRole("note")).toContainText("No agent templates");
   await expect(form.getByRole("note").getByRole("link", { name: "Teams" })).toHaveAttribute("href", "#/teams");
   await expect(form.getByRole("button", { name: "Create" })).toHaveCount(0);
@@ -8737,12 +8746,13 @@ test("New agent says when no template exists, and names the step that failed aft
   await page.reload();
   await expect(form.getByRole("radio", { name: /Claude/ })).toBeChecked();
   await expect(form.getByRole("radio", { name: /Codex/ })).toBeDisabled();
+  await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByLabel(/^Name/)).toHaveAttribute("maxlength", "63");
   await form.getByRole("button", { name: "Create" }).click();
   await expect(form.getByRole("alert")).toContainText("Agent stored, but not started");
   await expect(form.getByRole("alert")).toContainText("starting its first cell failed: kukeond did not answer");
   await expect(form.getByRole("alert").getByRole("link", { name: "default-agent-claude-a1b2c3" })).toHaveAttribute("href", "#/configs/dev/shared/services/default-agent-claude-a1b2c3");
-  expect(claude.posts).toEqual([{ harness: "claude" }]);
+  expect(claude.posts).toEqual([{ harness: "claude", displayName: "claude-1" }]);
   await expect(page).toHaveURL(/#\/agents\/new$/);
 });
 
@@ -8883,7 +8893,7 @@ test("Initialize replaces the kuke team init empty states and stores the system 
   await page.goto(`${server.url}#/sources`);
   await expect(content(page).getByRole("region", { name: "Sources list" }).getByRole("button", { name: "Initialize" })).toBeVisible();
   await page.goto(`${server.url}#/agents/new`);
-  await expect(page.getByRole("region", { name: "New agent" }).getByRole("note").getByRole("button", { name: "Initialize" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Standalone agent" }).getByRole("note").getByRole("button", { name: "Initialize" })).toBeVisible();
 
   await page.goto(`${server.url}#/teams`);
   const list = content(page).getByRole("region", { name: "Teams list" });
@@ -8964,7 +8974,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
 
   // Recommended and optional steps link to their targets.
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo");
-  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/agents/new");
+  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/new/standalone");
   await startedStep(page, "majordomo").getByRole("button", { name: "Enable majordomo" }).click();
   const panel = page.getByRole("complementary", { name: "Majordomo panel" });
   await expect(panel.getByRole("button", { name: "Enable majordomo" })).toBeVisible();
@@ -8986,7 +8996,8 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   // The first agent completes the required steps. Get started is one switch (#1745): the card stays until
   // it is dismissed, and nothing is stored for it.
   await startedStep(page, "agent").getByRole("link", { name: "New agent" }).click();
-  await page.getByRole("region", { name: "New agent" }).getByRole("button", { name: "Create" }).click();
+  await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Next" }).click();
+  await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Create" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/default-agent-demo-a1b2c3-d4e5f6$/);
   await page.locator(".view-switch").getByRole("link", { name: "Workbench" }).click();
   await expect(content(page).getByRole("region", { name: "Cell terminals" })).toBeVisible();
@@ -9082,8 +9093,9 @@ test("New agent offers Log in first while the template's login is empty, and Cre
   const host = onboardingHost({ initialized: true });
   await host.install(page);
   await page.goto(`${server.url}#/agents/new`);
-  const form = page.getByRole("region", { name: "New agent" });
-  await expect(form.getByRole("radio", { name: /demo/ })).toBeChecked();
+  const form = page.getByRole("region", { name: "Standalone agent" });
+  await expect(form.getByRole("radio", { name: /demo/i })).toBeChecked();
+  await form.getByRole("button", { name: "Next" }).click();
   const logIn = form.getByRole("button", { name: "Log in first: Demo identity default-agent-demo-state — default / default / default" });
   await expect(logIn).toBeVisible();
   await expect(form.getByRole("note")).toContainText("Demo is not logged in for agents yet.");
@@ -9093,6 +9105,7 @@ test("New agent offers Log in first while the template's login is empty, and Cre
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   // Back on the page while the session runs, the button reopens it; once logged in it is gone.
   await page.goto(`${server.url}#/agents/new`);
+  await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByRole("button", { name: /^Open login session: Demo identity/ })).toBeVisible();
   host.endLogin("default-agent-demo-state");
   await expect(form.getByRole("button", { name: /Demo identity/ })).toHaveCount(0, { timeout: 10000 });
@@ -9104,6 +9117,7 @@ test("New agent offers Log in first while the template's login is empty, and Cre
   await signIn(page);
   await empty.install(page);
   await page.reload();
+  await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByRole("button", { name: /^Log in first/ })).toBeVisible();
   await form.getByRole("button", { name: "Create" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/default-agent-demo-a1b2c3-d4e5f6$/);
@@ -9783,4 +9797,357 @@ test("Replay stays usable while a recording at sbsh's retention limit loads and 
   const seeking = await longestPause();
   expect(loading).toBeLessThan(1000);
   expect(seeking).toBeLessThan(1000);
+});
+
+// ---------------------------------------------------------------------------
+// The New entry point (#1854): the chooser at #/new and its three paths.
+const newPath = (page, name) => page.getByRole("region", { name, exact: true });
+const next = form => form.getByRole("button", { name: "Next", exact: true }).click();
+const back = form => form.getByRole("button", { name: "Back", exact: true }).click();
+const create = form => form.getByRole("button", { name: "Create", exact: true });
+
+test("New opens a chooser from every page and from the Cells list, and a realm named new stays reachable", async ({ page }) => {
+  await mock(page);
+  await mockCatalog(page);
+  for (const hash of ["#/", "#/resources", "#/cells", "#/workspace/dev/shared/services/api", "#/settings"]) {
+    await page.goto(`${server.url}${hash}`);
+    await expect(page.locator(".toolbar").getByRole("link", { name: /^New/ }), hash).toHaveText(["New"]);
+    await expect(page.locator(".toolbar").getByRole("link", { name: "New", exact: true }), hash).toHaveAttribute("href", "#/new");
+    await expect(page.locator(".page-heading-action"), hash).toHaveText(hash === "#/cells" ? ["New cell"] : []);
+  }
+  await page.goto(`${server.url}#/cells`);
+  await page.locator(".page-heading").getByRole("link", { name: "New cell" }).click();
+  await expect(page).toHaveURL(/#\/new$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("New");
+  const chooser = page.getByRole("navigation", { name: "What to start" });
+  await expect(chooser.getByRole("link")).toHaveText([/^Standalone agent/, /^Team agent/, /^Shell/]);
+  expect(await chooser.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual(["#/new/standalone", "#/new/team", "#/new/shell"]);
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // An unknown option is the chooser; the historical route is the Standalone agent path.
+  await page.goto(`${server.url}#/new/nothing`);
+  await expect(chooser).toBeVisible();
+  await page.goto(`${server.url}#/agents/new`);
+  await expect(newPath(page, "Standalone agent")).toBeVisible();
+  await page.goto(`${server.url}#/resource/new`);
+  await expect(page.locator(".page-heading h1")).toHaveText("new");
+});
+
+test("Standalone agent fills in the lowest unused name, follows the harness until a name is typed, and keeps answers", async ({ page }) => {
+  const world = agentWorld();
+  world.configs.push(world.copy("default-agent-claude-a", "claude", "claude-1"), world.copy("default-agent-claude-b", "claude", "claude-3"), world.copy("default-agent-codex-a", "codex"));
+  await world.install(page);
+  await page.goto(`${server.url}#/new/standalone`);
+  const form = newPath(page, "Standalone agent");
+  await expect(form.locator(".wizard-steps button")).toHaveText(["1. Harness", "2. Name"]);
+  await next(form);
+  await expect(form.getByLabel(/^Name/)).toHaveValue("claude-2");
+  await back(form);
+  await form.getByRole("radio", { name: /Codex/ }).check();
+  await next(form);
+  await expect(form.getByLabel(/^Name/)).toHaveValue("codex-1");
+  // A typed name survives a harness change, stepping back and the chooser.
+  await form.getByLabel(/^Name/).fill("Docs bot");
+  await back(form);
+  await form.getByRole("radio", { name: /Claude/ }).check();
+  await form.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: /^Standalone agent/ }).click();
+  await expect(form.getByRole("radio", { name: /Claude/ })).toBeChecked();
+  await next(form);
+  await expect(form.getByLabel(/^Name/)).toHaveValue("Docs bot");
+  // An emptied field submits the default.
+  await form.getByLabel(/^Name/).fill("");
+  await create(form).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/default-agent-claude-a1b2c3-d4e5f6$/);
+  expect(world.posts).toEqual([{ harness: "claude", displayName: "claude-2" }]);
+});
+
+// Team Configs of two teams beside the ones the Team agent path leaves out. `refuse` is the create's answer.
+async function mockTeamAgents(page, { refuse, connectors } = {}) {
+  const config = (name, team, role, harness, labels = {}) => ({ apiVersion: "v1beta1", kind: "CellConfig", metadata: { name, realm: "dev", labels: { "kukeon.io/team": team, "kukeon.io/role": role, "kukeon.io/harness": harness, ...labels } }, spec: { blueprint: { name: "agent", realm: "dev" } } });
+  const configs = [
+    config("web-dev-claude", "web", "dev", "claude"), config("web-dev-codex", "web", "dev", "codex"), config("web-pm-claude", "web", "pm", "claude"),
+    { ...config("api-dev-claude", "api", "dev", "claude"), ...(connectors ? { status: { connectors } } : {}) },
+    config("web-dev-claude-nightly", "web", "dev", "claude", { "kukeon.io/task": "nightly" }),
+    config("default-agent-claude", "default", "agent", "claude", { "kukeon.io/template": "true" }),
+  ];
+  const calls = { creates: [], starts: [] };
+  // mockCatalog installs its own inventory mock, so it goes first: the later route wins.
+  await mockCatalog(page);
+  const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: "web-pm-claude-1a2b3c" }, spec: { realmId: "dev", spaceId: "shared", stackId: "services", containers: [{ id: "agent", attachable: true }] }, status: { state: "Ready" } };
+  await mock(page, (path, request) => {
+    if (path.endsWith("/start")) { calls.starts.push(path); return { json: {} }; }
+    if (request.method() === "GET" && path.endsWith(`/cells/${cell.metadata.name}`)) return { json: cell };
+    if (path.endsWith("/containers")) return { json: [{ id: "agent", attachable: true }] };
+    return undefined;
+  });
+  await page.route(url => url.pathname === "/api/catalog/configs", route => route.fulfill({ json: configs }));
+  await page.route("**/api/cells/from-config/create", route => {
+    calls.creates.push(route.request().postDataJSON());
+    return route.fulfill(refuse ?? { json: cell });
+  });
+  await page.routeWebSocket("**/attach", socket => { socket.send(JSON.stringify({ type: "ready" })); });
+  return calls;
+}
+
+test("Team agent narrows team, role and harness to one Config and creates, starts and attaches its cell", async ({ page }) => {
+  const calls = await mockTeamAgents(page);
+  await page.goto(`${server.url}#/new/team`);
+  const form = newPath(page, "Team agent");
+  // The default team is not listed; nothing is picked, so the later steps are closed.
+  await expect(form.getByRole("radio")).toHaveCount(2);
+  await expect(form.locator(".agent-card strong")).toHaveText(["api", "web"]);
+  await expect(form.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(form.getByRole("link", { name: "More options" })).toHaveAttribute("href", "#/new-cell");
+  await form.getByRole("radio", { name: "web" }).check();
+  await next(form);
+  await expect(form.locator(".agent-card strong")).toHaveText(["dev", "pm"]);
+  await form.getByRole("radio", { name: "dev" }).check();
+  await next(form);
+  // Two harnesses: one has to be picked. The task Config is not a second claude.
+  await expect(form.locator(".agent-card")).toHaveText([/claude.*web-dev-claude$/, /codex.*web-dev-codex$/]);
+  await expect(form.getByRole("button", { name: "Next" })).toBeDisabled();
+  // Back keeps the role; a role with one harness has it preselected.
+  await back(form);
+  await expect(form.getByRole("radio", { name: "dev" })).toBeChecked();
+  await form.getByRole("radio", { name: "pm" }).check();
+  await next(form);
+  await expect(form.getByRole("radio", { name: /claude/ })).toBeChecked();
+  await next(form);
+  await expect(form.getByRole("link", { name: "More options" })).toHaveAttribute("href", `#/new-cell?config=${encodeURIComponent(JSON.stringify(["dev", "web-pm-claude"]))}`);
+  await form.getByLabel("Cell name (optional)").fill("My cell");
+  await expect(form.getByRole("alert")).toContainText("lowercase letters");
+  await expect(create(form)).toBeDisabled();
+  await form.getByLabel("Cell name (optional)").fill("");
+  await create(form).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/web-pm-claude-1a2b3c$/);
+  expect(calls.creates).toEqual([{ config: { name: "web-pm-claude", realm: "dev" }, name: "", env: [], ignoreDiskPressure: false, targetSpace: "shared", targetStack: "services" }]);
+  await expect.poll(() => calls.starts).toEqual(["/api/realms/dev/spaces/shared/stacks/services/cells/web-pm-claude-1a2b3c/start"]);
+  await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
+});
+
+test("Team agent offers More options when a connector does not resolve, known before or refused on create", async ({ page }) => {
+  const missing = [{ connector: "example-token", title: "Example", component: "example-token", method: "token", delivery: "env", required: true, state: "missing" }];
+  const more = `#/new-cell?config=${encodeURIComponent(JSON.stringify(["dev", "api-dev-claude"]))}`;
+  const toName = async form => { await form.getByRole("radio", { name: "api" }).check(); for (let i = 0; i < 3; i++) await next(form); };
+  await mockTeamAgents(page, { connectors: missing });
+  await page.goto(`${server.url}#/new/team`);
+  const form = newPath(page, "Team agent");
+  await toName(form);
+  await expect(form.getByRole("alert")).toContainText("needs a connector that does not resolve: Example");
+  await expect(form.getByRole("alert").getByRole("link", { name: "More options" })).toHaveAttribute("href", more);
+  await expect(create(form)).toBeDisabled();
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await signIn(page);
+  await mockTeamAgents(page, { refuse: { status: 409, json: { error: { code: "connector_unresolved", message: "connector example-token has no identity" } } } });
+  await page.reload();
+  await toName(form);
+  await create(form).click();
+  await expect(form.getByRole("alert")).toContainText("connector example-token has no identity");
+  await form.getByRole("alert").getByRole("link", { name: "More options" }).click();
+  await expect(page.getByRole("region", { name: "Config", exact: true }).locator(".config-summary")).toContainText("api-dev-claude");
+});
+
+// A host whose first stack is dev / shared / services. `answer` replies to the create, given the cell.
+async function mockShell(page, { answer, cells = [] } = {}) {
+  const base = "/api/realms/dev/spaces/shared/stacks/services/cells";
+  const host = { creates: [], starts: [], screens: [], cell: undefined };
+  await mock(page, (path, request) => {
+    if (path === "/api/realms/dev/images") return { json: [{ name: "base", ref: "ghcr.io/acme/base:1", digest: "sha256:1" }, { name: "tools", ref: "kukeon.internal/dev/tools:latest", built: true }] };
+    if (path === "/api/realms/dev/image-inventory") return { json: { realm: "dev", namespace: "dev.kukeon.io", images: [{ name: "ghcr.io/acme/base:1" }, { name: "ghcr.io/acme/my_app:2" }, { name: "docker.io/library/alpine:latest" }] } };
+    if (path === base) return { json: [...cells.map(name => doc(["dev", "shared", "services", name])), ...(host.cell ? [host.cell] : [])] };
+    if (path.endsWith("/start")) { host.starts.push(path); host.cell = { ...host.cell, status: { state: "Ready" } }; return { json: {} }; }
+    if (path.endsWith("/containers") && path.startsWith(`${base}/`)) return { json: [{ id: "shell", attachable: true }] };
+    if (request.method() === "GET" && path.startsWith(`${base}/`) && path.split("/").length === base.split("/").length + 1) return host.cell && path.endsWith(`/${host.cell.metadata.name}`) ? { json: host.cell } : { status: 404, json: { error: { code: "not_found", message: "cell not found" } } };
+    return undefined;
+  });
+  await page.route("**/api/cells/manual/create", async route => {
+    const body = route.request().postDataJSON();
+    host.creates.push(body);
+    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: body.annotations }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
+    if (answer) return answer(route, host, cell);
+    host.cell = cell;
+    return route.fulfill({ json: cell });
+  });
+  await page.routeWebSocket(/\/screen\?/, socket => { host.screens.push(new URL(socket.url()).pathname); socket.send(JSON.stringify({ type: "ready" })); });
+  await page.routeWebSocket("**/attach", socket => { socket.send(JSON.stringify({ type: "ready" })); });
+  return host;
+}
+
+test("Shell offers common, realm and typed images, prefills command and name, and creates, starts and attaches", async ({ page }) => {
+  const host = await mockShell(page, { cells: ["kali-1", "debian-2"] });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  const image = form.getByRole("combobox", { name: /^Image/ });
+  await expect(image.locator('optgroup[label="Common images"] option')).toHaveText(["Debian (slim)", "Ubuntu", "Alpine", "BusyBox", "Fedora", "Kali"]);
+  // Declared images first, then the stored ones; one that is also a common image is listed once.
+  const inRealm = image.locator('optgroup[label="Images in realm dev"] option');
+  await expect(inRealm).toHaveText(["base — ghcr.io/acme/base:1", "tools — kukeon.internal/dev/tools:latest (not built yet)", "ghcr.io/acme/my_app:2"]);
+  await expect(inRealm.nth(1)).toBeDisabled();
+  // A stored image has no default command, and its default name is a valid cell name.
+  await image.selectOption("ghcr.io/acme/my_app:2");
+  await next(form);
+  await expect(form.getByLabel(/^Command/)).toHaveValue("");
+  await next(form);
+  await expect(form.getByLabel(/^Name/)).toHaveValue("my-app-1");
+  // A typed reference is required before the next step.
+  await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
+  await image.selectOption("other");
+  await expect(form.getByRole("button", { name: "Next" })).toBeDisabled();
+  await form.getByLabel("Image reference").fill("ghcr.io/acme/web:3");
+  await next(form);
+  await form.getByLabel(/^Command/).fill("/bin/zsh");
+  await back(form);
+  await expect(form.getByLabel("Image reference")).toHaveValue("ghcr.io/acme/web:3");
+  await next(form);
+  await expect(form.getByLabel(/^Command/)).toHaveValue("/bin/zsh");
+  await back(form);
+  // A common image brings its own command.
+  await image.selectOption({ label: "Kali" });
+  await next(form);
+  await expect(form.getByLabel(/^Command/)).toHaveValue("/bin/bash");
+  await next(form);
+  await expect(form.getByLabel(/^Name/)).toHaveValue("kali-2");
+  await form.getByLabel(/^Name/).fill("my shell");
+  await expect(create(form)).toBeDisabled();
+  await form.getByLabel(/^Name/).fill("");
+  await create(form).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/kali-2$/);
+  expect(host.creates).toEqual([{ name: "kali-2", realm: "dev", space: "shared", stack: "services", labels: {}, annotations: { "kukeon.io/create-request": expect.stringMatching(/^[0-9a-f]{32}$/) }, spec: { containers: [{ id: "shell", image: "docker.io/kalilinux/kali-rolling:latest", command: "/bin/bash", args: [], attachable: true }], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false } }]);
+  await expect.poll(() => host.starts).toEqual(["/api/realms/dev/spaces/shared/stacks/services/cells/kali-2/start"]);
+  await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
+});
+
+test("Full specification opens the Manual form with the Shell's values", async ({ page }) => {
+  const host = await mockShell(page);
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await form.getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
+  await form.getByRole("link", { name: "Full specification" }).click();
+  await expect(page).toHaveURL(/#\/new-cell\?manual=/);
+  await expect(page.getByRole("button", { name: "Manual", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Cell name *")).toHaveValue("alpine-1");
+  await expect(page.getByLabel(/^Container ID/)).toHaveValue("shell");
+  await expect(page.getByLabel(/^OCI image/)).toHaveValue("docker.io/library/alpine:latest");
+  await expect(page.getByLabel("Command", { exact: true })).toHaveValue("/bin/sh");
+  await expect(page.getByLabel("Attachable terminal")).toBeChecked();
+  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/alpine-1$/);
+  expect(host.creates[0]).toMatchObject({ name: "alpine-1", realm: "dev", space: "shared", stack: "services" });
+  // A malformed value opens the form as without one.
+  await page.goto(`${server.url}#/new-cell?manual=%7B`);
+  await expect(page.getByRole("button", { name: "From Config", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Shell shows the starting screen while the create request pulls the image, then attaches", async ({ page }) => {
+  let pulled;
+  const host = await mockShell(page, { answer: async (route, world, cell) => {
+    world.cell = { ...cell, status: { state: "Pending" } };
+    await new Promise(resolve => { pulled = resolve; });
+    world.cell = cell;
+    return route.fulfill({ json: cell });
+  } });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await next(form); await next(form);
+  await create(form).click();
+  await expect(form.getByRole("status", { name: "Starting screen for dev / shared / services / debian-1 / shell" })).toBeVisible();
+  expect(host.screens[0]).toBe("/api/realms/dev/spaces/shared/stacks/services/cells/debian-1/containers/shell/screen");
+  await expect(form.getByRole("button", { name: "Creating…" })).toBeDisabled();
+  await expect(page).toHaveURL(/#\/new\/shell$/);
+  pulled();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/debian-1$/);
+  await expect.poll(() => host.starts.length).toBe(1);
+});
+
+test("Shell follows a cell whose pull outlasts the web server's deadline to its outcome", async ({ page }) => {
+  let timeOut;
+  const host = await mockShell(page, { answer: async (route, world, cell) => {
+    world.cell = { ...cell, status: { state: "Pending" } };
+    await new Promise(resolve => { timeOut = resolve; });
+    return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "context deadline exceeded" } } });
+  } });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  const screen = form.getByRole("status", { name: /^Starting screen for/ });
+  await next(form); await next(form);
+  await create(form).click();
+  await expect(screen).toBeVisible();
+  const answered = page.waitForResponse("**/api/cells/manual/create");
+  timeOut();
+  await answered;
+  // Still pulling: no error, and the screen stays.
+  await page.waitForTimeout(1500);
+  await expect(screen).toBeVisible();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  host.cell = { ...host.cell, status: { state: "Stopped" } };
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/debian-1$/);
+  await expect.poll(() => host.starts.length).toBe(1);
+  expect(host.creates).toHaveLength(1);
+});
+
+// Another client's cell of the same name, created after the page read the inventory.
+const anotherClients = (cell, state) => ({ ...cell, metadata: { name: cell.metadata.name, annotations: { "kukeon.io/create-request": "another-request" } }, status: { state } });
+
+test("Shell never follows or starts another client's Pending cell when its own create request is lost", async ({ page }) => {
+  let lose;
+  const host = await mockShell(page, { answer: async (route, world, cell) => {
+    world.cell = anotherClients(cell, "Pending");
+    await new Promise(resolve => { lose = resolve; });
+    return route.abort("connectionfailed");
+  } });
+  let reads = 0;
+  page.on("response", response => { if (response.request().method() === "GET" && response.url().endsWith("/cells/debian-1")) reads += 1; });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  const screen = form.getByRole("status", { name: /^Starting screen for/ });
+  await next(form); await next(form);
+  await create(form).click();
+  // The page has read the other cell more than once, and shows nothing of it.
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await expect(screen).toHaveCount(0);
+  lose();
+  await expect(form.getByRole("alert")).toContainText("could not be confirmed");
+  await expect(form.getByRole("alert").getByRole("link")).toHaveCount(0);
+  // Nor is it started once it has left Pending.
+  host.cell = { ...host.cell, status: { state: "Stopped" } };
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/#\/new\/shell$/);
+  expect(host.screens).toEqual([]);
+  expect(host.starts).toEqual([]);
+  expect(host.creates).toHaveLength(1);
+});
+
+test("Shell does not start another client's cell that answers its create request", async ({ page }) => {
+  const host = await mockShell(page, { answer: (route, world, cell) => {
+    world.cell = anotherClients(cell, "Stopped");
+    return route.fulfill({ json: world.cell });
+  } });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await next(form); await next(form);
+  await create(form).click();
+  await expect(form.getByRole("alert")).toContainText("Another client created cell debian-1 at the same time.");
+  // The name is taken now, so the next default is offered.
+  await expect(form.getByLabel(/^Name/)).toHaveValue("debian-2");
+  await expect(page).toHaveURL(/#\/new\/shell$/);
+  expect(host.starts).toEqual([]);
+});
+
+test("Shell says why a pull failed, links the failed cell and moves on to the next name", async ({ page }) => {
+  const host = await mockShell(page, { answer: (route, world, cell) => {
+    world.cell = { ...cell, status: { state: "Failed", reason: "CreateCellFailed", message: "pull docker.io/library/debian:stable-slim: not found" } };
+    return route.fulfill({ status: 500, json: { error: { code: "internal", message: "create failed" } } });
+  } });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await next(form); await next(form);
+  await create(form).click();
+  await expect(form.getByRole("alert")).toContainText("Cell creation failed");
+  await expect(form.getByRole("alert")).toContainText("stable-slim: not found");
+  await expect(form.getByRole("alert")).not.toContainText("could not be confirmed");
+  await expect(form.getByRole("alert").getByRole("link", { name: "View cell debian-1" })).toHaveAttribute("href", "#/resource/dev/shared/services/debian-1");
+  await expect(form.getByLabel(/^Name/)).toHaveValue("debian-2");
+  expect(host.starts).toEqual([]);
 });

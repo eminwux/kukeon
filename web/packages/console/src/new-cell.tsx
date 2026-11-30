@@ -3,6 +3,7 @@ import type { Doc, InventoryResource } from "./inventory";
 import { useResource } from "./request";
 import { cellAdvanced, containerFields } from "./creation-schema.mjs";
 import type { Field } from "./creation-schema.mjs";
+import { defaultTarget, initialTarget, shellContainer, type ManualSeed } from "./new-entry.mjs";
 import { SourceGroups, SourceIdentities, type RenderedValue } from "./merged-values";
 import { groupGitValues } from "./config-form.mjs";
 import { Disclosure } from "@kukeon/ui";
@@ -101,12 +102,6 @@ function CreationActions({ start, attach, onStart, onAttach, pending, hasPreview
 function TargetSelect({ label, value, options, pinned, disabled, onChange }: { label: string; value: string; options: string[]; pinned: boolean; disabled: boolean; onChange: (value: string) => void }) {
   const choices = options.includes(value) ? options : [value, ...options];
   return <label className="schema-field">{label}<select value={value} disabled={disabled || pinned} onChange={event => onChange(event.target.value)}>{choices.map(option => <option key={option} value={option}>{option}</option>)}</select>{pinned && <small>Set by the Config's scope.</small>}</label>;
-}
-// initialTarget is where a target select starts (#1603): the Config's own coordinate, else "default" when it
-// is listed, else the first listed one.
-function initialTarget(own: string | undefined, options: string[]): string {
-  if (own) return own;
-  return options.includes("default") || !options.length ? "default" : options[0];
 }
 
 // RepositorySourcePicker fills a repository entry from a stored Source (#1644, AC7): its name, address and
@@ -344,9 +339,10 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
   </div>;
 }
 
-function ManualCreation({ inventory, onCreated }: { inventory: InventoryResource; onCreated: (cell: CellDoc, options: CreatedOptions) => void }) {
+// seed is what the Shell path carried over (#1854): the cell name and its one container.
+function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryResource; seed?: ManualSeed; onCreated: (cell: CellDoc, options: CreatedOptions) => void }) {
   const realms = inventory.data?.rows[0] ?? [];
-  const [model, setModel] = useState<FormValue>(() => ({ name: "", realm: "", space: "", stack: "", labels: {}, annotations: {}, spec: { containers: [], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false } }));
+  const [model, setModel] = useState<FormValue>(() => ({ name: seed?.name ?? "", realm: "", space: "", stack: "", labels: {}, annotations: {}, spec: { containers: seed ? [{ ...emptyObject(containerFields), id: shellContainer, image: seed.image, command: seed.command, attachable: true }] : [], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false } }));
   const [advanced, setAdvanced] = useState(false);
   const [containerAdvanced, setContainerAdvanced] = useState<Record<number, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -364,14 +360,9 @@ function ManualCreation({ inventory, onCreated }: { inventory: InventoryResource
   const containers = (spec.containers as FormValue[] | undefined) ?? [];
   useEffect(() => {
     if (!inventory.data || model.realm) return;
-    const defaultRealm = realms.find(row => row.doc.metadata.name === "default") ?? realms[0];
-    if (!defaultRealm) return;
-    const defaultSpace = inventory.data.rows[1].find(row => row.scope[0] === defaultRealm.scope[0] && row.doc.metadata.name === "default")
-      ?? inventory.data.rows[1].find(row => row.scope[0] === defaultRealm.scope[0]);
-    const defaultStack = defaultSpace && (inventory.data.rows[2].find(row => row.scope[0] === defaultSpace.scope[0] && row.scope[1] === defaultSpace.scope[1] && row.doc.metadata.name === "default")
-      ?? inventory.data.rows[2].find(row => row.scope[0] === defaultSpace.scope[0] && row.scope[1] === defaultSpace.scope[1]));
-    setModel(old => old.realm ? old : { ...old, realm: defaultRealm.scope[0], space: defaultSpace?.scope[1] ?? "", stack: defaultStack?.scope[2] ?? "" });
-  }, [inventory.data, model.realm, realms]);
+    const target = defaultTarget(inventory.data.rows);
+    if (target) setModel(old => old.realm ? old : { ...old, ...target });
+  }, [inventory.data, model.realm]);
   const localErrors = useMemo(() => ({ ...fieldErrors({ name: model.name }, [{ key: "name", label: "Cell name", kind: "text", required: true }], "cell"), ...fieldErrors({ realm, space, stack: model.stack }, ["realm", "space", "stack"].map(key => ({ key, label: key, kind: "text" as const, required: true })), "cell"), ...fieldErrors({ containers }, [{ key: "containers", label: "Containers", kind: "objects", fields: containerFields.filter(field => field.required) }], "cell.spec") }), [model, realm, space, spec, containers]);
   function changeRoot(key: string, value: unknown) { setModel(old => setAt(old, key, value)); setPreview(undefined); setErrors({}); }
   function changeSpec(key: string, value: unknown) { setModel(old => setAt(old, "spec", setAt(old.spec as FormValue, key, value))); setPreview(undefined); setErrors({}); }
@@ -425,10 +416,11 @@ function ManualCreation({ inventory, onCreated }: { inventory: InventoryResource
   </div>;
 }
 
-export function NewCellPage({ revision, inventory, configScope, onCreated }: { revision: number; inventory: InventoryResource; configScope?: string[]; onCreated: (cell: CellDoc, options: CreatedOptions) => void }) {
-  const [method, setMethod] = useState<"config" | "manual">("config");
+// The full form: the advanced page behind the New page's More options and Full specification (#1854).
+export function NewCellPage({ revision, inventory, configScope, manual, onCreated }: { revision: number; inventory: InventoryResource; configScope?: string[]; manual?: ManualSeed; onCreated: (cell: CellDoc, options: CreatedOptions) => void }) {
+  const [method, setMethod] = useState<"config" | "manual">(manual && !configScope ? "manual" : "config");
   return <>
     <div className="creation-method-switch" role="group" aria-label="Cell creation method"><button type="button" aria-pressed={method === "config"} onClick={() => setMethod("config")}>From Config</button><button type="button" aria-pressed={method === "manual"} onClick={() => setMethod("manual")}>Manual</button></div>
-    {method === "config" ? <ConfigCreation key={JSON.stringify(configScope ?? [])} revision={revision} inventory={inventory} configScope={configScope} onCreated={onCreated} /> : <ManualCreation inventory={inventory} onCreated={onCreated} />}
+    {method === "config" ? <ConfigCreation key={JSON.stringify(configScope ?? [])} revision={revision} inventory={inventory} configScope={configScope} onCreated={onCreated} /> : <ManualCreation inventory={inventory} seed={manual} onCreated={onCreated} />}
   </>;
 }

@@ -123,8 +123,9 @@ test("a fresh host is set up from the browser: Initialize, git, a login, a first
 
     // New agent → Claude → "E2E agent": no Log in first, since the template's volume holds a login.
     await step(page, "agent").getByRole("link", { name: "New agent" }).click();
-    const agent = page.getByRole("region", { name: "New agent" });
+    const agent = page.getByRole("region", { name: "Standalone agent" });
     await agent.getByRole("radio", { name: new RegExp(harnessTitle) }).check();
+    await agent.getByRole("button", { name: "Next" }).click();
     await expect(agent.getByRole("button", { name: /^Log in first/ })).toHaveCount(0);
     await agent.getByLabel(/^Name/).fill("E2E agent");
     await agent.getByRole("button", { name: "Create" }).click();

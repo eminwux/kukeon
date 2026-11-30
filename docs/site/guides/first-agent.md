@@ -104,11 +104,11 @@ cell exists, once the cause is fixed. Delete the Config with
 
 ## From the web UI
 
-1. Open the **Workbench** and choose **New agent** (in the page heading, and
-   on the empty Workbench).
+1. Choose **New** in the top bar, then **Standalone agent**.
 2. Pick **Claude** or **Codex**. Each harness shows whether its template is
    stored; when neither is, the page tells you to run `kuke team init`.
-3. Optionally give the agent a name (up to 63 characters), then **Create**.
+3. Keep the name filled in (`claude-1`) or type another (up to 63 characters,
+   spaces allowed), then **Create**.
 
 The web UI copies the template and creates and starts the first cell, as the
 CLI does, then opens the cell's terminal. If the cell could not be created or

@@ -17,8 +17,8 @@ The commands that drive it:
   `kuke`, `default` and `root`, and `kuke delete team` refuses to delete either
   system team; the error names the team.
 - [`kuke create agent`](../cli/kuke-create.md#kuke-create-agent), and the web
-  UI's **New agent** page, create an agent from a template of the `default`
-  team.
+  UI's **Standalone agent** path (**New**), create an agent from a template of
+  the `default` team.
 - [`kuke create team`](../cli/kuke-create.md#kuke-create-team) creates a
   project team from a Git repository (and the `kuketeam.yaml` it commits, if
   any), a stored Source, or a local checkout.

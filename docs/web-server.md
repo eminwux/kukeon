@@ -42,14 +42,14 @@ so and offers **Retry**.
 
 The UI has two main views that share one top bar. **Workbench** is where the
 operator works in cell terminals: the terminal grid, a cell's screen (terminal
-and details), its container pages and **New Cell**. **Manage** is everything
+and details), its container pages, **New** and the full New Cell form. **Manage** is everything
 else: the Overview and every resource and administration page. The view
 follows the URL and is never stored, so Back and Forward restore it with the
 page. The top bar's **Workbench | Manage** switch marks the current side with
 `aria-current`; **Workbench** opens the grid (`#/`) and **Manage** opens the
 Overview (`#/resources`). At phone width the switch shows icons, which keep
 their names for assistive technology. The kukeon logo, in the sidebar and on
-the collapsed rail, always opens the grid. **New Cell**, **Majordomo**,
+the collapsed rail, always opens the grid. **New**, **Majordomo**,
 **Refresh** and the user menu stay in the top bar in both views.
 Switching views never detaches a terminal: every attached session stays
 mounted while a Manage page is open.
@@ -74,13 +74,13 @@ kukeond.
 | **Log in to Claude or Codex** | required    | A login identity of a harness connector is `logged in`, or a Secret tagged with one is stored (a token). | Per harness: **Log in**, which opens the identity cell's terminal, and **Use a token**, the connector's page. |
 | **Set up Git and GitHub**     | recommended | A Secret tagged with the git connector, or with a connector whose token can serve git, is stored.        | **New Git identity**: the New identity wizard opened on the git connector, with its cards.                    |
 | **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the panel.                                                                         |
-| **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** (see [New agent](#new-agent)).                                                                  |
+| **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** opens the [Standalone agent](#standalone-agent) path.                                           |
 
 The step titles come from the connector catalog: a harness connector is one
 with `harness`, and the git step names the git-delivered connector and every
 connector that advertises `tokenForGit`. **Log in** targets the login identity
 the harness's agent template logs in through, so the login it stores is the
-one **New agent** uses; before **Initialize** there is no template and the step
+one a **Standalone agent** uses; before **Initialize** there is no template and the step
 says so. While a login session runs the step offers **Open login session** and
 the login identities are re-read every three seconds, so the step turns
 **Done** when the identity cell ends.
@@ -104,7 +104,7 @@ installer step.
 Every empty state that depends on those teams shows the button, with the
 command as secondary text: the Get started card, the sidebar's Majordomo entry
 and the majordomo panel, the Teams list, **New Config** without Blueprints,
-**New agent** without templates, the Sources list, and the Health page's sweep
+**Standalone agent** without templates, the Sources list, and the Health page's sweep
 schedule. They share one run: while it is in progress each of them shows
 **Initializing… fetching kukeon source**, and when it ends the inventory and
 the catalog are re-read, so the page updates without a reload.
@@ -136,7 +136,7 @@ no **Group grid by**. In **Default** style tiles are grouped by the grid's
 [Group by](#group-by). Inside a section, cells that need attention (a state
 other than Ready, or drift) come first, then scope order. A cell whose state has no live terminal, or whose screen cannot be
 read (`screen_unavailable`), shows a state-only tile reading **No terminal
-screen**. With no active cell the grid shows an empty state with **New Cell**.
+screen**. With no active cell the grid shows an empty state with **New**.
 
 Thumbnails come from [`GET …/cells/{cell}/screenshot`](#read-only-api). The
 grid reads them only while it is the current page and the browser tab is
@@ -380,7 +380,9 @@ A cell page's **Resource overview** has:
   where the fire time is read from the `<config>-<unix seconds>` name, and the
   Config's cron, next fire and last fire, linking to the Config.
 
-The toolbar's **New Cell** button opens a guided workflow with **From Config** and **Manual** methods.
+The toolbar's **New** button opens a chooser with **Standalone agent**, **Team
+agent** and **Shell** (see [New](#new)). The full form behind it, **New Cell**
+(`#/new-cell`), has **From Config** and **Manual** methods.
 Config creation uses the selected CellConfig and its referenced Blueprint;
 manual creation exposes Cell and Container authorable fields in Basic and
 Advanced sections. Both methods end in one action row at the bottom right:
@@ -1818,7 +1820,7 @@ curl -H "Authorization: Bearer $PASSWORD" http://127.0.0.1:5129/api/realms
 The sidebar holds the kukeon brand (a link to the Workbench grid), the
 majordomo entry, the view's own list (the cells in Workbench, the Manage
 navigation in Manage, the Settings navigation on the Settings page), and daemon connection and version information. The
-toolbar holds the **Workbench | Manage** switch, **New Cell**, **Majordomo**,
+toolbar holds the **Workbench | Manage** switch, **New**, **Majordomo**,
 **Refresh**, and the user menu; its breadcrumb starts at **Workbench** or
 **Overview** for the current view. Existing `#/dashboard`, `#/health`,
 resource, catalog, and hierarchy bookmarks still open their pages; browser
@@ -2167,10 +2169,78 @@ output, a URL's credentials or a secret value. The POST endpoints require the
 exact same Origin and `Content-Type: application/json`, and reject unknown
 fields.
 
+### New
+
+**New** (`#/new`) is the one entry point for running cells. It is in the top bar
+of every page and on the empty Workbench, and the Cells list in Manage has a
+**New cell** button that opens the same page. It offers three options. Each is a
+short sequence of steps that ends in a created, started and attached cell.
+**Back** and the step bar keep every answer, as does going back to the chooser.
+
+| Option               | Route              | Steps                     | Creates through                      |
+| -------------------- | ------------------ | ------------------------- | ------------------------------------ |
+| **Standalone agent** | `#/new/standalone` | Harness, Name             | `POST /api/agents`                   |
+| **Team agent**       | `#/new/team`       | Team, Role, Harness, Name | `POST /api/cells/from-config/create` |
+| **Shell**            | `#/new/shell`      | Image, Command, Name      | `POST /api/cells/manual/create`      |
+
+Default names have no spaces: the lowest unused `<prefix>-<n>`. An emptied name
+field submits the default.
+
+#### Standalone agent
+
+Starts an agent with no team. See [New agent](#new-agent).
+
+#### Team agent
+
+Lists the teams that have a Config to run, except the reserved `default` team,
+then the roles of the team and the harnesses that role has a Config for. They
+come from the Configs' `kukeon.io/team`, `kukeon.io/role` and
+`kukeon.io/harness` labels; task Configs and templates are left out. A step with
+one choice has it preselected. The cell name is optional; left blank, kukeon
+picks one. The cell is created with the Config's defaults, in the space and
+stack the From Config form starts on. **More options** opens that form with the
+Config selected. When a required connector does not resolve, before or on
+create, the page says so and offers **More options**.
+
+#### Shell
+
+Creates a cell with one attachable container, `shell`, in the `default` realm,
+space and stack (the first of each where there is no `default`).
+
+- **Image** offers the common images (Debian, Ubuntu, Alpine, BusyBox, Fedora
+  and Kali), the images of the realm, and a typed reference. The realm's images
+  are those its `spec.images` declares (`GET /api/realms/{name}/images`) and
+  those stored in it (`GET /api/realms/{realm}/image-inventory`), each listed
+  once. A declared Dockerfile image that is not built yet cannot be picked.
+- **Command** is the program to run, without arguments. A common image fills in
+  its shell, and choosing another image resets it. Empty runs the image's own
+  command.
+- **Name** starts on the image's short name (`debian-1`, `kali-1`), made a valid
+  cell name (`my_app` gives `my-app-1`).
+
+**Full specification** opens the Manual form with the image, command and name
+(`#/new-cell?manual=<JSON>`, an object with the strings `image`, `command` and
+`name`).
+
+kukeond pulls an image that is not stored inside the create request. While that
+request runs the page reads the new cell, and once it is **Pending** shows its
+[starting screen](#starting-screen-and-boot-screen) with the pull's progress (a line of text with
+**Show starting screens** off). The web server waits two minutes for a create.
+When a pull takes longer, kukeond finishes it, and the page follows the cell
+until it leaves **Pending**, then starts and attaches it. When the creation
+failed, the page shows the cell's reason and links the cell, which keeps its
+name until it is deleted.
+
+Each create request puts a random ID on its cell, the
+`kukeon.io/create-request` annotation. The page checks it in the response and on
+every read, so it never follows, starts or reports another client's cell of the
+same name.
+
 ### Create a Cell
 
-Choose **New Cell** in the toolbar to open the global creation
-workflow. **From Config** offers a searchable, fully scoped CellConfig selector;
+The full form, **New Cell** (`#/new-cell`), is the advanced page behind the
+Team agent's **More options**, the Shell's **Full specification** and **Create
+Cell from this Config**. **From Config** offers a searchable, fully scoped CellConfig selector;
 opened from a Config page it shows a one-line summary of the Config and its
 Blueprint instead, with **Change** to pick another. Only the Cell name and the
 target are open by default: the Realm is the Config's, and **Target space** and
@@ -2229,13 +2299,15 @@ reads daemon storage directly or introduces an independent resource store.
 
 ### New agent
 
-**New agent** (`#/agents/new`), in the Workbench page heading and on the empty
-Workbench, is `kuke create agent`: pick **Claude** or **Codex**, optionally
-give the agent a name (at most 63 characters, no control characters), and
-**Create**. Each harness shows **Template ready** or **Template missing**;
+The **Standalone agent** path of [New](#new) (`#/new/standalone`; `#/agents/new`
+opens it too) is `kuke create agent`: pick one of the harnesses kukeon has an
+agent template for (`GET /api/agents/templates`: **Claude** and **Codex**), give
+the agent a name (at most 63 characters, spaces allowed, no control characters),
+and **Create**. The name is prefilled with the lowest unused `<harness>-<n>`
+among the agents' display names. Each harness shows **Template ready** or **Template missing**;
 when no template is stored the page offers [**Initialize**](#initialize).
 While the login the chosen harness's template logs in through is empty,
-**Log in first** is shown next to **Create**: it opens the identity cell of
+**Log in first** is shown next to **Create**, on the Name step: it opens the identity cell of
 that state volume, like **Log in** on the connector's page. **Create** works
 either way; an agent created without a login asks for it in its own terminal.
 The server
