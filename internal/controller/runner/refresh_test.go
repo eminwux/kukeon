@@ -1240,6 +1240,15 @@ func durableStoppedFixture(
 	}
 }
 
+// persistForTick writes cell to disk. ReconcileCell reads the state it acts
+// on from there, not from the cell it is given.
+func persistForTick(t *testing.T, r *Exec, cell intmodel.Cell) {
+	t.Helper()
+	if err := r.UpdateCellMetadata(cell); err != nil {
+		t.Fatalf("persist cell: %v", err)
+	}
+}
+
 func taskNotFound(string) (containerd.Status, error) {
 	return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 }
@@ -1250,9 +1259,11 @@ func taskExited(code uint32) func(string) (containerd.Status, error) {
 	}
 }
 
-// reconcileTicks runs ReconcileCell n times, failing on an error or a reap.
+// reconcileTicks persists cell, as a tick lists it from disk, and runs
+// ReconcileCell n times, failing on an error or a reap.
 func reconcileTicks(t *testing.T, r *Exec, cell intmodel.Cell, n int) intmodel.Cell {
 	t.Helper()
+	persistForTick(t, r, cell)
 	for tick := 1; tick <= n; tick++ {
 		next, outcome, err := r.ReconcileCell(cell)
 		if err != nil {

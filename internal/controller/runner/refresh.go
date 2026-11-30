@@ -399,14 +399,8 @@ func (r *Exec) RefreshCell(cell intmodel.Cell) (intmodel.Cell, int, error) {
 	current, getErr := r.GetCell(cell)
 	switch {
 	case getErr == nil:
-		originalStatus.State = current.Status.State
-		originalStatus.Reason = current.Status.Reason
-		originalStatus.Message = current.Status.Message
-		originalStatus.ReadyObserved = current.Status.ReadyObserved
-		cell.Status.State = current.Status.State
-		cell.Status.Reason = current.Status.Reason
-		cell.Status.Message = current.Status.Message
-		cell.Status.ReadyObserved = current.Status.ReadyObserved
+		adoptPersistedState(&originalStatus, current.Status)
+		adoptPersistedState(&cell.Status, current.Status)
 	case errors.Is(getErr, errdefs.ErrCellNotFound):
 		r.logger.DebugContext(r.ctx, "refresh: cell metadata gone, skipping",
 			"cell", cell.Metadata.Name)
@@ -736,17 +730,25 @@ func (r *Exec) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcom
 	// disk after acquiring it; re-read now and short-circuit when the
 	// metadata is gone. The post-reboot heal (#855) is unaffected: on a
 	// genuine reboot the metadata survives, so GetCell succeeds here.
-	if _, err := r.GetCell(cell); err != nil {
-		if errors.Is(err, errdefs.ErrCellNotFound) {
-			r.logger.DebugContext(r.ctx, "reconcile: cell metadata gone, skipping",
-				"cell", cell.Metadata.Name,
-				"realm", cell.Spec.RealmName,
-				"space", cell.Spec.SpaceName,
-				"stack", cell.Spec.StackName)
-			return cell, ReconcileOutcome{Vanished: true}, nil
-		}
+	//
+	// The state the guards below act on comes from the same read: a stop,
+	// start or create that held the lock may have changed it since the list.
+	// A stale Ready would let this tick auto-delete a `--rm` cell the
+	// operator just stopped (#1371).
+	current, getErr := r.GetCell(cell)
+	switch {
+	case getErr == nil:
+		adoptPersistedState(&cell.Status, current.Status)
+	case errors.Is(getErr, errdefs.ErrCellNotFound):
+		r.logger.DebugContext(r.ctx, "reconcile: cell metadata gone, skipping",
+			"cell", cell.Metadata.Name,
+			"realm", cell.Spec.RealmName,
+			"space", cell.Spec.SpaceName,
+			"stack", cell.Spec.StackName)
+		return cell, ReconcileOutcome{Vanished: true}, nil
+	default:
 		r.logger.DebugContext(r.ctx, "reconcile: failed to re-read cell after lock",
-			"cell", cell.Metadata.Name, "error", err)
+			"cell", cell.Metadata.Name, "error", getErr)
 	}
 
 	originalStatus := cell.Status
@@ -1194,6 +1196,17 @@ func (r *Exec) autoDeleteCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutco
 func cellStateIsSticky(s intmodel.CellState) bool {
 	return s == intmodel.CellStateFailed ||
 		s == intmodel.CellStateError
+}
+
+// adoptPersistedState copies the fields the reconcile and refresh guards
+// decide on from current, the status read under the cell's lock, onto status,
+// which the caller listed before it waited for that lock. The container
+// statuses stay as listed: they are what changes are detected against.
+func adoptPersistedState(status *intmodel.CellStatus, current intmodel.CellStatus) {
+	status.State = current.State
+	status.Reason = current.Reason
+	status.Message = current.Message
+	status.ReadyObserved = current.ReadyObserved
 }
 
 // cellStoppedIsDurable reports whether ReconcileCell must keep a persisted

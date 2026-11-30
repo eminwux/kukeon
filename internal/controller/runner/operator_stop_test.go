@@ -268,6 +268,7 @@ func TestReconcileCell_OperatorStoppedRmCellSurvives(t *testing.T) {
 	status := intmodel.CellStatus{State: intmodel.CellStateStopped, ReadyObserved: true}
 	cell := reconcileRmCell(realm, space, stack, cellName, rootID, workloadID, rootCID, workCID, status)
 	markCellOperatorStopped(&cell)
+	persistForTick(t, r, cell)
 
 	for tick := 1; tick <= 3; tick++ {
 		next, outcome, err := r.ReconcileCell(cell)
@@ -293,6 +294,7 @@ func TestReconcileCell_OperatorStoppedRmCellSurvives(t *testing.T) {
 	// clean exit and `--rm` still reaps it.
 	control := reconcileRmCell(realm, space, stack, cellName, rootID, workloadID, rootCID, workCID,
 		intmodel.CellStatus{State: intmodel.CellStateReady, ReadyObserved: true})
+	persistForTick(t, r, control)
 	_, outcome, err := r.ReconcileCell(control)
 	if err != nil {
 		t.Fatalf("control ReconcileCell: %v", err)
@@ -333,6 +335,7 @@ func TestReconcileCell_CreateOnlyAutoDeleteCellSurvives(t *testing.T) {
 	cell := reconcileRmCell(realm, space, stack, cellName, rootID, workloadID, rootCID, workCID,
 		intmodel.CellStatus{})
 	markCellMaterialized(&cell)
+	persistForTick(t, r, cell)
 
 	for tick := 1; tick <= 2; tick++ {
 		next, outcome, err := r.ReconcileCell(cell)
@@ -448,5 +451,51 @@ func runOperatorStopCase(
 	if cellOperatorStopped(got) != wantCrumb {
 		t.Errorf("cellOperatorStopped = %v, want %v (Reason=%q)",
 			cellOperatorStopped(got), wantCrumb, got.Status.Reason)
+	}
+}
+
+// TestReconcileCell_StaleSnapshotKeepsOperatorStoppedRmCell covers a tick that
+// listed a running `--rm` cell and then waited for its lock while `kuke stop`
+// stopped it. The tick must act on the status the stop persisted, not on the
+// listed one, or it deletes a cell the operator stopped (#1371).
+func TestReconcileCell_StaleSnapshotKeepsOperatorStoppedRmCell(t *testing.T) {
+	realm, space, stack, cellName := "default", "lab", "suite", "rm-stale"
+	rootCID := space + "_" + stack + "_" + cellName + "_root"
+	workCID := space + "_" + stack + "_" + cellName + "_workload"
+
+	fake := &deleteCellFakeClient{
+		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+			return &cgroup2.Manager{}, nil
+		},
+		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
+		},
+	}
+	r := newDeleteCellTestExec(t, fake)
+	seedDeleteCellRealm(t, r, realm)
+	seedStopKillSpace(t, r, realm, space)
+
+	stopped := reconcileRmCell(realm, space, stack, cellName, "root", "workload", rootCID, workCID,
+		intmodel.CellStatus{State: intmodel.CellStateStopped, ReadyObserved: true})
+	markCellOperatorStopped(&stopped)
+	persistForTick(t, r, stopped)
+	listed := reconcileRmCell(realm, space, stack, cellName, "root", "workload", rootCID, workCID,
+		intmodel.CellStatus{State: intmodel.CellStateReady, ReadyObserved: true})
+
+	_, outcome, err := r.ReconcileCell(listed)
+	if err != nil {
+		t.Fatalf("ReconcileCell: %v", err)
+	}
+	if outcome.Deleted {
+		t.Error("the tick deleted a cell the operator stopped")
+	}
+	got, err := r.GetCell(stopped)
+	if err != nil {
+		t.Fatalf("GetCell after the tick: %v", err)
+	}
+	if got.Status.State != intmodel.CellStateStopped || !cellOperatorStopped(got) {
+		t.Errorf("after the tick: state %v, reason %q; want Stopped, %s",
+			got.Status.State, got.Status.Reason, reasonOperatorStopped)
 	}
 }
