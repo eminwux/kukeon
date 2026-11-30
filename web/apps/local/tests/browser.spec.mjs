@@ -793,6 +793,8 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   // Every overview field shown before is still there.
   // …and the IP address row (#1630), from the same network read as the Network section.
   await expect(details.locator(".resource-overview dt")).toHaveText(["Config", "IP address", "Labels", "Name", "Kind", "Scope", "API version"]);
+  // A kind that cannot be edited says so on its page (the CRUDL guideline).
+  await expect(details.locator(".resource-overview")).toContainText("Cells cannot be edited here.");
   await expect(details.locator(".resource-overview dt:text-is('IP address') + dd")).toHaveText("10.88.1.5 · root container root");
 
   // Each summary is keyboard-operable: Enter opens Network, Space opens Cgroup.
