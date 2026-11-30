@@ -4,7 +4,7 @@ import type { CellFilter } from "./cell-filter";
 import { activeCells, agentGroups, attentionFirst, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, rollupState, screenTail } from "./cells.mjs";
 import type { CellListStyle } from "./settings";
 import { Icon } from "@kukeon/ui";
-import { newAgentLink, newCellLink, workspaceLink } from "./routes";
+import { newLink, workspaceLink } from "./routes";
 import { DriftBadge, RollupDot, ScopePath, StateBadge } from "@kukeon/ui";
 import { unavailableStates, type TerminalState } from "./terminal";
 import { useCellScreens, type Screen } from "./screens";
@@ -110,7 +110,7 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
       {incomplete && <p className="cell-inventory-warning">{inventory.data ? "Inventory incomplete or stale. Refresh to retry." : "Cells unavailable. Refresh to retry."}</p>}
       {!!cells.length && !filtered.length && <p>No matching cells.</p>}
     </div>
-    {inventory.data && !cells.length && <div className="empty-state"><h3>No active cells</h3><p>{hidden ? "Every cell is stopped or exited." : "Create a cell to see its terminal here."}</p><div className="empty-state-actions"><a className="header-action" href={newAgentLink()}>New agent</a><a className="header-action" href={newCellLink()}>New Cell</a></div></div>}
+    {inventory.data && !cells.length && <div className="empty-state"><h3>No active cells</h3><p>{hidden ? "Every cell is stopped or exited." : "Create a cell to see its terminal here."}</p><div className="empty-state-actions"><a className="header-action" href={newLink()}>New</a></div></div>}
     <div ref={grid} className="cell-grid-groups">
       {sections.filter(section => section.rows.length).map(section => <section className="cell-grid-group" key={section.id} aria-label={section.heading ? section.name : undefined}>
         {section.heading && <h2 className="cell-grid-heading">{section.heading} <small>{section.rows.length}{section.rollup && <span className="sr-only"> {section.rows.length === 1 ? "instance" : "instances"}</span>}</small>{section.rollup && <RollupDot state={section.state} />}</h2>}

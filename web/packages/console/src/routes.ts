@@ -1,10 +1,11 @@
 import { currentRoutePath, routeHref } from "./router";
+import { manualSeed, newOptions, type ManualSeed, type NewOption } from "./new-entry.mjs";
 import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs";
 
 export const kinds = ["realm", "space", "stack", "cell", "container"];
 export const titles = ["Realms", "Spaces", "Stacks", "Cells"];
 export const catalogTitles: Record<string, string> = { blueprints: "Blueprints", configs: "Configs", volumes: "Volumes", secrets: "Secrets" };
-export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; sync?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string };
+export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; manual?: ManualSeed; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; sync?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string };
 
 // Home is the Workbench grid (#1635); the Overview, the first Manage page, lives at #/resources.
 const HOME = (): Route => ({ view: "workbench", scope: [], parent: [], document: false });
@@ -24,10 +25,15 @@ export function readRoute(): Route {
     // hashes land on it.
     if (!path || path === "/" || path === "/workspace") return HOME();
     const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+    // #/new is the New page (#1854), #/new/<option> one of its paths; anything else under it is the chooser.
+    // A realm named "new" opens at #/resource/new.
+    if (parts[0] === "new") return { view: "new", scope: [], parent: [], document: false, action: newOptions.find(option => option === parts[1] && parts.length === 2) };
+    // #/new-cell is the full form: ?config=[scope…, name] opens it on that Config, ?manual={image, command,
+    // name} opens its Manual form with those values.
     if (parts[0] === "new-cell") {
       let config: unknown;
       try { config = JSON.parse(params.get("config") ?? "null"); } catch { config = null; }
-      return { view: "new-cell", scope: [], parent: [], document: false, config: Array.isArray(config) && config.every(value => typeof value === "string") ? config.slice(0, 4) : undefined };
+      return { view: "new-cell", scope: [], parent: [], document: false, config: Array.isArray(config) && config.every(value => typeof value === "string") ? config.slice(0, 4) : undefined, manual: manualSeed(params.get("manual")) };
     }
     // #/new-config?blueprint=[scope…, name] opens the blueprint's form.
     if (parts[0] === "new-config") {
@@ -35,8 +41,8 @@ export function readRoute(): Route {
       try { blueprint = JSON.parse(params.get("blueprint") ?? "null"); } catch { blueprint = null; }
       return { view: "new-config", scope: [], parent: [], document: false, blueprint: Array.isArray(blueprint) && blueprint.every(value => typeof value === "string") ? blueprint.slice(0, 4) : undefined };
     }
-    // #/agents/new opens the New agent page (#1692).
-    if (parts[0] === "agents" && parts[1] === "new" && parts.length === 2) return { view: "new-agent", scope: [], parent: [], document: false };
+    // #/agents/new, the historical New agent page (#1692), opens the Standalone agent path.
+    if (parts[0] === "agents" && parts[1] === "new" && parts.length === 2) return { view: "new", scope: [], parent: [], document: false, action: "standalone" };
     // #/new-secret opens the New Secret page.
     if (parts[0] === "new-secret") return { view: "new-secret", scope: [], parent: [], document: false };
     // The identity routes (#1790): #/identities lists every identity, ?connector=<name> filters it, and with
@@ -118,14 +124,21 @@ export function readRoute(): Route {
 export function workspaceLink(scope: string[]): string {
   return routeHref("/workspace/" + scope.map(encodeURIComponent).join("/"));
 }
+export function newLink(option?: NewOption): string {
+  return routeHref("/new" + (option ? `/${option}` : ""));
+}
 export function newCellLink(config?: string[]): string {
   return routeHref("/new-cell" + (config?.length ? `?config=${encodeURIComponent(JSON.stringify(config))}` : ""));
+}
+// manualCellLink opens the Manual form with a Shell's values (#1854).
+export function manualCellLink(seed: ManualSeed): string {
+  return routeHref(`/new-cell?manual=${encodeURIComponent(JSON.stringify(seed))}`);
 }
 export function newConfigLink(blueprint?: string[]): string {
   return routeHref("/new-config" + (blueprint?.length ? `?blueprint=${encodeURIComponent(JSON.stringify(blueprint))}` : ""));
 }
 export function newAgentLink(): string {
-  return routeHref("/agents/new");
+  return newLink("standalone");
 }
 export function newSecretLink(): string {
   return routeHref("/new-secret");

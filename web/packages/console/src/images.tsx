@@ -1,7 +1,7 @@
 import { useResource, ErrorNotice } from "./request";
 import { imagesLink } from "./routes";
 
-type RealmImage = { name: string; ref: string; digest?: string; built?: boolean };
+export type RealmImage = { name: string; ref: string; digest?: string; built?: boolean };
 
 // Lists the realm's spec.images with the reference and digest the daemon resolves (#1418).
 // The Realm's registry credentials are managed on the Images page; this panel counts them and links there.

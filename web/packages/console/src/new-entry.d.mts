@@ -1,0 +1,26 @@
+import type { Doc, Row } from "./inventory";
+
+export type NewOption = "standalone" | "team" | "shell";
+export const newOptions: readonly NewOption[];
+export function nextName(prefix: string, taken: Iterable<string>): string;
+export type CommonImage = { label: string; name: string; image: string; command: string };
+export const commonImages: readonly CommonImage[];
+export function defaultCommand(image: string): string;
+export function shellPrefix(image: string): string;
+export function cellNameError(value: string): string;
+export type ImageChoice = { image: string; label: string; disabled: boolean };
+export function realmImages(declared: { name: string; ref: string; digest?: string; built?: boolean }[] | undefined, stored: { name: string }[] | undefined): ImageChoice[];
+export const reservedTeam: string;
+export type TeamHarness = { harness: string; config: Doc };
+export type TeamRole = { role: string; harnesses: TeamHarness[] };
+export type TeamAgents = { team: string; roles: TeamRole[] };
+export function teamAgentTree(configs: Doc[] | undefined): TeamAgents[];
+export function resolveTeamAgent(tree: TeamAgents[], picks: { team: string; role: string; harness: string }): { team: string; role: string; harness: string; roles: TeamRole[]; harnesses: TeamHarness[]; config?: Doc };
+export type CellTarget = { realm: string; space: string; stack: string };
+export function initialTarget(own: string | undefined, options: string[]): string;
+export function configTarget(metadata: { realm?: string; space?: string; stack?: string }, rows: Row[][]): CellTarget;
+export function defaultTarget(rows: Row[][]): CellTarget | undefined;
+export const shellContainer: string;
+export type ManualSeed = { image: string; command: string; name: string };
+export function shellPayload(input: ManualSeed & CellTarget): Record<string, unknown>;
+export function manualSeed(raw: string | null | undefined): ManualSeed | undefined;

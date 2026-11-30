@@ -94,6 +94,10 @@ export const configLabel = "kukeon.io/config";
 // kukeon.io/agent-template; kukeon.io/display-name, on a Config or a cell, is the name the user chose.
 export const templateLabel = "kukeon.io/template";
 export const harnessLabel = "kukeon.io/harness";
+// The role and, on a task Config, the task a team's Config runs (LabelRole and LabelTask in
+// pkg/api/model/v1beta1/consts.go).
+export const roleLabel = "kukeon.io/role";
+export const taskLabel = "kukeon.io/task";
 export const displayNameAnnotation = "kukeon.io/display-name";
 export const agentTemplateAnnotation = "kukeon.io/agent-template";
 
@@ -108,7 +112,7 @@ export const teamOf = doc => text(doc?.metadata?.labels?.[teamLabel]) || text(do
 export const isTemplate = doc => text(doc?.metadata?.labels?.[templateLabel]) === "true";
 // The display name a Config or a cell carries itself, or "".
 export const ownDisplayName = doc => text(doc?.metadata?.annotations?.[displayNameAnnotation]);
-const harnessTitle = harness => harness ? harness[0].toLocaleUpperCase() + harness.slice(1) : "";
+export const harnessTitle = harness => harness ? harness[0].toLocaleUpperCase() + harness.slice(1) : "";
 
 // displayNameError checks a display name the way the server does (#1692): trimmed, at most 63
 // characters, no control characters. Empty is valid: it clears the name. Returns "" when valid.
