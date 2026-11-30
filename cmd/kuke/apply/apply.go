@@ -132,7 +132,14 @@ func runApplyFile(cmd *cobra.Command, client kukeonv1.Client, flags applyFlags) 
 		if err = warnTeamConfigs(cmd.ErrOrStderr(), rest); err != nil {
 			return err
 		}
-		if result, err = client.ApplyDocuments(cmd.Context(), rest); err != nil {
+		result, err = kukshared.WatchPulls(cmd.Context(), kukshared.PullWatch{
+			Cells:  appliedCells(rest),
+			ErrOut: cmd.ErrOrStderr(),
+			Dial:   func() (kukeonv1.Client, error) { return resolveClient(cmd) },
+		}, func() (kukeonv1.ApplyDocumentsResult, error) {
+			return client.ApplyDocuments(cmd.Context(), rest)
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -267,6 +274,28 @@ func warnTeamConfigs(w io.Writer, docs []byte) error {
 		}
 	}
 	return nil
+}
+
+// appliedCells returns the name and scope of each Cell document in docs, for
+// watching their image pulls. A document it cannot read is left to kukeond
+// to report.
+func appliedCells(docs []byte) []v1beta1.CellDoc {
+	parsed, err := parser.ParseDocuments(bytes.NewReader(docs))
+	if err != nil {
+		return nil
+	}
+	var cells []v1beta1.CellDoc
+	for _, doc := range parsed {
+		if kind, kindErr := parser.DetectKind(doc); kindErr != nil || kind != v1beta1.KindCell {
+			continue
+		}
+		var cell v1beta1.CellDoc
+		if yaml.Unmarshal(doc, &cell) != nil || cell.Metadata.Name == "" {
+			continue
+		}
+		cells = append(cells, cell)
+	}
+	return cells
 }
 
 // splitTeams separates a file's Team documents from the rest, and reports

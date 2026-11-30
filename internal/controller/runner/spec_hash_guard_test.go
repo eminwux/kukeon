@@ -193,7 +193,12 @@ func (c *specHashFakeClient) GetImage(string, string) (ctr.ImageInfo, error) {
 func (c *specHashFakeClient) ImageChainID(string, string) (string, error)         { return "", nil }
 func (c *specHashFakeClient) ContainerRootChainID(string, string) (string, error) { return "", nil }
 func (c *specHashFakeClient) PullImage(string, string) error                      { return nil }
-func (c *specHashFakeClient) DeleteImage(string, string) error                    { return nil }
+
+func (c *specHashFakeClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
+	return ctr.PullProgress{}, false
+}
+
+func (c *specHashFakeClient) DeleteImage(string, string) error { return nil }
 func (c *specHashFakeClient) PruneImages(string) (ctr.PruneResult, error) {
 	return ctr.PruneResult{}, nil
 }

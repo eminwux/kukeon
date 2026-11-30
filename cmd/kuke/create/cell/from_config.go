@@ -24,6 +24,7 @@ import (
 
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/cellblueprint"
+	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -82,6 +83,19 @@ func ConfigRenderRequest(
 	}, nil
 }
 
+// ConfigCells is the cell req creates, for watching its image pulls: none
+// when kukeond is to generate the name, which is then not known yet.
+func ConfigCells(req kukeonv1.CellFromConfigRequest) []v1beta1.CellDoc {
+	if req.Name == "" {
+		return nil
+	}
+	realm, space, stack := cellconfig.CellScope(v1beta1.CellConfigDoc{Metadata: req.Config})
+	return []v1beta1.CellDoc{{
+		Metadata: v1beta1.CellMetadata{Name: req.Name},
+		Spec:     v1beta1.CellSpec{RealmID: realm, SpaceID: space, StackID: stack},
+	}}
+}
+
 // createFromConfig implements `kuke create cell <name> --from-config <cfg>`:
 // the daemon renders and persists the cell stopped. With dryRun it previews
 // the render instead — the Cell YAML, or with explain the table of every
@@ -111,7 +125,9 @@ func createFromConfig(
 		return printRenderedCell(cmd.OutOrStdout(), preview.Cell)
 	}
 
-	result, err := client.CreateCellFromConfig(cmd.Context(), req)
+	result, err := warnPulls(cmd, ConfigCells(req), func() (kukeonv1.CreateCellFromConfigResult, error) {
+		return client.CreateCellFromConfig(cmd.Context(), req)
+	})
 	if err != nil {
 		return err
 	}

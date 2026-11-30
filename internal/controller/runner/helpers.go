@@ -1109,7 +1109,7 @@ func (r *Exec) populateCellContainerStatuses(cell *intmodel.Cell) error {
 		// `on-failure` policy. The state-only failure mode is preserved —
 		// any error here zeros both fields and we log + continue, same as
 		// the pre-#1003 behavior.
-		obs, err := r.GetContainerObservation(*cell, containerSpec.ID)
+		obs, target, err := r.observeContainer(*cell, containerSpec.ID)
 		if err != nil {
 			r.logger.DebugContext(r.ctx, "failed to get container observation",
 				"container", containerSpec.ID,
@@ -1174,6 +1174,13 @@ func (r *Exec) populateCellContainerStatuses(cell *intmodel.Cell) error {
 			ExitCode:     exitCode,
 			ExitSignal:   exitSignalName(exitCode),
 		}
+		// ImagePull: live only, never carried over from the prior status and
+		// dropped by writeCellMetadata (issue #1845).
+		if target.containerdID != "" {
+			if pull, ok := r.ctrClient.ImagePullStatus(target.namespace, target.containerdID); ok {
+				status.ImagePull = imagePullStatus(pull)
+			}
+		}
 		// Read the supervisor document kuketty keeps in the tty directory
 		// (issue #1711), in any state: it carries the repo and create-stage
 		// outcomes, the supervisor's phase and its exit, including after a
@@ -1224,6 +1231,25 @@ func (r *Exec) populateCellContainerStatuses(cell *intmodel.Cell) error {
 
 	cell.Status.Containers = statuses
 	return nil
+}
+
+// imagePullStatus maps the ctr-layer pull progress onto the wire type.
+func imagePullStatus(p ctr.PullProgress) *v1beta1.ImagePullStatus {
+	state := v1beta1.ImagePullPulling
+	if p.Unpacking {
+		state = v1beta1.ImagePullUnpacking
+	}
+	return &v1beta1.ImagePullStatus{
+		Ref:            p.Ref,
+		State:          state,
+		BytesDone:      p.BytesDone,
+		BytesTotal:     p.BytesTotal,
+		LayersDone:     p.LayersDone,
+		LayersTotal:    p.LayersTotal,
+		BytesPerSecond: p.BytesPerSecond,
+		StartedAt:      p.StartedAt,
+		LastProgress:   p.LastProgress,
+	}
 }
 
 // PopulateAndPersistCellContainerStatuses populates container statuses from containerd

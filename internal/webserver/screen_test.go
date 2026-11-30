@@ -144,6 +144,31 @@ func TestScreenRouteStreamsUntilAttachable(t *testing.T) {
 	}
 }
 
+// TestScreenRouteShowsImagePull checks that a cell waiting for its image
+// shows the pull (issue #1845).
+func TestScreenRouteShowsImagePull(t *testing.T) {
+	client := newScreenClient(v1.CellStatePending, v1.ContainerStatus{
+		Name: "work", State: v1.ContainerStateNotCreated,
+		ImagePull: &v1.ImagePullStatus{
+			Ref: "docker.io/library/app:1", State: v1.ImagePullPulling,
+			BytesDone: 171_000_000, BytesTotal: 327_000_000, LastProgress: time.Now(),
+		},
+	})
+	out, done := readScreen(t, dialScreen(t, client, "?scene=starting"), func(n int) {
+		if n == 2 {
+			client.set(v1.CellStateReady, v1.ContainerStatus{Name: "work", State: v1.ContainerStateReady})
+		}
+	})
+	for _, want := range []string{"Pulling image · docker.io/library/app:1", "171/327 MB  52%"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("screen output lacks %q: %.600q", want, out)
+		}
+	}
+	if done.Readiness != "Attachable" {
+		t.Errorf("done = %+v", done)
+	}
+}
+
 func TestScreenRouteReadyCellEndsAtOnce(t *testing.T) {
 	client := newScreenClient(v1.CellStateReady, v1.ContainerStatus{Name: "work", State: v1.ContainerStateReady})
 	out, done := readScreen(t, dialScreen(t, client, ""), nil)

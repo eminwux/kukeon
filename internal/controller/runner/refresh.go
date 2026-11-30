@@ -25,7 +25,6 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
-	"github.com/eminwux/kukeon/internal/util/naming"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
@@ -600,26 +599,9 @@ func (r *Exec) refreshContainerStatus(cell intmodel.Cell, containerSpec *intmode
 	}
 
 	// Get containerd ID
-	containerdID := containerSpec.ContainerdID
-	if containerdID == "" {
-		// Build containerd ID if not set
-		if containerSpec.Root {
-			containerdID, err = naming.BuildRootContainerdID(
-				cell.Spec.SpaceName,
-				cell.Spec.StackName,
-				cell.Spec.ID,
-			)
-		} else {
-			containerdID, err = naming.BuildContainerdID(
-				cell.Spec.SpaceName,
-				cell.Spec.StackName,
-				cell.Spec.ID,
-				containerSpec.ID,
-			)
-		}
-		if err != nil {
-			return false, fmt.Errorf("failed to build containerd ID: %w", err)
-		}
+	containerdID, err := containerdIDOf(cell, cell.Spec.ID, *containerSpec)
+	if err != nil {
+		return false, err
 	}
 
 	// Check if container exists in containerd

@@ -164,6 +164,78 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestStatusImagePull(t *testing.T) {
+	now := time.Unix(2000, 0)
+	pull := func(state v1beta1.ImagePullState, idle time.Duration) *v1beta1.ImagePullStatus {
+		return &v1beta1.ImagePullStatus{
+			Ref: "docker.io/library/alpine:3", State: state, BytesDone: 171, BytesTotal: 327,
+			BytesPerSecond: 5, LastProgress: now.Add(-idle),
+		}
+	}
+	container := func(name string, p *v1beta1.ImagePullStatus) v1beta1.ContainerStatus {
+		return v1beta1.ContainerStatus{Name: name, State: v1beta1.ContainerStateNotCreated, ImagePull: p}
+	}
+	progress := termanim.PullProgress{BytesDone: 171, BytesTotal: 327, BytesPerSecond: 5}
+	stalled := progress
+	stalled.Stalled, stalled.StalledFor = true, PullStallAfter
+	other := pull(v1beta1.ImagePullPulling, 0)
+	other.Ref = "other"
+
+	cases := []struct {
+		name       string
+		containers []v1beta1.ContainerStatus
+		phase, ref string
+		want       termanim.PullProgress
+	}{
+		{
+			"target is pulling",
+			[]v1beta1.ContainerStatus{
+				container("sidecar", other),
+				container("work", pull(v1beta1.ImagePullPulling, time.Second)),
+			},
+			"Pulling", "docker.io/library/alpine:3", progress,
+		},
+		{
+			"another container is pulling",
+			[]v1beta1.ContainerStatus{container("work", nil), container("sidecar", other)},
+			"Pulling", "other", progress,
+		},
+		{
+			"unpacking never stalls",
+			[]v1beta1.ContainerStatus{container("work", pull(v1beta1.ImagePullUnpacking, time.Hour))},
+			"Unpacking", "docker.io/library/alpine:3", progress,
+		},
+		{
+			"just under the stall threshold",
+			[]v1beta1.ContainerStatus{
+				container("work", pull(v1beta1.ImagePullPulling, PullStallAfter-time.Millisecond)),
+			},
+			"Pulling", "docker.io/library/alpine:3", progress,
+		},
+		{
+			"at the stall threshold",
+			[]v1beta1.ContainerStatus{container("work", pull(v1beta1.ImagePullPulling, PullStallAfter))},
+			"Pulling", "docker.io/library/alpine:3", stalled,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Status(cellWith(v1beta1.CellStatePending, tc.containers...).Cell, "work", now)
+			if got.Phase != tc.phase || got.Step != tc.ref || got.Cell != "web" || got.Image != "alpine:3" {
+				t.Errorf("status = %+v", got)
+			}
+			if got.Pull == nil || *got.Pull != tc.want {
+				t.Errorf("pull = %+v, want %+v", got.Pull, tc.want)
+			}
+		})
+	}
+
+	none := Status(cellWith(v1beta1.CellStatePending, container("work", nil)).Cell, "work", now)
+	if none.Phase != "Pending" || none.Step != "" || none.Pull != nil {
+		t.Errorf("no pull: %+v", none)
+	}
+}
+
 func TestExitStatus(t *testing.T) {
 	const hint = "kuke attach web"
 	ready := cellWith(v1beta1.CellStateReady, v1beta1.ContainerStatus{Name: "work", State: v1beta1.ContainerStateReady})

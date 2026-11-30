@@ -533,6 +533,7 @@ func ConvertContainerDocToInternal(in ext.ContainerDoc) (intmodel.Container, err
 				Reason:       in.Status.Reason,
 				Message:      in.Status.Message,
 				Supervisor:   in.Status.Supervisor.DeepCopy(),
+				ImagePull:    in.Status.ImagePull.DeepCopy(),
 			},
 		}, nil
 	default:
@@ -568,6 +569,7 @@ func BuildContainerExternalFromInternal(in intmodel.Container, apiVersion ext.Ve
 				Reason:       in.Status.Reason,
 				Message:      in.Status.Message,
 				Supervisor:   in.Status.Supervisor.DeepCopy(),
+				ImagePull:    in.Status.ImagePull.DeepCopy(),
 			},
 		}, nil
 	default:
@@ -1613,6 +1615,7 @@ func convertContainerStatusesToInternal(in []ext.ContainerStatus) []intmodel.Con
 			Repos:        repoStatusesToInternal(status.Repos),
 			Stages:       stageStatusesToInternal(status.Stages),
 			Supervisor:   status.Supervisor.DeepCopy(),
+			ImagePull:    status.ImagePull.DeepCopy(),
 		}
 	}
 	return result
@@ -1641,6 +1644,7 @@ func buildContainerStatusesExternalFromInternal(in []intmodel.ContainerStatus) [
 			Repos:        repoStatusesToExternal(status.Repos),
 			Stages:       stageStatusesToExternal(status.Stages),
 			Supervisor:   status.Supervisor.DeepCopy(),
+			ImagePull:    status.ImagePull.DeepCopy(),
 		}
 	}
 	return result

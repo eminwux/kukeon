@@ -104,3 +104,31 @@ func TestNewContainerDoc_DeepCopiesVolumeRef(t *testing.T) {
 			in.Spec.Volumes[0].VolumeRef.Realm)
 	}
 }
+
+// TestNewContainerDoc_DeepCopiesImagePull checks that a cloned ContainerDoc
+// has its own Status.ImagePull: changing it on the clone must not change the
+// source.
+func TestNewContainerDoc_DeepCopiesImagePull(t *testing.T) {
+	in := &ContainerDoc{
+		Status: ContainerStatus{
+			ImagePull: &ImagePullStatus{State: ImagePullPulling},
+		},
+	}
+	out := NewContainerDoc(in)
+
+	if out.Status.ImagePull == nil {
+		t.Fatal("clone lost ImagePull")
+	}
+	if out.Status.ImagePull == in.Status.ImagePull {
+		t.Fatal("clone shares the ImagePull pointer with the source")
+	}
+	if out.Status.ImagePull.State != ImagePullPulling {
+		t.Fatalf("clone ImagePull state = %q, want %q",
+			out.Status.ImagePull.State, ImagePullPulling)
+	}
+	out.Status.ImagePull.State = ImagePullUnpacking
+	if in.Status.ImagePull.State != ImagePullPulling {
+		t.Errorf("mutating clone ImagePull bled into source: state = %q",
+			in.Status.ImagePull.State)
+	}
+}

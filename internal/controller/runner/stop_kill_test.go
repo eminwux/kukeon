@@ -178,7 +178,12 @@ func (c *stopKillFakeClient) ContainerRootChainID(string, string) (string, error
 	return "", nil
 }
 
-func (c *stopKillFakeClient) PullImage(string, string) error   { return nil }
+func (c *stopKillFakeClient) PullImage(string, string) error { return nil }
+
+func (c *stopKillFakeClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
+	return ctr.PullProgress{}, false
+}
+
 func (c *stopKillFakeClient) DeleteImage(string, string) error { return nil }
 func (c *stopKillFakeClient) PruneImages(string) (ctr.PruneResult, error) {
 	return ctr.PruneResult{}, nil

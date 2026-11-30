@@ -169,28 +169,37 @@ func (r *Exec) resolveContainerdTarget(cell intmodel.Cell, containerID string) (
 	}
 
 	// Get containerd ID
-	containerdID := foundContainerSpec.ContainerdID
-	if containerdID == "" {
-		// Build containerd ID if not set
-		if foundContainerSpec.Root {
-			containerdID, err = naming.BuildRootContainerdID(
-				cell.Spec.SpaceName,
-				cell.Spec.StackName,
-				cellID,
-			)
-		} else {
-			containerdID, err = naming.BuildContainerdID(
-				cell.Spec.SpaceName,
-				cell.Spec.StackName,
-				cellID,
-				foundContainerSpec.ID,
-			)
-		}
-		if err != nil {
-			return containerdTarget{}, false, fmt.Errorf("failed to build containerd ID: %w", err)
-		}
+	containerdID, err := containerdIDOf(cell, cellID, *foundContainerSpec)
+	if err != nil {
+		return containerdTarget{}, false, err
 	}
 	return containerdTarget{namespace: namespace, containerdID: containerdID}, true, nil
+}
+
+// containerdIDOf returns the containerd ID of a container of cell: the
+// persisted one, else the one provisioning will give it. Provisioning names
+// the root container after the cell's ID but any other container after its
+// CellName, which is the cell's metadata name: the two differ when a cell
+// sets spec.id.
+func containerdIDOf(cell intmodel.Cell, cellID string, spec intmodel.ContainerSpec) (string, error) {
+	if spec.ContainerdID != "" {
+		return spec.ContainerdID, nil
+	}
+	var id string
+	var err error
+	if spec.Root {
+		id, err = naming.BuildRootContainerdID(cell.Spec.SpaceName, cell.Spec.StackName, cellID)
+	} else {
+		cellName := spec.CellName
+		if cellName == "" {
+			cellName = cellID
+		}
+		id, err = naming.BuildContainerdID(cell.Spec.SpaceName, cell.Spec.StackName, cellName, spec.ID)
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to build containerd ID: %w", err)
+	}
+	return id, nil
 }
 
 // GetContainerState queries containerd for the actual task status of a container
@@ -207,14 +216,26 @@ func (r *Exec) GetContainerState(cell intmodel.Cell, containerID string) (intmod
 // ExitCode field is only populated on the TaskStatus-success branch (every
 // other return path leaves it zero).
 func (r *Exec) GetContainerObservation(cell intmodel.Cell, containerID string) (ContainerObservation, error) {
+	obs, _, err := r.observeContainer(cell, containerID)
+	return obs, err
+}
+
+// observeContainer is GetContainerObservation plus the containerd target it
+// observed, for callers that query containerd further about the container.
+// The target is zero when it could not be resolved.
+func (r *Exec) observeContainer(
+	cell intmodel.Cell, containerID string,
+) (ContainerObservation, containerdTarget, error) {
 	containerID = strings.TrimSpace(containerID)
 	target, found, err := r.resolveContainerdTarget(cell, containerID)
-	if err != nil {
-		return ContainerObservation{State: intmodel.ContainerStateUnknown}, err
+	if err != nil || !found {
+		return ContainerObservation{State: intmodel.ContainerStateUnknown}, containerdTarget{}, err
 	}
-	if !found {
-		return ContainerObservation{State: intmodel.ContainerStateUnknown}, nil
-	}
+	return r.observeTarget(containerID, target), target, nil
+}
+
+// observeTarget queries containerd for the state of the container at target.
+func (r *Exec) observeTarget(containerID string, target containerdTarget) ContainerObservation {
 	namespace, containerdID := target.namespace, target.containerdID
 
 	r.logger.DebugContext(r.ctx, "querying container state",
@@ -229,7 +250,7 @@ func (r *Exec) GetContainerObservation(cell intmodel.Cell, containerID string) (
 			"container", containerID,
 			"containerdID", containerdID,
 			"error", err)
-		return ContainerObservation{State: intmodel.ContainerStateUnknown}, nil
+		return ContainerObservation{State: intmodel.ContainerStateUnknown}
 	}
 
 	if !containerExists {
@@ -243,7 +264,7 @@ func (r *Exec) GetContainerObservation(cell intmodel.Cell, containerID string) (
 			"container", containerID,
 			"containerdID", containerdID,
 			"namespace", namespace)
-		return ContainerObservation{State: intmodel.ContainerStateNotCreated}, nil
+		return ContainerObservation{State: intmodel.ContainerStateNotCreated}
 	}
 
 	// Get container state using TaskStatus from ctr package
@@ -267,7 +288,7 @@ func (r *Exec) GetContainerObservation(cell intmodel.Cell, containerID string) (
 		// ExitTime is only stamped by containerd once the task is Stopped; on a
 		// Running/Created/Paused task it is the zero time, which surfaces as a
 		// zero FinishTime (the container has not finished). Issue #1137.
-		return ContainerObservation{State: state, ExitCode: exitCode, ExitTime: taskStatus.ExitTime}, nil
+		return ContainerObservation{State: state, ExitCode: exitCode, ExitTime: taskStatus.ExitTime}
 	}
 
 	// TaskStatus failed against an existing container: the container record
@@ -285,7 +306,7 @@ func (r *Exec) GetContainerObservation(cell intmodel.Cell, containerID string) (
 			"containerdID", containerdID,
 			"namespace", namespace,
 			"error", taskStatusErr)
-		return ContainerObservation{State: intmodel.ContainerStateStopped}, nil
+		return ContainerObservation{State: intmodel.ContainerStateStopped}
 	}
 
 	// TaskStatus failed - return Unknown since we can't determine the state
@@ -294,5 +315,5 @@ func (r *Exec) GetContainerObservation(cell intmodel.Cell, containerID string) (
 		"containerdID", containerdID,
 		"namespace", namespace,
 		"error", taskStatusErr)
-	return ContainerObservation{State: intmodel.ContainerStateUnknown}, nil
+	return ContainerObservation{State: intmodel.ContainerStateUnknown}
 }

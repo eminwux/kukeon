@@ -78,25 +78,32 @@ func TestGoldenGrids(t *testing.T) {
 				if sc.scene != SceneExit && g.Rows != sz[1] {
 					t.Fatalf("grid is %d rows, want %d", g.Rows, sz[1])
 				}
-				path := filepath.Join("testdata", name+".golden")
-				// Trailing blank rows are dropped (the repo's end-of-file
-				// hook would trim them); the size is checked above.
-				got := strings.TrimRight(g.String(), "\n") + "\n"
-				if *update {
-					if werr := os.WriteFile(path, []byte(got), 0o600); werr != nil {
-						t.Fatal(werr)
-					}
-					return
-				}
-				want, rerr := os.ReadFile(path)
-				if rerr != nil {
-					t.Fatalf("read golden (run with -update to create it): %v", rerr)
-				}
-				if got != strings.TrimRight(string(want), "\n")+"\n" {
-					t.Errorf("frame differs from %s:\n--- got\n%s--- want\n%s", path, got, want)
-				}
+				checkGolden(t, name, g)
 			})
 		}
+	}
+}
+
+// checkGolden compares g with testdata/<name>.golden, or rewrites the file
+// under -update.
+func checkGolden(t *testing.T, name string, g Grid) {
+	t.Helper()
+	path := filepath.Join("testdata", name+".golden")
+	// Trailing blank rows are dropped (the repo's end-of-file hook would
+	// trim them); callers check the size.
+	got := strings.TrimRight(g.String(), "\n") + "\n"
+	if *update {
+		if werr := os.WriteFile(path, []byte(got), 0o600); werr != nil {
+			t.Fatal(werr)
+		}
+		return
+	}
+	want, rerr := os.ReadFile(path)
+	if rerr != nil {
+		t.Fatalf("read golden (run with -update to create it): %v", rerr)
+	}
+	if got != strings.TrimRight(string(want), "\n")+"\n" {
+		t.Errorf("frame differs from %s:\n--- got\n%s--- want\n%s", path, got, want)
 	}
 }
 

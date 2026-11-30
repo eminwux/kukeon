@@ -67,6 +67,17 @@ A clean `^]^]` detach exits the CLI but leaves the cell running so you can re-at
 
 A container that is still cloning its repos or running its `runOn: create` stages shows kuketty's boot screen first; the session then continues in the workload's terminal by itself. With the screens on, `kuke run` also draws the starting and exit screens `kuke attach` does; see [Attaching while a cell starts](kuke-attach.md#attaching-while-a-cell-starts) and [Screens](kuke-attach.md#screens).
 
+When creating or starting the cell needs an image the realm does not have, `kuke run` says so once per image on stderr while kukeond pulls it, also with `-d` and without a terminal:
+
+```
+image docker.io/library/alpine:3 not present in realm "default"; pulling from registry
+```
+
+With the screens on and without `-d`, the starting screen then shows the pull's progress until the cell is created or started. `^C` on that screen exits with `attach canceled while the cell was starting`; kukeond still finishes the pull and creates or starts the cell. [`kuke create cell`](kuke-create.md#kuke-create-cell) and [`kuke apply`](kuke-apply.md) (for the `kind: Cell` documents in its file) print the same line and draw nothing. The line does not appear when:
+
+- `--from-config` is used without `--name`, because kukeond picks the cell's name;
+- the pull is too short to be seen: the cell is read every 500 ms.
+
 ## Materialising from a Blueprint, Config, or sibling cell
 
 The `--from-blueprint`/`--from-config`/`--clone` flags run daemon-stored templates (or fork an existing cell's recipe) instead of an on-disk file. They share their definitions with [`kuke create cell`](kuke-create.md#kuke-create-cell) (`cell.RegisterSourceFlags`) so the un-fused `kuke create cell --from-...` + `kuke start <name>` and the fused `kuke run --from-...` produce identical CellDocs.

@@ -817,12 +817,24 @@ func materialiseAndPersist(cmd *cobra.Command, client kukeonv1.Client, cellDoc v
 		return err
 	}
 
-	result, err := client.MaterializeCell(cmd.Context(), cellDoc)
+	result, err := warnPulls(cmd, []v1beta1.CellDoc{cellDoc}, func() (kukeonv1.CreateCellResult, error) {
+		return client.MaterializeCell(cmd.Context(), cellDoc)
+	})
 	if err != nil {
 		return err
 	}
 	printCellResult(cmd, result)
 	return nil
+}
+
+// warnPulls runs call, which creates cells, warning of the image pulls it
+// waits for (issue #1845).
+func warnPulls[T any](cmd *cobra.Command, cells []v1beta1.CellDoc, call func() (T, error)) (T, error) {
+	return kukeshared.WatchPulls(cmd.Context(), kukeshared.PullWatch{
+		Cells:  cells,
+		ErrOut: cmd.ErrOrStderr(),
+		Dial:   func() (kukeonv1.Client, error) { return resolveClient(cmd) },
+	}, call)
 }
 
 // applyIgnoreDiskPressure threads `--ignore-disk-pressure` onto the

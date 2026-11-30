@@ -35,6 +35,10 @@ import (
 // the cell.
 const PollInterval = 500 * time.Millisecond
 
+// PullStallAfter is how long an image pull may make no progress before the
+// screens call it stalled (issue #1845).
+const PullStallAfter = 30 * time.Second
+
 // Readiness is whether a client can attach to a container now.
 type Readiness int
 
@@ -177,10 +181,40 @@ func settingUp(s *v1beta1.SupervisorStatus) bool {
 	}
 }
 
+// imagePull returns the image pull a client waiting for container of cell
+// waits for: the container's, else that of the cell's first container that
+// has one. Nil when the cell pulls nothing.
+func imagePull(cell v1beta1.CellDoc, container string) *v1beta1.ImagePullStatus {
+	if cs, ok := containerStatus(cell, container); ok && cs.ImagePull != nil {
+		return cs.ImagePull
+	}
+	for _, cs := range cell.Status.Containers {
+		if cs.ImagePull != nil {
+			return cs.ImagePull
+		}
+	}
+	return nil
+}
+
+// pullProgress is what the starting screen shows of pull at now.
+func pullProgress(pull *v1beta1.ImagePullStatus, now time.Time) *termanim.PullProgress {
+	p := &termanim.PullProgress{
+		BytesDone:      pull.BytesDone,
+		BytesTotal:     pull.BytesTotal,
+		BytesPerSecond: pull.BytesPerSecond,
+	}
+	if pull.State == v1beta1.ImagePullPulling && !pull.LastProgress.IsZero() {
+		if idle := now.Sub(pull.LastProgress); idle >= PullStallAfter {
+			p.Stalled, p.StalledFor = true, idle
+		}
+	}
+	return p
+}
+
 // Status is what the client's screens show for container of cell: its
-// identity, and the phase it is waiting in: Pending while the cell starts,
-// Created while the container has no running task, then the supervisor's
-// phase and step.
+// identity, and the phase it is waiting in: Pulling or Unpacking while the
+// cell waits for an image, Pending while it starts otherwise, Created while
+// the container has no running task, then the supervisor's phase and step.
 func Status(cell v1beta1.CellDoc, container string, now time.Time) termanim.Status {
 	st := termanim.Status{
 		Cell:      cell.Metadata.Name,
@@ -191,6 +225,11 @@ func Status(cell v1beta1.CellDoc, container string, now time.Time) termanim.Stat
 	}
 	if spec, ok := containerSpec(cell, container); ok {
 		st.Image = spec.Image
+	}
+	if pull := imagePull(cell, container); pull != nil {
+		st.Phase, st.Step = string(pull.State), pull.Ref
+		st.Pull = pullProgress(pull, now)
+		return st
 	}
 	if cell.Status.State == v1beta1.CellStatePending {
 		st.Phase = "Pending"

@@ -2372,6 +2372,11 @@ the browser's reduced-motion preference the screen is one static frame. Turn it
 off with **Show starting screens** on the Settings page; a Pending cell then
 shows its log view, as before.
 
+While kukeond pulls an image for the cell, the starting screen shows
+`Pulling image · <ref>` with a progress bar, as `kuke attach` does, then
+`Unpacking image · <ref>`. After 30 s without progress it shows
+`Image pull stalled · <ref>` (#1845).
+
 While the container clones its repos or runs its `runOn: create` stages, the
 terminal attaches to kuketty's boot screen, which shows the phase and the
 current repo or stage to every client. When setup is done, the server attaches

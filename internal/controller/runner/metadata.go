@@ -440,6 +440,11 @@ func (r *Exec) writeCellMetadata(
 	if err != nil {
 		return fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
+	// A pull in flight is live state. A cell read without its lock can carry
+	// one into a write that lands after the pull ended (issue #1845).
+	for i := range cellDoc.Status.Containers {
+		cellDoc.Status.Containers[i].ImagePull = nil
+	}
 
 	metadataFilePath := fs.CellMetadataPath(
 		r.opts.RunPath,
