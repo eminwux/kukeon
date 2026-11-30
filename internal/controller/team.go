@@ -47,6 +47,8 @@ type TeamSummary struct {
 	Roles, Harnesses                   []string
 	RolesInherited, HarnessesInherited bool
 	Configs                            []string
+	// Sources are the recorded source versions (issue #1849).
+	Sources []v1beta1.TeamSourceStatus
 }
 
 // DeleteTeamResult reports what DeleteTeam removed and what it left.
@@ -319,6 +321,9 @@ func summarizeTeam(
 		Realm:              team.Metadata.Realm,
 		RolesInherited:     doc.Spec.Roles == nil,
 		HarnessesInherited: doc.Spec.Harnesses == nil,
+	}
+	if doc.Status != nil {
+		summary.Sources = doc.Status.Sources
 	}
 	if project := doc.Spec.ProjectSource; project != nil {
 		summary.ProjectRef = firstNonEmpty(project.Branch, project.Tag, project.Commit)

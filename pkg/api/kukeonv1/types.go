@@ -1632,6 +1632,18 @@ type TeamSummary struct {
 	HarnessesInherited bool     `json:"harnessesInherited"`
 	// Configs are the names of the stored CellConfigs labelled with the team.
 	Configs []string `json:"configs"`
+	// Sources are the versions the team was composed from, empty when
+	// nothing is recorded (issue #1849).
+	Sources []TeamSourceVersion `json:"sources,omitempty"`
+}
+
+// TeamSourceVersion is one source a stored Team was composed from: its
+// declared ref and the commit the team's recompositions read it at.
+type TeamSourceVersion struct {
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Ref    string `json:"ref"`
+	Commit string `json:"commit"`
 }
 
 type GetTeamArgs struct {

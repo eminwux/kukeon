@@ -104,6 +104,13 @@ type Plan struct {
 	CreateSecrets []string `json:"createSecrets"`
 	Notes         []string `json:"notes"`
 
+	// Status is recorded beside the Team: the commit of every source read,
+	// and whether the team uses the repository's kuketeam.yaml (#1849).
+	Status *api.TeamStatus `json:"-"`
+
+	// ifRevision is the stored Team this plan replaces, when nothing else
+	// may be replaced (an update).
+	ifRevision  string
 	composed    *compose.Result
 	realmDoc    []byte
 	defaultsDoc []byte
@@ -168,6 +175,29 @@ type request struct {
 	// stored one of the same name (init's kukeon Source, upgrade's re-pinned
 	// one and the Sources it converts).
 	sources map[string]config.SourceSpec
+	// versions are the commits the sources may be read at; the zero value
+	// reads what each ref points to now.
+	versions versions
+	// stored is the Team the application replaces, whose repository file
+	// record is kept unless file is set. Nil for a new team.
+	stored *storedRecord
+	// file, when set, is what is recorded about the repository file.
+	file *fileRecord
+	// onlyIfMoved plans but applies nothing when every source is at its
+	// recorded commit already.
+	onlyIfMoved bool
+}
+
+// status is what the application records beside the Team.
+func (r request) status(read []api.TeamSourceStatus) *api.TeamStatus {
+	out := &api.TeamStatus{Sources: read}
+	switch {
+	case r.file != nil:
+		out.RepositoryFile = r.file.repositoryFile()
+	case r.stored != nil:
+		out.RepositoryFile = r.stored.status.RepositoryFile
+	}
+	return out
 }
 
 // plan composes req and runs the read-only preflight.
@@ -209,17 +239,24 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 		}
 	}
 	trees := req.have
+	pins := map[string]string{}
 	if trees == nil || !trees.injected {
+		needed := neededSources(effective, team.Spec.ProjectSource != nil)
+		pins = req.versions.pins(effective.Sources)
+		if err = checkExactVersions(req.versions, needed, pins); err != nil {
+			return nil, err
+		}
 		var fetchedSources *fetched
 		fetchedSources, err = fetchSources(
 			ctx,
 			identityOf(client, team.Metadata.Realm),
 			effective,
-			neededSources(effective, team.Spec.ProjectSource != nil),
+			needed,
 			trees,
+			pins,
 		)
 		if err != nil {
-			return nil, err
+			return nil, recordedError(err, normalized, req.versions, pins)
 		}
 		defer fetchedSources.cleanup()
 		trees = fetchedSources
@@ -235,7 +272,8 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 		Scope:   compose.Scope{Realm: team.Metadata.Realm},
 	})
 	if err != nil {
-		return nil, compositionError(err, effective.Sources, trees.trees)
+		return nil, recordedError(
+			compositionError(err, effective.Sources, trees.trees), normalized, req.versions, pins)
 	}
 	if len(composed.Pairs) == 0 {
 		return nil, emptySelection(req)
@@ -258,14 +296,22 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 		}
 		out.sourceDocs = append(out.sourceDocs, doc)
 	}
+	var read []api.TeamSourceStatus
 	for _, source := range effective.Sources {
-		if _, read := trees.trees[source.Name]; !read {
+		if _, ok := trees.trees[source.Name]; !ok {
 			continue
 		}
-		out.Sources = append(out.Sources, PlannedSource{
+		planned := PlannedSource{
 			Name: source.Name, URL: source.URL, Ref: sourceRef(source), Commit: trees.commits[source.Name],
-		})
+		}
+		out.Sources = append(out.Sources, planned)
+		// An injected tree has no commit to record.
+		if planned.Commit != "" {
+			read = append(read, api.TeamSourceStatus(planned))
+		}
 	}
+	out.Status = req.status(read)
+	out.Notes = append(out.Notes, req.versions.notes(team.Metadata.Name, pins, read)...)
 	if err = preflight(ctx, client, out); err != nil {
 		return nil, err
 	}
@@ -277,6 +323,20 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// checkExactVersions fails when an exact composition reads a source it was
+// given no commit for: its inputs changed since the commits were chosen.
+func checkExactVersions(v versions, needed map[string]bool, pins map[string]string) error {
+	if v.policy != versionsExact {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(needed)) {
+		if _, ok := pins[name]; !ok {
+			return fmt.Errorf("%w: source %s is not at a previewed commit", errdefs.ErrTeamChanged, name)
+		}
+	}
+	return nil
 }
 
 // checkSelection fails early, before any fetch, when the team selects no

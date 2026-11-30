@@ -231,7 +231,7 @@ func inspect(
 	} else {
 		got, err := fetchSources(ctx, identityOf(opts.Client, config.DefaultRealm),
 			config.Defaults{Sources: []config.Source{source}},
-			map[string]bool{source.Name: true}, nil)
+			map[string]bool{source.Name: true}, nil, nil)
 		if err != nil {
 			return nil, err
 		}

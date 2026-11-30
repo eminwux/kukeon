@@ -272,13 +272,14 @@ func SetRoleConnector(ctx context.Context, opts Options, change ConnectorChange)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("load connector catalog: %w", err)
 	}
-	stored, err := StoredTeam(ctx, opts.Client, change.Team)
+	record, err := readStored(ctx, opts.Client, change.Team)
 	if err != nil {
 		return Outcome{}, err
 	}
-	if stored == nil {
+	if record == nil {
 		return Outcome{}, notStored(change.Team, config.DefaultRealm)
 	}
+	stored := record.team
 	for _, role := range change.Roles {
 		if change.Enable {
 			err = EnableRoleConnector(stored, catalog, role, change.Connector, change.Identity)
@@ -295,7 +296,7 @@ func SetRoleConnector(ctx context.Context, opts Options, change ConnectorChange)
 	}
 	req := request{
 		command: change.command(), origin: Origin{Kind: OriginStored}, defaults: defaults, team: stored,
-		have: injectedSources(opts.Sources),
+		have: injectedSources(opts.Sources), versions: recordedVersions(record), stored: record,
 	}
 	p, err := plan(ctx, opts.Client, req)
 	if err != nil {

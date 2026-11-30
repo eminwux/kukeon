@@ -29,7 +29,6 @@ import (
 	"io/fs"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/eminwux/kukeon/pkg/team/config"
 	"gopkg.in/yaml.v3"
 )
@@ -169,6 +168,7 @@ func initKuke(ctx context.Context, opts InitOptions) (Outcome, error) {
 		have:        injectedSources(opts.Sources),
 		defaultsDoc: defaultsDoc,
 		sources:     sources,
+		file:        &fileRecord{},
 	})
 }
 
@@ -183,17 +183,27 @@ func InitialDefaults(realm string) *config.TeamDefaults {
 	return defaults
 }
 
-// ApplyStored recomposes a team from its stored Team without consulting its
-// repository's kuketeam.yaml (AC12): the generalized init --reapply. The
-// daemon prunes the Configs the new composition no longer renders.
+// ApplyStored recomposes a team from its stored Team and its recorded source
+// commits (#1849), without consulting its repository's kuketeam.yaml (AC12):
+// the generalized init --reapply. The daemon prunes the Configs the new
+// composition no longer renders.
 func ApplyStored(ctx context.Context, opts Options, name, command string) (Outcome, error) {
+	return applyStored(ctx, opts, name, command, recordedVersions, false)
+}
+
+// applyStored is ApplyStored at the commits pick chooses; with onlyIfMoved it
+// applies nothing, and returns an empty Outcome, when those are the recorded
+// ones.
+func applyStored(
+	ctx context.Context, opts Options, name, command string, pick func(*storedRecord) versions, onlyIfMoved bool,
+) (Outcome, error) {
 	if err := opts.check(); err != nil {
 		return Outcome{}, err
 	}
 	if command == "" {
 		command = "kuke team apply " + name
 	}
-	stored, err := StoredTeam(ctx, opts.Client, name)
+	stored, err := readStored(ctx, opts.Client, name)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -204,13 +214,14 @@ func ApplyStored(ctx context.Context, opts Options, name, command string) (Outco
 		}
 		return Outcome{}, notStored(name, config.DefaultRealm)
 	}
-	defaults, _, err := readDefaults(ctx, opts.Client, stored.Metadata.Realm)
+	defaults, _, err := readDefaults(ctx, opts.Client, stored.team.Metadata.Realm)
 	if err != nil {
 		return Outcome{}, err
 	}
 	return run(ctx, opts, request{
-		command: command, origin: Origin{Kind: OriginStored}, defaults: defaults, team: stored,
-		have: injectedSources(opts.Sources),
+		command: command, origin: Origin{Kind: OriginStored}, defaults: defaults, team: stored.team,
+		have: injectedSources(opts.Sources), versions: pick(stored), stored: stored,
+		onlyIfMoved: onlyIfMoved,
 	})
 }
 
@@ -218,7 +229,9 @@ func ApplyStored(ctx context.Context, opts Options, name, command string) (Outco
 // team when it is new (AC12). raw is a Team document, which is also what a
 // repository's kuketeam.yaml is; when it has no spec.projectSource the stored
 // team's is kept, and the stored team's secret bindings are kept beneath the
-// document's own. `kuke apply -f` calls it for each Team document (D7).
+// document's own. Sources whose repository and ref are unchanged stay at
+// their recorded commits (#1849). `kuke apply -f` calls it for each Team
+// document (D7).
 func ApplyFile(ctx context.Context, opts Options, raw []byte, path string) (Outcome, error) {
 	if err := opts.check(); err != nil {
 		return Outcome{}, err
@@ -237,39 +250,44 @@ func ApplyFile(ctx context.Context, opts Options, raw []byte, path string) (Outc
 		return Outcome{}, fmt.Errorf("team file %s: teams live in realm %s; remove metadata.realm %q",
 			path, config.DefaultRealm, team.Metadata.Realm)
 	}
-	stored, err := StoredTeam(ctx, opts.Client, team.Metadata.Name)
+	stored, err := readStored(ctx, opts.Client, team.Metadata.Name)
 	if err != nil {
 		return Outcome{}, err
 	}
-	var recorded []config.SecretBinding
+	req := request{
+		command: "kuke team apply -f " + path,
+		origin:  Origin{Kind: OriginFile, Detail: path},
+		team:    team,
+		have:    injectedSources(opts.Sources),
+		stored:  stored,
+	}
 	if stored != nil {
 		if team.Spec.ProjectSource == nil {
-			team.Spec.ProjectSource = stored.Spec.ProjectSource
+			team.Spec.ProjectSource = stored.team.Spec.ProjectSource
 		}
-		recorded = stored.Spec.Secrets
+		req.recorded = stored.team.Spec.Secrets
+		req.versions = recordedVersions(stored)
+	} else {
+		req.file = &fileRecord{}
 	}
 	if project := team.Spec.ProjectSource; project != nil && project.Name == "" {
 		project.Name = config.ProjectSourceName
 	}
-	defaults, _, err := readDefaults(ctx, opts.Client, team.Metadata.Realm)
-	if err != nil {
+	if req.defaults, _, err = readDefaults(ctx, opts.Client, team.Metadata.Realm); err != nil {
 		return Outcome{}, err
 	}
-	return run(ctx, opts, request{
-		command:  "kuke team apply -f " + path,
-		origin:   Origin{Kind: OriginFile, Detail: path},
-		defaults: defaults,
-		team:     team,
-		recorded: recorded,
-		have:     injectedSources(opts.Sources),
-	})
+	return run(ctx, opts, req)
 }
 
-// run plans req and, unless this is a dry run, commits the plan.
+// run plans req and, unless this is a dry run, commits the plan. A request
+// that applies only if a source moved returns an empty Outcome when none did.
 func run(ctx context.Context, opts Options, req request) (Outcome, error) {
 	p, err := plan(ctx, opts.Client, req)
 	if err != nil {
 		return Outcome{}, withRerun(err, req.command)
+	}
+	if req.onlyIfMoved && sameVersions(p.Status.Sources, req.stored.status.Sources) {
+		return Outcome{}, nil
 	}
 	if opts.DryRun {
 		return Outcome{Plan: p}, nil
@@ -285,7 +303,8 @@ func run(ctx context.Context, opts Options, req request) (Outcome, error) {
 }
 
 func withRerun(err error, command string) error {
-	if errors.Is(err, errNotStored) {
+	var pinned *recordedVersionError
+	if errors.Is(err, errNotStored) || errors.Is(err, errdefs.ErrTeamChanged) || errors.As(err, &pinned) {
 		return err
 	}
 	// A document fetched from a source is not a local prerequisite (#1631).
@@ -299,18 +318,11 @@ func withRerun(err error, command string) error {
 // StoredTeam reads the stored Team of name in realm default, or nil when none
 // is stored.
 func StoredTeam(ctx context.Context, client Client, name string) (*config.Team, error) {
-	got, err := client.GetTeam(ctx, kukeonv1.TeamRef{Name: name, Realm: config.DefaultRealm})
-	if err != nil {
-		return nil, requestError("lookup", "team "+name, err)
+	stored, err := readStored(ctx, client, name)
+	if err != nil || stored == nil {
+		return nil, err
 	}
-	if !got.Exists {
-		return nil, nil //nolint:nilnil // an unstored team is an answer, not an error
-	}
-	team, err := config.DecodeTeam(bytes.NewReader(got.Document))
-	if err != nil {
-		return nil, fmt.Errorf("stored team %s: %w", name, err)
-	}
-	return team, nil
+	return stored.team, nil
 }
 
 // readDefaults reads realm's stored TeamDefaults; found is false and the

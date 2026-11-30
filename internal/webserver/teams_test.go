@@ -51,6 +51,7 @@ type teamClient struct {
 	kukeonv1.FakeClient
 
 	teams    map[string][]byte
+	statuses map[string][]byte
 	sources  map[string][]byte
 	defaults []byte
 	configs  []v1beta1.CellConfigDoc
@@ -76,7 +77,9 @@ func (c *teamClient) PreviewCellFromConfig(
 }
 
 func newTeamClient() *teamClient {
-	return &teamClient{teams: map[string][]byte{}, sources: map[string][]byte{}}
+	return &teamClient{
+		teams: map[string][]byte{}, statuses: map[string][]byte{}, sources: map[string][]byte{},
+	}
 }
 
 func (c *teamClient) storeSource(t *testing.T, name string, spec config.SourceSpec) {
@@ -212,7 +215,9 @@ func (c *teamClient) result(name string, raw []byte) kukeonv1.GetTeamResult {
 			summary.Configs = append(summary.Configs, cfg.Metadata.Name)
 		}
 	}
-	return kukeonv1.GetTeamResult{Exists: true, Document: raw, Summary: summary}
+	return kukeonv1.GetTeamResult{
+		Exists: true, Document: raw, Summary: summary, Status: c.statuses[name], Revision: c.revision(name),
+	}
 }
 
 func (c *teamClient) GetTeam(_ context.Context, ref kukeonv1.TeamRef) (kukeonv1.GetTeamResult, error) {
@@ -269,10 +274,21 @@ func (c *teamClient) ApplyDocuments(_ context.Context, raw []byte) (kukeonv1.App
 	return c.apply(raw, "")
 }
 
-func (c *teamClient) ApplyDocumentsForTeam(
-	_ context.Context, raw []byte, team string,
+func (c *teamClient) revision(name string) string {
+	return string(c.teams[name]) + "|" + string(c.statuses[name])
+}
+
+func (c *teamClient) ApplyTeam(
+	_ context.Context, req kukeonv1.ApplyTeamRequest,
 ) (kukeonv1.ApplyDocumentsResult, error) {
-	return c.apply(raw, team)
+	if req.IfRevision != "" && c.revision(req.Team) != req.IfRevision {
+		return kukeonv1.ApplyDocumentsResult{}, errdefs.ErrTeamChanged
+	}
+	result, err := c.apply(req.RawYAML, req.Team)
+	if err == nil {
+		c.statuses[req.Team] = req.Status
+	}
+	return result, err
 }
 
 func (c *teamClient) apply(raw []byte, team string) (kukeonv1.ApplyDocumentsResult, error) {

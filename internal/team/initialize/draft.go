@@ -139,7 +139,7 @@ func DraftTeam(ctx context.Context, opts AddOptions) (Draft, error) {
 		}
 		project.Branch, fetch.Branch = branch, branch
 	}
-	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, fetch)
+	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, fetch, nil)
 	if err != nil {
 		return Draft{}, err
 	}

@@ -21,8 +21,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/eminwux/kukeon/internal/gitcred"
+	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
@@ -30,7 +32,8 @@ const upgradeCommand = "kuke team init --upgrade"
 
 // upgrade is `kuke team init --upgrade` (issues #1638, #1643): it moves the
 // stored kukeon Source to the revision the running kuke was built from and
-// recomposes the kuke team. Only the Source's branch, tag and commit change.
+// recomposes the kuke team from what its refs point to now, recording the
+// commits (#1849). Only the Source's branch, tag and commit change.
 // A kukeon Source with another URL is the operator's and is left alone.
 // It never creates the kuke team, and recomposes no other team: the teams
 // that inherit the defaults are named in the notes.
@@ -47,9 +50,13 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 		pin = *opts.Pin
 	}
 
-	stored, err := StoredTeam(ctx, opts.Client, majordomoName)
+	record, err := readStored(ctx, opts.Client, majordomoName)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
+	}
+	var stored *config.Team
+	if record != nil {
+		stored = record.team
 	}
 	defaults, _, err := readDefaults(ctx, opts.Client, config.DefaultRealm)
 	if err != nil {
@@ -108,21 +115,30 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 		return Outcome{Notes: notes}, nil
 	}
 
-	if !changed {
+	// A tag or commit that is already right has nothing new to read. A
+	// branch may: recompositions stay at the recorded commits, so this is
+	// what moves the system teams along it (#1849).
+	if !changed && kukeon.Branch == "" && !followsBranch(record) {
 		notes = append(notes, "Source kukeon already at "+pin.Revision())
 		return Outcome{Notes: notes}, nil
 	}
 
 	out, err := run(ctx, opts.Options, request{
-		command:  upgradeCommand,
-		origin:   Origin{Kind: OriginStored},
-		defaults: defaults,
-		team:     stored,
-		have:     injectedSources(opts.Sources),
-		sources:  writes,
+		command:     upgradeCommand,
+		origin:      Origin{Kind: OriginStored},
+		defaults:    defaults,
+		team:        stored,
+		have:        injectedSources(opts.Sources),
+		sources:     writes,
+		stored:      record,
+		onlyIfMoved: !changed,
 	})
 	if err != nil {
 		return out, err
+	}
+	if out.Plan == nil {
+		notes = append(notes, "Source kukeon already at "+pin.Revision())
+		return Outcome{Notes: notes}, nil
 	}
 	if sourceChanged {
 		inheriting, inhErr := inheritingNotes(ctx, opts.Client)
@@ -138,6 +154,13 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 		out.Result.Notes = append(slices.Clone(notes), out.Result.Notes...)
 	}
 	return out, nil
+}
+
+// followsBranch reports whether a stored team read a source from a branch.
+func followsBranch(stored *storedRecord) bool {
+	return slices.ContainsFunc(stored.status.Sources, func(s api.TeamSourceStatus) bool {
+		return strings.HasPrefix(s.Ref, "branch ")
+	})
 }
 
 // inheritingNotes names the stored teams other than kuke that inherit the

@@ -36,8 +36,8 @@ type MockControllerKey struct{}
 
 // NewTeamCmd builds `kuke get team [NAME]`. Without a name it lists the
 // stored teams with their realm, project, roles and number of Configs; with
-// one it shows the team's roles, harnesses and Configs, and `-o yaml` prints
-// the stored document.
+// one it shows the team's roles, harnesses, recorded source versions and
+// Configs, and `-o yaml` prints the stored document with its status.
 func NewTeamCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "team [name]",
@@ -125,7 +125,7 @@ func printTeams(cmd *cobra.Command, teams []kukeonv1.GetTeamResult, format share
 func printTeam(cmd *cobra.Command, got kukeonv1.GetTeamResult, format shared.OutputFormat) error {
 	switch format { //nolint:exhaustive // table and wide are the default
 	case shared.OutputFormatYAML:
-		_, err := cmd.OutOrStdout().Write(got.Document)
+		_, err := cmd.OutOrStdout().Write(document(got))
 		return err
 	case shared.OutputFormatJSON:
 		return shared.PrintJSON(cmd, got.Summary)
@@ -139,6 +139,14 @@ func printTeam(cmd *cobra.Command, got kukeonv1.GetTeamResult, format shared.Out
 		}
 		fmt.Fprintf(out, "Roles:     %s\n", selection(s.Roles, s.RolesInherited))
 		fmt.Fprintf(out, "Harnesses: %s\n", selection(s.Harnesses, s.HarnessesInherited))
+		if len(s.Sources) == 0 {
+			fmt.Fprintln(out, "Sources:   not recorded")
+		} else {
+			fmt.Fprintln(out, "Sources:")
+			for _, source := range s.Sources {
+				fmt.Fprintf(out, "  %s  %s  %s  %s\n", source.Name, source.URL, source.Ref, source.Commit)
+			}
+		}
 		if len(s.Configs) == 0 {
 			fmt.Fprintln(out, "Configs:   none")
 			return nil
@@ -151,6 +159,25 @@ func printTeam(cmd *cobra.Command, got kukeonv1.GetTeamResult, format shared.Out
 	}
 }
 
+// document is a stored Team as kukeond stores it: the declaration, then its
+// status. kuke team apply -f ignores the status, so the output can be applied
+// unchanged (issue #1849).
+func document(got kukeonv1.GetTeamResult) []byte {
+	status := bytes.TrimRight(got.Status, "\n")
+	if len(status) == 0 {
+		return got.Document
+	}
+	var buf bytes.Buffer
+	buf.Write(got.Document)
+	buf.WriteString("status:\n")
+	for _, line := range bytes.Split(status, []byte("\n")) {
+		buf.WriteString("    ")
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
+	return buf.Bytes()
+}
+
 // printDocuments prints each stored document as one YAML document.
 func printDocuments(cmd *cobra.Command, teams []kukeonv1.GetTeamResult) error {
 	var buf bytes.Buffer
@@ -158,7 +185,7 @@ func printDocuments(cmd *cobra.Command, teams []kukeonv1.GetTeamResult) error {
 		if i > 0 {
 			buf.WriteString("---\n")
 		}
-		buf.Write(t.Document)
+		buf.Write(document(t))
 	}
 	_, err := cmd.OutOrStdout().Write(buf.Bytes())
 	return err

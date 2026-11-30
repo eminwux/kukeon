@@ -19,6 +19,8 @@ package initialize
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -77,8 +79,14 @@ type fakeClient struct {
 	// The team store, as kukeond keeps it: Team documents by name and the
 	// realm default's TeamDefaults document (nil when none is stored).
 	teams    map[string][]byte
+	statuses map[string][]byte
 	defaults []byte
 	teamErr  error
+	// beforeApply, when set, runs once when the next ApplyTeam arrives,
+	// before its checks: another writer.
+	beforeApply func()
+	// requests records every ApplyTeam request.
+	requests []kukeonv1.ApplyTeamRequest
 	// sources are the stored Source documents by name (#1643);
 	// deleteSourceErr is kukeond's refusal of a delete.
 	sources         map[string][]byte
@@ -114,7 +122,7 @@ func (f *fakeClient) ReleaseGitFetch(_ context.Context, id string) error {
 func newFake() *fakeClient {
 	return &fakeClient{
 		secrets: map[api.SecretMetadata]string{}, blueprints: map[string]api.CellBlueprintDoc{},
-		teams: map[string][]byte{},
+		teams: map[string][]byte{}, statuses: map[string][]byte{},
 	}
 }
 
@@ -292,11 +300,57 @@ func (f *fakeClient) CreateSecret(_ context.Context, doc api.SecretDoc) (kukeonv
 	return kukeonv1.CreateSecretResult{Created: true}, f.createErr
 }
 
-func (f *fakeClient) ApplyDocumentsForTeam(
-	_ context.Context,
-	raw []byte,
-	team string,
+// revision identifies a stored Team and its status, as kukeond does.
+func (f *fakeClient) revision(name string) string {
+	sum := sha256.Sum256(append(append(slices.Clone(f.teams[name]), 0), f.statuses[name]...))
+	return hex.EncodeToString(sum[:])
+}
+
+// ApplyTeam checks the precondition, creates the missing secrets and applies
+// the documents, in kukeond's order; the status is stored only with the Team.
+func (f *fakeClient) ApplyTeam(
+	ctx context.Context, req kukeonv1.ApplyTeamRequest,
 ) (kukeonv1.ApplyDocumentsResult, error) {
+	if f.beforeApply != nil {
+		hook := f.beforeApply
+		f.beforeApply = nil
+		hook()
+	}
+	f.requests = append(f.requests, req)
+	if req.IfRevision != "" && (f.teams[req.Team] == nil || f.revision(req.Team) != req.IfRevision) {
+		return kukeonv1.ApplyDocumentsResult{}, fmt.Errorf("%w: team %q", errdefs.ErrTeamChanged, req.Team)
+	}
+	for _, secret := range req.Secrets {
+		lookup := secret
+		lookup.Spec = api.SecretSpec{}
+		got, err := f.GetSecret(ctx, lookup)
+		if err != nil {
+			return kukeonv1.ApplyDocumentsResult{}, errdefs.ErrCreateTeamSecret
+		}
+		if got.MetadataExists {
+			continue
+		}
+		if _, err = f.CreateSecret(ctx, secret); err != nil {
+			// kukeond never puts this text in its error; a client must not
+			// repeat it if one did.
+			return kukeonv1.ApplyDocumentsResult{}, fmt.Errorf("%w: %s", errdefs.ErrCreateTeamSecret, err.Error())
+		}
+	}
+	before, existed := f.teams[req.Team]
+	f.teams[req.Team] = nil
+	result, err := f.applyDocumentsForTeam(req.RawYAML, req.Team)
+	switch {
+	case f.teams[req.Team] != nil:
+		f.statuses[req.Team] = req.Status
+	case existed:
+		f.teams[req.Team] = before
+	default:
+		delete(f.teams, req.Team)
+	}
+	return result, err
+}
+
+func (f *fakeClient) applyDocumentsForTeam(raw []byte, team string) (kukeonv1.ApplyDocumentsResult, error) {
 	f.writes = append(f.writes, "apply-team "+team)
 	f.applies++
 	f.raw = raw
@@ -511,6 +565,7 @@ func (f *fakeClient) GetTeam(_ context.Context, ref kukeonv1.TeamRef) (kukeonv1.
 	}
 	return kukeonv1.GetTeamResult{
 		Exists: true, Document: raw, Summary: kukeonv1.TeamSummary{Name: ref.Name, Realm: "default"},
+		Status: f.statuses[ref.Name], Revision: f.revision(ref.Name),
 	}, nil
 }
 

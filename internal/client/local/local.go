@@ -878,6 +878,10 @@ func teamResult(record controller.TeamRecord) (kukeonv1.GetTeamResult, error) {
 		return kukeonv1.GetTeamResult{}, fmt.Errorf("%w: %w", errdefs.ErrGetTeam, err)
 	}
 	s := record.Summary
+	var sources []kukeonv1.TeamSourceVersion
+	for _, source := range s.Sources {
+		sources = append(sources, kukeonv1.TeamSourceVersion(source))
+	}
 	return kukeonv1.GetTeamResult{
 		Exists:   true,
 		Document: document,
@@ -887,7 +891,7 @@ func teamResult(record controller.TeamRecord) (kukeonv1.GetTeamResult, error) {
 			Name: s.Name, Realm: s.Realm, ProjectURL: s.ProjectURL, ProjectRef: s.ProjectRef,
 			Roles: s.Roles, RolesInherited: s.RolesInherited,
 			Harnesses: s.Harnesses, HarnessesInherited: s.HarnessesInherited,
-			Configs: s.Configs,
+			Configs: s.Configs, Sources: sources,
 		},
 	}, nil
 }

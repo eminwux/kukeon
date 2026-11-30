@@ -46,9 +46,13 @@ const userDefaultTeamNote = "team default is a team you added before default bec
 //   - A plain init creates it when none is stored, and keeps a stored one;
 //     --force replaces it with the initial declaration.
 func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, error) {
-	stored, err := StoredTeam(ctx, opts.Client, defaultName)
+	record, err := readStored(ctx, opts.Client, defaultName)
 	if err != nil {
 		return Outcome{}, err
+	}
+	var stored *config.Team
+	if record != nil {
+		stored = record.team
 	}
 	if stored != nil && !config.IsSystemDefaultTeam(stored) {
 		return Outcome{Notes: []string{userDefaultTeamNote}}, nil
@@ -67,7 +71,7 @@ func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, 
 			if kukeStored == nil {
 				return Outcome{Notes: []string{"team default is not applied either; kuke team init applies both"}}, nil
 			}
-			if stored != nil {
+			if stored != nil && !followsBranch(record) {
 				return Outcome{Notes: []string{"team default already reads that revision"}}, nil
 			}
 		}
@@ -79,7 +83,7 @@ func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, 
 		}}, nil
 	}
 	if stored != nil && !opts.Force {
-		return ApplyStored(ctx, opts.Options, defaultName, command)
+		return recomposeDefault(ctx, opts, command, kuke.Plan == nil)
 	}
 	defaults, _, err := readDefaults(ctx, opts.Client, config.DefaultRealm)
 	if err != nil {
@@ -102,5 +106,22 @@ func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, 
 		team:     config.DefaultTeam(),
 		have:     injectedSources(opts.Sources),
 		sources:  sources,
+		file:     &fileRecord{},
 	})
+}
+
+// recomposeDefault recomposes the stored default team: at its recorded
+// commits for --reapply, at what its refs point to now for --upgrade (#1849).
+// With onlyIfMoved, an upgrade that finds every commit unchanged applies
+// nothing.
+func recomposeDefault(ctx context.Context, opts InitOptions, command string, onlyIfMoved bool) (Outcome, error) {
+	if !opts.Upgrade {
+		return ApplyStored(ctx, opts.Options, defaultName, command)
+	}
+	out, err := applyStored(ctx, opts.Options, defaultName, command,
+		func(*storedRecord) versions { return versions{} }, onlyIfMoved)
+	if err == nil && out.Plan == nil {
+		return Outcome{Notes: []string{"team default already reads that revision"}}, nil
+	}
+	return out, err
 }

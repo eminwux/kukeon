@@ -120,11 +120,14 @@ func (s *WireService) GetConfig(a *kukeonv1.GetConfigArgs, r *kukeonv1.GetConfig
 
 func (s *WireService) ApplyDocuments(a *kukeonv1.ApplyDocumentsArgs, r *kukeonv1.ApplyDocumentsReply) error {
 	var err error
-	if a.Team == "" {
-		r.Result, err = s.Client.ApplyDocuments(context.Background(), a.RawYAML)
-	} else {
-		r.Result, err = s.Client.ApplyDocumentsForTeam(context.Background(), a.RawYAML, a.Team)
-	}
+	r.Result, err = s.Client.ApplyDocuments(context.Background(), a.RawYAML)
+	r.Err = kukeonv1.ToAPIError(err)
+	return nil
+}
+
+func (s *WireService) ApplyTeam(a *kukeonv1.ApplyTeamArgs, r *kukeonv1.ApplyDocumentsReply) error {
+	var err error
+	r.Result, err = s.Client.ApplyTeam(context.Background(), a.Request)
 	r.Err = kukeonv1.ToAPIError(err)
 	return nil
 }

@@ -362,13 +362,7 @@ func normalize(
 				created = append(created, newSource{name: name, spec: spec, field: field})
 			}
 		}
-		entry.URL, entry.Git = "", nil
-		switch {
-		case project:
-			entry.Stored = name
-		case name == entry.Name:
-			entry.Stored = ""
-		}
+		toReference(entry, name, project)
 		return nil
 	}
 	for i := range out.Spec.Sources {
@@ -388,6 +382,19 @@ func normalize(
 	}
 	notes = append(notes, unused...)
 	return out, created, notes, nil
+}
+
+// toReference turns entry into a reference to the stored Source name: its
+// address and git go, and the source field stays only when the name differs
+// from the alias (always, for the project).
+func toReference(entry *config.Source, name string, project bool) {
+	entry.URL, entry.Git = "", nil
+	switch {
+	case project:
+		entry.Stored = name
+	case name == entry.Name:
+		entry.Stored = ""
+	}
 }
 
 // clash is AC6's error: both addresses, and the source field that stores the
