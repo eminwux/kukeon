@@ -556,7 +556,7 @@ func runFromImage(cmd *cobra.Command, client kukeonv1.Client, flags runFlags) er
 		return getErr
 	}
 
-	result, err := client.CreateCell(cmd.Context(), cellDoc)
+	result, err := createCell(cmd, client, cellDoc, flags)
 	if err != nil {
 		return err
 	}
@@ -567,6 +567,33 @@ func runFromImage(cmd *cobra.Command, client kukeonv1.Client, flags runFlags) er
 		return attachAndMaybeAutoDelete(cmd, client, cellDoc, flags)
 	}
 	return nil
+}
+
+// createCell is client.CreateCell, showing the image pulls it waits for.
+func createCell(
+	cmd *cobra.Command, client kukeonv1.Client, cellDoc v1beta1.CellDoc, flags runFlags,
+) (kukeonv1.CreateCellResult, error) {
+	return watchPulls(cmd, []v1beta1.CellDoc{cellDoc}, flags, func() (kukeonv1.CreateCellResult, error) {
+		return client.CreateCell(cmd.Context(), cellDoc)
+	})
+}
+
+// watchPulls runs call, which creates or starts cells, showing the image
+// pulls it waits for: a warning and, around an attach session, the starting
+// screen (issue #1845).
+func watchPulls[T any](
+	cmd *cobra.Command, cells []v1beta1.CellDoc, flags runFlags, call func() (T, error),
+) (T, error) {
+	watch := kukshared.PullWatch{
+		Cells:  cells,
+		ErrOut: cmd.ErrOrStderr(),
+		Dial:   func() (kukeonv1.Client, error) { return resolveClient(cmd) },
+	}
+	if !flags.detach {
+		watch.Screens = kukshared.ScreensFromCmd(cmd)
+		watch.Container = flags.containerFlag
+	}
+	return kukshared.WatchPulls(cmd.Context(), watch, call)
 }
 
 // applyRuntimeKnobs threads the imperative run flags onto the cell doc handed to
@@ -651,7 +678,7 @@ func runFused(cmd *cobra.Command, client kukeonv1.Client, flags runFlags) error 
 		return getErr
 	}
 
-	result, err := client.CreateCell(cmd.Context(), cellDoc)
+	result, err := createCell(cmd, client, cellDoc, flags)
 	if err != nil {
 		return err
 	}
@@ -682,7 +709,10 @@ func runFromConfig(
 	req.Start = true
 	req.AutoDelete = flags.autoDelete
 
-	result, err := client.CreateCellFromConfig(cmd.Context(), req)
+	result, err := watchPulls(cmd, cell.ConfigCells(req), flags,
+		func() (kukeonv1.CreateCellFromConfigResult, error) {
+			return client.CreateCellFromConfig(cmd.Context(), req)
+		})
 	if err != nil {
 		if errors.Is(err, errdefs.ErrCellAlreadyExists) && src.Name != "" {
 			return fmt.Errorf(
@@ -731,7 +761,7 @@ func runFromFile(cmd *cobra.Command, client kukeonv1.Client, flags runFlags) err
 	}
 
 	// No live cell: create and attach.
-	result, err := client.CreateCell(cmd.Context(), cellDoc)
+	result, err := createCell(cmd, client, cellDoc, flags)
 	if err != nil {
 		return err
 	}
@@ -892,7 +922,8 @@ func runExistingCell(
 		// plain start. (A Degraded cell still attaches as a live cell under
 		// `kuke attach` — GuardCellTaskLiveness treats it as Ready — for the
 		// inspect-without-recreate path.)
-		startRes, err := client.StartCell(cmd.Context(), cellDoc)
+		startRes, err := watchPulls(cmd, []v1beta1.CellDoc{cellDoc}, flags,
+			func() (kukeonv1.StartCellResult, error) { return client.StartCell(cmd.Context(), cellDoc) })
 		if err != nil {
 			return err
 		}

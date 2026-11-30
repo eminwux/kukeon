@@ -147,11 +147,6 @@ func (s Screens) playStarting(
 	ctx context.Context, client kukeonv1.Client, cell v1beta1.CellDoc, container string,
 	get kukeonv1.GetCellResult,
 ) error {
-	scene, err := s.pack.Scene(termanim.SceneStarting)
-	if err != nil {
-		// Without the scene, attach as before.
-		return nil
-	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	waitCtx, done := context.WithCancel(ctx)
@@ -183,26 +178,40 @@ func (s Screens) playStarting(
 		}
 	}()
 
-	restore := quietInput(s.in)
-	defer restore()
-	resize, stopResize := resizeSignals(waitCtx)
-	defer stopResize()
-	player := termanim.NewPlayer(s.out, s.depth)
-	if err = player.Start(); err != nil {
-		// A terminal that cannot be drawn on attaches as before.
+	if !s.drawStarting(waitCtx, func() termanim.Status { mu.Lock(); defer mu.Unlock(); return status }) {
+		// Without the scene, attach as before.
 		return nil
 	}
-	_ = player.Run(waitCtx, termanim.RunOptions{
-		Scene:  scene,
-		Size:   func() (int, int) { return terminalSize(s.out) },
-		Status: func() termanim.Status { mu.Lock(); defer mu.Unlock(); return status },
-		Resize: resize,
-	})
-	_ = player.Stop()
 	if ctx.Err() != nil {
 		return errStartCanceled
 	}
 	return nil
+}
+
+// drawStarting draws the starting scene of status until ctx ends, or the
+// terminal fails. It reports whether the scene was drawn: not without the
+// scene, nor on a terminal that cannot be drawn on.
+func (s Screens) drawStarting(ctx context.Context, status func() termanim.Status) bool {
+	scene, err := s.pack.Scene(termanim.SceneStarting)
+	if err != nil {
+		return false
+	}
+	restore := quietInput(s.in)
+	defer restore()
+	resize, stopResize := resizeSignals(ctx)
+	defer stopResize()
+	player := termanim.NewPlayer(s.out, s.depth)
+	if err = player.Start(); err != nil {
+		return false
+	}
+	_ = player.Run(ctx, termanim.RunOptions{
+		Scene:  scene,
+		Size:   func() (int, int) { return terminalSize(s.out) },
+		Status: status,
+		Resize: resize,
+	})
+	_ = player.Stop()
+	return true
 }
 
 // PrintExit prints the exit screen's line after a session with container of
