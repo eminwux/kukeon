@@ -11,7 +11,7 @@ import {
   roleConnectorRows, roleHarnesses, stepsFor, taskRows, withAllTasks, withConnector, withConnectorsInherit, withHarness, withInherit, withProject, withRole, withRoleConnector, withRolePatch, withSource, withTask,
 } from "./team-form.mjs";
 import type { Available, ProjectInput } from "./team-form.mjs";
-import { editPayload, needsForce, originLabel, refLabel, teamsAPI } from "./teams.mjs";
+import { editPayload, needsForce, originLabel, projectRefChanged, refLabel, teamsAPI } from "./teams.mjs";
 import type { Draft, FormConnector, FormRole, RoleConnectorView, Selection, SourceContents, Sources, TeamForm, TeamOutcome, TeamView, ViewTask } from "./teams.mjs";
 import { navigate } from "./router";
 import { sourcesLink, teamsLink } from "./routes";
@@ -269,7 +269,7 @@ function CredentialsStep({ form, connectors, defaultConnectors, missing, inherit
   </div>;
 }
 
-function YamlTab({ name, document, onChanged }: { name: string; document: string; onChanged: () => void }) {
+function YamlTab({ team, name, document, onChanged, onRefChanged }: { team?: TeamView; name: string; document: string; onChanged: () => void; onRefChanged?: () => void }) {
   const [draft, setDraft] = useState(document);
   const [pending, setPending] = useState("");
   const [error, setError] = useState<Failure>();
@@ -282,6 +282,7 @@ function YamlTab({ name, document, onChanged }: { name: string; document: string
       const outcome = await sendJSON<TeamOutcome>(action === "preview" ? teamsAPI("preview") : teamsAPI(), editPayload(name, draft));
       if (action === "preview") { setPreview(outcome); return; }
       notify({ key: `team-apply:${name}`, tone: "success", message: `Team ${name} applied.` });
+      if (projectRefChanged(team, outcome)) onRefChanged?.();
       onChanged();
       navigate(teamsLink(name));
     } catch (caught) { setError(toFailure(caught)); }
@@ -301,7 +302,7 @@ function YamlTab({ name, document, onChanged }: { name: string; document: string
   </section>;
 }
 
-export function TeamWizard({ mode, team, onChanged }: { mode: Mode; team?: TeamView; onChanged: () => void }) {
+export function TeamWizard({ mode, team, onChanged, onRefChanged }: { mode: Mode; team?: TeamView; onChanged: () => void; onRefChanged?: () => void }) {
   const steps = stepsFor(mode);
   const name = team?.summary.name ?? "";
   const sources = useResource<Sources>("/sources", 0);
@@ -366,6 +367,7 @@ export function TeamWizard({ mode, team, onChanged }: { mode: Mode; team?: TeamV
       if (dryRun) { setPreview(outcome); keepResolved(outcome); return; }
       const added = outcome.result?.team ?? name;
       notify({ key: `team-${mode}:${added}`, tone: "success", message: mode === "new" ? `Team ${added} added.` : `Team ${added} applied.` });
+      if (mode === "edit" && projectRefChanged(team, outcome)) onRefChanged?.();
       onChanged();
       navigate(teamsLink(added));
     } catch (caught) {
@@ -412,7 +414,7 @@ export function TeamWizard({ mode, team, onChanged }: { mode: Mode; team?: TeamV
       <a href={teamsLink(name, "edit")} aria-current={tab === "form" ? "page" : undefined} onClick={event => { event.preventDefault(); setTab("form"); }}>Form</a>
       <a href={teamsLink(name, "edit")} aria-current={tab === "yaml" ? "page" : undefined} onClick={event => { event.preventDefault(); setTab("yaml"); }}>Edit as YAML</a>
     </nav>}
-    {mode === "edit" && tab === "yaml" ? <YamlTab name={name} document={team?.document ?? ""} onChanged={onChanged} /> : <section className="panel team-wizard" aria-label={mode === "new" ? "New team wizard" : "Edit team form"}>
+    {mode === "edit" && tab === "yaml" ? <YamlTab team={team} name={name} document={team?.document ?? ""} onChanged={onChanged} onRefChanged={onRefChanged} /> : <section className="panel team-wizard" aria-label={mode === "new" ? "New team wizard" : "Edit team form"}>
       <div className="panel-heading"><h2>{steps[step].title}</h2><span className="badge">Step {step + 1} of {steps.length}</span></div>
       <div className="panel-body creation-form">
         {stepNav}

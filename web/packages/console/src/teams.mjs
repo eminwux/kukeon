@@ -14,6 +14,9 @@ export const refKinds = ["branch", "tag", "commit"];
 export const codeExists = "already_exists";
 export const codeReserved = "reserved";
 export const codeInUse = "in_use";
+export const codeOutOfDate = "out_of_date";
+// The origin of a draft read from the repository's kuketeam.yaml.
+export const repositoryOrigin = "repository file";
 
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value : "";
@@ -249,4 +252,62 @@ export function repositoryFromSource(source) {
   if (ref.kind === "branch") out.branch = ref.value;
   else if (ref.kind) out.ref = ref.value;
   return out;
+}
+
+// Update (#1849).
+
+// updateState is what a preview asks of the user: "up-to-date" (nothing to apply), "commits" or "choice" (no
+// document changes, but the new commits or the kuketeam.yaml choice can be recorded), or "changes".
+export function updateState(preview) {
+  if (!preview || preview.upToDate) return "up-to-date";
+  if (list(preview.documents).length) return "changes";
+  return preview.commitsChanged ? "commits" : "choice";
+}
+
+// updateHeadings are the two column headings of a preview's diffs: each with the commit of every source the
+// team reads on that side, never one commit for the team. The left one says whether the Team was edited since
+// its last import, or that this is not known.
+export function updateHeadings(preview) {
+  const versions = side => list(preview?.sources).filter(source => source?.[side]).map(source => ({
+    name: text(source.name), commit: text(source[side].commit), ref: text(source[side].ref), url: text(source[side].url),
+  }));
+  const edited = preview?.file?.edited;
+  return {
+    left: {
+      title: edited === "yes" ? "Stored Team · edited" : "Stored Team",
+      note: edited === "unknown" ? "Local edits can't be determined: no import is recorded." : "",
+      recorded: !!preview?.sourcesRecorded,
+      versions: preview?.sourcesRecorded ? versions("before") : [],
+    },
+    right: { title: "After update", note: "", recorded: true, versions: versions("after") },
+  };
+}
+
+// documentLabel names a changed document and what the update does to it.
+export function documentLabel(doc) {
+  const verb = { create: "created", update: "changed", delete: "deleted" }[doc?.action] ?? text(doc?.action);
+  return `${text(doc?.kind)} ${text(doc?.name)} (${verb})`;
+}
+
+// blueprintUseLabel names the other Configs that use a blueprint the update changes.
+export function blueprintUseLabel(use) {
+  const owner = trimmed(use?.team) ? `team ${use.team}` : "no team";
+  return `${text(use?.blueprint)}: ${list(use?.configs).join(", ")} (${owner})`;
+}
+
+// cellUpdateLabel says what a running cell needs to get the update.
+export function cellUpdateLabel(cell) {
+  switch (cell?.action) {
+    case "recreate": return "recreate (restarting it recreates it)";
+    case "orphaned": return `its Config ${text(cell.config)} was removed; delete it when it is no longer needed`;
+    default: return "restart";
+  }
+}
+
+// projectRefChanged reports whether an applied edit moved the team's project to another ref: the
+// kuketeam.yaml there is only read by an update.
+export function projectRefChanged(team, outcome) {
+  const before = trimmed(team?.view?.project?.ref);
+  const after = trimmed(list(outcome?.plan?.sources).find(source => source?.name === "project")?.ref);
+  return !!before && !!after && before !== after && !team?.summary?.system;
 }

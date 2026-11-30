@@ -6178,7 +6178,7 @@ function teamsWorld() {
   const summary = (name, extra = {}) => ({ name, realm: "default", roles: [], rolesInherited: true, harnesses: [], harnessesInherited: true, configs: [], ...extra });
   const plan = (team, origin) => ({
     command: `kuke create team ${team}`, origin, declaration: `apiVersion: v1beta1\nkind: Team\nmetadata:\n  name: ${team}\n`,
-    sources: [{ name: "project", url: "https://example.test/web", ref: "main", commit: "0123456789abcdef0123456789abcdef01234567" }],
+    sources: [{ name: "project", url: "https://example.test/web", ref: "branch main", commit: "0123456789abcdef0123456789abcdef01234567" }],
     pairs: [{ role: "dev", harness: "claude", config: `${team}-dev-claude`, image: "kukeon.internal/claude:1", components: ["github"], tasks: [{ name: "pick-issue", config: `${team}-dev-claude-pick-issue`, schedule: "@hourly" }] }],
     create: [`${team}-dev-claude`], rerender: [], prune: [], missingSecrets: ["gh-token"], createSecrets: [], notes: [],
   });
@@ -6219,6 +6219,29 @@ function teamsWorld() {
         sources: [{ alias: "project", stored: "web", url: body.source, ref: "branch main", state: "new", contents: projectContents }], notes: [] };
     },
     webForm, webView, plan, exists: true,
+    updatePreview: () => ({ json: teamUpdate() }),
+    updateApply: () => ({ json: { result: { team: "web", resources: 5, pruned: ["web-old-claude"], missingSecrets: [], notes: ["a note"] }, cells: [{ cell: "default/web/default/web-dev-claude-1", config: "web-dev-claude", action: "recreate" }, { cell: "default/web/default/api-1", config: "api-dev", action: "restart" }] } }),
+  };
+}
+// teamUpdate is an update preview (#1849): needs added to the dev role, its Config on the root image.
+function teamUpdate(extra = {}) {
+  const commit = digit => String(digit).repeat(40);
+  const team = needs => ["apiVersion: v1beta1", "kind: Team", "metadata:", "  name: web", "  realm: default", "spec:", "  roles:", "    - name: dev", "      source: agents", ...(needs ? ["      needs:", "        image:", "          - root"] : [])].join("\n") + "\n";
+  const config = (image, token) => ["kind: CellConfig", "metadata:", "  name: web-dev-claude", "spec:", "  values:", `    API_TOKEN: ${token}`, `    IMAGE: ${image}`].join("\n") + "\n";
+  return {
+    team: "web", token: { revision: "rev-1", sources: [{ name: "agents", commit: commit(4) }], result: "digest-1" }, sourcesRecorded: true,
+    sources: [
+      { name: "agents", before: { url: "example.test/agents", ref: "branch main", commit: commit(2) }, after: { url: "example.test/agents", ref: "branch main", commit: commit(4) } },
+      { name: "project", before: { url: "example.test/web", ref: "branch main", commit: commit(1) }, after: { url: "example.test/web", ref: "branch main", commit: commit(3) } },
+    ],
+    file: { recorded: true, used: true, found: true, edited: "yes" },
+    documents: [
+      { kind: "Team", name: "web", scope: "default", action: "update", before: team(false), after: team(true) },
+      { kind: "CellConfig", name: "web-dev-claude", scope: "default/web/default", action: "update", before: config("claude:v1", "++++++++"), after: config("claude-root:v1", "++++++++++++") },
+      { kind: "CellBlueprint", name: "claude-root", scope: "default", action: "create", before: "", after: "kind: CellBlueprint\nmetadata:\n  name: claude-root\n" },
+    ],
+    sharedBlueprints: [{ blueprint: "claude-root", team: "api", configs: ["api-dev"] }],
+    commitsChanged: true, upToDate: false, missingSecrets: [], createSecrets: [], notes: ["kuketeam.yaml declares the project at tag v1; the team keeps branch main"], ...extra,
   };
 }
 async function mockTeams(page) {
@@ -6252,6 +6275,8 @@ async function mockTeams(page) {
       if (body.source && world.exists && !body.force) return route.fulfill({ status: 409, json: { error: { code: "already_exists", message: "create team: team already exists: web; run kuke team apply web to recompose it from its stored declaration, or create it again with --force to replace the declaration" } } });
       return route.fulfill({ json: { plan: world.plan(body.name || "web", { kind: "file" }), result: { team: body.name || "web", resources: 4, pruned: [], missingSecrets: [], notes: [] } } });
     }
+    if (path.endsWith("/update/preview")) return route.fulfill(await world.updatePreview(body));
+    if (path.endsWith("/update")) return route.fulfill(await world.updateApply(body));
     if (path.endsWith("/reapply")) return route.fulfill({ json: { plan: world.plan("web", { kind: "stored" }), result: { team: "web", resources: 4, pruned: [], missingSecrets: [], notes: [] } } });
     if (path.endsWith("/delete") && path.startsWith("/api/teams/")) return route.fulfill({ json: { deleted: true, removed: [{ kind: "CellConfig", name: "web-dev-claude", action: "deleted" }], liveCells: ["default/web/default/web-dev-claude-1"], keptVolumes: ["default/web/default/web-dev-claude-state"] } });
     if (path === "/api/sources") return route.fulfill({ json: { action: "created", source: { name: body.name, url: body.url, branch: body.branch ?? "main", identity: body.identity }, usedBy: [], discovered: { source: { name: body.name, url: body.url }, roles: [{ name: "pm", path: "pm", harnesses: [], tasks: [], default: false }], harnesses: [] } } });
@@ -6380,6 +6405,196 @@ test("a team page shows its project, sources, roles, tasks, harnesses and connec
   await expect(deleted).toContainText("CellConfig web-dev-claude");
   await expect(deleted).toContainText("default/web/default/web-dev-claude-state");
   expect(lastPost(world, "/api/teams/web/delete")).toEqual({});
+});
+
+const updatePanel = page => page.getByRole("region", { name: "Update", exact: true });
+const openUpdate = async page => {
+  await page.goto(`${server.url}#/teams/web`);
+  await page.getByRole("region", { name: "Team overview" }).getByRole("button", { name: "Update", exact: true }).click();
+};
+
+test("Update reviews every change in a panel on the team page and writes only on Apply (#1849)", async ({ page }) => {
+  const world = await mockTeams(page);
+  await page.goto(`${server.url}#/teams/web`);
+  const overview = page.getByRole("region", { name: "Team overview" });
+  await expect(overview).toContainText("Reapply rebuilds the team from the stored Team and its recorded source commits");
+  // By keyboard alone: open, and the focus moves into the panel.
+  const update = overview.getByRole("button", { name: "Update", exact: true });
+  await update.focus();
+  await page.keyboard.press("Enter");
+  const panel = updatePanel(page);
+  await expect(panel).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/teams\/web$/);
+  expect(lastPost(world, "/api/teams/web/update/preview")).toEqual({});
+
+  // Each heading names the commit of every source, and the left one says the team was edited.
+  const team = panel.getByRole("group", { name: "Diff of Team web (changed)" });
+  await expect(team.locator(".drift-head.drift-left")).toContainText("Stored Team · edited");
+  await expect(team.locator(".drift-head.drift-left .update-version")).toHaveText(["agents 2222222", "project 1111111"]);
+  await expect(team.locator(".drift-head.drift-right")).toContainText("After update");
+  await expect(team.locator(".drift-head.drift-right .update-version")).toHaveText(["agents 4444444", "project 3333333"]);
+  await expect(team.locator(".drift-right.drift-added code")).toHaveText(["      needs:", "        image:", "          - root"]);
+  const config = panel.getByRole("group", { name: "Diff of CellConfig web-dev-claude (changed)" });
+  await expect(config.locator(".drift-removed code")).toHaveText(["    API_TOKEN: ++++++++", "    IMAGE: claude:v1"]);
+  await expect(config.locator(".drift-added code")).toHaveText(["    API_TOKEN: ++++++++++++", "    IMAGE: claude-root:v1"]);
+  // A new document has nothing to compare: it opens on request.
+  const created = panel.getByRole("group", { name: "Diff of CellBlueprint claude-root (created)" });
+  await expect(created).toBeHidden();
+  await panel.locator("summary", { hasText: "CellBlueprint claude-root (created)" }).click();
+  await expect(created.locator(".drift-added")).toHaveCount(3);
+  await expect(panel.getByRole("list", { name: "Other Configs that use a changed blueprint" })).toHaveText("claude-root: api-dev (team api)");
+  await expect(panel.getByRole("list", { name: "Notes" })).toContainText("the team keeps branch main");
+
+  // Apply is the panel's bottom right control, with Cancel beside it.
+  const apply = panel.getByRole("button", { name: "Apply" });
+  const cancel = panel.getByRole("button", { name: "Cancel" });
+  const [box, beside, all] = [await apply.boundingBox(), await cancel.boundingBox(), await panel.boundingBox()];
+  expect(Math.abs(box.y - beside.y)).toBeLessThan(2);
+  expect(beside.x + beside.width).toBeLessThanOrEqual(box.x);
+  expect(all.x + all.width - (box.x + box.width)).toBeLessThan(30);
+  expect(all.y + all.height - (box.y + box.height)).toBeLessThan(30);
+
+  // Cancel writes nothing and gives the focus back.
+  await cancel.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel).toHaveCount(0);
+  await expect(update).toBeFocused();
+  expect(lastPost(world, "/api/teams/web/update")).toBeUndefined();
+
+  await page.keyboard.press("Enter");
+  await apply.focus();
+  await page.keyboard.press("Enter");
+  const applied = page.getByRole("status", { name: "Update applied" });
+  await expect(applied).toContainText("Team web updated: 5 resources; pruned web-old-claude. No cells were changed.");
+  await expect(applied).toContainText("default/web/default/web-dev-claude-1: recreate");
+  await expect(applied).toContainText("default/web/default/api-1: restart");
+  await expect(panel).toHaveCount(0);
+  expect(lastPost(world, "/api/teams/web/update")).toEqual({ token: teamUpdate().token });
+});
+
+test("the Update panel's columns stack at phone width without a page scroll", async ({ page }) => {
+  await mockTeams(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openUpdate(page);
+  const team = updatePanel(page).getByRole("group", { name: "Diff of Team web (changed)" });
+  await expect(team).toBeVisible();
+  const right = await team.locator(".drift-head.drift-right").boundingBox();
+  const left = await team.locator(".drift-cell.drift-left:not(.drift-empty)").last().boundingBox();
+  expect(right.y).toBeGreaterThanOrEqual(left.y + left.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("Update says when a team is up to date, when only commits changed, and shows edits at the same commits", async ({ page }) => {
+  const world = await mockTeams(page);
+  const same = teamUpdate().sources.map(source => ({ ...source, after: source.before }));
+  world.updatePreview = () => ({ json: teamUpdate({ documents: [], sources: same, sharedBlueprints: [], commitsChanged: false, upToDate: true, file: { recorded: true, used: true, found: true, edited: "no" } }) });
+  await openUpdate(page);
+  const panel = updatePanel(page);
+  await expect(panel.getByText("Up to date")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(0);
+  await expect(panel.getByRole("group", { name: "Versions" }).locator(".drift-head.drift-left")).not.toContainText("edited");
+  await panel.getByRole("button", { name: "Close" }).click();
+
+  const overview = page.getByRole("region", { name: "Team overview" });
+  world.updatePreview = () => ({ json: teamUpdate({ documents: [], sharedBlueprints: [] }) });
+  await overview.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(panel.getByText("No document changes. Apply records the new commits.")).toBeVisible();
+  await expect(panel.getByRole("group", { name: "Versions" }).locator(".drift-head.drift-right .update-version")).toHaveText(["agents 4444444", "project 3333333"]);
+  await expect(panel.getByRole("button", { name: "Apply" })).toBeEnabled();
+  await panel.getByRole("button", { name: "Cancel" }).click();
+
+  world.updatePreview = () => ({ json: teamUpdate({ sources: same, commitsChanged: false }) });
+  await overview.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(panel.getByRole("group", { name: "Diff of Team web (changed)" }).locator(".drift-head.drift-right .update-version")).toHaveText(["agents 2222222", "project 1111111"]);
+  await expect(panel.getByRole("button", { name: "Apply" })).toBeEnabled();
+});
+
+test("Update asks whether a team with nothing recorded uses kuketeam.yaml, off by default", async ({ page }) => {
+  const world = await mockTeams(page);
+  const sources = teamUpdate().sources.map(({ before, ...source }) => source);
+  let release;
+  world.updatePreview = async body => {
+    if (body.repositoryFile) await new Promise(resolve => { release = resolve; });
+    const used = !!body.repositoryFile;
+    return { json: teamUpdate({ sources, sourcesRecorded: false, documents: used ? teamUpdate().documents : [], file: { recorded: false, used, found: true, edited: "unknown" }, token: { revision: "rev-1", sources: [], result: used ? "with-file" : "without", ...(used ? { repositoryFile: true } : {}) } }) };
+  };
+  await openUpdate(page);
+  const panel = updatePanel(page);
+  const left = panel.getByRole("group", { name: "Versions" }).locator(".drift-head.drift-left");
+  await expect(left).toContainText("Not recorded");
+  await expect(left).toContainText("Local edits can't be determined");
+  const use = panel.getByRole("checkbox", { name: /Use the repository's kuketeam.yaml/ });
+  await expect(use).not.toBeChecked();
+  // While the new preview loads, the checkbox keeps the focus and Apply waits.
+  await use.focus();
+  await page.keyboard.press("Space");
+  await expect(use).toBeChecked();
+  await expect(use).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Apply" })).toBeDisabled();
+  await expect.poll(() => typeof release).toBe("function");
+  release();
+  await expect(panel.getByRole("group", { name: "Diff of Team web (changed)" })).toBeVisible();
+  await expect(use).toBeChecked();
+  expect(lastPost(world, "/api/teams/web/update/preview")).toEqual({ repositoryFile: true });
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("status", { name: "Update applied" })).toBeVisible();
+  expect(lastPost(world, "/api/teams/web/update").token).toMatchObject({ result: "with-file", repositoryFile: true });
+});
+
+test("Update shows a failed fetch, and an out-of-date preview is never applied or replaced on its own", async ({ page }) => {
+  const world = await mockTeams(page);
+  const previews = () => world.requests.filter(item => item.path === "/api/teams/web/update/preview").length;
+  world.updatePreview = () => ({ status: 422, json: { error: { code: "team_failed", message: "git source access failed; check the URL" } } });
+  await openUpdate(page);
+  const panel = updatePanel(page);
+  await expect(panel.getByRole("alert")).toContainText("git source access failed");
+  await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(0);
+  world.updatePreview = () => ({ json: teamUpdate() });
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+
+  const apply = world.updateApply;
+  world.updateApply = () => ({ status: 409, json: { error: { code: "out_of_date", message: "the team changed since the preview; nothing was written" } } });
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(panel.getByRole("alert")).toContainText("This preview is out of date");
+  await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(0);
+  expect(previews()).toBe(2);
+  expect(world.requests.filter(item => item.path === "/api/teams/web/update").length).toBe(1);
+  // The new preview is shown for review; applying it takes another click.
+  world.updatePreview = () => ({ json: teamUpdate({ token: { revision: "rev-2", sources: [], result: "digest-2" } }) });
+  world.updateApply = apply;
+  await panel.getByRole("button", { name: "Load a new preview" }).click();
+  await expect(panel.getByRole("button", { name: "Apply" })).toBeEnabled();
+  expect(previews()).toBe(3);
+  expect(world.requests.filter(item => item.path === "/api/teams/web/update").length).toBe(1);
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("status", { name: "Update applied" })).toBeVisible();
+  expect(lastPost(world, "/api/teams/web/update").token.result).toBe("digest-2");
+});
+
+test("an edit that moves the project ref offers Update, and a system team has none", async ({ page }) => {
+  const world = await mockTeams(page);
+  const plan = world.plan;
+  world.plan = (...args) => ({ ...plan(...args), sources: [{ name: "project", url: "https://example.test/web", ref: "branch release", commit: "0".repeat(40) }] });
+  await page.goto(`${server.url}#/teams/web/edit`);
+  const steps = wizard(page);
+  await steps.getByLabel("Project ref", { exact: true }).fill("release");
+  for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Next" }).click();
+  await steps.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/#\/teams\/web$/);
+  const offer = page.getByRole("note").filter({ hasText: "The project ref changed" });
+  await offer.getByRole("button", { name: "Preview update" }).click();
+  await expect(updatePanel(page)).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  await updatePanel(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(offer).toHaveCount(0);
+
+  await page.goto(`${server.url}#/teams/kuke`);
+  const overview = page.getByRole("region", { name: "Team overview" });
+  await expect(overview.getByRole("button", { name: "Reapply" })).toBeVisible();
+  await expect(overview.getByRole("button", { name: "Update", exact: true })).toHaveCount(0);
+  await expect(overview).toContainText("New versions come with kuke team init --upgrade");
 });
 
 test("the kuke and default teams cannot be deleted from their pages", async ({ page }) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  blueprintUseLabel, cellUpdateLabel, documentLabel, projectRefChanged, updateHeadings, updateState,
   configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
   repositoryFromSource, sourceErrors, sourceItems, sourcePayload, sourceTeams, sourcesAPI, sourcesRoute, taskLabel, teamConfigs, teamsAPI, teamsRoute, toggledDefaults, usesLabel, validName,
 } from "./teams.mjs";
@@ -131,4 +132,59 @@ test("a team's Configs are found by label, with their scopes", () => {
   ];
   assert.deepEqual(teamConfigs(configs, "web"), [{ name: "a", scope: ["default", "s", "t"] }, { name: "b", scope: ["default", "default", "default"] }]);
   assert.deepEqual(teamConfigs(undefined, "web"), []);
+});
+
+const updatePreview = (extra = {}) => ({
+  team: "web", token: { result: "x" }, sourcesRecorded: true,
+  sources: [
+    { name: "agents", before: { url: "u", ref: "branch main", commit: "2222222222" }, after: { url: "u", ref: "branch main", commit: "4444444444" } },
+    { name: "gone", before: { url: "u", ref: "tag v1", commit: "5555555555" } },
+    { name: "kukeon", after: { url: "u", ref: "branch main", commit: "3333333333" } },
+  ],
+  file: { recorded: true, used: true, found: true, edited: "no" }, documents: [], sharedBlueprints: [],
+  commitsChanged: false, upToDate: false, ...extra,
+});
+
+test("an update preview asks to apply only when there is something to record", () => {
+  assert.equal(updateState(undefined), "up-to-date");
+  assert.equal(updateState(updatePreview({ upToDate: true })), "up-to-date");
+  assert.equal(updateState(updatePreview({ commitsChanged: true })), "commits");
+  assert.equal(updateState(updatePreview()), "choice");
+  // The same commits with an edited team still show the differences.
+  assert.equal(updateState(updatePreview({ documents: [{ kind: "Team" }] })), "changes");
+});
+
+test("update headings name every source's commit on the side that reads it, and what is known of edits", () => {
+  const names = heading => heading.versions.map(source => `${source.name} ${source.commit}`);
+  let { left, right } = updateHeadings(updatePreview());
+  assert.deepEqual(names(left), ["agents 2222222222", "gone 5555555555"]);
+  assert.deepEqual(names(right), ["agents 4444444444", "kukeon 3333333333"]);
+  assert.deepEqual([left.title, left.note, right.title], ["Stored Team", "", "After update"]);
+  ({ left } = updateHeadings(updatePreview({ file: { edited: "yes" } })));
+  assert.equal(left.title, "Stored Team · edited");
+  ({ left, right } = updateHeadings(updatePreview({ sourcesRecorded: false, file: { edited: "unknown" } })));
+  assert.equal(left.recorded, false);
+  assert.deepEqual(left.versions, []);
+  assert.match(left.note, /can't be determined/);
+  assert.equal(right.versions.length, 2);
+});
+
+test("update labels name documents, shared blueprints and what each cell needs", () => {
+  assert.equal(documentLabel({ kind: "CellConfig", name: "web-dev", action: "update" }), "CellConfig web-dev (changed)");
+  assert.equal(documentLabel({ kind: "CellBlueprint", name: "codex", action: "delete" }), "CellBlueprint codex (deleted)");
+  assert.equal(blueprintUseLabel({ blueprint: "codex", team: "api", configs: ["api-dev", "api-pm"] }), "codex: api-dev, api-pm (team api)");
+  assert.equal(blueprintUseLabel({ blueprint: "codex", team: "", configs: ["mine"] }), "codex: mine (no team)");
+  assert.equal(cellUpdateLabel({ action: "restart" }), "restart");
+  assert.match(cellUpdateLabel({ action: "recreate" }), /^recreate/);
+  assert.match(cellUpdateLabel({ action: "orphaned", config: "web-old" }), /web-old was removed/);
+});
+
+test("only an edit that moves a project team's ref offers an update", () => {
+  const team = { summary: {}, view: { project: { ref: "branch main" } } };
+  const outcome = ref => ({ plan: { sources: [{ name: "agents", ref: "branch x" }, { name: "project", ref }] } });
+  assert.equal(projectRefChanged(team, outcome("branch release")), true);
+  assert.equal(projectRefChanged(team, outcome("branch main")), false);
+  assert.equal(projectRefChanged({ ...team, summary: { system: true } }, outcome("branch release")), false);
+  assert.equal(projectRefChanged({ summary: {} }, outcome("branch release")), false);
+  assert.equal(projectRefChanged(team, { plan: { sources: null } }), false);
 });
