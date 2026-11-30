@@ -945,3 +945,7 @@ func TestTeamInitSourceFetchFailure(t *testing.T) {
 		t.Fatalf("a failed init stored something: writes=%d teams=%d", c.writes, len(c.teams))
 	}
 }
+
+func (c *teamClient) ListBlueprints(context.Context, string, string, string) ([]v1beta1.CellBlueprintDoc, error) {
+	return nil, nil
+}

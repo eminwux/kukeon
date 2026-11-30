@@ -180,7 +180,7 @@ func addRemote(
 	defer cleanup()
 	var repo *config.Team
 	if tree := have.trees[config.ProjectSourceName]; tree != nil && opts.File == nil && !opts.NoRepoFile {
-		if repo, err = readTreeTeam(tree); err != nil {
+		if repo, err = readTreeTeam(tree, "create team"); err != nil {
 			return Outcome{}, err
 		}
 	}
@@ -517,18 +517,18 @@ func parseHarness(spec string, defaults []config.Harness) (config.Harness, error
 }
 
 // readTreeTeam reads the kuketeam.yaml at the root of a fetched tree, or nil
-// when it has none.
-func readTreeTeam(tree fs.FS) (*config.Team, error) {
+// when it has none. operation names the command in errors.
+func readTreeTeam(tree fs.FS, operation string) (*config.Team, error) {
 	raw, err := fs.ReadFile(tree, teamFileName)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil //nolint:nilnil // a repository without kuketeam.yaml inherits the defaults
 	}
 	if err != nil {
-		return nil, fmt.Errorf("create team: cannot read the repository's %s: %w", teamFileName, err)
+		return nil, fmt.Errorf("%s: cannot read the repository's %s: %w", operation, teamFileName, err)
 	}
 	team, err := config.DecodeTeamDeclaration(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("create team: the repository's %s: %w", teamFileName, err)
+		return nil, fmt.Errorf("%s: the repository's %s: %w", operation, teamFileName, err)
 	}
 	return team, nil
 }

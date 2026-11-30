@@ -50,6 +50,8 @@ type Client interface {
 	ListCells(context.Context, string, string, string) ([]api.CellDoc, error)
 	GetSecret(context.Context, api.SecretDoc) (kukeonv1.GetSecretResult, error)
 	GetBlueprint(context.Context, api.CellBlueprintDoc) (kukeonv1.GetBlueprintResult, error)
+	ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error)
+	DiffCellFromConfig(context.Context, api.CellDoc) (kukeonv1.DiffCellFromConfigResult, error)
 	ListConfigs(context.Context, string, string, string) ([]api.CellConfigDoc, error)
 	GetConfig(context.Context, api.CellConfigDoc) (kukeonv1.GetConfigResult, error)
 	GetTeam(context.Context, kukeonv1.TeamRef) (kukeonv1.GetTeamResult, error)

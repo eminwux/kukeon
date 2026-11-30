@@ -85,6 +85,10 @@ type fakeClient struct {
 	// beforeApply, when set, runs once when the next ApplyTeam arrives,
 	// before its checks: another writer.
 	beforeApply func()
+	// cells are listed beside the one every test has; diffs are their drift.
+	cells   []api.CellDoc
+	diffs   map[string]kukeonv1.DiffCellFromConfigResult
+	diffErr error
 	// requests records every ApplyTeam request.
 	requests []kukeonv1.ApplyTeamRequest
 	// sources are the stored Source documents by name (#1643);
@@ -136,6 +140,26 @@ func (f *fakeClient) GetBlueprint(
 	}
 	stored, ok := f.blueprints[blueprintKey(doc.Metadata)]
 	return kukeonv1.GetBlueprintResult{Blueprint: stored, MetadataExists: ok}, f.blueprintErr
+}
+
+// ListBlueprints is metadata-only, like the daemon's.
+func (f *fakeClient) ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error) {
+	out := make([]api.CellBlueprintDoc, 0, len(f.blueprints))
+	for _, key := range slices.Sorted(maps.Keys(f.blueprints)) {
+		out = append(out, api.CellBlueprintDoc{Metadata: f.blueprints[key].Metadata})
+	}
+	return out, nil
+}
+
+// DiffCellFromConfig answers from diffs, by cell name.
+func (f *fakeClient) DiffCellFromConfig(
+	_ context.Context, doc api.CellDoc,
+) (kukeonv1.DiffCellFromConfigResult, error) {
+	got, ok := f.diffs[doc.Metadata.Name]
+	if !ok {
+		return kukeonv1.DiffCellFromConfigResult{}, errdefs.ErrCellNotFromConfig
+	}
+	return got, f.diffErr
 }
 
 // ListConfigs is metadata-only, like the daemon's.
@@ -276,7 +300,7 @@ func (f *fakeClient) ListCells(context.Context, string, string, string) ([]api.C
 	if f.missingCell {
 		return nil, nil
 	}
-	return []api.CellDoc{{Metadata: api.CellMetadata{Name: "parent"}}}, nil
+	return append([]api.CellDoc{{Metadata: api.CellMetadata{Name: "parent"}}}, f.cells...), nil
 }
 
 func (f *fakeClient) GetSecret(_ context.Context, doc api.SecretDoc) (kukeonv1.GetSecretResult, error) {

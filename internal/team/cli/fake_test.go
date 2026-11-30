@@ -343,3 +343,7 @@ func writeFile(t *testing.T, name, content string) string {
 	}
 	return path
 }
+
+func (s *store) ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error) {
+	return nil, nil
+}

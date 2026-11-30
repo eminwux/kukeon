@@ -67,7 +67,7 @@ func NewTeamCommandWith(deps Deps) *cobra.Command {
 	// Cobra honors SilenceUsage only on the executing command or the root, so
 	// set it on each subcommand: a failed verb reports its error alone.
 	for _, sub := range []*cobra.Command{
-		newInitCommand(deps), newApplyCommand(deps), newExportCommand(deps), newDefaultsCommand(deps),
+		newInitCommand(deps), newApplyCommand(deps), newUpdateCommand(deps), newExportCommand(deps), newDefaultsCommand(deps),
 		newConnectorCommand(deps), newTaskCommand(deps),
 	} {
 		silence(sub)

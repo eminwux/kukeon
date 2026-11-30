@@ -883,6 +883,9 @@ var (
 	// stored Team, or anything else the result depends on, changed since it
 	// was read. Nothing was written (issue #1849).
 	ErrTeamChanged = errors.New("the team changed since the preview; nothing was written")
+	// ErrTeamUpdateSystem is returned by an update of a system team (issue
+	// #1849).
+	ErrTeamUpdateSystem = errors.New("system team; it moves with kuke team init --upgrade")
 	// ErrCreateTeamSecret is returned when a team apply could not create one
 	// of its secrets. No document of the apply was written (issue #1849).
 	ErrCreateTeamSecret = errors.New("failed to create a secret of the team apply")

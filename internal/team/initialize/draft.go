@@ -147,7 +147,7 @@ func DraftTeam(ctx context.Context, opts AddOptions) (Draft, error) {
 	tree := have.trees[config.ProjectSourceName]
 	var repo *config.Team
 	if tree != nil && opts.File == nil && !opts.NoRepoFile {
-		if repo, err = readTreeTeam(tree); err != nil {
+		if repo, err = readTreeTeam(tree, "create team"); err != nil {
 			return Draft{}, err
 		}
 	}

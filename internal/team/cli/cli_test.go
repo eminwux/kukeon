@@ -73,7 +73,8 @@ func TestCommands(t *testing.T) {
 		{"create source requires url", []string{"create", "source", "x"}, "", `"url" not set`},
 		{"create source has no clone path", []string{"create", "source", "x", "--url", "u", "--clone-path", "/p"}, "", "unknown flag"},
 		{"source show requires argument", []string{"source", "show"}, "", "accepts 1 arg(s)"},
-		{"no placeholder update", []string{"update"}, "", "unknown command"},
+		{"update help", []string{"update", "--help"}, "--repo-file", ""},
+		{"update requires argument", []string{"update"}, "", "accepts 1 arg(s)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, stderr bytes.Buffer
