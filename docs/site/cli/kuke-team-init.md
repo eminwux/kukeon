@@ -33,7 +33,7 @@ model, see [Teams](../concepts/team.md).
 | Flag              | Default | Description                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--force`         | `false` | Replace the stored `kuke` and `default` teams with their initial declarations and apply them. Picks up a newer majordomo declaration (a new role need, a new harness); drops `spec.secrets`.                                                                                                      |
-| `--reapply`       | `false` | Recompose and apply the `kuke` and `default` teams from their stored Teams; creates `default` when none is stored. Excludes `--force`.                                                                                                                                                            |
+| `--reapply`       | `false` | Recompose and apply the `kuke` and `default` teams from their stored Teams, at their recorded source commits; creates `default` when none is stored. Excludes `--force`.                                                                                                                          |
 | `--upgrade`       | `false` | Re-pin the stored `kukeon` Source to this `kuke`'s revision, convert state stored before Sources were a kind, and recompose the `kuke` and `default` teams (creating `default` when none is stored). See [Upgrading the kuke team](#upgrading-the-kuke-team). Excludes `--force` and `--reapply`. |
 | `--host`          | —       | kukeond Unix endpoint. Overrides `KUKEON_HOST` and `ClientConfiguration.spec.host`.                                                                                                                                                                                                               |
 | `--configuration` | —       | kuke `ClientConfiguration` path. Defaults to `KUKE_CONFIGURATION`, then `~/.kuke/kuke.yaml`.                                                                                                                                                                                                      |
@@ -147,12 +147,12 @@ and the CellConfigs `kuke-majordomo-codex` and `kuke-majordomo-claude`, labelled
 
 After the `kuke` team, init applies the `default` team in the same mode:
 
-| Init                       | `default` stored                      | `default` not stored |
-| -------------------------- | ------------------------------------- | -------------------- |
-| `kuke team init` (first)   | —                                     | created              |
-| `kuke team init --force`   | replaced with the initial declaration | created              |
-| `kuke team init --reapply` | recomposed from the stored Team       | created              |
-| `kuke team init --upgrade` | recomposed when the kuke team was     | created              |
+| Init                       | `default` stored                                              | `default` not stored |
+| -------------------------- | ------------------------------------------------------------- | -------------------- |
+| `kuke team init` (first)   | —                                                             | created              |
+| `kuke team init --force`   | replaced with the initial declaration                         | created              |
+| `kuke team init --reapply` | recomposed from the stored Team                               | created              |
+| `kuke team init --upgrade` | recomposed when the kuke team was, or a branch it reads moved | created              |
 
 A plain `kuke team init` on an initialized host stops before either team (see
 above), so an install that predates the `default` team gets it from
@@ -310,8 +310,11 @@ kuke team apply -f kuke.yaml
 The web UI's Teams page does the same: edit the declaration as YAML, preview,
 apply. `kuke team init --reapply` (equal to `kuke team apply kuke`) recomposes
 the team from its stored Team without changing it, applies the result, and has
-kukeond prune the team's configs the new composition no longer renders — after
-the role or harness definitions changed upstream, or after a `kuke` upgrade.
+kukeond prune the team's configs the new composition no longer renders. It
+reads the sources at their
+[recorded commits](../concepts/team.md#source-versions);
+[`--upgrade`](#upgrading-the-kuke-team) is what moves the system teams to newer
+definitions.
 
 - The stored Team changes only with a fully successful apply. A failed apply
   leaves the previous declaration stored.
@@ -346,8 +349,12 @@ back, and the one-line installer runs it on a host that already has a daemon.
   is the operator's: it is left alone and named in a note.
 - A stored `TeamDefaults` that lists `spec.defaults.sources` is refused with
   an error naming `kuke create source`, and nothing is written.
+- It composes both system teams from what their source refs point to now, and
+  records those commits. `--reapply` then keeps reading them.
 - When nothing changes, it prints `Source kukeon already at <revision>` and
-  exits 0 without fetching or applying anything.
+  exits 0 without applying anything. It fetches nothing either when the refs
+  are tags or commits. A branch can move while its name stays the same, so a
+  team that reads one is fetched, and applied only when a commit moved.
 - Otherwise the `kukeon` Source and the `kuke` team land in one apply and the
   `kuke` team is recomposed. `spec.secrets` and every
   other field of the stored Team are kept.
