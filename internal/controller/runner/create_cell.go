@@ -95,6 +95,7 @@ func (r *Exec) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 					"alreadyExists", existingContainerIDs[container.ID],
 				)
 				if !existingContainerIDs[container.ID] {
+					container.CellName = containerCellName(existingCell, nil)
 					existingCell.Spec.Containers = append(existingCell.Spec.Containers, container)
 					r.logger.DebugContext(
 						r.ctx,

@@ -87,6 +87,7 @@ func (r *Exec) EnsureContainer(cell intmodel.Cell, container intmodel.ContainerS
 			"existingContainerCount", len(cell.Spec.Containers),
 		)
 
+		container.CellName = containerCellName(cell, nil)
 		cell.Spec.Containers = append(cell.Spec.Containers, container)
 
 		r.logger.DebugContext(

@@ -136,6 +136,14 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 	if residueErr != nil {
 		return fmt.Errorf("%w: scan stack dir %q: %w", errdefs.ErrDeleteStack, metadataRunPath, residueErr)
 	}
+	// Container files a deleted cell left outside its own directory (issue
+	// #1851) are removed here, so they cannot block this delete or an
+	// uninstall. Without the realm's namespace nothing is removed.
+	residue, residueErr = r.removeStackStrayCellDirs(
+		internalStack, internalRealm.Spec.Namespace, metadataRunPath, residue)
+	if residueErr != nil {
+		return fmt.Errorf("%w: %w", errdefs.ErrDeleteStack, residueErr)
+	}
 	if len(residue) > 0 {
 		return fmt.Errorf(
 			"%w: cell subdirectory residue under %s — cascade did not remove %s; inspect and remove by hand before re-running",
