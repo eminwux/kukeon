@@ -424,7 +424,7 @@ apiVersion: v1beta1
 kind: Team
 metadata: { name: kukeon }
 spec:
-  projectSource: { url: github.com/eminwux/kukeon }
+  projectSource: { url: github.com/eminwux/kukeon, branch: main }
   sources:
     - name: agents
       url: github.com/eminwux/agents
