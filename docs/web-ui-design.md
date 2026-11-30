@@ -131,6 +131,98 @@ the teams that use them, New source, and a Source's contents with the default
 toggles. New Cell's manual form can fill a repository from a Source; it copies
 the fields and the cell does not follow the Source afterwards.
 
+## Entity CRUDL guideline
+
+How every entity in the web UI is created, read, updated, deleted and listed.
+This section describes the target, not only what is built today: the last column
+of the [entity table](#entity-table) links the issue that builds each row that
+is not complete yet.
+
+### Create
+
+- The top-bar **New** button is the only entry point for running cells. A **New \<kind\>** button on a Manage list creates a stored entity.
+- One **New \<kind\>** button per list, in the page heading, in sentence case ("New config", not "New Config"), only for the kind that list shows.
+- A kind the browser cannot create shows no button and one line saying where it comes from.
+- Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-config`, `#/new-secret` and `#/new-team` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
+- Required fields come first; advanced options are collapsed. Default names contain no spaces.
+- After creating, the browser opens the new entity's page.
+
+### Read
+
+- Every entity has a page. Header actions keep one order: **Back**, **Edit**, kind-specific actions, **Delete** last.
+- **View document** stays available on every page.
+
+### Update
+
+- Every editable entity has **Edit** on its page and an edit icon on its row.
+- A kind with a form keeps it: Teams, Sources, Secrets (replace value), Identities (rotate).
+- A kind without a form gets **Edit document**: the stored document in an editor, a diff against the stored document, then apply. A refusal from the daemon is shown verbatim and the edited text is kept.
+- Blueprints are updated only by **Edit document**; they get no form components.
+- Cells cannot be edited. The existing rename of a cell's display name stays.
+- A kind that cannot be edited says so on its page, with the reason.
+
+### Delete
+
+- Delete is reachable from the row, from bulk select and from the entity's page.
+- Every delete asks for confirmation, naming the entity and what uses it.
+- A system entity cannot be deleted and its page says why.
+
+### List
+
+- Search, result count, and row actions in one order: open, create from, edit, delete.
+- Bulk select wherever delete exists.
+
+### Exceptions
+
+- Images stay read-only (#1494, #1495, #1496).
+- Registry credentials get no delete: neither the CLI nor the daemon has one.
+
+### Routes
+
+A create page is `#/new-<kind>`, as `#/new-cell`, `#/new-config`, `#/new-secret`
+and `#/new-team` already are. `#/<kind>/new` is not used where an entity's page
+is `#/<kind>/<name>` (Teams, Sources), because it would make an entity named
+`new` unreachable; `routes.ts` already records this for `#/new-team`.
+`#/identities/new` and `#/agents/new` exist and keep working.
+
+### Entity table
+
+Each row states the target for one entity. Where a row differs from the rules
+above, the row is the target for that entity. **Built by** links the step that
+builds the row; a row without a link has nothing left to build. The step that
+completes a row replaces its link with "—".
+
+| Entity               | Create                                                                 | Read                     | Update                                                                               | Delete                                           | List                                | Built by                                                |
+| -------------------- | ---------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------- | ------------------------------------------------------- |
+| Cells                | Top-bar **New** (`#/new`): Standalone agent, Team agent, Shell         | Cell page                | Not available: cells cannot be edited. The display name can be renamed.              | Row, bulk, page                                  | Search, filters, bulk, **New cell** | [step 2](https://github.com/eminwux/kukeon/issues/1854) |
+| Realms               | **New realm** (`#/new-realm`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
+| Spaces               | **New space** (`#/new-space`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
+| Stacks               | **New stack** (`#/new-stack`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
+| Blueprints           | **New blueprint** (`#/new-blueprint`, document editor)                 | Page                     | Edit document only                                                                   | Row, bulk, page                                  | Search, bulk                        | [step 3](https://github.com/eminwux/kukeon/issues/1855) |
+| Configs              | **New config** (`#/new-config`, from a Blueprint)                      | Page                     | Edit document; display name and connectors. A team's Config is edited from its team. | Row, bulk, page                                  | Search, bulk                        | [step 3](https://github.com/eminwux/kukeon/issues/1855) |
+| Volumes              | **New volume** (`#/new-volume`)                                        | Page                     | Edit document                                                                        | Row, bulk, page                                  | Search, bulk                        | [step 4](https://github.com/eminwux/kukeon/issues/1856) |
+| Secrets              | **New secret** (`#/new-secret`)                                        | Page; values never shown | Replace value                                                                        | Row, bulk, page                                  | Search, bulk                        | [step 4](https://github.com/eminwux/kukeon/issues/1856) |
+| Teams                | **New team** (`#/new-team`, wizard)                                    | Page                     | Edit (wizard), Reapply                                                               | Row and page; not for system teams               | Search, row actions                 | [step 6](https://github.com/eminwux/kukeon/issues/1858) |
+| Sources              | **New source** (`#/new-source`)                                        | Page                     | Edit (form)                                                                          | Row and page, confirmed                          | Search, row actions                 | [step 6](https://github.com/eminwux/kukeon/issues/1858) |
+| Identities           | **New identity** (`#/identities/new`, wizard)                          | Page                     | Rotate, log in again                                                                 | Page and bulk                                    | Search, bulk                        | [step 7](https://github.com/eminwux/kukeon/issues/1859) |
+| Registry credentials | **Add credential**                                                     | Table row                | Replace                                                                              | Not available: the daemon and CLI have no delete | Table                               | [step 7](https://github.com/eminwux/kukeon/issues/1859) |
+| Images               | Not available: images arrive when a cell pulls them or through the CLI | Page                     | Not available: images are read-only                                                  | Not available: CLI only                          | List                                | [step 7](https://github.com/eminwux/kukeon/issues/1859) |
+
+### Adding a new entity
+
+Adding a new entity to the web UI:
+
+1. A list page with search, a result count and row actions in the order open,
+   create from, edit, delete.
+2. One **New \<kind\>** button in the page heading, opening `#/new-<kind>`.
+3. An entity page with header actions in the order Back, Edit, kind-specific
+   actions, Delete.
+4. Edit: a form, or Edit document when the kind has no form. If the kind cannot
+   be edited, the page says why.
+5. Delete from the row, from bulk select and from the page, each with a
+   confirmation naming the entity and what uses it.
+6. A row in the entity table above.
+
 ## Data and appearance
 
 Workspace and Administration share one inventory read through the existing
