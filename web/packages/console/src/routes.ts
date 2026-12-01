@@ -43,6 +43,8 @@ export function readRoute(): Route {
     }
     // #/agents/new, the historical New agent page (#1692), opens the Standalone agent path.
     if (parts[0] === "agents" && parts[1] === "new" && parts.length === 2) return { view: "new", scope: [], parent: [], document: false, action: "standalone" };
+    // #/new-blueprint opens a new Blueprint's document (#1855).
+    if (parts[0] === "new-blueprint") return { view: "new-blueprint", scope: [], parent: [], document: false };
     // #/new-secret opens the New Secret page.
     if (parts[0] === "new-secret") return { view: "new-secret", scope: [], parent: [], document: false };
     // The identity routes (#1790): #/identities lists every identity, ?connector=<name> filters it, and with
@@ -105,7 +107,8 @@ export function readRoute(): Route {
     if (path === "/resources" || path === "/administration" || path === "/dashboard") return { view: "dashboard", scope: [], parent: [], document: false };
     // #/images/<realm>/<image reference>; the reference is one encoded segment.
     if (parts[0] === "images") return { view: "images", scope: parts.slice(1, 3), parent: [], document: false };
-    // #/secrets/<scope…>/<name>?edit=1 opens a Secret with its Replace value form.
+    // #/<kind>/<scope…>/<name>?edit=1 opens a Secret with its Replace value form, and a Blueprint or a Config
+    // with its document editor.
     if (Object.keys(catalogTitles).includes(parts[0])) return { view: parts[0], scope: parts.slice(1, 6), parent: [], document: params.has("document"), edit: params.has("edit") };
     if (parts[0] === "resource") return { view: "resource", scope: parts.slice(1, 6), parent: [], document: params.has("document") };
     if (titles.some(title => title.toLowerCase() === parts[0])) {
@@ -143,7 +146,8 @@ export function newAgentLink(): string {
 export function newSecretLink(): string {
   return routeHref("/new-secret");
 }
-// catalogPageLink opens a catalog document's page; edit opens a Secret's Replace value form.
+// catalogPageLink opens a catalog document's page; edit opens a Secret's Replace value form or a Blueprint's or
+// Config's document editor.
 export function catalogPageLink(kind: string, scope: string[], options: { document?: boolean; edit?: boolean } = {}): string {
   return routeHref(`/${kind}/` + scope.map(encodeURIComponent).join("/") + (options.document ? "?document=1" : options.edit ? "?edit=1" : ""));
 }

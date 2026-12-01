@@ -34,6 +34,36 @@ test("diffLines keeps the common lines of a reordered env list", () => {
   assert.equal(rows.filter(row => row.kind === "same").length, 2);
 });
 
+test("diffLines picks the first of two equally long alignments", () => {
+  assert.deepEqual(kinds(diffLines(doc(["q", "c"]), doc(["c", "d", "c"]))), ["removed", "same", "added", "added"]);
+});
+
+test("diffLines shows a change over the limit whole, between the unchanged ends", () => {
+  const numbered = (prefix, n) => Array.from({ length: n }, (_, i) => prefix + i);
+  const left = ["first", ...numbered("a", 2001), "same", "x", "last"];
+  const right = ["first", ...numbered("b", 2001), "same", "y", "last"];
+  const rows = diffLines(doc(left), doc(right));
+  assert.deepEqual(rows.map(row => row.left), left);
+  assert.deepEqual(rows.map(row => row.right), right);
+  assert.deepEqual(rows.map(row => row.leftNo), left.map((_, i) => i + 1));
+  // The "same" line between the ends is not aligned: it pairs up with itself as a changed row.
+  assert.deepEqual([...new Set(kinds(rows.slice(1, -1)))], ["changed"]);
+  assert.deepEqual([rows[0].kind, rows.at(-1).kind], ["same", "same"]);
+});
+
+test("diffLines aligns a small change in a large document without a table of the whole", () => {
+  const left = Array.from({ length: 200000 }, (_, i) => `line ${i}`);
+  const right = [...left];
+  right[500] = "changed";
+  right.splice(1000, 0, "new");
+  const rows = diffLines(doc(left), doc(right));
+  assert.equal(rows.length, left.length + 1);
+  assert.deepEqual(rows.filter(row => row.kind !== "same"), [
+    { kind: "changed", left: "line 500", leftNo: 501, right: "changed", rightNo: 501 },
+    { kind: "added", right: "new", rightNo: 1001 },
+  ]);
+});
+
 test("compact keeps three lines of context and folds the rest", () => {
   const left = Array.from({ length: 20 }, (_, i) => `line ${i}`);
   const right = [...left];

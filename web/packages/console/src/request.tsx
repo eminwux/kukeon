@@ -48,6 +48,7 @@ export function failureTitle(error: Failure, kind = "Realm"): string {
     : error.code === "unavailable" ? "Daemon unavailable"
     : error.code === "daemon_outdated" ? "Daemon outdated"
     : error.code === "log_unavailable" ? "Daemon logs unavailable"
+    : error.code === "document_refused" ? "kukeond refused the document"
     : error.code === "not_found" ? `${kind} no longer exists` : "Request failed";
 }
 

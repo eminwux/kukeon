@@ -15,6 +15,8 @@ button { background: var(--panel); border: 1px solid var(--line); border-radius:
 /* Three button variants: secondary (default), .primary-action and .danger-action. */
 .primary-action { background: var(--accent); border-color: var(--accent); color: var(--panel); }
 .primary-action:hover:not(:disabled) { background: var(--accent); filter: brightness(.92); }
+/* Over button:hover, whose light background would hide the label. */
+.primary-action:disabled:hover { background: var(--accent); }
 code, .mono-id { font-family: var(--mono); font-size: .92em; }
 button:hover { background: var(--hover); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -594,10 +596,11 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .log-output { white-space: pre; tab-size: 4; line-height: 1.55; }
 
 /* Notifications: toasts float in a fixed stack under the toolbar so they never reflow the page. On a
-   cell screen the stack sits at the bottom instead, clear of the title row's lifecycle buttons. */
+   cell screen, and on a page with header actions, the stack sits at the bottom instead, clear of those
+   buttons: an error toast stays until it is dismissed, so it would keep them from being clicked. */
 .toast-stack { position: fixed; top: max(var(--toast-top, 60px), calc(env(safe-area-inset-top, 0px) + 8px)); right: 16px; z-index: 40; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
 .toast-stack[hidden] { display: none; }
-.app-shell.cell-screen ~ .toast-stack { top: auto; bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
+.app-shell.cell-screen ~ .toast-stack, .app-shell:has(.detail-actions, .page-heading-action) ~ .toast-stack { top: auto; bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
 .toast-stack > * { pointer-events: auto; }
 .toast { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px 10px 10px 12px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 10px 28px #0002; font-size: var(--font-sm); }
 .toast-icon { width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: currentColor; }
@@ -1166,6 +1169,13 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .team-update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .team-ref-changed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 8px; }
 .team-ref-changed p { margin: 0; }
+
+/* Edit document (#1855): a document as YAML text, and the diff it is applied with (the drift diff's grid). */
+.document-editor, .document-review { display: grid; gap: 10px; min-width: 0; }
+.document-editor > label { font-size: var(--font-sm); }
+.document-editor textarea { width: 100%; min-width: 0; min-height: 420px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--code); color: var(--text); font-family: var(--mono); font-size: var(--font-sm); line-height: 1.5; resize: vertical; }
+.document-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.page-heading-count { align-self: center; }
 
 /* Console extensions (#1754): the top bar's extension content, Overview cards, a cell's details tabs and the
    update notice of a route this host cannot run. */

@@ -165,7 +165,7 @@ is not complete yet.
 - The top-bar **New** button is the only entry point for running cells. A **New \<kind\>** button on a Manage list creates a stored entity.
 - One **New \<kind\>** button per list, in the page heading, in sentence case ("New config", not "New Config"), only for the kind that list shows.
 - A kind the browser cannot create shows no button and one line saying where it comes from.
-- Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-config`, `#/new-secret` and `#/new-team` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
+- Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`, `#/new-config`, `#/new-secret` and `#/new-team` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
 - Required fields come first; advanced options are collapsed. Default names contain no spaces.
 - After creating, the browser opens the new entity's page.
 
@@ -173,6 +173,7 @@ is not complete yet.
 
 - Every entity has a page. Header actions keep one order: **Back**, **Edit**, kind-specific actions, **Delete** last.
 - **View document** stays available on every page.
+- Notifications never cover the header actions or the **New \<kind\>** button: on a page with either, they sit at the bottom.
 
 ### Update
 
@@ -201,8 +202,8 @@ is not complete yet.
 
 ### Routes
 
-A create page is `#/new-<kind>`, as `#/new-cell`, `#/new-config`, `#/new-secret`
-and `#/new-team` already are. `#/new` is the chooser for running cells, with its
+A create page is `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`,
+`#/new-config`, `#/new-secret` and `#/new-team` already are. `#/new` is the chooser for running cells, with its
 paths at `#/new/<option>`. `#/<kind>/new` is not used where an entity's page
 is `#/<kind>/<name>` (Teams, Sources), because it would make an entity named
 `new` unreachable; `routes.ts` already records this for `#/new-team`.
@@ -222,8 +223,8 @@ completes a row replaces its link with "—".
 | Realms               | **New realm** (`#/new-realm`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
 | Spaces               | **New space** (`#/new-space`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
 | Stacks               | **New stack** (`#/new-stack`)                                          | Page                     | Edit document                                                                        | Delete and Purge: row, bulk and page             | Search, filters, bulk               | [step 5](https://github.com/eminwux/kukeon/issues/1857) |
-| Blueprints           | **New blueprint** (`#/new-blueprint`, document editor)                 | Page                     | Edit document only                                                                   | Row, bulk, page                                  | Search, bulk                        | [step 3](https://github.com/eminwux/kukeon/issues/1855) |
-| Configs              | **New config** (`#/new-config`, from a Blueprint)                      | Page                     | Edit document; display name and connectors. A team's Config is edited from its team. | Row, bulk, page                                  | Search, bulk                        | [step 3](https://github.com/eminwux/kukeon/issues/1855) |
+| Blueprints           | **New blueprint** (`#/new-blueprint`, document editor)                 | Page                     | Edit document only                                                                   | Row, bulk, page                                  | Search, bulk                        | —                                                       |
+| Configs              | **New config** (`#/new-config`, from a Blueprint)                      | Page                     | Edit document; display name and connectors. A team's Config is edited from its team. | Row, bulk, page                                  | Search, bulk                        | —                                                       |
 | Volumes              | **New volume** (`#/new-volume`)                                        | Page                     | Edit document                                                                        | Row, bulk, page                                  | Search, bulk                        | [step 4](https://github.com/eminwux/kukeon/issues/1856) |
 | Secrets              | **New secret** (`#/new-secret`)                                        | Page; values never shown | Replace value                                                                        | Row, bulk, page                                  | Search, bulk                        | [step 4](https://github.com/eminwux/kukeon/issues/1856) |
 | Teams                | **New team** (`#/new-team`, wizard)                                    | Page                     | Edit (wizard), Reapply, Update (panel on the page)                                   | Row and page; not for system teams               | Search, row actions                 | [step 6](https://github.com/eminwux/kukeon/issues/1858) |

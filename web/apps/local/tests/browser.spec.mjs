@@ -2353,8 +2353,8 @@ test("create from config resolves configs and blueprint refs scoped at realm, sp
   for (const lookup of lookups) expect(lookup.params).not.toContain(lookup.scope.at(-1));
 });
 
-// #1603: the create action of a Config or Blueprint page is the header row's last, primary item, and
-// nothing sits between the overview and the next panel.
+// #1603: the create action of a Config or Blueprint page is in the header row, and nothing sits between the
+// overview and the next panel. Delete comes after it, last on the right (#1855).
 test("Config and Blueprint pages put their create action in the header row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockCatalog(page);
@@ -2363,9 +2363,11 @@ test("Config and Blueprint pages put their create action in the header row", asy
     const actions = content(page).locator(".detail-actions");
     const link = actions.getByRole("link", { name });
     await expect(link).toBeVisible();
-    await expect(actions.locator("a, button").last()).toHaveText(name);
-    const [linkBox, rowBox] = [await link.boundingBox(), await actions.boundingBox()];
-    expect(Math.abs((linkBox.x + linkBox.width) - (rowBox.x + rowBox.width))).toBeLessThan(2);
+    await expect(actions.locator("a").last()).toHaveText(name);
+    const last = actions.locator("a, button").last();
+    await expect(last).toHaveText("Delete");
+    const [lastBox, rowBox] = [await last.boundingBox(), await actions.boundingBox()];
+    expect(Math.abs((lastBox.x + lastBox.width) - (rowBox.x + rowBox.width))).toBeLessThan(2);
     // The overview panel is followed directly by another panel, not by a stray link.
     const overview = content(page).locator("section.panel").filter({ has: page.getByRole("heading", { name: "Resource overview" }) });
     await expect(overview).toBeVisible();
@@ -2896,6 +2898,267 @@ test("deleting a config confirms the full scope and known Cells, shows refusals 
   await expect(secretDialog).toContainText("The value is never shown here.");
   await expect(secretDialog.getByRole("region", { name: "Known related resources" })).toHaveCount(0);
   expect(await page.evaluate(() => document.body.innerText)).not.toContain("must-never-leak");
+});
+
+// ---------------------------------------------------------------------------
+// Blueprints and Configs (#1855): the list heading, Edit document, Delete on the page, New blueprint.
+const documentOf = kind => `apiVersion: v1beta1\nkind: ${kind === "configs" ? "CellConfig" : "CellBlueprint"}\nmetadata:\n  name: shared-name\n  realm: prod\nspec:\n  prefix: worker\n`;
+// mockDocuments answers the document routes of prod / shared-name; onPost answers a write and gets its body.
+async function mockDocuments(page, kind, onPost, { labels } = {}) {
+  const state = { stored: documentOf(kind), prefix: "worker", posts: [] };
+  const entity = () => { const found = catalogDoc(kind, ["prod"]); found.spec.prefix = state.prefix; if (labels) found.metadata.labels = labels; return found; };
+  await mockCatalog(page, url => url.pathname === `/api/catalog/${kind}` ? { json: [entity()] } : url.pathname === `/api/catalog/${kind}/shared-name` ? { json: entity() } : undefined);
+  await page.route(url => url.pathname === `/api/catalog/${kind}/shared-name/document`, route => route.fulfill({ json: { document: state.stored } }));
+  await page.route(url => url.pathname === `/api/catalog/${kind}/shared-name/apply`, route => {
+    const post = { query: new URL(route.request().url()).search, type: route.request().headers()["content-type"], body: route.request().postDataJSON() };
+    state.posts.push(post);
+    return route.fulfill(onPost(post, state));
+  });
+  return state;
+}
+const headerActions = page => page.locator(".detail-actions > div").locator("a, button");
+
+test("Blueprints and Configs lists have their count and one New button in the heading, and rows order their actions", async ({ page }) => {
+  await mockCatalog(page);
+  for (const [kind, label, href, actions] of [
+    ["blueprints", "New blueprint", "#/new-blueprint", ["View document", "New config from this blueprint", "Edit document", "Delete…"]],
+    ["configs", "New config", "#/new-config", ["View document", "New cell from this config", "Edit document", "Delete…"]],
+  ]) {
+    await page.goto(`${server.url}#/${kind}`);
+    const heading = page.locator("main .page-heading");
+    await expect(heading.locator(".page-heading-count")).toHaveText("4 in total");
+    await expect(heading.getByRole("link")).toHaveText([label]);
+    await expect(heading.getByRole("link")).toHaveAttribute("href", href);
+    await expect(page.locator(".list-controls").getByRole("link")).toHaveCount(0);
+    expect(await page.locator("tbody tr").first().locator(".row-action").evaluateAll(items => items.map(item => item.title))).toEqual(actions);
+    // An entity's page has neither.
+    await page.locator("tbody tr").first().getByRole("link", { name: "shared-name", exact: true }).click();
+    await expect(heading.locator("h1")).toHaveText("shared-name");
+    await expect(heading.locator(".page-heading-count, .page-heading-action")).toHaveCount(0);
+  }
+});
+
+test("Edit document shows a Blueprint's diff before Apply, keeps the text on a refusal and then shows the stored result", async ({ page }) => {
+  const refusal = 'blueprint parameter does not match its type: "PORT"';
+  const state = await mockDocuments(page, "blueprints", (post, current) => {
+    if (post.body.document.includes("broken")) return { status: 422, json: { error: { code: "document_refused", message: refusal } } };
+    current.stored = post.body.document;
+    current.prefix = "runner";
+    return { json: { name: "shared-name", scope: ["prod", "", "", ""], action: "updated" } };
+  });
+  await page.goto(`${server.url}#/blueprints`);
+  await page.getByRole("link", { name: "Edit document of blueprint prod / shared-name" }).click();
+  await expect(page).toHaveURL(/#\/blueprints\/prod\/shared-name\?edit=1$/);
+  const editor = page.getByRole("textbox", { name: "Blueprint document (YAML)" });
+  await expect(editor).toHaveValue(state.stored);
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  const review = page.getByRole("button", { name: "Review changes" });
+  const diff = page.getByRole("group", { name: "Document changes" });
+  await expect(apply).toHaveCount(0);
+
+  await review.click();
+  await expect(page.getByText("The document has no changes.")).toBeVisible();
+  await expect(apply).toBeDisabled();
+
+  const broken = state.stored.replace("worker", "broken");
+  await editor.fill(broken);
+  await expect(apply).toHaveCount(0);
+  await review.click();
+  await expect(diff.locator(".drift-removed")).toContainText("prefix: worker");
+  await expect(diff.locator(".drift-added")).toContainText("prefix: broken");
+  await apply.click();
+  const alert = content(page).getByRole("alert");
+  await expect(alert.locator("strong")).toHaveText("kukeond refused the document");
+  await expect(alert.locator("p")).toHaveText(refusal);
+  await expect(editor).toHaveValue(broken);
+
+  // A refresh reads the stored document again and keeps the edit.
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(editor).toHaveValue(broken);
+
+  const fixed = state.stored.replace("worker", "runner");
+  await editor.fill(fixed);
+  await expect(diff).toHaveCount(0);
+  await review.click();
+  await expect(diff.locator(".drift-added")).toContainText("prefix: runner");
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await apply.click();
+  await expect(page).toHaveURL(/#\/blueprints\/prod\/shared-name$/);
+  await expect(toasts(page).filter({ hasText: "Blueprint updated." })).toBeVisible();
+  await page.getByRole("link", { name: "View document", exact: true }).click();
+  await expect(page.getByLabel("Complete blueprints JSON")).toContainText('"prefix": "runner"');
+  expect(state.posts).toEqual([broken, fixed].map(document => ({ query: "?realm=prod", type: "application/json", body: { document } })));
+});
+
+test("an apply that ends after the person left the editor does not take them back", async ({ page }) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await mockDocuments(page, "blueprints", () => ({ json: {} }));
+  await page.route(url => url.pathname === "/api/catalog/blueprints/shared-name/apply", async route => {
+    await held;
+    await route.fulfill({ json: { name: "shared-name", scope: ["prod", "", "", ""], action: "updated" } });
+  });
+  await page.goto(`${server.url}#/blueprints/prod/shared-name?edit=1`);
+  const editor = page.getByRole("textbox", { name: "Blueprint document (YAML)" });
+  await editor.fill((await editor.inputValue()).replace("worker", "runner"));
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Applying…" })).toBeDisabled();
+  await nav(page).getByRole("link", { name: "Volumes", exact: true }).click();
+  await expect(page.locator(".page-heading h1")).toHaveText("Volumes");
+  release();
+  await expect(toasts(page).filter({ hasText: "Blueprint updated." })).toBeVisible();
+  await expect(page).toHaveURL(/#\/volumes$/);
+});
+
+test("a Config no team owns has Edit document first and Delete last on its page, and Cancel writes nothing", async ({ page }) => {
+  const state = await mockDocuments(page, "configs", (post, current) => {
+    current.stored = post.body.document;
+    return { json: { name: "shared-name", scope: ["prod", "", "", ""], action: "updated", warnings: ["volume login is shared"] } };
+  });
+  await page.goto(`${server.url}#/configs/prod/shared-name`);
+  await expect(page.getByText("No edits — delete from list")).toHaveCount(0);
+  await expect(headerActions(page).first()).toHaveText("Edit document");
+  await expect(headerActions(page).last()).toHaveText("Delete");
+  const editor = page.getByRole("textbox", { name: "Config document (YAML)" });
+  await headerActions(page).first().click();
+  await editor.fill("changed");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/#\/configs\/prod\/shared-name$/);
+  expect(state.posts).toEqual([]);
+
+  // The URL changes before the page does, and the editor's header starts with another action.
+  await expect(headerActions(page).first()).toHaveText("Edit document");
+  await headerActions(page).first().click();
+  await editor.fill(state.stored.replace("worker", "runner"));
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page).toHaveURL(/#\/configs\/prod\/shared-name$/);
+  await expect(toasts(page).filter({ hasText: "Config updated. volume login is shared" })).toBeVisible();
+  expect(state.posts).toHaveLength(1);
+});
+
+test("a team's Config has no Edit document and links to the team's Edit; the agent annotation does not count", async ({ page }) => {
+  const state = await mockDocuments(page, "configs", () => ({ json: {} }), { labels: { "kukeon.io/team": "web" } });
+  await page.goto(`${server.url}#/configs`);
+  await expect(page.getByRole("button", { name: "Delete config prod / shared-name" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Edit document/ })).toHaveCount(0);
+  for (const query of ["", "?edit=1"]) {
+    await page.goto(`${server.url}#/configs/prod/shared-name${query}`);
+    await expect(content(page).getByText("Owned by team web")).toBeVisible();
+    await expect(content(page).getByRole("link", { name: "Edit team" })).toHaveAttribute("href", "#/teams/web/edit");
+    await expect(page.getByRole("link", { name: "Edit document" })).toHaveCount(0);
+    await expect(page.locator(".document-editor")).toHaveCount(0);
+    await expect(headerActions(page).last()).toHaveText("Delete");
+  }
+  expect(state.posts).toEqual([]);
+
+  await page.route(url => url.pathname === "/api/catalog/configs/shared-name", route => {
+    const agent = catalogDoc("configs", ["prod"]);
+    agent.metadata.annotations = { "kukeon.io/agent-team": "web" };
+    return route.fulfill({ json: agent });
+  });
+  await page.goto(`${server.url}#/configs/prod/shared-name`);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByRole("link", { name: "Edit document" })).toBeVisible();
+});
+
+for (const kind of ["blueprints", "configs"]) {
+  test(`${kind} are deleted from their page with the row's confirmation, and a refusal stays on the page`, async ({ page }) => {
+    const noun = kind === "configs" ? "config" : "blueprint";
+    let refuse = true;
+    let deleted = false;
+    let posts = 0;
+    await mockCatalog(page, url => {
+      if (url.pathname === `/api/catalog/${kind}/shared-name/delete`) {
+        posts++;
+        if (refuse) return { status: 503, json: { error: { code: "unavailable", message: "read-only file system" } } };
+        deleted = true;
+        return { json: { kind, name: "shared-name", scope: ["prod", "", "", ""], deleted: true } };
+      }
+      if (deleted && url.pathname === `/api/catalog/${kind}/shared-name`) return { status: 404, json: { error: { code: "not_found", message: "not found" } } };
+      if (deleted && url.pathname === `/api/catalog/${kind}`) return { json: [] };
+    });
+    await page.goto(`${server.url}#/${kind}/prod/shared-name`);
+    const dialog = page.getByRole("dialog", { name: `Delete ${noun}` });
+    const confirm = async () => {
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(dialog.locator(".cell-action-target code")).toHaveText("prod / shared-name");
+      await expect(dialog.getByRole("region", { name: "Known related resources" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+      await dialog.getByRole("checkbox").check();
+    };
+    await confirm();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    expect(posts).toBe(0);
+    await confirm();
+    await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+    await expect(content(page).getByRole("alert").filter({ hasText: "Delete failed: prod / shared-name" })).toContainText("read-only file system");
+    await expect(page).toHaveURL(new RegExp(`#/${kind}/prod/shared-name$`));
+    // The error toast stays until it is dismissed, so it must leave the header actions clickable.
+    await expect(toasts(page)).toHaveClass(/error/);
+    for (const width of [1440, 1280, 390]) {
+      await page.setViewportSize({ width, height: 720 });
+      const header = await page.locator(".detail-actions").boundingBox();
+      await expect.poll(async () => (await toasts(page).boundingBox()).y).toBeGreaterThanOrEqual(header.y + header.height);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    refuse = false;
+    await confirm();
+    await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+    await expect(page).toHaveURL(new RegExp(`#/${kind}$`));
+    await expect(page.getByText(`No ${kind} found`)).toBeVisible();
+    expect(posts).toBe(2);
+  });
+}
+
+test("New blueprint fills in the document's metadata, keeps the text on a refusal and opens the created Blueprint", async ({ page }) => {
+  const posts = [];
+  await mockCatalog(page);
+  await page.route(url => url.pathname === "/api/catalog/blueprints", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts.push(route.request().postDataJSON().document);
+    return route.fulfill(posts.length === 1
+      ? { status: 409, json: { error: { code: "already_exists", message: "blueprint already exists: prod / shared / web" } } }
+      : { json: { name: "mine", scope: ["prod", "shared", "", ""], action: "created" } });
+  });
+  await page.goto(`${server.url}#/blueprints`);
+  await page.locator(".page-heading").getByRole("link", { name: "New blueprint" }).click();
+  await expect(page).toHaveURL(/#\/new-blueprint$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("New blueprint");
+  await expect(nav(page).getByRole("link", { name: "Blueprints", exact: true })).toHaveAttribute("aria-current", "page");
+  const editor = page.getByRole("textbox", { name: "Blueprint document (YAML)" });
+  const create = page.getByRole("button", { name: "Create blueprint" });
+  await expect(create).toBeDisabled();
+  // Hovered while disabled, the button keeps the background its label is readable on.
+  await page.mouse.move(0, 0);
+  const background = () => create.evaluate(el => getComputedStyle(el).backgroundColor);
+  const resting = await background();
+  await create.hover({ force: true });
+  expect(await create.evaluate(el => el.matches(":hover"))).toBe(true);
+  expect(await background()).toBe(resting);
+  await expect(page.getByRole("button", { name: "Review changes" })).toHaveCount(0);
+
+  // The fields change only the metadata: an edit made elsewhere in the document stays.
+  await editor.fill((await editor.inputValue()).replace("id: main", "id: work"));
+  await page.getByRole("textbox", { name: /^Name/ }).fill("web");
+  await expect(create).toBeDisabled();
+  await page.getByLabel("Blueprint scope realm").selectOption("prod");
+  await page.getByLabel("Blueprint scope space").selectOption("shared");
+  await expect(editor).toHaveValue(/metadata:\n {2}name: "web"\n {2}realm: "prod"\n {2}space: "shared"\nspec:/);
+  await expect(editor).toHaveValue(/id: work/);
+  await create.click();
+  await expect(content(page).getByRole("alert")).toContainText("blueprint already exists: prod / shared / web");
+  await expect(editor).toHaveValue(posts[0]);
+
+  // Metadata edited by hand decides, and the page opened is the one the server stored.
+  await editor.fill(posts[0].replace('"web"', "mine"));
+  await expect(page.getByText("The document's metadata was edited.")).toBeVisible();
+  await create.click();
+  await expect(page).toHaveURL(/#\/blueprints\/prod\/shared\/mine$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("mine");
+  expect(posts[1]).toBe(posts[0].replace('"web"', "mine"));
 });
 
 test("lifecycle toasts update in place, auto-dismiss after a hover pause, and errors persist until dismissed", async ({ page }) => {
@@ -4384,6 +4647,23 @@ test("a token for git fills its commit author from the token's account, keeping 
   await create.getByRole("button", { name: "Create identity" }).click();
   await expect(toasts(page).filter({ hasText: "Forge identity forge-token created in dev." })).toBeVisible();
   expect(world.posts("/api/connectors/forge/identities")[0].body.git).toEqual({ author: "Final Name <other@example.com>", makeDefault: true });
+});
+
+test("a token pasted before the inventory arrives stays in the new identity form", async ({ page }) => {
+  const world = await mockConnectors(page);
+  world.connectors.push(structuredClone(testTokenConnector));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(url => url.pathname === "/api/realms", async route => { await held; await route.fallback(); });
+  await page.goto(`${server.url}#/identities/forge/new-identity`);
+  const create = page.getByRole("form", { name: "New Forge identity" });
+  const token = create.getByRole("textbox", { name: /^Token/ });
+  await token.fill("f0rge-token-one");
+  const wizard = page.getByRole("region", { name: "New identity wizard" });
+  await expect(wizard).not.toContainText("Every cell in dev can be given this identity.");
+  release();
+  await expect(wizard).toContainText("Every cell in dev can be given this identity.");
+  await expect(token).toHaveValue("f0rge-token-one");
 });
 
 test("a connector page shows its title with the slug as context, and its scope pickers sit under labelled groups", async ({ page }) => {
@@ -7164,7 +7444,7 @@ test("a scheduled Config shows its Schedule panel and list columns, and its cell
   await expect(value("Active cells")).toContainText("sweep-1763891100 (deleted)");
   await expect(value("Skipped fires")).toHaveText("2");
   await expect(value("Last error")).toHaveText("None");
-  await expect(panel).toContainText("edited in the Config document");
+  await expect(panel).toContainText("part of the Config document");
   await expect(panel.getByRole("button")).toHaveCount(0);
 
   await page.goto(`${server.url}#/configs/dev/shared/services/paused`);
@@ -9986,6 +10266,11 @@ const castSegments = () => ({
   3: Buffer.from(castLine({ version: 2, width: 80, height: 24, timestamp: 1700000000 }) + castLine([0.1, "o", "first run\r\n"]) + castLine([0.2, "r", "100x30"]) + castLine([0.3, "o", "wide line\r\n"])),
   4: Buffer.from(castLine({ version: 2, width: 100, height: 30, timestamp: 1700000000 }) + castLine([0.5, "o", "end of run one\r\n"]) + castLine({ version: 2, width: 90, height: 20, timestamp: 1700003600 }) + castLine([0.1, "o", "second run \x1b[32mgreen\x1b[0m\r\n"]) + castLine([0.2, "o", "$ "])),
 });
+// The position control takes no key until the recording has output, and End goes to the end of what has loaded.
+async function replayLoaded(panel) {
+  await expect(panel.getByLabel("Position")).toBeEnabled();
+  await expect(panel.getByRole("status").filter({ hasText: "Loading the recording" })).toHaveCount(0);
+}
 // Serves a recording: segments maps seq to its raw bytes (closed ones are served gzip). live is the
 // live seq. requests collects every recording request.
 async function mockRecording(page, { segments, live: liveSeq, format = "asciicast", state = "Ready", containers = [{ id: "shell", attachable: true }], requests = [], extra = () => undefined }) {
@@ -10210,6 +10495,7 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   await terminalTools(page).getByRole("button", { name: "Replay" }).click();
   const panel = replayPanel(page);
   const screen = panel.locator(".replay-screen");
+  await replayLoaded(panel);
   await panel.getByLabel("Position").focus();
   await page.keyboard.press("End");
   await expect(replayRows(page)).toContainText("second run green");
@@ -10239,6 +10525,7 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   await mockRecording(page, { segments: { 0: Buffer.from(castLine({ version: 2, width: 240, height: 90, timestamp: 1700000000 }) + castLine([0.1, "o", "large recording\r\n"])) }, live: 0, state: "Exited" });
   await page.reload();
   await terminalTools(page).getByRole("button", { name: "Replay" }).click();
+  await replayLoaded(panel);
   await panel.getByLabel("Position").focus();
   await page.keyboard.press("End");
   await expect(replayRows(page)).toContainText("large recording");
