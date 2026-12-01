@@ -63,13 +63,12 @@ func (r *Exec) provisionNewRealm(realm intmodel.Realm) (intmodel.Realm, error) {
 	if strings.TrimSpace(realm.Spec.Namespace) == "" {
 		realm.Spec.Namespace = consts.RealmNamespace(strings.TrimSpace(realm.Metadata.Name))
 	}
-	if err := r.checkNewRealmNamespace(realm); err != nil {
+	stored, created, err := r.storeNewRealm(realm)
+	if err != nil {
 		return intmodel.Realm{}, err
 	}
-
-	// Update realm metadata with Creating state
-	if err := r.UpdateRealmMetadata(realm); err != nil {
-		return intmodel.Realm{}, fmt.Errorf("%w: %w", errdefs.ErrUpdateRealmMetadata, err)
+	if !created {
+		return r.EnsureRealm(stored)
 	}
 
 	// Create realm namespace. A pre-existing containerd namespace is benign on the
@@ -77,7 +76,7 @@ func (r *Exec) provisionNewRealm(realm intmodel.Realm) (intmodel.Realm, error) {
 	// `ctr -n kuke-system.kukeon.io images import` before init runs. Treat it as
 	// a no-op so we still proceed to cgroup creation and the Ready transition,
 	// matching the symmetry of ensureRealmContainerdNamespace.
-	if err := r.createRealmContainerdNamespace(realm); err != nil &&
+	if err = r.createRealmContainerdNamespace(realm); err != nil &&
 		!errors.Is(err, errdefs.ErrNamespaceAlreadyExists) {
 		// Set state to Failed and update metadata before returning error
 		realm.Status.State = intmodel.RealmStateFailed
@@ -111,6 +110,35 @@ func (r *Exec) provisionNewRealm(realm intmodel.Realm) (intmodel.Realm, error) {
 	}
 
 	return realm, nil
+}
+
+// storeNewRealm checks a new realm's namespace and writes its first metadata
+// under the realm-create lock, so no other create can take the namespace in
+// between. When another create of the same realm stored it while this one
+// waited, it writes nothing and returns that realm and false: overwriting it
+// could change its namespace while the other create is still provisioning it.
+func (r *Exec) storeNewRealm(realm intmodel.Realm) (intmodel.Realm, bool, error) {
+	release, err := r.lockRealmCreate()
+	if err != nil {
+		return intmodel.Realm{}, false, err
+	}
+	defer release()
+
+	stored, err := r.GetRealm(realm)
+	if err == nil {
+		return stored, false, nil
+	}
+	if !errors.Is(err, errdefs.ErrRealmNotFound) {
+		return intmodel.Realm{}, false, fmt.Errorf("%w: %w", errdefs.ErrGetRealm, err)
+	}
+	if err = r.checkNewRealmNamespace(realm); err != nil {
+		return intmodel.Realm{}, false, err
+	}
+	// Update realm metadata with Creating state
+	if err = r.UpdateRealmMetadata(realm); err != nil {
+		return intmodel.Realm{}, false, fmt.Errorf("%w: %w", errdefs.ErrUpdateRealmMetadata, err)
+	}
+	return realm, true, nil
 }
 
 // checkNewRealmNamespace refuses a new realm's containerd namespace before

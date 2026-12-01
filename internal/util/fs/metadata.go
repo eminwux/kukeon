@@ -705,6 +705,13 @@ func TeamsLockPath(baseRunPath string) string {
 	return filepath.Join(baseRunPath, consts.KukeonLockSubdir, "teams.lock")
 }
 
+// RealmCreateLockPath returns the cross-process lock file that a realm create
+// holds while it checks and stores its containerd namespace. One file covers
+// every realm: a namespace belongs to one realm per host.
+func RealmCreateLockPath(baseRunPath string) string {
+	return filepath.Join(baseRunPath, consts.KukeonLockSubdir, "realm-create.lock")
+}
+
 // SpaceLockPath returns the cross-process lock file for a space's network
 // lifecycle (EnsureSpace / DeleteSpace, issue #1469). The basename is a
 // sha256 digest of the NUL-joined realm/space identity, so distinct
