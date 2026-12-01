@@ -23,7 +23,10 @@ The commands that drive it:
   project team from a Git repository (and the `kuketeam.yaml` it commits, if
   any), a stored Source, or a local checkout.
 - [`kuke team apply`](../cli/kuke-team.md#kuke-team-apply) recomposes a stored
-  team, or applies a Team document from a file;
+  team at its [recorded source versions](#source-versions), or applies a Team
+  document from a file;
+  [`kuke team update`](../cli/kuke-team.md#kuke-team-update) previews and
+  applies newer versions and the repository's `kuketeam.yaml`;
   [`kuke team export`](../cli/kuke-team.md#kuke-team-export) prints a stored
   team as a `kuketeam.yaml`.
 - [`kuke create source`](../cli/kuke-create.md#kuke-create-source),
@@ -97,6 +100,7 @@ spec:
   instances on that cell. It is not a label: Config labels are copied onto
   cells and drive grouping and OutOfSync, annotations do neither. Renaming an
   agent or an instance never restarts, recreates or marks a cell OutOfSync.
+  Applying a team keeps its Configs' display names.
 - **Reapply and prune.** A copy has no `kukeon.io/team` label, so applying the
   `default` team never prunes it: `kuke team init --reapply` keeps every agent
   and its cells. A template is pruned like any team Config when the team stops
@@ -244,6 +248,29 @@ way is named in the plan's notes
 prints it back as a `kuketeam.yaml`, with each address and ref, for the
 repository.
 
+### The Team's status
+
+kukeond keeps a `status` beside the declaration, in the same file, so the two
+are always written together. It is not part of the spec:
+
+```yaml
+status:
+  sources: # what the team was last composed from
+    - name: agents
+      url: github.com/eminwux/agents
+      ref: branch main
+      commit: 2222222222222222222222222222222222222222
+  repositoryFile: # left out when it is not recorded
+    used: true # the team uses its repository's kuketeam.yaml
+    imported: {} # the spec as last imported from it
+```
+
+`kuke get team NAME -o yaml` prints it. `kuke team export` leaves it out, and
+`kuke team apply -f` and `kuke apply -f` ignore it, so the output of
+`kuke get team NAME -o yaml` can be applied unchanged. A `kuke` or kukeond from
+before the status existed cannot read a stored Team file that has one, so a
+kukeond cannot be downgraded past it.
+
 ### Where the project comes from
 
 The project is a source like any other, with the alias `project`. The first
@@ -256,6 +283,80 @@ names another; the team `kukeon`'s project is therefore the built-in `kukeon`
 Source, read at the project entry's own `branch: main`, not at the Source's pin.
 A team whose file has no `spec.projectSource` keeps its stored one on
 `kuke team apply -f`.
+
+## Source versions
+
+A source's ref can be a branch, which moves. So that a team's definitions
+change only when you ask, each composition records the commit it read every
+source at, and later ones read the same commits:
+
+| Action                                                                  | Source versions                                           | Reads `kuketeam.yaml`                      |
+| ----------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------ |
+| `kuke team apply NAME`, **Reapply**, `kuke team init --reapply`         | Recorded commits                                          | No                                         |
+| `kuke team apply -f`, **Edit**, `kuke team connector`, `kuke team task` | Recorded commits                                          | No (`apply -f` reads the file it is given) |
+| `kuke create team`, `kuke team init` (also `--force`)                   | What each ref points to now                               | `create team` does, if there is one        |
+| `kuke team update`, **Update**                                          | What each ref points to now; a fixed commit does not move | Yes, if the team uses it                   |
+| `kuke team init --upgrade` (system teams)                               | What each ref points to now                               | No                                         |
+
+- A recorded commit applies only while the source keeps its name, repository
+  and ref. A source that is new to the team, or whose repository or ref changed,
+  is resolved again and named in a note. That includes a stored Source whose
+  ref was changed with `kuke create source --force` or
+  `kuke team init --upgrade`: the next `kuke team apply NAME` reads its new ref.
+- Only the definitions are fixed. The Configs' repositories keep the declared
+  refs, so new cells still clone the branch, the role source included.
+- A team stored before versions were recorded shows "Not recorded". Its first
+  recomposition resolves the refs, records the commits and says so in a note.
+- When the recorded definitions cannot be fetched, or the installed `kuke`
+  cannot read them, nothing is written. The error names `kuke team update`, or
+  `kuke team init --upgrade` for a system team.
+
+Recorded commits give a recomposition the same source versions, not always the
+same result. The `TeamDefaults`, the installed `kuke` and
+[shared blueprints](#shared-blueprints) can still change it. In particular,
+teams share one blueprint per harness and security profile, and the last apply
+wins: when two teams record different commits of a harness, applying either one
+replaces the blueprint the other uses.
+
+### Updating a team
+
+[`kuke team update NAME`](../cli/kuke-team.md#kuke-team-update), or **Update**
+on the team's page, first shows what would change, and writes nothing until
+you apply it.
+
+- **What it compares.** The left side is the stored Team, not an earlier
+  `kuketeam.yaml`, so it also finds a field that the file has always had and
+  the stored Team does not. The right side is exactly the Team that would be
+  stored. Every Config and blueprint that would be created, changed or pruned
+  is compared too. An address and the stored Source it resolves to are the
+  same.
+- **What it reads.** The file is read at the team's own project ref, which is
+  kept; a different ref or repository in the file is reported. Change the ref
+  by editing the team, then update. The recorded secret bindings and the team's
+  name are kept.
+- **Local edits.** The stored Team is marked as edited when it differs from
+  its last import. The project's repository and ref do not count, because an
+  update keeps them. Changes made with `--role` or `--harness`, or in the New
+  team wizard (which turns connectors on for each role), do count. An update
+  replaces them. To keep one, put it in `kuketeam.yaml` or make it again
+  afterwards. Without a recorded import, edits can't be determined.
+- **Whether the file is used** is recorded when the team is created. A team
+  recorded as not using it never imports it: an update only moves its
+  versions. For a team that does not record it, the preview says whether there
+  is a file, and it is used only when you choose so (`--repo-file`).
+- **Shared blueprints.** The preview names the other teams' Configs that use a
+  blueprint it changes.
+- **Sensitive values** are masked on both sides: every env value, and every
+  Config value and parameter default that composition did not take from the
+  team's own selections. A changed value gets a longer mask on the right.
+- **Applying.** The preview's commits are used, even when a branch moved since.
+  When the stored Team, or anything else the preview depends on, changed, nothing
+  is written and a new preview is needed. kukeond checks the stored Team
+  again, under the lock that every team apply and delete holds. No cells are
+  changed: the result lists the running ones to restart or recreate.
+
+The system teams (`kuke` and `default`) have no update. They move with
+[`kuke team init --upgrade`](../cli/kuke-team-init.md#upgrading-the-kuke-team).
 
 ## Selections and inheritance
 
@@ -293,8 +394,9 @@ selected harness is also a mandatory image capability. One catalog image must
 satisfy the complete set; catalog order breaks ties, and a root-capable image
 is not selected unless `root` is requested. The team name `root` is reserved
 and grants no privilege. Published image references are read from the
-`images.yaml` beside the selected `harness.yaml`; no registry lookup is made. An
-update re-resolves the image from the current definitions and catalog.
+`images.yaml` beside the selected `harness.yaml`; no registry lookup is made.
+Every composition picks the image again from the definitions and catalog at
+the [versions](#source-versions) it reads.
 
 ## Sources and defaults
 
@@ -504,8 +606,10 @@ one copy of each shared blueprint: when a team renders different content under
 a shared name, its apply replaces the blueprint in place, whichever teams'
 Configs reference it, and says so in a note (old → new content digest, and the
 other Configs using it). Their cells turn `OutOfSync` and pick up the new
-content on `kuke restart`. The last apply wins, so keep teams on the same
-harness revision by pinning it in each team's sources. Only a blueprint kuke
+content on `kuke restart`. The last apply wins, and
+[recorded versions](#source-versions) do not change that: each team records its
+own, so keep teams on the same harness revision by pinning it in each team's
+sources and updating them together. Only a blueprint kuke
 team did not render — without the shared label — is never overwritten; this
 team's is then applied as `<name>-<content digest>`. A team's apply removes a
 shared blueprint it stopped using only when no other CellConfig references it.

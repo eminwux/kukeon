@@ -25,6 +25,8 @@ import (
 
 	team "github.com/eminwux/kukeon/cmd/kuke/get/team"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
+	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	"github.com/eminwux/kukeon/pkg/team/config"
 	"github.com/spf13/viper"
 )
 
@@ -177,5 +179,35 @@ func TestGetTeamNotFound(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `team "gamma" not found`) ||
 		!strings.Contains(err.Error(), "kuke get teams") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// TestGetTeamShowsTheRecordedVersions is #1849: the recorded commits are in
+// the text and YAML output, and what -o yaml prints is a Team document that
+// kuke team apply -f still accepts.
+func TestGetTeamShowsTheRecordedVersions(t *testing.T) {
+	fake := stored()
+	if out, err := run(t, fake, "alpha"); err != nil || !strings.Contains(out, "Sources:   not recorded") {
+		t.Fatalf("nothing recorded: %v\n%s", err, out)
+	}
+	fake.teams[0].Status = []byte("sources:\n    - name: project\n      url: https://example.test/alpha\n" +
+		"      ref: branch main\n      commit: abc123\n")
+	fake.teams[0].Summary.Sources = []kukeonv1.TeamSourceVersion{
+		{Name: "project", URL: "https://example.test/alpha", Ref: "branch main", Commit: "abc123"},
+	}
+	out, err := run(t, fake, "alpha")
+	if err != nil || !strings.Contains(out, "project  https://example.test/alpha  branch main  abc123") {
+		t.Fatalf("recorded: %v\n%s", err, out)
+	}
+	if out, err = run(t, fake, "alpha", "-o", "yaml"); err != nil {
+		t.Fatal(err)
+	}
+	var doc v1beta1.TeamDoc
+	if err = config.DecodeStrict(strings.NewReader(out), &doc); err != nil || doc.Status == nil ||
+		len(doc.Status.Sources) != 1 || doc.Status.Sources[0].Commit != "abc123" {
+		t.Fatalf("status = %+v, %v\n%s", doc.Status, err, out)
+	}
+	if _, err = config.DecodeTeam(strings.NewReader(out)); err != nil {
+		t.Fatalf("kuke team apply -f refuses the output: %v\n%s", err, out)
 	}
 }

@@ -175,6 +175,9 @@ test("request bodies: a new team sends the Project inputs, the form and the draf
   assert.equal(body.name, "web");
   assert.equal(body.form.name, "web");
   assert.equal(body.declaration, "opaque: yes\n");
+  // Only a draft read from the repository's kuketeam.yaml says so (#1849).
+  assert.equal(createBody(project, { ...draft, origin: { kind: "repository file" } }, form()).fromRepository, true);
+  assert.equal("fromRepository" in createBody(project, { ...draft, origin: { kind: "file" } }, form()), false);
   assert.deepEqual(editBody(" web ", form()), { name: "web", form: form() });
 });
 

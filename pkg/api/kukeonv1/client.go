@@ -326,6 +326,10 @@ type Client interface {
 	// materialized from it). Empty team is rejected — use ApplyDocuments
 	// for the no-team path.
 	ApplyDocumentsForTeam(ctx context.Context, rawYAML []byte, team string) (ApplyDocumentsResult, error)
+	// ApplyTeam is ApplyDocumentsForTeam with the Team's status, a
+	// precondition on the stored Team and the secrets to create, all handled
+	// under kukeond's team lock (issue #1849).
+	ApplyTeam(ctx context.Context, req ApplyTeamRequest) (ApplyDocumentsResult, error)
 	// DeleteDocuments is the file-driven counterpart to ApplyDocuments —
 	// `kuke delete -f` sends the raw YAML over the wire so deletes honor
 	// `--host` routing the same way applies do. Per-resource cascade/force
@@ -642,6 +646,7 @@ const (
 
 	MethodRefreshAll      = ServiceName + ".RefreshAll"
 	MethodApplyDocuments  = ServiceName + ".ApplyDocuments"
+	MethodApplyTeam       = ServiceName + ".ApplyTeam"
 	MethodDeleteDocuments = ServiceName + ".DeleteDocuments"
 
 	MethodPing = ServiceName + ".Ping"

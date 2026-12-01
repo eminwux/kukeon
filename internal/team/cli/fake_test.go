@@ -27,6 +27,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/team/cli"
 	"github.com/eminwux/kukeon/internal/team/initialize"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -42,18 +43,21 @@ type store struct {
 	kukeonv1.FakeClient
 
 	teams    map[string][]byte
+	statuses map[string][]byte
 	sources  map[string][]byte
 	defaults []byte
 	configs  []api.CellConfigDoc
 	// writes counts every call that changes daemon state.
 	writes int
-	// applied is the last ApplyDocuments or ApplyDocumentsForTeam body.
+	// applied is the last ApplyDocuments or ApplyTeam body.
 	applied []byte
 	team    string
 	closed  bool
 }
 
-func newStore() *store { return &store{teams: map[string][]byte{}, sources: map[string][]byte{}} }
+func newStore() *store {
+	return &store{teams: map[string][]byte{}, statuses: map[string][]byte{}, sources: map[string][]byte{}}
+}
 
 // storeSource stores a Source document as kukeond would.
 func (s *store) storeSource(t *testing.T, name string, spec config.SourceSpec) {
@@ -148,6 +152,7 @@ func (s *store) GetTeam(_ context.Context, ref kukeonv1.TeamRef) (kukeonv1.GetTe
 	}
 	return kukeonv1.GetTeamResult{
 		Exists: true, Document: raw, Summary: kukeonv1.TeamSummary{Name: ref.Name, Realm: "default"},
+		Status: s.statuses[ref.Name], Revision: s.revision(ref.Name),
 	}, nil
 }
 
@@ -172,12 +177,21 @@ func (s *store) ApplyDocuments(_ context.Context, raw []byte) (kukeonv1.ApplyDoc
 	return s.apply(raw, "")
 }
 
-func (s *store) ApplyDocumentsForTeam(
-	_ context.Context,
-	raw []byte,
-	team string,
+func (s *store) revision(name string) string {
+	return string(s.teams[name]) + "|" + string(s.statuses[name])
+}
+
+func (s *store) ApplyTeam(
+	_ context.Context, req kukeonv1.ApplyTeamRequest,
 ) (kukeonv1.ApplyDocumentsResult, error) {
-	return s.apply(raw, team)
+	if req.IfRevision != "" && s.revision(req.Team) != req.IfRevision {
+		return kukeonv1.ApplyDocumentsResult{}, errdefs.ErrTeamChanged
+	}
+	result, err := s.apply(req.RawYAML, req.Team)
+	if err == nil {
+		s.statuses[req.Team] = req.Status
+	}
+	return result, err
 }
 
 // apply stores each document of raw and reports it created.
@@ -328,4 +342,8 @@ func writeFile(t *testing.T, name, content string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func (s *store) ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error) {
+	return nil, nil
 }

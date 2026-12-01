@@ -141,9 +141,11 @@ func identityOf(client Client, realm string) identity {
 
 // fetchSources fetches the needed sources of d at their declared revision,
 // each under the identity stage prepares. A source already in have is
-// reused, not fetched again.
+// reused, not fetched again, and one in pins is fetched at that commit
+// instead of its declared revision.
 func fetchSources(
 	ctx context.Context, stage identity, d config.Defaults, needed map[string]bool, have *fetched,
+	pins map[string]string,
 ) (*fetched, error) {
 	root, err := os.MkdirTemp("", "kuke-source-trees-*")
 	if err != nil {
@@ -161,7 +163,7 @@ func fetchSources(
 			continue
 		}
 		dir := filepath.Join(root, strconv.Itoa(i))
-		commit, fetchErr := fetchStaged(ctx, stage, source, dir)
+		commit, fetchErr := fetchStaged(ctx, stage, source, pins[source.Name], dir)
 		if fetchErr != nil {
 			out.cleanup()
 			return nil, fetchErr
@@ -186,8 +188,11 @@ func defaultBranch(ctx context.Context, stage identity, source config.Source) (s
 	return gitremote.DefaultBranch(ctx, source.URL)
 }
 
-// fetchStaged fetches one source under the identity stage prepares.
-func fetchStaged(ctx context.Context, stage identity, source config.Source, dir string) (string, error) {
+// fetchStaged fetches one source under the identity stage prepares, at
+// commit when it is set.
+func fetchStaged(
+	ctx context.Context, stage identity, source config.Source, commit, dir string,
+) (string, error) {
 	if stage == nil {
 		stage = noIdentity
 	}
@@ -196,22 +201,26 @@ func fetchStaged(ctx context.Context, stage identity, source config.Source, dir 
 		return "", err
 	}
 	defer release()
-	return fetchSource(ctx, source, dir)
+	return fetchSource(ctx, source, commit, dir)
 }
 
 // fetchSource shallow-fetches one source into dir and returns the commit it
-// checked out. The remote is the one a staged identity rewrote the address
-// to, else the address expanded.
-func fetchSource(ctx context.Context, source config.Source, dir string) (string, error) {
+// checked out. at, when set, is fetched instead of the declared revision
+// (issue #1849): it is not source.Commit, which a branch or tag wins over.
+// The remote is the one a staged identity rewrote the address to, else the
+// address expanded.
+func fetchSource(ctx context.Context, source config.Source, at, dir string) (string, error) {
 	url := gitremote.Remote(ctx, source.URL)
-	ref := source.Commit
-	if source.Branch != "" {
+	ref, commit := source.Commit, source.Commit
+	switch {
+	case at != "":
+		ref, commit = at, at
+	case source.Tag != "":
+		ref = "refs/tags/" + source.Tag
+	case source.Branch != "":
 		ref = "refs/heads/" + source.Branch
 	}
-	if source.Tag != "" {
-		ref = "refs/tags/" + source.Tag
-	}
-	objectFormat, err := sourceObjectFormat(ctx, url, ref, source.Commit)
+	objectFormat, err := sourceObjectFormat(ctx, url, ref, commit)
 	if err != nil {
 		return "", fmt.Errorf("materialize source %q: %w", source.Name, err)
 	}
@@ -231,7 +240,11 @@ func fetchSource(ctx context.Context, source config.Source, dir string) (string,
 	if err != nil {
 		return "", fmt.Errorf("materialize source %q: %w", source.Name, err)
 	}
-	return strings.TrimSpace(string(head)), nil
+	got := strings.TrimSpace(string(head))
+	if at != "" && got != at {
+		return "", fmt.Errorf("materialize source %q: fetched %s instead of commit %s", source.Name, got, at)
+	}
+	return got, nil
 }
 
 // sourceObjectFormat pins initialization independently of Git's configured default.

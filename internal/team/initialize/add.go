@@ -59,6 +59,10 @@ type AddOptions struct {
 	// Identity names the stored git identity of the project's Source when
 	// this command creates it (spec.git.identityRef, #1643).
 	Identity *config.SecretRef
+	// Imported, set only with File, is the repository's kuketeam.yaml that
+	// File is an edit of, as DraftTeam read it. The team then uses the
+	// repository file, and File's changes count as local edits (#1849).
+	Imported *config.Team
 }
 
 // Add creates a team (AC8, AC8a). In NAME mode it fetches the repository and
@@ -169,14 +173,14 @@ func addRemote(
 		}
 		project.Branch, fetch.Branch = branch, branch
 	}
-	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, fetch)
+	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, fetch, nil)
 	if err != nil {
 		return Outcome{}, err
 	}
 	defer cleanup()
 	var repo *config.Team
 	if tree := have.trees[config.ProjectSourceName]; tree != nil && opts.File == nil && !opts.NoRepoFile {
-		if repo, err = readTreeTeam(tree); err != nil {
+		if repo, err = readTreeTeam(tree, "create team"); err != nil {
 			return Outcome{}, err
 		}
 	}
@@ -297,7 +301,7 @@ func addDirectory(
 	if err != nil {
 		return Outcome{}, err
 	}
-	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, *source)
+	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, *source, nil)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -309,8 +313,9 @@ func addDirectory(
 // its name: injected definition trees replace fetching only for the sources
 // they name, so an add checks the revision it pins, and NAME mode reads the
 // repository's kuketeam.yaml from it, even when the definitions are supplied.
+// pins fetches the project at that commit instead of its revision.
 func withProject(
-	ctx context.Context, client Client, injected map[string]fs.FS, project config.Source,
+	ctx context.Context, client Client, injected map[string]fs.FS, project config.Source, pins map[string]string,
 ) (*fetched, func(), error) {
 	have := injectedSources(injected)
 	if have != nil && have.trees[config.ProjectSourceName] != nil {
@@ -318,7 +323,7 @@ func withProject(
 	}
 	got, err := fetchSources(ctx, identityOf(client, config.DefaultRealm),
 		config.Defaults{Sources: []config.Source{project}},
-		map[string]bool{config.ProjectSourceName: true}, nil)
+		map[string]bool{config.ProjectSourceName: true}, nil, pins)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -338,12 +343,22 @@ func addRun(
 	if opts.Directory != "" {
 		command = "kuke create team <directory> --name " + name
 	}
+	// What was read from the file is recorded before --role and --harness
+	// change it: those are local edits (#1849).
+	file := &fileRecord{imported: opts.Imported}
+	if !noFile {
+		imported, err := config.Declaration(team)
+		if err != nil {
+			return Outcome{}, err
+		}
+		file.imported = imported
+	}
 	if err := applyOverrides(team, defaults, opts.Roles, opts.Harnesses); err != nil {
 		return Outcome{}, err
 	}
 	req := request{
 		command: command, origin: origin, defaults: defaults, team: team, recorded: recorded, have: have,
-		notes: notes,
+		notes: notes, file: file,
 	}
 	if noFile && opts.File == nil && team.Spec.Roles == nil && len(defaults.Spec.Defaults.Roles) == 0 {
 		req.emptyCause = "the repository has no " + teamFileName + " and the defaults have no default roles"
@@ -502,18 +517,18 @@ func parseHarness(spec string, defaults []config.Harness) (config.Harness, error
 }
 
 // readTreeTeam reads the kuketeam.yaml at the root of a fetched tree, or nil
-// when it has none.
-func readTreeTeam(tree fs.FS) (*config.Team, error) {
+// when it has none. operation names the command in errors.
+func readTreeTeam(tree fs.FS, operation string) (*config.Team, error) {
 	raw, err := fs.ReadFile(tree, teamFileName)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil //nolint:nilnil // a repository without kuketeam.yaml inherits the defaults
 	}
 	if err != nil {
-		return nil, fmt.Errorf("create team: cannot read the repository's %s: %w", teamFileName, err)
+		return nil, fmt.Errorf("%s: cannot read the repository's %s: %w", operation, teamFileName, err)
 	}
 	team, err := config.DecodeTeamDeclaration(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("create team: the repository's %s: %w", teamFileName, err)
+		return nil, fmt.Errorf("%s: the repository's %s: %w", operation, teamFileName, err)
 	}
 	return team, nil
 }

@@ -152,7 +152,7 @@ web     default  git@github.com:acme/web.git        main  (defaults)            
 
 The project's address is read from the stored [Source](../manifests/source.md) its `spec.projectSource` names, and its ref is the entry's own, else the Source's.
 
-`kuke get team NAME` prints its roles, harnesses and Configs; `-o yaml` prints the stored Team document exactly as kukeond keeps it — its entries name stored Sources and carry no address — the file to edit and pass to [`kuke team apply -f`](kuke-team.md#kuke-team-apply); `-o json` prints the summary. `kuke get teams -o yaml` prints every stored document. To get the team as a repository's `kuketeam.yaml`, with addresses, use [`kuke team export`](kuke-team.md#kuke-team-export).
+`kuke get team NAME` prints its roles, harnesses, [recorded source versions](../concepts/team.md#source-versions) and Configs; `-o yaml` prints the stored Team document as kukeond keeps it, with its [status](../concepts/team.md#the-teams-status) — its entries name stored Sources and carry no address — the file to edit and pass to [`kuke team apply -f`](kuke-team.md#kuke-team-apply); `-o json` prints the summary. `kuke get teams -o yaml` prints every stored document. To get the team as a repository's `kuketeam.yaml`, with addresses, use [`kuke team export`](kuke-team.md#kuke-team-export).
 
 ```bash
 kuke get team web

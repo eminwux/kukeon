@@ -30,6 +30,43 @@ type TeamDoc struct {
 	Kind       Kind            `yaml:"kind"`
 	Metadata   TeamMetadata    `yaml:"metadata"`
 	Spec       config.TeamSpec `yaml:"spec"`
+	// Status is kukeond's record beside the declaration (issue #1849). It is
+	// stored in the same file, so the two are always written together, and
+	// is never read from an applied document.
+	Status *TeamStatus `yaml:"status,omitempty"`
+}
+
+// TeamStatus is what a stored Team was composed from (issue #1849): the
+// commit of every source, and whether its declaration comes from the project
+// repository's kuketeam.yaml. It only fixes the definitions' version: the
+// Configs' repos keep the declared refs, so new cells still clone those.
+type TeamStatus struct {
+	// Sources are the sources the last composition read.
+	Sources []TeamSourceStatus `yaml:"sources,omitempty"`
+	// RepositoryFile is nil when it is not recorded.
+	RepositoryFile *TeamRepositoryFile `yaml:"repositoryFile,omitempty"`
+}
+
+// TeamSourceStatus is one source as a composition read it. Commit applies
+// only while the source still has this URL's repository and this Ref.
+type TeamSourceStatus struct {
+	// Name is the alias the team reads the source by.
+	Name string `yaml:"name"`
+	URL  string `yaml:"url"`
+	// Ref is the declared revision: "branch main", "tag v1" or
+	// "commit <sha>".
+	Ref string `yaml:"ref"`
+	// Commit is the commit Ref resolved to.
+	Commit string `yaml:"commit"`
+}
+
+// TeamRepositoryFile records whether a team's declaration comes from its
+// project repository's kuketeam.yaml.
+type TeamRepositoryFile struct {
+	Used bool `yaml:"used"`
+	// Imported is the declaration as last imported from the file, in the
+	// stored form. A stored spec that differs from it was edited since.
+	Imported *config.TeamSpec `yaml:"imported,omitempty"`
 }
 
 // TeamMetadata names a Team, the TeamDefaults or a Source, and the realm it

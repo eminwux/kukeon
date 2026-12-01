@@ -815,7 +815,7 @@ func (c *Client) GetTeam(_ context.Context, ref kukeonv1.TeamRef) (kukeonv1.GetT
 	if err != nil || !found {
 		return kukeonv1.GetTeamResult{}, err
 	}
-	return teamResult(record), nil
+	return teamResult(record)
 }
 
 func (c *Client) ListTeams(_ context.Context, realm string) ([]kukeonv1.GetTeamResult, error) {
@@ -825,7 +825,11 @@ func (c *Client) ListTeams(_ context.Context, realm string) ([]kukeonv1.GetTeamR
 	}
 	out := make([]kukeonv1.GetTeamResult, 0, len(records))
 	for _, record := range records {
-		out = append(out, teamResult(record))
+		result, resultErr := teamResult(record)
+		if resultErr != nil {
+			return nil, resultErr
+		}
+		out = append(out, result)
 	}
 	return out, nil
 }
@@ -866,18 +870,30 @@ func (c *Client) GetTeamDefaults(_ context.Context, realm string) (kukeonv1.GetT
 	return kukeonv1.GetTeamDefaultsResult{Exists: true, Realm: got.Metadata.Realm, Document: got.Document}, nil
 }
 
-func teamResult(record controller.TeamRecord) kukeonv1.GetTeamResult {
+// teamResult splits a stored Team into the declaration and the status kukeond
+// keeps in the same file (issue #1849).
+func teamResult(record controller.TeamRecord) (kukeonv1.GetTeamResult, error) {
+	document, status, err := apischeme.SplitTeam(record.Team)
+	if err != nil {
+		return kukeonv1.GetTeamResult{}, fmt.Errorf("%w: %w", errdefs.ErrGetTeam, err)
+	}
 	s := record.Summary
+	var sources []kukeonv1.TeamSourceVersion
+	for _, source := range s.Sources {
+		sources = append(sources, kukeonv1.TeamSourceVersion(source))
+	}
 	return kukeonv1.GetTeamResult{
 		Exists:   true,
-		Document: record.Team.Document,
+		Document: document,
+		Status:   status,
+		Revision: controller.TeamRevision(record.Team),
 		Summary: kukeonv1.TeamSummary{
 			Name: s.Name, Realm: s.Realm, ProjectURL: s.ProjectURL, ProjectRef: s.ProjectRef,
 			Roles: s.Roles, RolesInherited: s.RolesInherited,
 			Harnesses: s.Harnesses, HarnessesInherited: s.HarnessesInherited,
-			Configs: s.Configs,
+			Configs: s.Configs, Sources: sources,
 		},
-	}
+	}, nil
 }
 
 // ---- Sources (issue #1643) ----
@@ -1119,18 +1135,44 @@ func (c *Client) ApplyDocumentsForTeam(
 	return c.applyDocuments(ctx, rawYAML, team)
 }
 
-func (c *Client) applyDocuments(
-	_ context.Context, rawYAML []byte, team string,
+// ApplyTeam is a team apply with its status, precondition and secrets (issue
+// #1849). Everything the request carries is parsed before the first write.
+func (c *Client) ApplyTeam(
+	_ context.Context, req kukeonv1.ApplyTeamRequest,
 ) (kukeonv1.ApplyDocumentsResult, error) {
-	docs, validationErrors, err := parseAndValidate(rawYAML)
+	if req.Team == "" {
+		return kukeonv1.ApplyDocumentsResult{}, errors.New("apply team: team is required")
+	}
+	docs, err := parseApply(req.RawYAML)
 	if err != nil {
 		return kukeonv1.ApplyDocumentsResult{}, err
 	}
-	if len(validationErrors) > 0 {
-		return kukeonv1.ApplyDocumentsResult{}, formatValidationErrors(validationErrors)
+	apply := controller.TeamApply{Team: req.Team, IfRevision: req.IfRevision}
+	if apply.Status, err = apischeme.DecodeTeamStatus(req.Status); err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, fmt.Errorf("%w: %w", errdefs.ErrInvalidTeam, err)
 	}
-	if len(docs) == 0 {
-		return kukeonv1.ApplyDocumentsResult{}, errors.New("no valid documents found in input")
+	for _, doc := range req.Secrets {
+		secret, _, normErr := apischeme.NormalizeSecret(doc)
+		if normErr != nil {
+			// The error could quote the document, which holds the material.
+			return kukeonv1.ApplyDocumentsResult{}, fmt.Errorf("%w: %q is invalid",
+				errdefs.ErrCreateTeamSecret, doc.Metadata.Name)
+		}
+		apply.Secrets = append(apply.Secrets, secret)
+	}
+	res, err := c.ctrl.ApplyTeam(docs, apply)
+	if err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, err
+	}
+	return kukeonv1.ApplyDocumentsResult{Resources: convertResourceResults(res.Resources)}, nil
+}
+
+func (c *Client) applyDocuments(
+	_ context.Context, rawYAML []byte, team string,
+) (kukeonv1.ApplyDocumentsResult, error) {
+	docs, err := parseApply(rawYAML)
+	if err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, err
 	}
 
 	res, err := c.ctrl.ApplyDocuments(docs, team)
@@ -1139,6 +1181,21 @@ func (c *Client) applyDocuments(
 	}
 
 	return kukeonv1.ApplyDocumentsResult{Resources: convertResourceResults(res.Resources)}, nil
+}
+
+// parseApply parses and validates an apply's document stream.
+func parseApply(rawYAML []byte) ([]parser.Document, error) {
+	docs, validationErrors, err := parseAndValidate(rawYAML)
+	if err != nil {
+		return nil, err
+	}
+	if len(validationErrors) > 0 {
+		return nil, formatValidationErrors(validationErrors)
+	}
+	if len(docs) == 0 {
+		return nil, errors.New("no valid documents found in input")
+	}
+	return docs, nil
 }
 
 func convertResourceResults(results []controller.ResourceResult) []kukeonv1.ApplyResourceResult {

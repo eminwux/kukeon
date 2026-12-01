@@ -139,7 +139,7 @@ func DraftTeam(ctx context.Context, opts AddOptions) (Draft, error) {
 		}
 		project.Branch, fetch.Branch = branch, branch
 	}
-	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, fetch)
+	have, cleanup, err := withProject(ctx, opts.Client, opts.Sources, fetch, nil)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -147,7 +147,7 @@ func DraftTeam(ctx context.Context, opts AddOptions) (Draft, error) {
 	tree := have.trees[config.ProjectSourceName]
 	var repo *config.Team
 	if tree != nil && opts.File == nil && !opts.NoRepoFile {
-		if repo, err = readTreeTeam(tree); err != nil {
+		if repo, err = readTreeTeam(tree, "create team"); err != nil {
 			return Draft{}, err
 		}
 	}

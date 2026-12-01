@@ -236,9 +236,10 @@ func ParseDocument(index int, raw []byte) (*Document, error) {
 	case v1beta1.KindTeam:
 		// Team documents decode strictly (issue #1618): an unknown or
 		// misspelled field is rejected with the decoder's message, the same
-		// one kuke gives for a repository's kuketeam.yaml.
+		// one kuke gives for a repository's kuketeam.yaml. A status is
+		// ignored: it only comes with a team apply's request (issue #1849).
 		var teamDoc v1beta1.TeamDoc
-		if decodeErr := config.DecodeStrict(bytes.NewReader(raw), &teamDoc); decodeErr != nil {
+		if decodeErr := config.DecodeStrictSpec(bytes.NewReader(raw), &teamDoc); decodeErr != nil {
 			return nil, fmt.Errorf("document %d: failed to parse Team: %w", index, decodeErr)
 		}
 		doc.TeamDoc = &teamDoc

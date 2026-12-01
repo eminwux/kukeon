@@ -6,7 +6,7 @@
 // one by accident. No DOM, no network — unit-tested with node --test.
 
 import { deliveryGit, deliveryRegistry } from "./connectors.mjs";
-import { inspectAPI, refErrors, refOf, sourcesAPI, validName, withRef } from "./teams.mjs";
+import { inspectAPI, refErrors, refOf, repositoryOrigin, sourcesAPI, validName, withRef } from "./teams.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value : "";
@@ -572,6 +572,8 @@ export function createBody(project, draft, form, force = false) {
   out.name = trimmed(form?.name) || trimmed(draft?.name);
   out.form = { ...form, name: out.name };
   out.declaration = text(draft?.declaration);
+  // The team then uses the repository's kuketeam.yaml, which an update reads (#1849).
+  if (draft?.origin?.kind === repositoryOrigin) out.fromRepository = true;
   if (force) out.force = true;
   return out;
 }

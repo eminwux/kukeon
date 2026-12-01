@@ -65,6 +65,41 @@ func ConvertTeamToExternal(in intmodel.Team) (ext.TeamDoc, error) {
 	return doc, nil
 }
 
+// SplitTeam returns a stored Team's declaration and its status as separate
+// YAML documents; status is nil when nothing is recorded (issue #1849). A
+// Team without a status is returned as it is stored.
+func SplitTeam(in intmodel.Team) ([]byte, []byte, error) {
+	doc, err := ConvertTeamToExternal(in)
+	if err != nil {
+		return nil, nil, err
+	}
+	if doc.Status == nil {
+		return in.Document, nil, nil
+	}
+	status, err := yaml.Marshal(doc.Status)
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode status of team %q: %w", in.Metadata.Name, err)
+	}
+	doc.Status = nil
+	document, err := yaml.Marshal(doc)
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode team %q: %w", in.Metadata.Name, err)
+	}
+	return document, status, nil
+}
+
+// DecodeTeamStatus decodes a Team's status; empty input is no status.
+func DecodeTeamStatus(raw []byte) (*ext.TeamStatus, error) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil //nolint:nilnil // no status is an answer, not an error
+	}
+	var status ext.TeamStatus
+	if err := config.DecodeStrict(bytes.NewReader(raw), &status); err != nil {
+		return nil, fmt.Errorf("decode team status: %w", err)
+	}
+	return &status, nil
+}
+
 // ConvertTeamDefaultsToExternal decodes a stored TeamDefaults document.
 func ConvertTeamDefaultsToExternal(in intmodel.TeamDefaults) (ext.TeamDefaultsDoc, error) {
 	var doc ext.TeamDefaultsDoc

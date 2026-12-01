@@ -1152,6 +1152,31 @@ type ApplyDocumentsArgs struct {
 	Team    string
 }
 
+// ApplyTeamArgs carries one team apply (issue #1849). It is a method of its
+// own, not more fields on ApplyDocumentsArgs: gob drops a field the daemon
+// does not know, so an older kukeond would skip the precondition and write.
+// It refuses an unknown method instead.
+type ApplyTeamArgs struct {
+	Request ApplyTeamRequest
+}
+
+// ApplyTeamRequest is a team apply: ApplyDocumentsForTeam's documents, plus
+// what kukeond checks and writes with them while it holds the team lock.
+type ApplyTeamRequest struct {
+	RawYAML []byte
+	Team    string
+	// Status is the stored Team's status (v1beta1.TeamStatus) as YAML. Empty
+	// stores none.
+	Status []byte
+	// IfRevision, when set, must equal the stored Team's
+	// GetTeamResult.Revision. Otherwise the call fails with ErrTeamChanged
+	// before anything is written.
+	IfRevision string
+	// Secrets are created after the checks and before the documents. One
+	// that already exists is left as it is.
+	Secrets []v1beta1.SecretDoc
+}
+
 type ApplyDocumentsReply struct {
 	Result ApplyDocumentsResult
 	Err    *APIError
@@ -1607,6 +1632,18 @@ type TeamSummary struct {
 	HarnessesInherited bool     `json:"harnessesInherited"`
 	// Configs are the names of the stored CellConfigs labelled with the team.
 	Configs []string `json:"configs"`
+	// Sources are the versions the team was composed from, empty when
+	// nothing is recorded (issue #1849).
+	Sources []TeamSourceVersion `json:"sources,omitempty"`
+}
+
+// TeamSourceVersion is one source a stored Team was composed from: its
+// declared ref and the commit the team's recompositions read it at.
+type TeamSourceVersion struct {
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Ref    string `json:"ref"`
+	Commit string `json:"commit"`
 }
 
 type GetTeamArgs struct {
@@ -1620,10 +1657,19 @@ type GetTeamReply struct {
 
 // GetTeamResult carries a stored Team's document and its summary. Exists is
 // false, with no error, when no Team of the name is stored.
+//
+// Document is the declaration alone, as it was before Status existed, so a
+// client that decodes it strictly still reads it.
 type GetTeamResult struct {
 	Exists   bool
 	Document []byte
 	Summary  TeamSummary
+	// Status is the Team's status (v1beta1.TeamStatus) as YAML, empty when
+	// nothing is recorded.
+	Status []byte
+	// Revision identifies the stored Team, status included. It is the
+	// precondition of ApplyTeamRequest.IfRevision.
+	Revision string
 }
 
 type ListTeamsArgs struct {

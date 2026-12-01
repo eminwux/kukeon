@@ -1029,6 +1029,21 @@ func (c *UnixClient) applyDocuments(
 	return reply.Result, nil
 }
 
+// ApplyTeam implements Client.
+func (c *UnixClient) ApplyTeam(ctx context.Context, req ApplyTeamRequest) (ApplyDocumentsResult, error) {
+	if req.Team == "" {
+		return ApplyDocumentsResult{}, errors.New("apply team: team is required")
+	}
+	reply := &ApplyDocumentsReply{}
+	if err := c.call(ctx, MethodApplyTeam, &ApplyTeamArgs{Request: req}, reply); err != nil {
+		return ApplyDocumentsResult{}, err
+	}
+	if reply.Err != nil {
+		return reply.Result, FromAPIError(reply.Err)
+	}
+	return reply.Result, nil
+}
+
 // DeleteDocuments implements Client.
 func (c *UnixClient) DeleteDocuments(
 	ctx context.Context,

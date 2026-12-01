@@ -80,13 +80,14 @@ func SetTaskSchedule(ctx context.Context, opts Options, change TaskChange) (Outc
 	if !change.Enable && change.Schedule != "" {
 		return Outcome{}, fmt.Errorf("%w: --schedule is for enable only", errdefs.ErrInvalidTeam)
 	}
-	stored, err := StoredTeam(ctx, opts.Client, change.Team)
+	record, err := readStored(ctx, opts.Client, change.Team)
 	if err != nil {
 		return Outcome{}, err
 	}
-	if stored == nil {
+	if record == nil {
 		return Outcome{}, notStored(change.Team, config.DefaultRealm)
 	}
+	stored := record.team
 	entry, err := roleEntry(stored, change.Role)
 	if err != nil {
 		return Outcome{}, err
@@ -97,7 +98,7 @@ func SetTaskSchedule(ctx context.Context, opts Options, change TaskChange) (Outc
 	}
 	req := request{
 		command: change.command(), origin: Origin{Kind: OriginStored}, defaults: defaults,
-		have: injectedSources(opts.Sources),
+		have: injectedSources(opts.Sources), versions: recordedVersions(record), stored: record,
 	}
 	if entry.Tasks == nil {
 		// An omitted `tasks` selects every task; listing one entry would

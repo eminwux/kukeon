@@ -103,6 +103,8 @@ func (a *teamAPI) register(mux *http.ServeMux, dial Dial) {
 	}))
 	mux.HandleFunc("POST /api/teams/init", emptyJSONRequest(timedRoute(dial, lifecycleTimeout, a.initTeams)))
 	mux.HandleFunc("POST /api/teams/{name}/reapply", emptyJSONRequest(op(a.reapplyTeam)))
+	mux.HandleFunc("POST /api/teams/{name}/update/preview", op(a.previewUpdate))
+	mux.HandleFunc("POST /api/teams/{name}/update", op(a.applyUpdate))
 	mux.HandleFunc("POST /api/teams/{name}/delete", emptyJSONRequest(read(a.deleteTeam)))
 	mux.HandleFunc("POST /api/teams/draft", op(a.draftTeam))
 	mux.HandleFunc("GET /api/teams/{name}/export", op(a.exportTeam))
@@ -248,6 +250,11 @@ type teamRequest struct {
 	// an edit, and Declaration — the draft's, sent back unchanged — for a
 	// new team.
 	Form *teamForm `json:"form"`
+	// FromRepository, with a new team's Form, says Declaration is the
+	// repository's kuketeam.yaml as the draft read it, not a pasted file.
+	// The team then uses that file, and what the form changes in it are
+	// local edits (#1849).
+	FromRepository bool `json:"fromRepository"`
 }
 
 func (r teamRequest) identity() *config.SecretRef {
@@ -367,11 +374,18 @@ func (a *teamAPI) applyForm(ctx context.Context, opts initialize.Options, req te
 		if err != nil {
 			return nil, err
 		}
-		outcome, err := initialize.Add(ctx, initialize.AddOptions{
+		add := initialize.AddOptions{
 			Options: opts, Name: name, Source: strings.TrimSpace(req.Source),
 			Branch: req.Branch, Tag: req.Tag, Commit: req.Commit,
 			File: []byte(raw), FileName: formFileName, Force: req.Force, Identity: req.identity(),
-		})
+		}
+		if req.FromRepository {
+			// Decoded again: the form may share parts of base.
+			if add.Imported, err = config.DecodeTeamDeclaration(strings.NewReader(req.Declaration)); err != nil {
+				return nil, fmt.Errorf("%w: declaration: %w", errdefs.ErrInvalidTeam, err)
+			}
+		}
+		outcome, err := initialize.Add(ctx, add)
 		if err != nil {
 			return nil, err
 		}
@@ -845,8 +859,10 @@ func teamErrorStatus(err error) (int, string, bool) {
 	case errors.Is(err, errdefs.ErrTeamNameInUse),
 		errors.Is(err, errdefs.ErrSourceInUse):
 		return http.StatusConflict, "in_use", true
-	case errors.Is(err, errdefs.ErrTeamReserved):
+	case errors.Is(err, errdefs.ErrTeamReserved), errors.Is(err, errdefs.ErrTeamUpdateSystem):
 		return http.StatusConflict, "reserved", true
+	case errors.Is(err, errdefs.ErrTeamChanged):
+		return http.StatusConflict, "out_of_date", true
 	case errors.Is(err, errdefs.ErrInvalidTeam),
 		errors.Is(err, errdefs.ErrInvalidSource),
 		errors.Is(err, errdefs.ErrTeamApplyOnly):

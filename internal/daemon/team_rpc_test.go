@@ -20,11 +20,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
+	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
 // teamCore stubs the team methods of the in-process client behind kukeond;
@@ -34,6 +36,7 @@ type teamCore struct {
 
 	gotRef   kukeonv1.TeamRef
 	gotRealm string
+	gotApply kukeonv1.ApplyTeamRequest
 	err      error
 }
 
@@ -145,5 +148,47 @@ func TestTeamRPCErrorKinds(t *testing.T) {
 				t.Errorf("%s: err = %v, want %v across the wire", method, err, sentinel)
 			}
 		}
+	}
+}
+
+func (c *teamCore) ApplyTeam(
+	_ context.Context, req kukeonv1.ApplyTeamRequest,
+) (kukeonv1.ApplyDocumentsResult, error) {
+	c.gotApply = req
+	if c.err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, c.err
+	}
+	return kukeonv1.ApplyDocumentsResult{
+		Resources: []kukeonv1.ApplyResourceResult{{Kind: "Team", Name: req.Team, Action: "updated"}},
+	}, nil
+}
+
+// TestApplyTeamOverTheWire: the whole request reaches kukeond, and a failed
+// precondition comes back as its sentinel (issue #1849).
+func TestApplyTeamOverTheWire(t *testing.T) {
+	core := &teamCore{}
+	client := kukeonv1.NewUnixClient(startKukeond(t, shortTempDir(t), core))
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := testCtx(t)
+	req := kukeonv1.ApplyTeamRequest{
+		RawYAML: []byte("raw"), Team: "alpha", Status: []byte("sources: []\n"), IfRevision: "rev",
+		Secrets: []v1beta1.SecretDoc{{
+			Metadata: v1beta1.SecretMetadata{Name: "token", Realm: "default"},
+			Spec:     v1beta1.SecretSpec{Data: "value"},
+		}},
+	}
+	result, err := client.ApplyTeam(ctx, req)
+	if err != nil || len(result.Resources) != 1 || result.Resources[0].Name != "alpha" {
+		t.Fatalf("ApplyTeam = %+v, %v", result, err)
+	}
+	if !reflect.DeepEqual(core.gotApply, req) {
+		t.Fatalf("request over the wire = %+v, want %+v", core.gotApply, req)
+	}
+	core.err = fmt.Errorf("%w: team %q", errdefs.ErrTeamChanged, "alpha")
+	if _, err = client.ApplyTeam(ctx, req); !errors.Is(err, errdefs.ErrTeamChanged) {
+		t.Fatalf("err = %v, want ErrTeamChanged", err)
+	}
+	if _, err = client.ApplyTeam(ctx, kukeonv1.ApplyTeamRequest{}); err == nil {
+		t.Fatal("an apply for no team was sent")
 	}
 }

@@ -1139,6 +1139,18 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
   .drift-empty { display: none; }
 }
 
+/* A team's Update panel (#1849). Its diffs are the drift diff's; a heading adds the commit of every source. */
+.team-update:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.team-update-body { display: grid; gap: 12px; min-width: 0; }
+.team-update-body > * { margin: 0; min-width: 0; }
+.team-update-body h3 { margin: 0 0 4px; font-size: var(--font-md); }
+.drift-head .update-versions { display: flex; flex-wrap: wrap; gap: 2px 12px; font-weight: 400; font-size: var(--font-sm); }
+.update-version { overflow-wrap: anywhere; }
+.update-heading-note { display: block; font-weight: 400; font-size: var(--font-sm); }
+.team-update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.team-ref-changed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 8px; }
+.team-ref-changed p { margin: 0; }
+
 /* Console extensions (#1754): the top bar's extension content, Overview cards, a cell's details tabs and the
    update notice of a route this host cannot run. */
 .toolbar-extensions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }

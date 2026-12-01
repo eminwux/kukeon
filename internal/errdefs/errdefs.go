@@ -879,6 +879,19 @@ var (
 	// ErrTeamExists is returned by kuke create team when a team of the name
 	// is stored already: create creates, replacing needs --force.
 	ErrTeamExists = errors.New("team already exists")
+	// ErrTeamChanged is returned when a team apply's precondition fails: the
+	// stored Team, or anything else the result depends on, changed since it
+	// was read. Nothing was written (issue #1849).
+	ErrTeamChanged = errors.New("the team changed since the preview; nothing was written")
+	// ErrTeamUpdateSystem is returned by an update of a system team (issue
+	// #1849).
+	ErrTeamUpdateSystem = errors.New("system team; it moves with kuke team init --upgrade")
+	// ErrCreateTeamSecret is returned when a team apply could not create one
+	// of its secrets. No document of the apply was written (issue #1849).
+	ErrCreateTeamSecret = errors.New("failed to create a secret of the team apply")
+	// ErrLockTeams wraps a failure to take the lock team writes hold. Unlike
+	// the space lock, nothing is written without it (issue #1849).
+	ErrLockTeams = errors.New("failed to lock the stored teams")
 	// ErrTeamReserved is returned by a delete of a system team (kuke, or
 	// the system default team). It is wrapped as "team <name> is a %w", so
 	// the error names the team.

@@ -698,6 +698,13 @@ func ConvertContainerToExternal(internalContainer intmodel.Container) (*v1beta1.
 	return &containerDoc, nil
 }
 
+// TeamsLockPath returns the cross-process lock file that team writes hold
+// (issue #1849). One file covers every realm: a team's name is unique per
+// host and teams share blueprints.
+func TeamsLockPath(baseRunPath string) string {
+	return filepath.Join(baseRunPath, consts.KukeonLockSubdir, "teams.lock")
+}
+
 // SpaceLockPath returns the cross-process lock file for a space's network
 // lifecycle (EnsureSpace / DeleteSpace, issue #1469). The basename is a
 // sha256 digest of the NUL-joined realm/space identity, so distinct

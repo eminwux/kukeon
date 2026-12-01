@@ -32,12 +32,14 @@ func newApplyCommand(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apply NAME | -f FILE",
 		Short: "Recompose a stored team, or apply a Team document",
-		Long: "kuke team apply NAME recomposes a team from its stored Team, without consulting its repository's " +
-			"kuketeam.yaml, and prunes the Configs it no longer renders. kuke team apply kuke equals " +
+		Long: "kuke team apply NAME recomposes a team from its stored Team and its recorded source commits, without " +
+			"consulting its repository's kuketeam.yaml, and prunes the Configs it no longer renders. kuke team " +
+			"update NAME moves to newer commits and reads the file. kuke team apply kuke equals " +
 			"kuke team init --reapply.\n" +
 			"kuke team apply -f FILE composes the Team document in FILE and stores it, creating the team when it is " +
 			"new. FILE is what kuke get team NAME -o yaml prints and what a repository's kuketeam.yaml is; when it " +
-			"has no spec.projectSource, the stored one is kept.\n" +
+			"has no spec.projectSource, the stored one is kept. A status in FILE is ignored, and only sources that " +
+			"are new or whose repository or ref changed move from their recorded commits.\n" +
 			"--dry-run prints what would be applied and writes nothing. No cells are created or started.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

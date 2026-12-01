@@ -3,6 +3,7 @@
 ```
 kuke team init      [--force | --reapply | --upgrade]
 kuke team apply     NAME | -f FILE                         [--dry-run]
+kuke team update    NAME [--repo-file]                     [--dry-run]
 kuke team export    NAME [--host-fields] [--explicit-defaults]
 kuke team connector enable  TEAM CONNECTOR --role ROLE... [--identity ID] [--dry-run]
 kuke team connector disable TEAM CONNECTOR --role ROLE... [--dry-run]
@@ -25,6 +26,7 @@ starts cells.
 | --------------------------------------------- | -------------------------------------------------------------------------------------- |
 | [`kuke team init`](kuke-team-init.md)         | Apply the `kuke` system team (majordomo); create the realm's first `TeamDefaults`.     |
 | [`kuke team apply`](#kuke-team-apply)         | Recompose a stored team, or compose and store a Team document.                         |
+| [`kuke team update`](#kuke-team-update)       | Preview and apply newer source versions and the repository's `kuketeam.yaml`.          |
 | [`kuke team export`](#kuke-team-export)       | Print a stored team as a repository's `kuketeam.yaml`.                                 |
 | [`kuke team connector`](#kuke-team-connector) | Give roles of a stored team a connector, take it away, list what each Config resolves. |
 | [`kuke team task`](#kuke-team-task)           | Switch a task's schedule on or off, for every harness or one; list the task Configs.   |
@@ -59,18 +61,22 @@ kuke team apply NAME [--dry-run]
 kuke team apply -f FILE [--dry-run]
 ```
 
-`kuke team apply NAME` recomposes a team from its stored Team, without
+`kuke team apply NAME` recomposes a team from its stored Team and its
+[recorded source commits](../concepts/team.md#source-versions), without
 consulting its repository's `kuketeam.yaml`, applies it and has kukeond prune
-the Configs it no longer renders. Run it after the role or harness definitions
-changed upstream, after the `TeamDefaults` changed (a defaults change reaches a
-team only when it is recomposed), or after a `kuke` upgrade.
+the Configs it no longer renders. Run it after the `TeamDefaults` or a stored
+Source changed (a change to either reaches a team only when it is recomposed),
+or after a `kuke` upgrade. It does not pick up role or harness definitions that
+changed upstream; [`kuke team update`](#kuke-team-update) does.
 `kuke team apply kuke` equals `kuke team init --reapply`.
 
 `kuke team apply -f FILE` composes the Team document in FILE and stores it,
 creating the team when it is new. FILE is what `kuke get team NAME -o yaml`
 prints and what a repository's `kuketeam.yaml` is. When it has no
 `spec.projectSource`, the stored team's is kept, and the stored team's secret
-bindings are kept beneath the file's own. The name `root` is reserved.
+bindings are kept beneath the file's own. A `status` in FILE is ignored. Only
+sources that are new, or whose repository or ref changed, move from their
+recorded commits. The name `root` is reserved.
 
 ```sh
 kuke get team web -o yaml > web.yaml
@@ -98,6 +104,61 @@ Applied 7 resources; stored team web.
 Pruned configs: web-old-claude
 No cells created or started.
 ```
+
+## kuke team update
+
+```
+kuke team update NAME [--repo-file] [--dry-run]
+```
+
+Read what each of the team's source refs points to now and, when the team uses
+it, the `kuketeam.yaml` of its repository at the team's project ref. Print what
+changes in the Team, its Configs and their blueprints, with sensitive values
+masked, and then apply exactly that. See
+[Updating a team](../concepts/team.md#updating-a-team) for what is compared,
+kept and replaced.
+
+| Flag          | Default | Description                                                                                                                                                                                   |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`   | `false` | Print the preview; write nothing.                                                                                                                                                             |
+| `--repo-file` | unset   | For a team that does not record whether it uses the file: use it, and record that. `--repo-file=false` records that it does not. Unset does not use the file and leaves the choice for later. |
+
+```
+$ kuke team update web --dry-run
+Update of team web
+Sources:
+  agents  branch main at 222222222222 -> branch main at 444444444444
+  project  branch main at 111111111111 (unchanged)
+kuketeam.yaml: used
+The stored Team was edited since it was last imported.
+
+update Team web (default)
+  ... 12 unchanged lines
+      - name: dev
+        source: agents
+        path: dev
+  +     needs:
+  +       image:
+  +         - go
+  +         - root
+...
+Dry run: nothing was applied or created.
+```
+
+- `Up to date.` means no document, version or newly made choice would change,
+  and nothing is applied. When only commits changed, applying records them.
+- When the team or anything the preview depends on changes before the apply,
+  the command fails with `the team changed since the preview; nothing was
+written`. Run it again for a new preview.
+- A `--repo-file` value that contradicts what the team records is refused. The
+  error names the `kuke create team … --force` that changes it.
+- The `kuke` and `default` system teams are refused: they move with
+  `kuke team init --upgrade`.
+- No cells are changed. The result lists each running cell that does not have
+  the update yet, with what it needs: a restart, or a recreate (which its
+  restart does), or nothing more when its Config was removed.
+- It needs a kukeond that is as new as `kuke`. An older one is refused
+  before anything is written.
 
 ## kuke team export
 

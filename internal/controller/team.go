@@ -47,6 +47,8 @@ type TeamSummary struct {
 	Roles, Harnesses                   []string
 	RolesInherited, HarnessesInherited bool
 	Configs                            []string
+	// Sources are the recorded source versions (issue #1849).
+	Sources []v1beta1.TeamSourceStatus
 }
 
 // DeleteTeamResult reports what DeleteTeam removed and what it left.
@@ -171,6 +173,11 @@ func (b *Exec) DeleteTeam(name, realm string) (DeleteTeamResult, error) {
 	if name == config.SystemTeamName {
 		return res, fmt.Errorf("team %s is a %w", name, errdefs.ErrTeamReserved)
 	}
+	release, err := b.runner.LockTeams()
+	if err != nil {
+		return res, err
+	}
+	defer release()
 	stored := intmodel.Team{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}}
 	got, err := b.runner.GetTeam(stored)
 	if err != nil {
@@ -314,6 +321,9 @@ func summarizeTeam(
 		Realm:              team.Metadata.Realm,
 		RolesInherited:     doc.Spec.Roles == nil,
 		HarnessesInherited: doc.Spec.Harnesses == nil,
+	}
+	if doc.Status != nil {
+		summary.Sources = doc.Status.Sources
 	}
 	if project := doc.Spec.ProjectSource; project != nil {
 		summary.ProjectRef = firstNonEmpty(project.Branch, project.Tag, project.Commit)

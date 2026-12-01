@@ -6,15 +6,16 @@ import { connectorCatalogLink, identitiesLink, sendJSON, toFailure } from "./con
 import { stateResolved } from "./connectors.mjs";
 import { ScheduleDetails, when } from "./schedule";
 import { OutcomeNotice, PlanView } from "./team-plan";
+import { TeamUpdatePanel, UpdatedNotice } from "./team-update";
 import { TeamWizard } from "./team-wizard";
 import { InitializePrompt } from "./initialize";
 import { deleteSummary, exportAPI, listOrigin, systemTeam, taskLabel, teamsAPI } from "./teams.mjs";
-import type { DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, ViewSource } from "./teams.mjs";
+import type { DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, UpdateResult, ViewSource } from "./teams.mjs";
 import { configPageLink, newTeamLink, sourcesLink, teamsLink } from "./routes";
 
 // The Teams pages (#1618, #1644). The list opens the New team wizard; a
 // team's page shows the whole setup as it composes, with Edit, Export,
-// Reapply and Delete. Every action posts to the teams API, which runs the
+// Reapply, Update and Delete. Every action posts to the teams API, which runs the
 // same code as `kuke team`: the server fetches, composes and applies, as the
 // account running `kuke serve`.
 
@@ -96,18 +97,30 @@ function SourcesTable({ items, label }: { items: ViewSource[]; label: string }) 
 // TeamOverview is the team page (AC3): the project, the sources, the roles,
 // the tasks with their schedules, the harnesses, the connectors and the
 // Configs, each list marked declared or inherited.
-function TeamOverview({ name, data, onChanged }: { name: string; data: TeamView; onChanged: () => void }) {
+function TeamOverview({ name, data, refChanged, onChanged, onUpdating }: { name: string; data: TeamView; refChanged: boolean; onChanged: () => void; onUpdating: () => void }) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState<Failure>();
   const [applied, setApplied] = useState<TeamOutcome>();
   const [confirming, setConfirming] = useState(false);
   const [deleted, setDeleted] = useState<DeleteResult>();
+  const [updating, setUpdating] = useState(false);
+  const [updated, setUpdated] = useState<UpdateResult>();
+  const updateButton = useRef<HTMLButtonElement>(null);
   const { notify } = useNotify();
   const summary = data.summary;
   const view: TeamDetail | undefined = data.view;
+  function startUpdate() {
+    setError(undefined); setApplied(undefined); setUpdated(undefined); setUpdating(true);
+    onUpdating();
+  }
+  // Closing the panel puts the focus back where it was opened from.
+  function closeUpdate() {
+    setUpdating(false);
+    window.requestAnimationFrame(() => updateButton.current?.focus());
+  }
   async function reapply() {
     if (pending) return;
-    setPending("reapply"); setError(undefined);
+    setPending("reapply"); setError(undefined); setUpdated(undefined);
     try {
       const outcome = await sendJSON<TeamOutcome>(teamsAPI(name, "reapply"), {});
       setApplied(outcome);
@@ -143,6 +156,7 @@ function TeamOverview({ name, data, onChanged }: { name: string; data: TeamView;
         <a className="document-action" href={teamsLink(name, "edit")}>Edit</a>
         <a className="document-action" href={teamsLink(name, "export")}>Export</a>
         <button type="button" disabled={!!pending} onClick={() => void reapply()}>{pending === "reapply" ? "Reapplying…" : "Reapply"}</button>
+        {!summary.system && <button type="button" ref={updateButton} aria-expanded={updating} disabled={!!pending || updating} onClick={startUpdate}>Update</button>}
         {!summary.system && <button type="button" className="danger-action" disabled={!!pending} onClick={() => setConfirming(true)}>Delete</button>}
       </div></div>
       <div className="panel-body">
@@ -150,6 +164,8 @@ function TeamOverview({ name, data, onChanged }: { name: string; data: TeamView;
           <dt>Realm</dt><dd>{summary.realm}</dd>
           <dt>Configs</dt><dd>{summary.configs.length}</dd>
         </dl>
+        <p className="description">Reapply rebuilds the team from the stored Team and its recorded source commits: the same source versions, without reading the repository's <code>kuketeam.yaml</code>. {summary.system ? <>New versions come with <code>kuke team init --upgrade</code>.</> : "Update previews newer versions, and that file, before anything changes."}</p>
+        {refChanged && !updating && <div className="team-ref-changed" role="note"><p>The project ref changed. The repository's <code>kuketeam.yaml</code> at the new ref is only read by an update.</p><button type="button" disabled={!!pending} onClick={startUpdate}>Preview update</button></div>}
         {summary.system && <p className="description">The {summary.name} system team cannot be deleted; reset it with <code>kuke team init --force</code>.</p>}
         {view?.unresolved && <div className="error" role="alert"><strong>The team does not resolve</strong><p>{view.unresolved}</p></div>}
         {data.problem && <div className="error" role="alert"><strong>The team's setup could not be read</strong><p>{data.problem}</p></div>}
@@ -157,6 +173,8 @@ function TeamOverview({ name, data, onChanged }: { name: string; data: TeamView;
     </section>
     {error && <ErrorNotice error={error} kind="Team" />}
     {applied && <OutcomeNotice outcome={applied} />}
+    {updated && <UpdatedNotice updated={updated} />}
+    {updating && <TeamUpdatePanel name={name} onClose={closeUpdate} onApplied={result => { closeUpdate(); setUpdated(result); onChanged(); }} />}
     {view && <>
       <section className="panel" aria-label="Project">
         <div className="panel-heading"><h2>Project</h2></div>
@@ -234,20 +252,22 @@ function ExportPage({ name, revision }: { name: string; revision: number }) {
   </section>;
 }
 
-function TeamPage({ name, section, revision, onChanged }: { name: string; section?: string; revision: number; onChanged: () => void }) {
+function TeamPage({ name, section, revision, refChanged, onChanged, onRefChanged }: { name: string; section?: string; revision: number; refChanged: boolean; onChanged: () => void; onRefChanged: (changed: boolean) => void }) {
   const team = useResource<TeamView>(teamsAPI(name), revision);
   if (section === "export") return <ExportPage name={name} revision={revision} />;
   if (team.error) return <ErrorNotice error={team.error} kind="Team" />;
   if (!team.data) return <p role="status">Loading team…</p>;
-  if (section === "edit") return <TeamWizard mode="edit" team={team.data} onChanged={onChanged} />;
-  return <TeamOverview name={name} data={team.data} onChanged={onChanged} />;
+  if (section === "edit") return <TeamWizard mode="edit" team={team.data} onChanged={onChanged} onRefChanged={() => onRefChanged(true)} />;
+  return <TeamOverview name={name} data={team.data} refChanged={refChanged} onChanged={onChanged} onUpdating={() => onRefChanged(false)} />;
 }
 
 export function TeamsPage({ name, section, revision, onChanged }: { name?: string; section?: string; revision: number; onChanged: () => void }) {
   const [reads, setReads] = useState(0);
+  // The team whose project ref an edit just changed: its page offers Update (#1849).
+  const [moved, setMoved] = useState("");
   const refresh = () => { setReads(value => value + 1); onChanged(); };
   const teams = useResource<{ teams: TeamSummary[] }>(name ? null : teamsAPI(), revision + reads);
-  if (name) return <TeamPage key={`${name}/${section ?? ""}`} name={name} section={section} revision={revision + reads} onChanged={refresh} />;
+  if (name) return <TeamPage key={`${name}/${section ?? ""}`} name={name} section={section} revision={revision + reads} refChanged={moved === name} onChanged={refresh} onRefChanged={changed => setMoved(changed ? name : "")} />;
   return <>
     {teams.error && <ErrorNotice error={teams.error} kind="Teams" />}
     {teams.loading && !teams.data && <p role="status">Loading teams…</p>}

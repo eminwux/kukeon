@@ -3,6 +3,8 @@ export const refKinds: string[];
 export const codeExists: string;
 export const codeReserved: string;
 export const codeInUse: string;
+export const codeOutOfDate: string;
+export const repositoryOrigin: string;
 export const defaultsAPI: string;
 export const newTeamRoute: string;
 export const inspectAPI: string;
@@ -62,6 +64,20 @@ export type TeamResult = { team: string; resources: number; pruned: string[]; mi
 // connectors, on a preview, is what each composed Config would resolve (#1745); connectorNotes names the ones
 // that did not render.
 export type TeamOutcome = { plan: Plan; result?: TeamResult; connectors?: RoleConnectorView[]; connectorNotes?: string[] };
+// An update (#1849): its documents arrive masked, and its token applies exactly this preview.
+export type UpdateVersion = { url: string; ref: string; commit: string };
+export type UpdateSource = { name: string; before?: UpdateVersion; after?: UpdateVersion };
+export type UpdateDocument = { kind: string; name: string; scope: string; action: string; before: string; after: string };
+export type UpdateBlueprintUse = { blueprint: string; team: string; configs: string[] };
+export type UpdatePreview = {
+  team: string; token: Record<string, unknown>; sources: UpdateSource[]; sourcesRecorded: boolean;
+  file: { recorded: boolean; used: boolean; found: boolean; edited?: "yes" | "no" | "unknown" };
+  documents: UpdateDocument[]; sharedBlueprints: UpdateBlueprintUse[];
+  commitsChanged: boolean; upToDate: boolean; missingSecrets: string[]; createSecrets: string[]; notes: string[];
+};
+export type CellUpdate = { cell: string; config: string; action: string };
+export type UpdateResult = { result: TeamResult; cells: CellUpdate[] };
+export type UpdateHeading = { title: string; note: string; recorded: boolean; versions: { name: string; commit: string; ref: string; url: string }[] };
 export type Source = { name: string; url: string; branch?: string; tag?: string; commit?: string; identity?: string };
 export type Selection = { name: string; source: string; path: string };
 export type SourceUse = { team?: string; as: string; name: string };
@@ -112,3 +128,9 @@ export function teamConfigs(configs: unknown, team: string): { name: string; sco
 export function listOrigin(list: { inherited?: boolean } | undefined): string;
 export function configRoute(scope: string[], name: string): string;
 export function repositoryFromSource(source: unknown): { name: string; url: string; branch: string; ref: string };
+export function updateState(preview: UpdatePreview | undefined): "up-to-date" | "commits" | "choice" | "changes";
+export function updateHeadings(preview: UpdatePreview | undefined): { left: UpdateHeading; right: UpdateHeading };
+export function documentLabel(doc: UpdateDocument): string;
+export function blueprintUseLabel(use: UpdateBlueprintUse): string;
+export function cellUpdateLabel(cell: CellUpdate): string;
+export function projectRefChanged(team: TeamView | undefined, outcome: TeamOutcome | undefined): boolean;

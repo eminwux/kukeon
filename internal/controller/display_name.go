@@ -132,6 +132,28 @@ func withDisplayName(annotations map[string]string, name string) (map[string]str
 	return out, true
 }
 
+// keepDisplayName returns the annotations a team apply stores on a Config.
+// Composition never renders a display name, so the stored Config's is kept
+// unless the document sets its own. A Config that is absent or cannot be
+// read has none to keep: the apply creates or repairs it.
+func (b *Exec) keepDisplayName(md v1beta1.CellConfigMetadata) map[string]string {
+	if _, set := md.Annotations[v1beta1.AnnotationDisplayName]; set {
+		return md.Annotations
+	}
+	stored, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{
+		Name: md.Name, Realm: md.Realm, Space: md.Space, Stack: md.Stack,
+	}})
+	if err != nil {
+		return md.Annotations
+	}
+	doc, err := apischeme.ConvertCellConfigToExternal(stored)
+	if err != nil {
+		return md.Annotations
+	}
+	kept, _ := withDisplayName(md.Annotations, doc.Metadata.Annotations[v1beta1.AnnotationDisplayName])
+	return kept
+}
+
 func (b *Exec) setConfigDisplayName(target DisplayNameTarget, name string) (SetDisplayNameResult, error) {
 	lookup := intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{
 		Name: target.Name, Realm: target.Realm, Space: target.Space, Stack: target.Stack,

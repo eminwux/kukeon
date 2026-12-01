@@ -37,10 +37,10 @@ import (
 )
 
 // Client deliberately has no cell lifecycle methods. A team command can only
-// read scope, the stored teams and defaults, create explicitly sourced
-// secrets, and apply documents (blueprints, configs, the Team itself, the
-// team realm's secret defaults and the TeamDefaults), and stage the git
-// identity a source fetch on the host uses (#1643).
+// read scope, the stored teams and defaults, apply documents (blueprints,
+// configs, the Team itself, the team realm's secret defaults and the
+// TeamDefaults) with explicitly sourced secrets, and stage the git identity
+// a source fetch on the host uses (#1643).
 type Client interface {
 	Close() error
 	Ping(context.Context) error
@@ -49,15 +49,16 @@ type Client interface {
 	ListStacks(context.Context, string, string) ([]api.StackDoc, error)
 	ListCells(context.Context, string, string, string) ([]api.CellDoc, error)
 	GetSecret(context.Context, api.SecretDoc) (kukeonv1.GetSecretResult, error)
-	CreateSecret(context.Context, api.SecretDoc) (kukeonv1.CreateSecretResult, error)
 	GetBlueprint(context.Context, api.CellBlueprintDoc) (kukeonv1.GetBlueprintResult, error)
+	ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error)
+	DiffCellFromConfig(context.Context, api.CellDoc) (kukeonv1.DiffCellFromConfigResult, error)
 	ListConfigs(context.Context, string, string, string) ([]api.CellConfigDoc, error)
 	GetConfig(context.Context, api.CellConfigDoc) (kukeonv1.GetConfigResult, error)
 	GetTeam(context.Context, kukeonv1.TeamRef) (kukeonv1.GetTeamResult, error)
 	ListTeams(context.Context, string) ([]kukeonv1.GetTeamResult, error)
 	GetTeamDefaults(context.Context, string) (kukeonv1.GetTeamDefaultsResult, error)
 	ApplyDocuments(context.Context, []byte) (kukeonv1.ApplyDocumentsResult, error)
-	ApplyDocumentsForTeam(context.Context, []byte, string) (kukeonv1.ApplyDocumentsResult, error)
+	ApplyTeam(context.Context, kukeonv1.ApplyTeamRequest) (kukeonv1.ApplyDocumentsResult, error)
 	GetSource(context.Context, kukeonv1.SourceRef) (kukeonv1.GetSourceResult, error)
 	ListSources(context.Context, string) ([]kukeonv1.GetSourceResult, error)
 	DeleteSource(context.Context, kukeonv1.SourceRef) (kukeonv1.DeleteSourceResult, error)
@@ -134,10 +135,11 @@ func preflight(ctx context.Context, client Client, plan *Plan) error {
 	return nil
 }
 
-// commit writes what a plan settled: the secrets with a creation source, then
-// one team apply carrying every composed document and the Team, which
-// kukeond stores only when all of them applied. It never retries an ambiguous
-// write.
+// commit writes what a plan settled, in one call: the secrets with a creation
+// source, every composed document, and the Team with its status, which
+// kukeond stores only when all of them applied. kukeond creates the secrets
+// itself, after it has checked the plan's precondition, so a refused
+// application writes nothing (#1849). It never retries an ambiguous write.
 func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 	result := Result{Team: plan.Team.Metadata.Name, Plan: plan}
 	raw, err := plan.composed.MarshalYAML()
@@ -179,25 +181,27 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 		doc.Spec.Data = value
 		docs = append(docs, doc)
 	}
-	for _, doc := range docs {
-		// Close most of the preflight/create window and reuse a competing
-		// creator's value. The existing API has no atomic create-only gate.
-		lookup := api.SecretDoc{APIVersion: doc.APIVersion, Kind: doc.Kind, Metadata: doc.Metadata}
-		got, lookupErr := client.GetSecret(ctx, lookup)
-		if lookupErr != nil {
-			return result, requestError("recheck", "secret "+doc.Metadata.Name, lookupErr)
-		}
-		if got.MetadataExists {
-			continue
-		}
-		if err = createSecret(ctx, client, doc, plan.Command); err != nil {
-			return result, err
+	var status []byte
+	if plan.Status != nil {
+		if status, err = yaml.Marshal(plan.Status); err != nil {
+			return result, fmt.Errorf("encode Team status: %w", err)
 		}
 	}
 	// CellConfigs only reference secrets structurally; kukeond resolves them at
 	// cell launch, so configs referencing a missing secret still apply.
-	response, err := client.ApplyDocumentsForTeam(ctx, raw, plan.Team.Metadata.Name)
-	if err != nil {
+	response, err := client.ApplyTeam(ctx, kukeonv1.ApplyTeamRequest{
+		RawYAML: raw, Team: plan.Team.Metadata.Name, Status: status, IfRevision: plan.ifRevision, Secrets: docs,
+	})
+	switch {
+	case err == nil:
+	case errors.Is(err, errdefs.ErrTeamChanged):
+		return result, err
+	case errors.Is(err, errdefs.ErrCreateTeamSecret):
+		return result, secretError(docs, plan.Command)
+	case errors.Is(err, errdefs.ErrDaemonMethodUnsupported):
+		// An older kukeond never ran the call.
+		return result, fmt.Errorf("kukeond apply: %w; nothing was written", errdefs.ErrDaemonMethodUnsupported)
+	default:
 		return result, fmt.Errorf("kukeond apply RPC failed (application may be partial; team not stored): %w", err)
 	}
 	if err = checkResults(response, expected, plan.Command); err != nil {
@@ -215,15 +219,16 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 	return result, nil
 }
 
-func createSecret(ctx context.Context, client Client, secret api.SecretDoc, command string) error {
-	if _, err := client.CreateSecret(ctx, secret); err != nil {
-		return requestError(
-			"creation (write not retried; rerun "+command+" to check existence)",
-			"secret "+secret.Metadata.Name,
-			err,
-		)
+// secretError reports a secret kukeond could not create. The daemon's own
+// text is left out: the request it answers held the secrets' values.
+func secretError(docs []api.SecretDoc, command string) error {
+	names := make([]string, 0, len(docs))
+	for _, doc := range docs {
+		names = append(names, doc.Metadata.Name)
 	}
-	return nil
+	return fmt.Errorf("%w (one of %s): no document was applied, and the write was not retried; "+
+		"check permissions and scope, then rerun %s to check existence",
+		errdefs.ErrCreateTeamSecret, strings.Join(names, ", "), command)
 }
 
 // resolveSharedNames decides the name each shared blueprint is stored under
@@ -431,6 +436,10 @@ type configRefs struct {
 	listed []api.CellConfigDoc
 	loaded bool
 	read   map[int]*api.CellConfigBlueprintRef
+	// composed are the Configs an update is about to write for team. users
+	// counts them as the team's, whatever their stored label.
+	composed map[docKey]bool
+	team     string
 }
 
 func (c *configRefs) list(ctx context.Context) error {
@@ -495,6 +504,9 @@ func (c *configRefs) users(ctx context.Context, realm, name string, teams ...str
 	var out []configUser
 	for i, listed := range c.listed {
 		label := listed.Metadata.Labels[api.LabelTeam]
+		if c.composed[configKey(listed.Metadata)] {
+			label = c.team
+		}
 		if label != "" && slices.Contains(teams, label) {
 			continue
 		}

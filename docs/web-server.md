@@ -1434,10 +1434,27 @@ A secret binding's `source.env` / `source.file` is read by that process.
   role definition asks for it: the rows of `kuke team connector list`) and
   **Configs** (each linked to its Config page); each list is badged `declared`
   or `inherited` from the defaults. **Edit**, **Export**, **Reapply**
-  (recompose from the stored declaration, `kuke team apply NAME`) and
+  (recompose at once from the stored declaration and its recorded source
+  commits, `kuke team apply NAME`), **Update** and
   **Delete** after a confirmation, which reports the Configs and blueprints
-  removed, the cells still running and the state volumes kept. The `kuke`
-  team cannot be deleted.
+  removed, the cells still running and the state volumes kept. The system
+  teams have no **Update** and cannot be deleted.
+- **Update** (`kuke team update NAME`, #1849) opens a panel on the team's page
+  with what would change: the same two-column diff as a cell's drift, one per
+  changed document, between the stored team and the team after the update. Each
+  column heading has the commit of every source. The left one says **Not
+  recorded** when there is none, and whether the stored team was edited since
+  its last import. A team that does not record whether it uses
+  `kuketeam.yaml` gets a checkbox for it, off by default, when the repository
+  has one. Only **Apply**, at the panel's bottom right, writes; **Cancel**
+  beside it closes the panel. With no changes the panel says **Up to date** and
+  has no **Apply**. When only commits changed, **Apply** records them. A
+  preview that is out of date is not applied: the panel offers to load a new
+  one, which is applied only by another click. The result lists the running
+  cells to restart or recreate. Saving a new project ref in **Edit** offers an
+  update on the team's page. Teams share blueprints, so the panel also names
+  the other teams' Configs that a changed one reaches; recorded commits
+  [do not prevent that](site/concepts/team.md#source-versions).
 - **Edit team** (`#/teams/<name>/edit`) is the wizard's steps 2 to 6 filled
   from the stored team, with the project ref at the top of step 2: a task's
   schedule is switched on or off and its cron expression and arguments
@@ -2038,24 +2055,26 @@ summaries and results are JSON. Every route that fetches from git is a `POST`
 and gets the creation timeout; `POST /api/teams/init` gets the lifecycle
 timeout (five minutes).
 
-| Method | Path                          | Purpose                                                                                                                      |
-| ------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/teams`                  | `{ "teams": [summary] }`: the teams of realm `default`.                                                                      |
-| `POST` | `/api/teams/init`             | `kuke team init`: store the `kuke` and `default` teams. Response `{ "teams", "notes" }`. See below.                          |
-| `GET`  | `/api/teams/{name}`           | `{ "summary", "document", "view", "form" }`: one team; `document` is the stored Team as YAML.                                |
-| `POST` | `/api/teams/draft`            | What an add would start from, read without composing; writes nothing. See below.                                             |
-| `POST` | `/api/teams/preview`          | The plan of an add or an edit; writes nothing. Response `{ "plan" }`.                                                        |
-| `POST` | `/api/teams`                  | Apply an add or an edit. Response `{ "plan", "result" }`.                                                                    |
-| `GET`  | `/api/teams/{name}/export`    | `kuke team export NAME`: `{ "document" }`. `?hostFields=1` and `?explicit=1` are its two options.                            |
-| `POST` | `/api/teams/{name}/reapply`   | Recompose a stored team (`kuke team apply NAME`). Response `{ "plan", "result" }`.                                           |
-| `POST` | `/api/teams/{name}/delete`    | `kuke delete team`. Response `{ "deleted", "removed", "liveCells", "keptVolumes" }`.                                         |
-| `GET`  | `/api/sources`                | `{ "sources", "defaultRoles", "defaultHarnesses" }`: every stored Source and the `TeamDefaults`' lists.                      |
-| `POST` | `/api/sources`                | `kuke create source`. Body `{ "name", "url", "branch"/"tag"/"commit", "identity", "force" }`.                                |
-| `POST` | `/api/sources/inspect`        | Fetch a Source that is not stored. Body `{ "url", "branch"/"tag"/"commit", "identity" }`.                                    |
-| `POST` | `/api/sources/{name}/inspect` | `kuke source show`: fetch a stored Source.                                                                                   |
-| `POST` | `/api/sources/{name}/delete`  | `kuke delete source`: `{ "deleted" }`; `in_use` (409) while referenced.                                                      |
-| `GET`  | `/api/team-defaults`          | `{ "exists", "document" }`: the stored `TeamDefaults` as YAML.                                                               |
-| `POST` | `/api/team-defaults`          | Body `{ "roles", "harnesses" }` (`kuke team defaults set`), `{ "connectors" }` or `{ "document" }` (a whole `TeamDefaults`). |
+| Method | Path                               | Purpose                                                                                                                      |
+| ------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/teams`                       | `{ "teams": [summary] }`: the teams of realm `default`.                                                                      |
+| `POST` | `/api/teams/init`                  | `kuke team init`: store the `kuke` and `default` teams. Response `{ "teams", "notes" }`. See below.                          |
+| `GET`  | `/api/teams/{name}`                | `{ "summary", "document", "view", "form" }`: one team; `document` is the stored Team as YAML.                                |
+| `POST` | `/api/teams/draft`                 | What an add would start from, read without composing; writes nothing. See below.                                             |
+| `POST` | `/api/teams/preview`               | The plan of an add or an edit; writes nothing. Response `{ "plan" }`.                                                        |
+| `POST` | `/api/teams`                       | Apply an add or an edit. Response `{ "plan", "result" }`.                                                                    |
+| `GET`  | `/api/teams/{name}/export`         | `kuke team export NAME`: `{ "document" }`. `?hostFields=1` and `?explicit=1` are its two options.                            |
+| `POST` | `/api/teams/{name}/reapply`        | Recompose a stored team (`kuke team apply NAME`). Response `{ "plan", "result" }`.                                           |
+| `POST` | `/api/teams/{name}/update/preview` | `kuke team update NAME --dry-run`: the masked preview; writes nothing. See below.                                            |
+| `POST` | `/api/teams/{name}/update`         | Apply one preview. Body `{ "token" }`, response `{ "result", "cells" }`. See below.                                          |
+| `POST` | `/api/teams/{name}/delete`         | `kuke delete team`. Response `{ "deleted", "removed", "liveCells", "keptVolumes" }`.                                         |
+| `GET`  | `/api/sources`                     | `{ "sources", "defaultRoles", "defaultHarnesses" }`: every stored Source and the `TeamDefaults`' lists.                      |
+| `POST` | `/api/sources`                     | `kuke create source`. Body `{ "name", "url", "branch"/"tag"/"commit", "identity", "force" }`.                                |
+| `POST` | `/api/sources/inspect`             | Fetch a Source that is not stored. Body `{ "url", "branch"/"tag"/"commit", "identity" }`.                                    |
+| `POST` | `/api/sources/{name}/inspect`      | `kuke source show`: fetch a stored Source.                                                                                   |
+| `POST` | `/api/sources/{name}/delete`       | `kuke delete source`: `{ "deleted" }`; `in_use` (409) while referenced.                                                      |
+| `GET`  | `/api/team-defaults`               | `{ "exists", "document" }`: the stored `TeamDefaults` as YAML.                                                               |
+| `POST` | `/api/team-defaults`               | Body `{ "roles", "harnesses" }` (`kuke team defaults set`), `{ "connectors" }` or `{ "document" }` (a whole `TeamDefaults`). |
 
 - `POST /api/teams/init` takes an empty JSON object and, like reapply and
   delete, requires `Content-Type: application/json`. Its response lists the
@@ -2066,6 +2085,25 @@ timeout (five minutes).
   `already_initialized`; a host without `git` is a 422 `git_missing`; a source
   that cannot be fetched is a 422 `team_failed`. The route never resets a
   team.
+- `POST /api/teams/{name}/update/preview` takes `{ "repositoryFile" }`, the
+  command's `--repo-file` (omitted makes no choice), and answers `{ "team",
+"token", "sources", "sourcesRecorded", "file", "documents",
+"sharedBlueprints", "commitsChanged", "upToDate", "missingSecrets",
+"createSecrets", "notes" }`. A source is `{ "name", "before", "after" }`, each
+  side `{ "url", "ref", "commit" }` or absent. `file` is `{ "recorded", "used",
+"found", "edited" }`, `edited` being `yes`, `no`, `unknown` or absent. A
+  document is `{ "kind", "name", "scope", "action", "before", "after" }` with
+  `action` `create`, `update` or `delete` and both sides masked YAML: values
+  are masked before they leave the server. `token` goes back unchanged to
+  `POST /api/teams/{name}/update`, which applies that preview from its commits.
+  It is valid until the server restarts. When the preview is out of date the
+  answer is a 409 `out_of_date` and nothing is written; a system team is a 409
+  `reserved`. Each of `cells` is `{ "cell", "config", "action" }` with `action`
+  `restart`, `recreate`, or `orphaned` when its Config was removed. Both
+  routes require `Content-Type: application/json`.
+- A new team's form body has `"fromRepository": true` when its `declaration` is
+  a draft read from the repository's `kuketeam.yaml`. The team is then recorded
+  as using that file, and what the form changed counts as local edits.
 - A team **summary** is `{ "name", "realm", "projectUrl", "projectRef",
 "roles", "rolesInherited", "harnesses", "harnessesInherited", "configs",
 "system" }`.
