@@ -121,11 +121,14 @@ func (g *gitTeams) add() Outcome {
 
 func (g *gitTeams) status(team string) *api.TeamStatus {
 	g.t.Helper()
-	status, err := TeamStatus(g.t.Context(), g.f, team)
+	stored, err := readStored(g.t.Context(), g.f, team)
 	if err != nil {
 		g.t.Fatal(err)
 	}
-	return status
+	if stored == nil {
+		g.t.Fatalf("team %s is not stored", team)
+	}
+	return stored.status
 }
 
 // commit is the commit recorded for a source of team acme.

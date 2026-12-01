@@ -71,19 +71,6 @@ func readStored(ctx context.Context, client Client, name string) (*storedRecord,
 	return &storedRecord{team: team, status: status, revision: got.Revision}, nil
 }
 
-// TeamStatus reads what kukeond recorded beside the stored Team name; it is
-// empty when nothing is recorded.
-func TeamStatus(ctx context.Context, client Client, name string) (*api.TeamStatus, error) {
-	stored, err := readStored(ctx, client, name)
-	if err != nil {
-		return nil, err
-	}
-	if stored == nil {
-		return nil, notStored(name, config.DefaultRealm)
-	}
-	return stored.status, nil
-}
-
 // versionPolicy says which commits a composition reads its sources at.
 type versionPolicy int
 
