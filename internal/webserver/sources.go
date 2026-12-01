@@ -215,6 +215,8 @@ func (a *teamAPI) createSource(ctx context.Context, client kukeonv1.Client, r *h
 	change, err := initialize.CreateSource(ctx, initialize.SourceOptions{
 		Options: a.options(client, false), Name: name, URL: strings.TrimSpace(req.URL),
 		Branch: req.Branch, Tag: req.Tag, Commit: req.Commit, Identity: req.identity(), Force: req.Force,
+		// The form shows the identity's name only; an edit keeps the rest.
+		KeepGit: true,
 	})
 	if err != nil {
 		return nil, err

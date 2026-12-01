@@ -97,8 +97,10 @@ export function readRoute(): Route {
     if (parts[0] === "teams") return { view: "teams", scope: parts.slice(1, 2), parent: [], document: false, action: parts[1] && (parts[2] === "edit" || parts[2] === "export") ? parts[2] : undefined };
     // #/new-team opens the New team wizard, like #/new-config: no team name is reserved.
     if (parts[0] === "new-team") return { view: "new-team", scope: [], parent: [], document: false };
-    // #/sources lists the stored Sources; #/sources/<name> opens one.
-    if (parts[0] === "sources") return { view: "sources", scope: parts.slice(1, 2), parent: [], document: false };
+    // #/sources lists the stored Sources; #/sources/<name> opens one, #/sources/<name>/edit its form (#1858).
+    if (parts[0] === "sources") return { view: "sources", scope: parts.slice(1, 2), parent: [], document: false, action: parts[1] && parts[2] === "edit" ? "edit" : undefined };
+    // #/new-source opens the New source page: no Source name is reserved.
+    if (parts[0] === "new-source") return { view: "new-source", scope: [], parent: [], document: false };
     // The Daemon page's tabs: #/daemon (Status, the connectivity check), #/daemon/health (Health,
     // majordomo's sweep reports and schedule), #/daemon/logs and #/daemon/connectors (the connector catalog,
     // #1790). #/health is the historical Health route.
@@ -182,8 +184,8 @@ export function teamsLink(name?: string, section?: "edit" | "export"): string {
 export function newTeamLink(): string {
   return routeHref(newTeamRoute);
 }
-export function sourcesLink(name?: string): string {
-  return routeHref(sourcesRoute(name));
+export function sourcesLink(name?: string, section?: "edit"): string {
+  return routeHref(sourcesRoute(name, section));
 }
 // configPageLink opens a Config's page from its scope and name.
 export function configPageLink(scope: string[], name: string): string {

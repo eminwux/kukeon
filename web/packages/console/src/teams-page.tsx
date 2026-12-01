@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useNotify } from "./notifications";
-import { useModalDialog } from "@kukeon/ui";
+import { RowAction, RowActions, useModalDialog } from "@kukeon/ui";
 import { connectorCatalogLink, identitiesLink, sendJSON, toFailure } from "./connector-ui";
 import { stateResolved } from "./connectors.mjs";
 import { ScheduleDetails, when } from "./schedule";
@@ -9,11 +9,11 @@ import { OutcomeNotice, PlanView } from "./team-plan";
 import { TeamUpdatePanel, UpdatedNotice } from "./team-update";
 import { TeamWizard } from "./team-wizard";
 import { InitializePrompt } from "./initialize";
-import { deleteSummary, exportAPI, listOrigin, systemTeam, taskLabel, teamsAPI } from "./teams.mjs";
+import { deleteSummary, exportAPI, listOrigin, searchTeams, systemTeam, taskLabel, teamsAPI } from "./teams.mjs";
 import type { DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, UpdateResult, ViewSource } from "./teams.mjs";
-import { configPageLink, newTeamLink, sourcesLink, teamsLink } from "./routes";
+import { configPageLink, sourcesLink, teamsLink } from "./routes";
 
-// The Teams pages (#1618, #1644). The list opens the New team wizard; a
+// The Teams pages (#1618, #1644). The page heading opens the New team wizard; a
 // team's page shows the whole setup as it composes, with Edit, Export,
 // Reapply, Update and Delete. Every action posts to the teams API, which runs the
 // same code as `kuke team`: the server fetches, composes and applies, as the
@@ -38,20 +38,65 @@ function RoleConnectors({ rows, configs }: { rows: RoleConnectorView[]; configs:
   </tbody></table></div>;
 }
 
+// deleteTeam is the delete a row and a team's page send once confirmed.
+function deleteTeam(name: string): Promise<DeleteResult> {
+  return sendJSON<DeleteResult>(teamsAPI(name, "delete"), {});
+}
+
+// DeletedTeam reports what a delete removed and what it left.
+function DeletedTeam({ name, result, children }: { name: string; result: DeleteResult; children?: ReactNode }) {
+  const done = deleteSummary(result);
+  return <section className="panel" aria-label="Deleted team"><div className="panel-body">
+    <p role="status">Team <code>{name}</code> deleted.</p>
+    {!!done.removed.length && <><h3>Removed</h3><ul className="state-list">{done.removed.map(item => <li key={item} className="mono-id">{item}</li>)}</ul></>}
+    {!!done.liveCells.length && <><h3>Cells still running</h3><ul className="state-list">{done.liveCells.map(item => <li key={item} className="mono-id">{item}</li>)}</ul></>}
+    {!!done.keptVolumes.length && <><h3>State volumes kept</h3><ul className="state-list">{done.keptVolumes.map(item => <li key={item} className="mono-id">{item}</li>)}</ul><p className="description">Delete them with <code>kuke delete volume</code> when no longer needed.</p></>}
+    {children}
+  </div></section>;
+}
+
 function TeamList({ teams, onChanged }: { teams: TeamSummary[]; onChanged: () => void }) {
-  return <section className="panel" aria-label="Teams list">
-    <div className="panel-heading"><h2>Teams</h2><a className="document-action" href={newTeamLink()}>New team</a></div>
-    <div className="table-scroll"><table><thead><tr><th>Team</th><th>Project</th><th>Roles</th><th>Harnesses</th><th>Configs</th></tr></thead><tbody>
-      {teams.map(team => <tr key={team.name}>
-        <td><a className="resource-name" href={teamsLink(team.name)}>{team.name}</a>{team.system && <> <span className="badge">system</span></>}</td>
-        <td>{team.projectUrl ? <>{team.projectUrl} <span className="description">{team.projectRef}</span></> : "—"}</td>
-        <td>{team.rolesInherited ? <span className="description">defaults</span> : team.roles.join(", ") || "none"}</td>
-        <td>{team.harnessesInherited ? <span className="description">defaults</span> : team.harnesses.join(", ") || "none"}</td>
-        <td>{team.configs.length}</td>
-      </tr>)}
-    </tbody></table></div>
-    {!teams.length && <div className="empty-state"><h3>No team is stored</h3><p>Initialize stores the kuke team and the default team, or add one with New team.</p><InitializePrompt onChanged={onChanged} /></div>}
-  </section>;
+  const [query, setQuery] = useState("");
+  const [confirming, setConfirming] = useState<TeamSummary>();
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState<Failure>();
+  const [deleted, setDeleted] = useState<{ name: string; result: DeleteResult }>();
+  const { notify } = useNotify();
+  const rows = searchTeams(teams, query);
+  async function remove(name: string) {
+    if (pending) return;
+    setPending(name); setError(undefined); setDeleted(undefined);
+    try {
+      setDeleted({ name, result: await deleteTeam(name) });
+      notify({ key: `team-delete:${name}`, tone: "success", message: `Team ${name} deleted.` });
+      onChanged();
+    } catch (caught) { setError(toFailure(caught)); }
+    finally { setConfirming(undefined); setPending(""); }
+  }
+  return <>
+    {error && <ErrorNotice error={error} kind="Team" />}
+    {deleted && <DeletedTeam name={deleted.name} result={deleted.result} />}
+    <section className="panel" aria-label="Teams list">
+      <div className="list-controls"><label className="search-field">Search<input type="search" value={query} placeholder="Search teams…" onChange={event => setQuery(event.target.value)} /></label><span className="result-count">{rows.length} {rows.length === 1 ? "result" : "results"}</span></div>
+      <div className="table-scroll"><table className="stackable"><thead><tr><th>Team</th><th>Project</th><th>Roles</th><th>Harnesses</th><th>Configs</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+        {rows.map(team => <tr key={team.name}>
+          <td data-label="Team"><a className="resource-name" href={teamsLink(team.name)}>{team.name}</a>{team.system && <> <span className="badge">system</span></>}</td>
+          <td data-label="Project">{team.projectUrl ? <>{team.projectUrl} <span className="description">{team.projectRef}</span></> : "—"}</td>
+          <td data-label="Roles">{team.rolesInherited ? <span className="description">defaults</span> : team.roles.join(", ") || "none"}</td>
+          <td data-label="Harnesses">{team.harnessesInherited ? <span className="description">defaults</span> : team.harnesses.join(", ") || "none"}</td>
+          <td data-label="Configs">{team.configs.length}</td>
+          <td className="row-actions"><RowActions busy={pending === team.name}>
+            <RowAction icon="document" href={teamsLink(team.name)} label={`Open team ${team.name}`} title="Open" />
+            <RowAction icon="edit" href={teamsLink(team.name, "edit")} label={`Edit team ${team.name}`} title="Edit" />
+            {!team.system && <RowAction icon="delete" danger label={`Delete team ${team.name}`} title="Delete…" disabled={!!pending} busy={pending === team.name} onClick={() => setConfirming(team)} />}
+          </RowActions></td>
+        </tr>)}
+      </tbody></table></div>
+      {!teams.length ? <div className="empty-state"><h3>No team is stored</h3><p>Initialize stores the kuke team and the default team, or add one with New team.</p><InitializePrompt onChanged={onChanged} /></div>
+        : !rows.length && <div className="empty-state"><h3>No matching teams</h3></div>}
+    </section>
+    {confirming && <DeleteTeamDialog team={confirming} pending={pending === confirming.name} onCancel={() => setConfirming(undefined)} onConfirm={() => void remove(confirming.name)} />}
+  </>;
 }
 
 function DeleteTeamDialog({ team, pending, onCancel, onConfirm }: { team: TeamSummary; pending: boolean; onCancel: () => void; onConfirm: () => void }) {
@@ -97,7 +142,7 @@ function SourcesTable({ items, label }: { items: ViewSource[]; label: string }) 
 // TeamOverview is the team page (AC3): the project, the sources, the roles,
 // the tasks with their schedules, the harnesses, the connectors and the
 // Configs, each list marked declared or inherited.
-function TeamOverview({ name, data, refChanged, onChanged, onUpdating }: { name: string; data: TeamView; refChanged: boolean; onChanged: () => void; onUpdating: () => void }) {
+function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating }: { name: string; data: TeamView; readError?: Failure; refChanged: boolean; onChanged: () => void; onUpdating: () => void }) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState<Failure>();
   const [applied, setApplied] = useState<TeamOutcome>();
@@ -132,33 +177,26 @@ function TeamOverview({ name, data, refChanged, onChanged, onUpdating }: { name:
   async function remove() {
     setPending("delete"); setError(undefined);
     try {
-      const result = await sendJSON<DeleteResult>(teamsAPI(name, "delete"), {});
+      const result = await deleteTeam(name);
       setConfirming(false); setDeleted(result);
       notify({ key: `team-delete:${name}`, tone: "success", message: `Team ${name} deleted.` });
       onChanged();
     } catch (caught) { setConfirming(false); setError(toFailure(caught)); }
     finally { setPending(""); }
   }
-  if (deleted) {
-    const done = deleteSummary(deleted);
-    return <section className="panel" aria-label="Deleted team"><div className="panel-body">
-      <p role="status">Team <code>{name}</code> deleted.</p>
-      {!!done.removed.length && <><h3>Removed</h3><ul className="state-list">{done.removed.map(item => <li key={item} className="mono-id">{item}</li>)}</ul></>}
-      {!!done.liveCells.length && <><h3>Cells still running</h3><ul className="state-list">{done.liveCells.map(item => <li key={item} className="mono-id">{item}</li>)}</ul></>}
-      {!!done.keptVolumes.length && <><h3>State volumes kept</h3><ul className="state-list">{done.keptVolumes.map(item => <li key={item} className="mono-id">{item}</li>)}</ul><p className="description">Delete them with <code>kuke delete volume</code> when no longer needed.</p></>}
-      <a href={teamsLink()}>Back to teams</a>
-    </div></section>;
-  }
+  if (deleted) return <DeletedTeam name={name} result={deleted}><a href={teamsLink()}>Back to teams</a></DeletedTeam>;
   const configScope = (config: string) => view?.configs.find(item => item.name === config)?.scope;
   return <>
+    {readError && <ErrorNotice error={readError} kind="Team" />}
+    <div className="detail-actions"><a href={teamsLink()}>← Back to teams</a><div>
+      <a className="document-action" href={teamsLink(name, "edit")}>Edit</a>
+      <a className="document-action" href={teamsLink(name, "export")}>Export</a>
+      <button type="button" disabled={!!pending} onClick={() => void reapply()}>{pending === "reapply" ? "Reapplying…" : "Reapply"}</button>
+      {!summary.system && <button type="button" ref={updateButton} aria-expanded={updating} disabled={!!pending || updating} onClick={startUpdate}>Update</button>}
+      {!summary.system && <button type="button" className="danger-action" disabled={!!pending} onClick={() => setConfirming(true)}>Delete</button>}
+    </div></div>
     <section className="panel" aria-label="Team overview">
-      <div className="panel-heading"><h2>Overview</h2><div className="connector-actions">
-        <a className="document-action" href={teamsLink(name, "edit")}>Edit</a>
-        <a className="document-action" href={teamsLink(name, "export")}>Export</a>
-        <button type="button" disabled={!!pending} onClick={() => void reapply()}>{pending === "reapply" ? "Reapplying…" : "Reapply"}</button>
-        {!summary.system && <button type="button" ref={updateButton} aria-expanded={updating} disabled={!!pending || updating} onClick={startUpdate}>Update</button>}
-        {!summary.system && <button type="button" className="danger-action" disabled={!!pending} onClick={() => setConfirming(true)}>Delete</button>}
-      </div></div>
+      <div className="panel-heading"><h2>Overview</h2></div>
       <div className="panel-body">
         <dl className="details-grid">
           <dt>Realm</dt><dd>{summary.realm}</dd>
@@ -255,10 +293,14 @@ function ExportPage({ name, revision }: { name: string; revision: number }) {
 function TeamPage({ name, section, revision, refChanged, onChanged, onRefChanged }: { name: string; section?: string; revision: number; refChanged: boolean; onChanged: () => void; onRefChanged: (changed: boolean) => void }) {
   const team = useResource<TeamView>(teamsAPI(name), revision);
   if (section === "export") return <ExportPage name={name} revision={revision} />;
-  if (team.error) return <ErrorNotice error={team.error} kind="Team" />;
-  if (!team.data) return <p role="status">Loading team…</p>;
-  if (section === "edit") return <TeamWizard mode="edit" team={team.data} onChanged={onChanged} onRefChanged={() => onRefChanged(true)} />;
-  return <TeamOverview name={name} data={team.data} refChanged={refChanged} onChanged={onChanged} onUpdating={() => onRefChanged(false)} />;
+  if (!team.data) return team.error ? <ErrorNotice error={team.error} kind="Team" /> : <p role="status">Loading team…</p>;
+  // A failed refresh keeps the page: what was typed in the wizard, or the result of the delete that made the
+  // team's next read fail.
+  if (section === "edit") return <>
+    {team.error && <ErrorNotice error={team.error} kind="Team" />}
+    <TeamWizard mode="edit" team={team.data} onChanged={onChanged} onRefChanged={() => onRefChanged(true)} />
+  </>;
+  return <TeamOverview name={name} data={team.data} readError={team.error} refChanged={refChanged} onChanged={onChanged} onUpdating={() => onRefChanged(false)} />;
 }
 
 export function TeamsPage({ name, section, revision, onChanged }: { name?: string; section?: string; revision: number; onChanged: () => void }) {

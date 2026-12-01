@@ -16,7 +16,7 @@ export function ManageNav({ route }: { route: Route }) {
     ...Object.entries(catalogTitles).map(([kind, title]) => ({ title, href: routeHref(`/${kind}`), active: route.view === kind || (kind === "blueprints" && route.view === "new-blueprint") || (kind === "configs" && route.view === "new-config") || (kind === "volumes" && route.view === "new-volume") || (kind === "secrets" && route.view === "new-secret") })),
     { title: "Identities", href: identitiesLink(), active: route.view === "identities" },
     { title: "Teams", href: teamsLink(), active: route.view === "teams" || route.view === "new-team" },
-    { title: "Sources", href: sourcesLink(), active: route.view === "sources" },
+    { title: "Sources", href: sourcesLink(), active: route.view === "sources" || route.view === "new-source" },
     { title: "Images", href: imagesLink(), active: route.view === "images" },
     { title: "Daemon", href: daemonLink(), active: route.view === "daemon" || route.view === "daemon-logs" || route.view === "daemon-connectors" || route.view === "health" },
   ];

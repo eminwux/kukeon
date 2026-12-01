@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   blueprintUseLabel, cellUpdateLabel, documentLabel, projectRefChanged, updateHeadings, updateState,
   configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
+  newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults,
   repositoryFromSource, sourceErrors, sourceItems, sourcePayload, sourceTeams, sourcesAPI, sourcesRoute, taskLabel, teamConfigs, teamsAPI, teamsRoute, toggledDefaults, usesLabel, validName,
 } from "./teams.mjs";
 
@@ -20,6 +21,10 @@ test("route and API paths encode the team and source names", () => {
   assert.equal(teamsRoute("web", "bogus"), "/teams/web");
   assert.equal(sourcesRoute(), "/sources");
   assert.equal(sourcesRoute("a b"), "/sources/a%20b");
+  assert.equal(sourcesRoute("a b", "edit"), "/sources/a%20b/edit");
+  assert.equal(sourcesRoute("new", "bogus"), "/sources/new");
+  assert.equal(sourcesRoute(undefined, "edit"), "/sources");
+  assert.equal(newSourceRoute, "/new-source");
   assert.equal(teamsAPI(), "/teams");
   assert.equal(teamsAPI("kuke", "reapply"), "/teams/kuke/reapply");
   assert.equal(sourcesAPI(), "/sources");
@@ -95,9 +100,42 @@ test("a source create sends kuke create source's flags, with its identity", () =
   assert.deepEqual(sourceErrors({ name: "agents", url: "u", refKind: "branch", ref: "" }), []);
 });
 
+test("a stored Source fills the edit form, and the form sends the same Source back with force", () => {
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  for (const [stored, refKind, ref] of [
+    [{ name: "agents", url: "u", branch: "main" }, "branch", "main"],
+    [{ name: "agents", url: "u", tag: "v1", identity: "git-ssh" }, "tag", "v1"],
+    [{ name: "agents", url: "u", commit }, "commit", commit],
+    [{ name: "agents", url: "u" }, "branch", ""],
+  ]) {
+    const form = sourceFormOf({ ...stored, usedBy: [], defaultRoles: [] });
+    assert.deepEqual(form, { name: "agents", url: "u", refKind, ref, identity: stored.identity ?? "" });
+    assert.deepEqual(sourcePayload({ ...form, force: true }), { ...stored, force: true });
+  }
+});
+
+test("Sources and teams are searched by name and address", () => {
+  const names = items => items.map(item => item.name);
+  assert.deepEqual(names(searchSources(defaults.sources, "")), ["kukeon", "agents"]);
+  assert.deepEqual(names(searchSources(defaults.sources, " EMINWUX ")), ["kukeon"]);
+  assert.deepEqual(names(searchSources(defaults.sources, "agents")), ["agents"]);
+  assert.deepEqual(searchSources(undefined, "x"), []);
+  const teams = [{ name: "kuke" }, { name: "web", projectUrl: "https://example.test/site" }];
+  assert.deepEqual(names(searchTeams(teams, "SITE")), ["web"]);
+  assert.deepEqual(names(searchTeams(teams, "kuke")), ["kuke"]);
+  assert.deepEqual(searchTeams(teams, "nothing"), []);
+});
+
+test("a stored Source's result counts what it offers", () => {
+  assert.equal(offersLabel({ discovered: { roles: [{}], harnesses: null } }), "offers 1 role and 0 harnesses");
+  assert.equal(offersLabel(undefined), "offers 0 roles and 0 harnesses");
+});
+
 test("a Source's uses name the teams once, and the defaults", () => {
   const source = { usedBy: [{ team: "web", as: "project", name: "project" }, { team: "web", as: "role", name: "dev" }, { as: "default role", name: "dev" }, { team: "api", as: "declared", name: "tools" }] };
   assert.deepEqual(sourceTeams(source), ["api", "web"]);
+  assert.equal(usedByDefaults(source), true);
+  assert.equal(usedByDefaults({ usedBy: [{ team: "web", as: "role", name: "dev" }] }), false);
   assert.equal(usesLabel(source.usedBy[1]), "team web (role dev)");
   assert.equal(usesLabel(source.usedBy[2]), "default role dev");
 });

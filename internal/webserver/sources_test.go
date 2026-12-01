@@ -167,3 +167,117 @@ spec:
 		t.Fatalf("refusal does not name the team: %s", w.Body)
 	}
 }
+
+// TestSourceEditKeepsGitSettings: the Edit form (#1858) replaces a Source
+// with force and knows its identity by name only, so a replacement keeps the
+// git settings kuke apply stored, and an unchanged identity's scope.
+func TestSourceEditKeepsGitSettings(t *testing.T) {
+	c, h := teamFixture(t)
+	const stored = `apiVersion: v1beta1
+kind: Source
+metadata: {name: extra, realm: default}
+spec:
+  url: https://example.test/extra.git
+  branch: main
+  git:
+    identityRef: {name: git-ssh, realm: default, space: tools}
+    author: {name: Dev, email: dev@example.test}
+    committer: {name: Bot, email: bot@example.test}
+`
+	for _, tc := range []struct {
+		name, identity string
+		want           *config.SecretRef
+	}{
+		{"same identity", "git-ssh", &config.SecretRef{Name: "git-ssh", Realm: "default", Space: "tools"}},
+		{"other identity", "git-other", &config.SecretRef{Name: "git-other", Realm: "default"}},
+		{"no identity", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.sources["extra"] = []byte(stored)
+			w := connectorRequest(t, h, http.MethodPost, "/api/sources", jsonBody(t, map[string]any{
+				"name": "extra", "url": "https://example.test/extra.git", "tag": "v1",
+				"identity": tc.identity, "force": true,
+			}))
+			if w.Code != http.StatusOK {
+				t.Fatalf("edit: %d %s", w.Code, w.Body)
+			}
+			var doc struct {
+				Spec config.SourceSpec `yaml:"spec"`
+			}
+			if err := yaml.Unmarshal(c.sources["extra"], &doc); err != nil {
+				t.Fatal(err)
+			}
+			git := doc.Spec.Git
+			if doc.Spec.Tag != "v1" || doc.Spec.Branch != "" || git == nil || git.Author == nil ||
+				git.Author.Name != "Dev" || git.Committer == nil || git.Committer.Name != "Bot" {
+				t.Fatalf("stored = %s", c.sources["extra"])
+			}
+			if (git.IdentityRef == nil) != (tc.want == nil) || (tc.want != nil && *git.IdentityRef != *tc.want) {
+				t.Fatalf("identity = %+v, want %+v", git.IdentityRef, tc.want)
+			}
+		})
+	}
+}
+
+// TestSourceEditKeepsCredentialOnItsHost: a clone offers spec.git.credential
+// to the host the URL names, and the Edit form does not show it. An edit that
+// stays on the host keeps it; one that changes the host is refused and writes
+// nothing, unless the Source stores no credential.
+func TestSourceEditKeepsCredentialOnItsHost(t *testing.T) {
+	c, h := teamFixture(t)
+	const (
+		author     = "    author: {name: Dev, email: dev@example.test}\n"
+		credential = "    credential:\n      secretRef: {name: forge-token, realm: default}\n"
+	)
+	for _, tc := range []struct {
+		name, git, from, to string
+		refused             bool
+	}{
+		{"same URL", author + credential, "https://example.test/extra.git", "https://example.test/extra.git", false},
+		{"other path", author + credential, "https://example.test/extra.git", "https://example.test/new.git", false},
+		{"short form", author + credential, "https://example.test/extra.git", "example.test/extra", false},
+		{"ssh, same host", author + credential, "https://example.test/extra.git", "git@Example.test:extra.git", false},
+		{"other host", author + credential, "https://example.test/extra.git", "https://other.test/extra.git", true},
+		{"short form, other host", author + credential, "example.test/o/extra", "other.test/o/extra", true},
+		{"ssh, other host", author + credential, "https://example.test/extra.git", "git@other.test:extra.git", true},
+		{"other host, no credential", author, "https://example.test/extra.git", "https://other.test/extra.git", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := "apiVersion: v1beta1\nkind: Source\nmetadata: {name: extra, realm: default}\n" +
+				"spec:\n  url: " + tc.from + "\n  branch: main\n  git:\n" + tc.git
+			c.sources["extra"] = []byte(stored)
+			w := connectorRequest(t, h, http.MethodPost, "/api/sources", jsonBody(t, map[string]any{
+				"name": "extra", "url": tc.to, "branch": "main", "force": true,
+			}))
+			if tc.refused {
+				expectError(t, w, w.Body.Bytes(), http.StatusUnprocessableEntity, "team_failed")
+				for _, want := range []string{"example.test", "other.test", "credential"} {
+					if !strings.Contains(w.Body.String(), want) {
+						t.Errorf("refusal does not name %q: %s", want, w.Body)
+					}
+				}
+				if string(c.sources["extra"]) != stored {
+					t.Fatalf("a refused edit wrote %s", c.sources["extra"])
+				}
+				return
+			}
+			if w.Code != http.StatusOK {
+				t.Fatalf("edit: %d %s", w.Code, w.Body)
+			}
+			var doc struct {
+				Spec config.SourceSpec `yaml:"spec"`
+			}
+			if err := yaml.Unmarshal(c.sources["extra"], &doc); err != nil {
+				t.Fatal(err)
+			}
+			git := doc.Spec.Git
+			if doc.Spec.URL != tc.to || git == nil || git.Author == nil {
+				t.Fatalf("stored = %s", c.sources["extra"])
+			}
+			want := strings.Contains(tc.git, "credential:")
+			if (git.Credential != nil) != want || (want && git.Credential.SecretRef.Name != "forge-token") {
+				t.Fatalf("credential = %+v, want kept %t", git.Credential, want)
+			}
+		})
+	}
+}

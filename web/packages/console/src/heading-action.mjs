@@ -1,4 +1,5 @@
 import { newScopeRoute } from "./scope-route.mjs";
+import { newSourceRoute, newTeamRoute } from "./teams.mjs";
 
 // The one New <kind> button of a list (docs/web-ui-design.md, Entity CRUDL guideline): its label and the route
 // it opens, by the list's view. A list without a row has no button.
@@ -8,6 +9,8 @@ const actions = {
   configs: { label: "New config", route: "/new-config" },
   volumes: { label: "New volume", route: "/new-volume" },
   secrets: { label: "New secret", route: "/new-secret" },
+  teams: { label: "New team", route: newTeamRoute },
+  sources: { label: "New source", route: newSourceRoute },
 };
 
 // The scope lists, by depth. Their button prefills the parent the list is filtered to.

@@ -43,6 +43,11 @@ type SourceOptions struct {
 	Identity *config.SecretRef
 	// Force replaces a stored Source of the name.
 	Force bool
+	// KeepGit makes a replacement keep the stored spec.git settings no
+	// option sets, for a caller that edits a Source (the web UI, #1858). One
+	// that stores a credential cannot move to another host
+	// (ErrSourceCredentialHost).
+	KeepGit bool
 }
 
 // SourceChange reports a stored Source.
@@ -121,6 +126,16 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 		}
 		spec.Git = &config.SourceGit{IdentityRef: &ref}
 	}
+	if got.Exists && opts.KeepGit {
+		stored, storedErr := storedSourceSpec(ctx, opts.Client, opts.Name)
+		if storedErr != nil {
+			return SourceChange{}, storedErr
+		}
+		if err = checkCredentialHost(opts.Name, stored, spec.URL); err != nil {
+			return SourceChange{}, err
+		}
+		spec.Git = keepGit(stored.Git, spec.Git)
+	}
 	source := sourceOf(opts.Name, spec)
 	stage := identityOf(opts.Client, config.DefaultRealm)
 	if !hasRef(source) {
@@ -158,6 +173,39 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 		return SourceChange{}, err
 	}
 	return change, nil
+}
+
+// checkCredentialHost refuses to move a Source that stores its own credential
+// to a url on another host: a clone offers spec.git.credential to whatever
+// host the Source's URL names, so a kept one would be sent there.
+func checkCredentialHost(name string, stored config.SourceSpec, url string) error {
+	if stored.Git == nil || stored.Git.Credential == nil || gitcred.SameHost(stored.URL, url) {
+		return nil
+	}
+	return fmt.Errorf("%w: source %s stores a git credential for %s, and moving it to %s would send the "+
+		"credential there; set the new url and its credential with kuke apply, or replace the source and "+
+		"all its git settings with kuke create source %s --force",
+		errdefs.ErrSourceCredentialHost, name, gitcred.ShortForm(stored.URL), gitcred.ShortForm(url), name)
+}
+
+// keepGit is the stored git settings with the identity next names. The same
+// identity name keeps its stored scope; none removes it.
+func keepGit(stored, next *config.SourceGit) *config.SourceGit {
+	if stored == nil {
+		return next
+	}
+	kept := *stored
+	switch {
+	case next == nil:
+		kept.IdentityRef = nil
+	case stored.IdentityRef == nil || stored.IdentityRef.Name != next.IdentityRef.Name:
+		kept.IdentityRef = next.IdentityRef
+	}
+	if kept.IdentityRef == nil && kept.Author == nil && kept.Committer == nil &&
+		kept.Credential == nil && kept.Signing == nil && kept.Sign == nil {
+		return nil
+	}
+	return &kept
 }
 
 // sourceOf is a stored Source as a source of that name.

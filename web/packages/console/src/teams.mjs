@@ -31,8 +31,12 @@ export function teamsRoute(name, section) {
 
 export const newTeamRoute = "/new-team";
 
-export function sourcesRoute(name) {
-  return "/sources" + (name ? "/" + encodeURIComponent(name) : "");
+export const newSourceRoute = "/new-source";
+
+// sourcesRoute is the route path of the Sources list, one Source's page or its edit form.
+export function sourcesRoute(name, section) {
+  if (!name) return "/sources";
+  return "/sources/" + encodeURIComponent(name) + (section === "edit" ? "/edit" : "");
 }
 
 // teamsAPI is a teams API path: the list, one team, or one team's action.
@@ -185,7 +189,14 @@ export function sourcePayload(form) {
   return out;
 }
 
-// sourceErrors lists what keeps a New source form from being sent.
+// sourceFormOf is the form of a stored Source, the inverse of sourcePayload. Without a ref it is an empty
+// branch, which discovers the remote's default.
+export function sourceFormOf(source) {
+  const ref = refOf(source);
+  return { name: text(source?.name), url: text(source?.url), refKind: ref.kind || "branch", ref: ref.value, identity: text(source?.identity) };
+}
+
+// sourceErrors lists what keeps a Source form from being sent.
 export function sourceErrors(form) {
   const errors = [];
   if (!trimmed(form?.name)) errors.push("Name is required.");
@@ -203,6 +214,30 @@ export function usesLabel(use) {
 // sourceTeams lists the teams that use a Source, once each.
 export function sourceTeams(source) {
   return [...new Set(list(source?.usedBy).map(use => trimmed(use?.team)).filter(Boolean))].sort();
+}
+
+// usedByDefaults reports whether the defaults use a Source: a use without a team.
+export function usedByDefaults(source) {
+  return list(source?.usedBy).some(use => !trimmed(use?.team));
+}
+
+// offersLabel says what a stored Source was found to offer.
+export function offersLabel(change) {
+  const count = (items, one, many) => `${list(items).length} ${list(items).length === 1 ? one : many}`;
+  return `offers ${count(change?.discovered?.roles, "role", "roles")} and ${count(change?.discovered?.harnesses, "harness", "harnesses")}`;
+}
+
+const matching = (items, query, fields) => {
+  const wanted = trimmed(query).toLowerCase();
+  return list(items).filter(item => fields.some(field => text(item?.[field]).toLowerCase().includes(wanted)));
+};
+
+// searchSources and searchTeams filter a list by name and by address.
+export function searchSources(sources, query) {
+  return matching(sources, query, ["name", "url"]);
+}
+export function searchTeams(teams, query) {
+  return matching(teams, query, ["name", "projectUrl"]);
 }
 
 // inheritingNote tells the user which teams a defaults change reaches only
