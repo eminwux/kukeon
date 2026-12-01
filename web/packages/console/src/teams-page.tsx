@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { RowAction, RowActions, useModalDialog } from "@kukeon/ui";
 import { connectorCatalogLink, identitiesLink, sendJSON, toFailure } from "./connector-ui";
 import { stateResolved } from "./connectors.mjs";
@@ -62,6 +62,7 @@ function TeamList({ teams, onChanged }: { teams: TeamSummary[]; onChanged: () =>
   const [error, setError] = useState<Failure>();
   const [deleted, setDeleted] = useState<{ name: string; result: DeleteResult }>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const rows = searchTeams(teams, query);
   async function remove(name: string) {
     if (pending) return;
@@ -70,7 +71,7 @@ function TeamList({ teams, onChanged }: { teams: TeamSummary[]; onChanged: () =>
       setDeleted({ name, result: await deleteTeam(name) });
       notify({ key: `team-delete:${name}`, tone: "success", message: `Team ${name} deleted.` });
       onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `team-delete:${name}`, title: `Team not deleted: ${name}` }, setError); }
     finally { setConfirming(undefined); setPending(""); }
   }
   return <>
@@ -152,6 +153,7 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
   const [updated, setUpdated] = useState<UpdateResult>();
   const updateButton = useRef<HTMLButtonElement>(null);
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const summary = data.summary;
   const view: TeamDetail | undefined = data.view;
   function startUpdate() {
@@ -171,7 +173,7 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
       setApplied(outcome);
       notify({ key: `team-reapply:${name}`, tone: "success", message: `Team ${name} reapplied.` });
       onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `team-reapply:${name}`, title: `Team not reapplied: ${name}` }, setError); }
     finally { setPending(""); }
   }
   async function remove() {
@@ -181,7 +183,7 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
       setConfirming(false); setDeleted(result);
       notify({ key: `team-delete:${name}`, tone: "success", message: `Team ${name} deleted.` });
       onChanged();
-    } catch (caught) { setConfirming(false); setError(toFailure(caught)); }
+    } catch (caught) { setConfirming(false); report(toFailure(caught), { key: `team-delete:${name}`, title: `Team not deleted: ${name}` }, setError); }
     finally { setPending(""); }
   }
   if (deleted) return <DeletedTeam name={name} result={deleted}><a href={teamsLink()}>Back to teams</a></DeletedTeam>;

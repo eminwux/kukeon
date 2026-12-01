@@ -335,7 +335,7 @@ function SecretValue({ doc, scope, edit, onChanged }: { doc: CatalogDoc; scope: 
   const plain = catalogPageLink("secrets", scope);
   if (connector) return <section className="panel secret-value" aria-label="Secret value"><div className="panel-heading"><h2>Value</h2></div><div className="panel-body"><p className="description">This Secret is an identity of connector <a className="resource-name" href={identitiesLink(connector)}><code>{connector}</code></a>. Rotate it on the Identities page, which checks it against the connector; it is not replaced here.</p></div></section>;
   return <section className="panel secret-value" aria-label="Secret value"><div className="panel-heading"><h2>Value</h2></div><div className="panel-body">
-    {edit ? <SecretForm scope={scope.slice(0, -1)} existing={doc as { metadata: Metadata; spec?: { type?: string } }} onSaved={() => { onChanged(); navigate(plain); }} onCancel={() => { navigate(plain); }} />
+    {edit ? <SecretForm scope={scope.slice(0, -1)} existing={doc as { metadata: Metadata; spec?: { type?: string } }} onSaved={(_, shown) => { onChanged(); if (shown) navigate(plain); }} onCancel={() => { navigate(plain); }} />
       : <p className="description">The value is write-only and never shown. Replace value stores new material under the same name, scope and type.</p>}
   </div></section>;
 }

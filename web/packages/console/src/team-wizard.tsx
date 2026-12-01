@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { sendJSON, toFailure } from "./connector-ui";
 import { identitiesFor } from "./connectors.mjs";
 import { identityOptions, keepsLoginMethod } from "./assignments.mjs";
@@ -275,6 +275,7 @@ function YamlTab({ team, name, document, onChanged, onRefChanged }: { team?: Tea
   const [error, setError] = useState<Failure>();
   const [preview, setPreview] = useState<TeamOutcome>();
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   async function run(action: "preview" | "apply") {
     if (pending) return;
     setPending(action); setError(undefined);
@@ -284,8 +285,12 @@ function YamlTab({ team, name, document, onChanged, onRefChanged }: { team?: Tea
       notify({ key: `team-apply:${name}`, tone: "success", message: `Team ${name} applied.` });
       if (projectRefChanged(team, outcome)) onRefChanged?.();
       onChanged();
-      navigate(teamsLink(name));
-    } catch (caught) { setError(toFailure(caught)); }
+      if (shown.current) navigate(teamsLink(name));
+    } catch (caught) {
+      const failure = toFailure(caught);
+      if (action === "apply") report(failure, { key: `team-apply:${name}`, title: `Team not applied: ${name}` }, setError);
+      else setError(failure);
+    }
     finally { setPending(""); }
   }
   return <section className="panel" aria-label="Team declaration">
@@ -317,6 +322,7 @@ export function TeamWizard({ mode, team, onChanged, onRefChanged }: { mode: Mode
   const [preview, setPreview] = useState<TeamOutcome>();
   const [replace, setReplace] = useState(false);
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   const key = steps[step].key;
   const errors = stepErrors(key, { project, draft, form });
   const available = availableSources(form, sources.data?.sources);
@@ -369,11 +375,12 @@ export function TeamWizard({ mode, team, onChanged, onRefChanged }: { mode: Mode
       notify({ key: `team-${mode}:${added}`, tone: "success", message: mode === "new" ? `Team ${added} added.` : `Team ${added} applied.` });
       if (mode === "edit" && projectRefChanged(team, outcome)) onRefChanged?.();
       onChanged();
-      navigate(teamsLink(added));
+      if (shown.current) navigate(teamsLink(added));
     } catch (caught) {
       const failure = toFailure(caught);
       if (mode === "new" && needsForce(failure)) setReplace(true);
-      setError(failure);
+      if (dryRun) setError(failure);
+      else report(failure, { key: `team-${mode}:${name}`, title: mode === "new" ? "Team not added" : `Team not applied: ${name}` }, setError);
     } finally { setPending(""); }
   }
 

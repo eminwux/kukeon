@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Disclosure } from "@kukeon/ui";
 import { ScopeGroup, ScopePicker, sendJSON, toFailure } from "./connector-ui";
 import { scopeLevels, scopeParts } from "./connectors.mjs";
 import type { Scope } from "./connectors.mjs";
 import type { InventoryResource } from "./inventory";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { ErrorNotice, type Failure } from "./request";
 import { navigate } from "./router";
 import { apiPath, kinds, listLink, resourceLink, titles } from "./routes";
@@ -26,8 +26,7 @@ export function NewScopePage({ depth, parent, inventory, onChanged }: { depth: n
   const [taken, setTaken] = useState<string[]>();
   const { notify } = useNotify();
   // A create that ends after the person left this page does not navigate.
-  const shown = useRef(false);
-  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  const { shown, report } = useFailureReport();
   const clear = () => { setError(undefined); setTaken(undefined); };
 
   async function submit(event: FormEvent) {
@@ -47,7 +46,7 @@ export function NewScopePage({ depth, parent, inventory, onChanged }: { depth: n
     } catch (caught) {
       const failure = toFailure(caught);
       if (failure.code === "already_exists") setTaken(path);
-      setError(failure);
+      report(failure, { key: `scope:${JSON.stringify(path)}`, title: `${title(kind)} not created: ${path.join(" / ")}` }, setError);
     } finally { setPending(false); }
   }
 

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ErrorNotice, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { catalogPageLink } from "./routes";
 import { catalogAPI } from "./catalog-url.mjs";
 import { ScopeGroup, ScopePicker, SecretMaterialFields, sendJSON, toFailure } from "./connector-ui";
@@ -19,7 +19,7 @@ type SecretResult = { name: string; scope: string[]; type: string; action: strin
 export function SecretForm({ scope, existing, onSaved, onCancel }: {
   scope: string[];
   existing?: SecretDoc;
-  onSaved: (scope: string[], action: string) => void;
+  onSaved: (scope: string[], shown: boolean) => void;
   onCancel?: () => void;
 }) {
   const replace = !!existing;
@@ -29,6 +29,7 @@ export function SecretForm({ scope, existing, onSaved, onCancel }: {
   // A create refused because the name is taken links to the stored Secret.
   const [taken, setTaken] = useState<string[]>();
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   const set = (next: Partial<FormState>) => { setForm(old => ({ ...old, ...next })); setError(undefined); setTaken(undefined); };
   const name = replace ? existing.metadata.name : form.name.trim();
   const target = scope.join(" / ");
@@ -47,11 +48,11 @@ export function SecretForm({ scope, existing, onSaved, onCancel }: {
       const result = await sendJSON<SecretResult>(catalogAPI("secrets", path), body);
       notify({ key: `secret:${JSON.stringify(path)}`, tone: "success", message: `Secret ${result.name} ${result.action === "updated" ? "replaced" : "created"} in ${target}.`, link: { href: catalogPageLink("secrets", path), label: "Open Secret" } });
       if (!replace) setForm(emptySecretForm());
-      onSaved(path, result.action);
+      onSaved(path, shown.current);
     } catch (caught) {
       const failure = toFailure(caught);
       if (failure.code === "already_exists") setTaken(path);
-      setError(failure);
+      report(failure, { key: `secret:${JSON.stringify(path)}`, title: `Secret not saved: ${path.join(" / ")}` }, setError);
     } finally { setPending(false); }
   }
 
@@ -88,7 +89,7 @@ export function NewSecretPage({ inventory, onChanged }: { inventory: InventoryRe
       <ScopeGroup title="Stored in" description="The Realm, Space or Stack the Secret belongs to. Cells reference it there through secretRef.">
         <ScopePicker label="Secret scope" inventory={inventory} levels={scopeLevels} value={scope} onChange={setScope} />
       </ScopeGroup>
-      <SecretForm key={JSON.stringify(scopeParts(scope))} scope={scopeParts(scope)} onSaved={path => { onChanged(); navigate(catalogPageLink("secrets", path)); }} onCancel={() => { navigate(routeHref("/secrets")); }} />
+      <SecretForm key={JSON.stringify(scopeParts(scope))} scope={scopeParts(scope)} onSaved={(path, shown) => { onChanged(); if (shown) navigate(catalogPageLink("secrets", path)); }} onCancel={() => { navigate(routeHref("/secrets")); }} />
     </div></section>
   </>;
 }

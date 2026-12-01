@@ -3015,6 +3015,68 @@ test("an apply that ends after the person left the editor does not take them bac
   await expect(page).toHaveURL(/#\/volumes$/);
 });
 
+test("an apply that fails after the person left the editor shows the failure", async ({ page }) => {
+  const refusal = 'blueprint parameter does not match its type: "PORT"';
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await mockDocuments(page, "blueprints", () => ({ json: {} }));
+  await page.route(url => url.pathname === "/api/catalog/blueprints/shared-name/apply", async route => {
+    await held;
+    await route.fulfill({ status: 422, json: { error: { code: "document_refused", message: refusal } } });
+  });
+  await page.goto(`${server.url}#/blueprints/prod/shared-name?edit=1`);
+  const editor = page.getByRole("textbox", { name: "Blueprint document (YAML)" });
+  await editor.fill((await editor.inputValue()).replace("worker", "runner"));
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Applying…" })).toBeDisabled();
+  await nav(page).getByRole("link", { name: "Volumes", exact: true }).click();
+  await expect(page.locator(".page-heading h1")).toHaveText("Volumes");
+  release();
+  const toast = toasts(page).filter({ hasText: refusal });
+  await expect(toast).toHaveClass(/error/);
+  await expect(toast).toContainText("Apply failed: prod / shared-name");
+  await expect(page).toHaveURL(/#\/volumes$/);
+});
+
+// Every form that reports a save with a toast reports a late failure with one (#1866). New volume and New
+// secret stand for the forms that share useFailureReport.
+for (const { kind, plural, title } of [
+  { kind: "volume", plural: "volumes", title: "Volume not created: prod / late" },
+  { kind: "secret", plural: "secrets", title: "Secret not saved: prod / late" },
+]) {
+  for (const fails of [true, false]) {
+    test(`a New ${kind} that ${fails ? "fails" : "succeeds"} after the person left shows a toast and does not take them back`, async ({ page }) => {
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      await mockCatalog(page);
+      await page.route(url => url.pathname === `/api/catalog/${plural}/late`, async route => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await held;
+        return route.fulfill(fails
+          ? { status: 503, json: { error: { code: "unavailable", message: "connection lost" } } }
+          : { json: { name: "late", scope: ["prod", "", "", ""], action: "created" } });
+      });
+      await page.goto(`${server.url}#/new-${kind}`);
+      const label = kind[0].toUpperCase() + kind.slice(1);
+      await page.getByLabel(`${label} scope realm`).selectOption("prod");
+      const form = page.getByRole("form", { name: `New ${kind}` });
+      await form.getByRole("textbox", { name: /^Name/ }).fill("late");
+      if (kind === "secret") await form.getByLabel(/^Value/).fill("material");
+      const sent = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === `/api/catalog/${plural}/late`);
+      await form.locator("button[type=submit]").click();
+      await sent;
+      await nav(page).getByRole("link", { name: "Blueprints", exact: true }).click();
+      await expect(page.locator(".page-heading h1")).toHaveText("Blueprints");
+      release();
+      const toast = toasts(page).filter({ hasText: fails ? "connection lost" : "created" });
+      await expect(toast).toHaveClass(fails ? /error/ : /success/);
+      if (fails) await expect(toast).toContainText(title);
+      await expect(page).toHaveURL(/#\/blueprints$/);
+    });
+  }
+}
+
 test("a Config no team owns has Edit document first and Delete last on its page, and Cancel writes nothing", async ({ page }) => {
   const state = await mockDocuments(page, "configs", (post, current) => {
     current.stored = post.body.document;

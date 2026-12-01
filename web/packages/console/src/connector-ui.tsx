@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { teamsLink, workspaceLink } from "./routes";
 import {
@@ -419,7 +419,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   scope: Scope;
   existing?: Identity;
   secrets?: unknown[];
-  onSaved: (ref: SecretRef, action: string) => void;
+  onSaved: (ref: SecretRef, shown: boolean) => void;
   onCancel?: () => void;
   offerDefault?: boolean;
   method?: string;
@@ -439,6 +439,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   const listId = useId();
   const types = secretTypesOf(connector);
   const title = connector.title || connector.name;
@@ -484,8 +485,8 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       if (stale) parts.push(stale);
       notify({ key: `identity:${connector.name}:${refKey(ref)}`, tone: stale ? "warning" : "success", message: parts.join(" ") });
       if (!existing) setForm({ ...emptyIdentityForm(connector), ...(secretType ? { type: secretType } : {}) });
-      onSaved(ref, result.action);
-    } catch (caught) { setError(toFailure(caught)); }
+      onSaved(ref, shown.current);
+    } catch (caught) { report(toFailure(caught), { key: `identity:${connector.name}:${where}:${form.name}`, title: `${title} identity not saved: ${form.name}` }, setError); }
     finally { setPending(false); }
   }
 
@@ -544,6 +545,7 @@ function SetDefault({ status, connector, scope, identities, secrets, onChanged, 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const title = connectorTitle(status);
   const target = scopeAt(scope, level);
   const ref = secretRef(choice);
@@ -554,7 +556,7 @@ function SetDefault({ status, connector, scope, identities, secrets, onChanged, 
       await sendJSON(connectorAPI(status.connector, "defaults"), { scope: target, ...(status.method ? { method: status.method } : {}), identity: ref });
       notify({ key: `connector-default:${status.connector}`, tone: "success", message: `${title} default set to ${ref.name} at ${levelLabel(level, scope)}.` });
       onChanged(); onClose();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `connector-default:${status.connector}`, title: `${title} default not set` }, setError); }
     finally { setPending(false); }
   }
   return <div className="connector-fix" role="group" aria-label={`Set default for ${title}`}>
@@ -581,6 +583,7 @@ function PickForConfig({ status, config, identities, logins = [], onChanged, onC
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const title = connectorTitle(status);
   const ref = secretRef(choice);
   async function save(identity: SecretRef | null) {
@@ -592,7 +595,7 @@ function PickForConfig({ status, config, identities, logins = [], onChanged, onC
       const warnings = responseWarnings(saved);
       notify({ key: `connector-pick:${status.connector}:${config.name}`, tone: warnings.length ? "warning" : "success", message: [identity ? `Config ${config.name} now uses ${identity.name} for ${title}.` : `Config ${config.name} uses the ${title} default again.`, ...warnings].join(" ") });
       onChanged(); onClose();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `connector-pick:${status.connector}:${config.name}`, title: `${title} identity not changed: ${config.name}` }, setError); }
     finally { setPending(false); }
   }
   return <div className="connector-fix" role="group" aria-label={`Pick ${title} identity for this Config`}>

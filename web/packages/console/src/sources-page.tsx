@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { RowAction, RowActions, useModalDialog } from "@kukeon/ui";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify, useShown } from "./notifications";
 import { sendJSON, toFailure } from "./connector-ui";
 import { GitIdentitySelect, RefFields } from "./team-plan";
 import { InitializePrompt } from "./initialize";
@@ -17,13 +17,6 @@ import { sourcesLink, teamsLink } from "./routes";
 // --force does, but the server keeps the git settings the form does not show.
 
 const emptySource: SourceForm = { name: "", url: "", refKind: "branch", ref: "", identity: "" };
-
-// useShown reports whether the component is still on screen when a request ends.
-function useShown() {
-  const shown = useRef(false);
-  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
-  return shown;
-}
 
 function SourceDialog({ title, name, confirm, enabled, danger = false, children, onCancel, onConfirm }: { title: string; name: string; confirm: string; enabled: boolean; danger?: boolean; children: ReactNode; onCancel: () => void; onConfirm: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -47,7 +40,7 @@ function DeleteSourceDialog({ source, onCancel, onDeleted }: { source: StoredSou
   const [acknowledged, setAcknowledged] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
-  const shown = useShown();
+  const { report } = useFailureReport();
   const { notify } = useNotify();
   const used = source.usedBy.length > 0;
   async function remove() {
@@ -58,10 +51,8 @@ function DeleteSourceDialog({ source, onCancel, onDeleted }: { source: StoredSou
       notify({ key, tone: "success", message: `Source ${source.name} deleted.` });
       onDeleted();
     } catch (caught) {
-      const failure = toFailure(caught);
       // A refusal that arrives after the dialog was closed is still reported.
-      if (shown.current) setError(failure);
-      else notify({ key, tone: "error", title: source.name, message: failure.message });
+      report(toFailure(caught), { key, title: source.name }, setError);
     } finally { setPending(false); }
   }
   return <SourceDialog title="Delete source" name={source.name} danger confirm={pending ? "Deleting…" : "Confirm Delete"} enabled={acknowledged && !used && !pending} onCancel={onCancel} onConfirm={() => void remove()}>
@@ -85,7 +76,7 @@ function SourceFormPanel({ existing, onSaved, onCancel }: { existing?: StoredSou
   const [error, setError] = useState<Failure>();
   // A create refused because the name is taken links to the stored Source.
   const [taken, setTaken] = useState("");
-  const shown = useShown();
+  const { shown, report } = useFailureReport();
   const title = existing ? "Edit source" : "New source";
   const set = (next: Partial<SourceForm>) => { setForm(old => ({ ...old, ...next })); setError(undefined); setTaken(""); };
   const errors = sourceErrors(form);
@@ -96,7 +87,7 @@ function SourceFormPanel({ existing, onSaved, onCancel }: { existing?: StoredSou
     } catch (caught) {
       const failure = toFailure(caught);
       if (!existing && needsForce(failure)) setTaken(form.name.trim());
-      setError(failure);
+      report(failure, { key: `source:${form.name.trim()}`, title: `Source not saved: ${form.name.trim()}` }, setError);
     } finally { setPending(false); }
   }
   function submit(event: FormEvent) {

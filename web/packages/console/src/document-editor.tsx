@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { sendJSON, toFailure } from "./connector-ui";
 import { ManifestDiffGrid, ManifestDiffToolbar, useManifestDiff } from "./manifest-diff-view";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { navigate } from "./router";
 
@@ -20,11 +20,13 @@ function DocumentReview({ stored, edited, actions }: { stored: string; edited: s
 // the stored document, Apply is offered only under the diff of the text as it now is; without one the document
 // is new and there is nothing to compare. onApply resolves to the page to open next, which a person who left in
 // the meantime is not taken to. It rejects with the server's failure, which is shown as it is, and the text is kept.
-export function DocumentEditor({ label, kind, text, stored, applyLabel = "Apply", disabled = false, onText, onApply, onCancel }: {
+// Once the person has left, the failure is an error toast under the key and title of toast.
+export function DocumentEditor({ label, kind, text, stored, toast, applyLabel = "Apply", disabled = false, onText, onApply, onCancel }: {
   label: string;
   kind: string;
   text: string;
   stored?: string;
+  toast: { key: string; title: string };
   applyLabel?: string;
   disabled?: boolean;
   onText: (text: string) => void;
@@ -36,13 +38,12 @@ export function DocumentEditor({ label, kind, text, stored, applyLabel = "Apply"
   const [reviewed, setReviewed] = useState<string>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
-  const shown = useRef(false);
-  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  const { shown, report } = useFailureReport();
 
   async function apply() {
     if (pending) return;
     setPending(true); setError(undefined);
-    try { const next = await onApply(text); if (shown.current) navigate(next); } catch (caught) { setError(toFailure(caught)); } finally { setPending(false); }
+    try { const next = await onApply(text); if (shown.current) navigate(next); } catch (caught) { report(toFailure(caught), toast, setError); } finally { setPending(false); }
   }
 
   const applyButton = (enabled: boolean) => <button type="button" className="primary-action" disabled={pending || disabled || !enabled} onClick={() => void apply()}>{pending ? "Applying…" : applyLabel}</button>;
@@ -74,9 +75,10 @@ export function StoredDocumentEdit({ kind, scope, documentAPI, applyAPI, page, d
   // Undefined until the first edit. A refresh then moves only the stored side of the diff, never the edit.
   const [edited, setEdited] = useState<string>();
   const { notify } = useNotify();
+  const key = `document:${applyAPI}`;
   async function apply(document: string) {
     const applied = await sendJSON<{ warnings?: string[] }>(applyAPI, { document });
-    notify({ key: `document:${applyAPI}`, tone: applied.warnings?.length ? "warning" : "success", title: scope.join(" / "), message: [`${kind} updated.`, ...applied.warnings ?? []].join(" ") });
+    notify({ key, tone: applied.warnings?.length ? "warning" : "success", title: scope.join(" / "), message: [`${kind} updated.`, ...applied.warnings ?? []].join(" ") });
     onChanged();
     return page;
   }
@@ -84,6 +86,6 @@ export function StoredDocumentEdit({ kind, scope, documentAPI, applyAPI, page, d
     <p className="description">Apply replaces the stored {kind}. {description}</p>
     {stored.loading && !stored.data && <p role="status">Loading the stored document…</p>}
     {stored.error && <ErrorNotice error={stored.error} kind={kind} />}
-    {stored.data && <DocumentEditor label={`${kind} document (YAML)`} kind={kind} text={edited ?? stored.data.document} stored={stored.data.document} onText={setEdited} onApply={apply} onCancel={() => { navigate(page); }} />}
+    {stored.data && <DocumentEditor label={`${kind} document (YAML)`} kind={kind} text={edited ?? stored.data.document} stored={stored.data.document} toast={{ key, title: `Apply failed: ${scope.join(" / ")}` }} onText={setEdited} onApply={apply} onCancel={() => { navigate(page); }} />}
   </div></section>;
 }

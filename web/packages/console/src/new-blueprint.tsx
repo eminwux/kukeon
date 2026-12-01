@@ -45,7 +45,7 @@ export function NewBlueprintPage({ inventory, onChanged }: { inventory: Inventor
         <ScopePicker label="Blueprint scope" inventory={inventory} levels={scopeLevels} value={scope} onChange={next => change({ scope: next })} />
       </ScopeGroup>
       {!filled && <p className="description" role="status">The document's metadata was edited. It decides the name and where the Blueprint is stored, not the fields above.</p>}
-      <DocumentEditor label="Blueprint document (YAML)" kind="Blueprint" text={text} applyLabel="Create blueprint" disabled={filled && (!current.name || !current.scope.length)} onText={setText} onApply={create} onCancel={() => { navigate(routeHref("/blueprints")); }} />
+      <DocumentEditor label="Blueprint document (YAML)" kind="Blueprint" text={text} toast={{ key: "document:new-blueprint", title: "Blueprint not created" }} applyLabel="Create blueprint" disabled={filled && (!current.name || !current.scope.length)} onText={setText} onApply={create} onCancel={() => { navigate(routeHref("/blueprints")); }} />
     </div></section>
   </>;
 }

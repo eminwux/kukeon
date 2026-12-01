@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ErrorNotice, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { RowAction, RowActions } from "@kukeon/ui";
 import { apiFetch } from "@kukeon/api-client";
 import { routeHref } from "./router";
@@ -32,6 +32,7 @@ export function RegistryCredentialsPanel({ realm, credentials, onSaved }: { real
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const serverInput = useRef<HTMLInputElement>(null);
   const usernameInput = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -86,7 +87,7 @@ export function RegistryCredentialsPanel({ realm, credentials, onSaved }: { real
       onSaved();
     } catch (caught) {
       const failure = caught as Partial<Failure>;
-      setError({ code: failure.code ?? "unavailable", message: failure.message ?? "Request failed. Try again." });
+      report({ code: failure.code ?? "unavailable", message: failure.message ?? "Request failed. Try again." }, { key: `registry-credential:${realm}`, title: `Credential not saved: ${serverLabel(target)}` }, setError);
     } finally {
       setPending(false);
     }
