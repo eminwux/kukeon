@@ -81,6 +81,14 @@ const (
 // Blueprint composed before the key existed still accepts the Secret.
 const IdentityTokenFrom = ReservedIdentityPrefix + "token-from"
 
+// IdentityAccount is a reserved identity key: the account a token was checked
+// against when it was stored (a GitHub login), so a list can say whose it is
+// without reading the token back.
+const IdentityAccount = ReservedIdentityPrefix + "account"
+
+// GitHubAPI is the GitHub REST API a token's account is looked up on.
+const GitHubAPI = "https://api.github.com"
+
 // ReservedIdentityPrefix starts the identity keys kukeon reserves for itself.
 const ReservedIdentityPrefix = "kukeon.io/"
 

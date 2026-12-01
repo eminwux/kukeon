@@ -32,7 +32,8 @@ export type Connector = {
   tokenForGit?: TokenForGit;
 };
 // A connector whose token can also be stored as a git identity (#1693).
-export type TokenForGit = { connector: string; hosts: string[]; username: string; name: string; tokenName: string };
+export type TokenForGit = { connector: string; hosts: string[]; username: string; name: string; tokenName: string; account: boolean };
+export type TokenAccount = { login: string; name: string; email: string; emailSource: "public" | "primary" | "noreply" };
 export type GitForm = { git: boolean; gitAuthorName: string; gitAuthorEmail: string; gitUsername: string };
 export type SecretTypeChoice = { type: string; label: string; description: string };
 export type ScopeChoice = { level: string; label: string; recommended: boolean };
@@ -46,7 +47,7 @@ export type ConnectorStatus = {
 };
 export type LoginSession = { realm: string; space: string; stack: string; cell: string; container: string };
 export type ConfigRef = { name: string; realm: string; space?: string; stack?: string };
-export type LoginIdentity = { connector: string; method: string; volume: SecretRef; exists: boolean; tagged: boolean; state: string; since: string; usedBy: ConfigRef[]; session?: LoginSession };
+export type LoginIdentity = { connector: string; method: string; volume: SecretRef; exists: boolean; tagged: boolean; state: string; since: string; usedBy: ConfigRef[]; session?: LoginSession; startError?: string };
 export type LoginResult = { identity: unknown; created: boolean; attached?: boolean };
 export type VolumeRef = { name: string; realm: string; space?: string; stack?: string };
 export type ConfigMetadata = { name: string; realm?: string; space?: string; stack?: string; labels?: Record<string, string> };
@@ -114,7 +115,7 @@ export function identityFields(connector: { fields?: ConnectorField[] } | undefi
 export function secretTypesOf(connector: { secretTypes?: string[] } | undefined): string[];
 export function storesNoValue(connector: { methods?: unknown[]; delivery?: string } | undefined, type: string | undefined): boolean;
 export function importsFromHost(connector: { methods?: unknown[]; delivery?: string } | undefined): boolean;
-export type ImportForm = { realm: string; hosts: string; name: string; key: string; passphraseFile: string; makeDefault: boolean };
+export type ImportForm = { realm: string; hosts: string; name: string; key: string; passphraseFile: string; makeDefault?: boolean };
 export type ImportResult = {
   home: string; name: string; realm: string; type: string; identity: Record<string, string>; keyPath?: string; allowedSignersPath?: string; notes?: string[];
   secrets: Array<{ name: string; realm: string; action: string }>;
@@ -124,7 +125,7 @@ export function importPayload(form: Partial<ImportForm> | undefined): Record<str
 export function emptyIdentityForm(connector: { secretTypes?: string[]; tokenForGit?: unknown } | undefined, existing?: { name?: string; type?: string; identity?: Record<string, string> }): IdentityForm;
 export function parseList(value: string | undefined): string[];
 export function identityErrors(connector: { fields?: ConnectorField[]; secretTypes?: string[]; methods?: unknown[]; delivery?: string } | undefined, form: IdentityForm): string[];
-export function identityPayload(connector: { fields?: ConnectorField[]; secretTypes?: string[]; methods?: unknown[]; delivery?: string; tokenForGit?: unknown } | undefined, scope: Partial<Scope>, form: IdentityForm, options?: { makeDefault?: boolean; method?: string; git?: Record<string, string> }): Record<string, unknown>;
+export function identityPayload(connector: { fields?: ConnectorField[]; secretTypes?: string[]; methods?: unknown[]; delivery?: string; tokenForGit?: unknown } | undefined, scope: Partial<Scope>, form: IdentityForm, options?: { makeDefault?: boolean; method?: string; git?: Record<string, string | boolean> }): Record<string, unknown>;
 export const reservedIdentityPrefix: string;
 export const identityTokenFrom: string;
 export function tokenForGit(connector: { tokenForGit?: unknown } | undefined): TokenForGit | undefined;
@@ -137,13 +138,16 @@ export function staleGitNotice(result: { staleGit?: Partial<SecretRef> } | undef
 export function emptyGitForm(on: boolean): GitForm;
 export function tokenGitPayload(form: Partial<GitForm> | undefined): Record<string, string>;
 export function tokenGitErrors(form: Partial<GitForm> | undefined): string[];
+export function fillAuthor<T extends Partial<GitForm>>(form: T, account: TokenAccount | undefined, touched?: { name?: boolean; email?: boolean }, force?: boolean): T;
+export function accountNote(account: TokenAccount | undefined): string;
 export function splitPerson(value: string | undefined): { name: string; email: string };
 export function joinPerson(name: string | undefined, email: string | undefined): string;
 export function personError(label: string, value: string | undefined): string | undefined;
 export function secretTypeChoices(connector: { secretTypes?: string[]; methods?: unknown[]; delivery?: string } | undefined): SecretTypeChoice[];
 export function scopeChoices(connector: { scopes?: string[] } | undefined, realm: string | undefined): ScopeChoice[];
 export function scopeAtLevel(scope: Partial<Scope> | undefined, level: string, spaces?: (realm: string) => string[], stacks?: (realm: string, space: string) => string[]): Scope | undefined;
-export function identityDefaultOn(defaults: unknown[] | undefined, connector: Connector | undefined, target: DefaultTarget | undefined): boolean;
+export type DefaultBox = { on: boolean; current?: SecretRef; makeDefault?: boolean };
+export function identityDefaults(input: { connector: Connector | undefined; target: DefaultTarget | undefined; git?: string; defaults: unknown[] | undefined; chosen?: { own?: boolean; git?: boolean }; rotating?: boolean }): { own?: DefaultBox; git?: DefaultBox; method?: string };
 export function clearMaterial(form: IdentityForm): IdentityForm;
 export function registryEntries(realm: unknown): RegistryEntry[];
 export const secretTypes: string[];

@@ -3,7 +3,7 @@ import { ErrorNotice, useResource, type Failure } from "./request";
 import { useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { catalogDeleteAPI } from "./catalog-url.mjs";
-import { IdentityForm, IdentitySelect, LoginButton, LoginStateBadge, ScopeGroup, ScopePicker, connectorAPI, connectorCatalogLink, defaultsLink, identitiesLink, identityPageLink, levelLabel, newIdentityLink, sendJSON, toFailure } from "./connector-ui";
+import { IdentityForm, IdentitySelect, LoginButton, LoginStateBadge, SecretStateBadge, ScopeGroup, ScopePicker, connectorAPI, connectorCatalogLink, defaultsLink, identitiesLink, identityPageLink, levelLabel, newIdentityLink, sendJSON, toFailure } from "./connector-ui";
 import { Disclosure } from "@kukeon/ui";
 import { connectorSetUp, notSetUpText } from "./onboarding.mjs";
 import {
@@ -12,7 +12,7 @@ import {
 } from "./connectors.mjs";
 import type { Connector, ConnectorDefault, ConnectorUsage, DefaultTarget, Identity, Scope, SecretRef } from "./connectors.mjs";
 import { BulkActions, SelectAllBox, SelectRowBox, countNoun, useSelection, type BulkAction, type BulkRow, type Selection } from "./bulk-ui";
-import { navigate, routeHref } from "./router";
+import { hereLink, navigate, routeHref } from "./router";
 import { defaultRole, defaultTeam, filterRows, findRow, identityRows, kindLogin, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, scopeLabel, searchRows, splitPinned, systemDefaults, unpinnedRows, unsetText, usedBySummary } from "./identities.mjs";
 import type { IdentityRow, SystemDefault } from "./identities.mjs";
 import { AssignmentsTab } from "./assignments-tab";
@@ -45,7 +45,7 @@ function IdentityCells({ row }: { row: IdentityRow }) {
     <td><a href={identitiesLink(row.connector)}>{row.title}</a></td>
     <td><code>{row.kind === kindLogin ? row.method : row.type}</code></td>
     <td className="scope-cell">{scopeLabel(row)}</td>
-    <td>{row.kind === kindLogin ? <LoginStateBadge state={row.status} /> : <span className="description">—</span>}</td>
+    <td>{row.kind === kindLogin ? <LoginStateBadge state={row.status} /> : row.secret ? <SecretStateBadge status={row.secret} /> : <span className="description">—</span>}</td>
     <td><UsedBy row={row} /></td>
   </>;
 }
@@ -60,7 +60,7 @@ function IdentityName({ row }: { row: IdentityRow }) {
 // RowActions is Log in / Log in again for a login identity. Rotate and Delete are on the identity's page.
 function RowActions({ row, onChanged }: { row: IdentityRow; onChanged: () => void }) {
   return <td className="connector-row-actions">
-    {row.kind === kindLogin && <LoginButton connector={row.connector} title={row.title} volume={row.ref} state={row.status} running={!!row.session} method={row.method || undefined} onStarted={onChanged} />}
+    {row.kind === kindLogin && <LoginButton connector={row.connector} title={row.title} volume={row.ref} state={row.status} running={!!row.session} method={row.method || undefined} returnTo={hereLink()} onStarted={onChanged} />}
   </td>;
 }
 

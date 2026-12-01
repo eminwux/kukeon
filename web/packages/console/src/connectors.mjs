@@ -240,6 +240,9 @@ export function statusIdentity(status) { return keepsLogin(status) ? secretRef(s
 export function loginIdentitiesFor(logins, connector) {
   return list(logins).filter(item => item?.connector === connector && secretRef(item.volume)).map(item => {
     const out = { connector, method: text(item.method), volume: secretRef(item.volume), exists: item.exists === true, tagged: item.tagged === true, state: text(item.login?.state), since: text(item.login?.since), usedBy: list(item.usedBy).filter(config => text(config?.name)) };
+    // Why the last login the web UI started for the identity failed to start.
+    const startError = text(item.startError);
+    if (startError) out.startError = startError;
     const session = item.session;
     if (text(session?.cell) && text(session.realm) && text(session.space) && text(session.stack)) out.session = { realm: session.realm, space: session.space, stack: session.stack, cell: session.cell, container: text(session.container) };
     return out;
@@ -352,7 +355,9 @@ export function importsFromHost(connector) { return !list(connector?.methods).le
 // and passphrase file are paths in the server account's home directory; no
 // material is ever part of it.
 export function importPayload(form) {
-  const body = { realm: trimmed(form?.realm) || defaultScopeName, makeDefault: form?.makeDefault === true };
+  // makeDefault is sent only when the user chose: unsent, the server makes the first git identity the default.
+  const body = { realm: trimmed(form?.realm) || defaultScopeName };
+  if (typeof form?.makeDefault === "boolean") body.makeDefault = form.makeDefault;
   const hosts = parseList(form?.hosts);
   if (hosts.length) body.hosts = hosts;
   for (const key of ["name", "key", "passphraseFile"]) if (trimmed(form?.[key])) body[key] = trimmed(form[key]);
@@ -380,7 +385,7 @@ export const identityTokenFrom = `${reservedIdentityPrefix}token-from`;
 export function tokenForGit(connector) {
   const offer = connector?.tokenForGit;
   if (!offer || typeof offer !== "object") return undefined;
-  return { connector: text(offer.connector), hosts: list(offer.hosts).filter(host => typeof host === "string"), username: text(offer.username), name: text(offer.name), tokenName: text(offer.tokenName) };
+  return { connector: text(offer.connector), hosts: list(offer.hosts).filter(host => typeof host === "string"), username: text(offer.username), name: text(offer.name), tokenName: text(offer.tokenName), account: offer.account === true };
 }
 // tokenConnectors are the connectors whose token can serve git: the git
 // connector's New identity page offers them as "Use a GitHub token".
@@ -429,6 +434,25 @@ export function tokenGitPayload(form) {
   if (trimmed(form?.gitUsername)) git.username = trimmed(form.gitUsername);
   return git;
 }
+// fillAuthor fills the commit author of a git form from the account a token
+// belongs to (POST /api/connectors/{name}/account). A field the user typed in
+// (touched) keeps its value unless force (Fill again from GitHub) is set; an
+// empty one is always filled.
+export function fillAuthor(form, account, touched = {}, force = false) {
+  if (!account) return form;
+  const keep = (field, value) => !force && touched[field] && trimmed(value);
+  return {
+    ...form,
+    gitAuthorName: keep("name", form?.gitAuthorName) ? form.gitAuthorName : text(account.name) || text(account.login),
+    gitAuthorEmail: keep("email", form?.gitAuthorEmail) ? form.gitAuthorEmail : text(account.email),
+  };
+}
+// accountNote says where a filled-in commit author came from.
+export function accountNote(account) {
+  if (!account?.login) return "";
+  const source = account.emailSource === "public" ? "its public email" : account.emailSource === "primary" ? "its primary email" : "GitHub's no-reply address";
+  return `From GitHub account @${account.login}, with ${source}.`;
+}
 export function tokenGitErrors(form) {
   const problem = form?.git ? personError("Commit author", joinPerson(form.gitAuthorName, form.gitAuthorEmail)) : undefined;
   return problem ? [problem] : [];
@@ -472,11 +496,30 @@ export function scopeAtLevel(scope, level, spaces, stacks) {
   const stack = pick(stacks?.(realm, space), trimmed(scope?.stack));
   return stack ? { realm, space, stack } : undefined;
 }
-// identityDefaultOn is the initial state of "Make this the default": on when
-// no default resolves for the target at the scope.
-export function identityDefaultOn(defaults, connector, target) {
-  if (!target) return false;
-  return !defaultRow(defaults, { connector: connector?.name, component: target.component, method: target.method })?.effective;
+// identityDefaults are the "Make this the default" boxes of the identity form,
+// one per default a save can set: own is the connector's, at target, and git
+// the one of the git connector (named by git) its token is also stored for.
+// Each is { on, current, makeDefault }: whether it shows ticked, the default
+// that resolves now, and what the request says. A box starts ticked — also
+// while the scope's defaults load — unless a default already resolves, until
+// the user sets it (chosen). An untouched box sends true when it shows ticked
+// over loaded defaults, and nothing otherwise: the server then sets the default
+// only where none resolves, so a box ticked before the defaults loaded never
+// replaces one. method is the one the connector's default is of. A rotation
+// names it only when it asks something of that default: unasked, the server
+// leaves the defaults of a connector with several methods alone.
+export function identityDefaults({ connector, target, git, defaults, chosen = {}, rotating = false } = {}) {
+  if (!target) return {};
+  const box = (name, place, set) => {
+    const current = defaults ? secretRef(defaultRow(defaults, { connector: name, component: place.component, method: place.method })?.effective) : undefined;
+    const on = set ?? !current;
+    return { on, current, makeDefault: set ?? (defaults && on ? true : undefined) };
+  };
+  const own = box(connector?.name, target, chosen.own);
+  return {
+    own, ...(git ? { git: box(git, { component: git, method: "" }, chosen.git) } : {}),
+    ...(rotating && own.makeDefault === undefined ? {} : { method: target.method }),
+  };
 }
 // parseList reads a comma-separated list field.
 export function parseList(value) { return text(value).split(",").map(item => item.trim()).filter(Boolean); }
@@ -527,7 +570,8 @@ export function identityErrors(connector, form) {
 // identityPayload builds the body of POST /api/connectors/{name}/identities.
 // Material is only ever placed here — never in a URL, a log or the page.
 // options.makeDefault and options.method make it the connector's default at
-// its scope; options.git (#1693) also stores the token for git. A reserved
+// its scope; options.git (#1693) also stores the token for git, and
+// options.git.makeDefault is that git identity's own choice. A reserved
 // identity key the identity already carries is kept.
 export function identityPayload(connector, scope, form, options = {}) {
   const type = secretTypesOf(connector).includes(form?.type) ? form.type : secretTypesOf(connector)[0];
@@ -545,10 +589,10 @@ export function identityPayload(connector, scope, form, options = {}) {
     for (const key of ["passphrase", "publicKey", "certificate", "knownHosts"]) if (text(form[key])) body[key] = text(form[key]);
   } else if (!storesNoValue(connector, type)) body.value = text(form?.value);
   if (options.git && tokenForGit(connector) && type === secretOpaque) body.git = options.git;
-  if (options.makeDefault) {
-    body.makeDefault = true;
-    if (trimmed(options.method)) body.method = trimmed(options.method);
-  }
+  // makeDefault is sent only when the user chose; unsent, the server makes the identity the default
+  // only where none resolves yet. The method is the one a default would be of.
+  if (typeof options.makeDefault === "boolean") body.makeDefault = options.makeDefault;
+  if (options.makeDefault !== false && trimmed(options.method)) body.method = trimmed(options.method);
   return body;
 }
 // clearMaterial blanks every write-only input of a form once it was sent.

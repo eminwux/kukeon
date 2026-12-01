@@ -340,6 +340,9 @@ const codeUnavailable = "unavailable"
 
 func apiErrorStatus(err error) (int, string) {
 	status, code := http.StatusServiceUnavailable, codeUnavailable
+	if accountStatus, accountCode, ok := accountErrorStatus(err); ok {
+		return accountStatus, accountCode
+	}
 	if connectorStatus, connectorCode, ok := connectorErrorStatus(err); ok {
 		return connectorStatus, connectorCode
 	}

@@ -1,5 +1,5 @@
-import { agentTemplateAnnotation, configLabel } from "./cells.mjs";
-import { identitiesFor, importsFromHost, loginEmpty, loginIdentitiesFor, loginLoggedIn, tokenForGit } from "./connectors.mjs";
+import { agentTemplateAnnotation, configLabel, isActiveCell } from "./cells.mjs";
+import { identitiesFor, importsFromHost, loginEmpty, loginIdentitiesFor, loginLoggedIn, sameRef, tokenForGit } from "./connectors.mjs";
 import { configForCell } from "./relationships.mjs";
 import { systemTeam } from "./teams.mjs";
 
@@ -79,6 +79,17 @@ export function harnessLoggedIn(connector, secrets, logins) {
   return loginIdentitiesFor(logins, name).some(login => login.state === loginLoggedIn) || identitiesFor(secrets, name).length > 0;
 }
 
+// harnessState is what one harness is set up with, for its row of the Log in
+// step: "logged-in" when the login identity its agent template uses (login),
+// or another of its login identities, holds a login; "token" when a token is
+// stored for it; "none" otherwise.
+export function harnessState(connector, secrets, logins, login) {
+  const name = text(connector?.name);
+  if (!name) return "none";
+  if (login?.state === loginLoggedIn || loginIdentitiesFor(logins, name).some(item => item.state === loginLoggedIn)) return "logged-in";
+  return identitiesFor(secrets, name).length > 0 ? "token" : "none";
+}
+
 // configLogin is the login identity a Config logs in through for a connector:
 // the one whose usedBy names the Config. Undefined when the Config uses a
 // token method, or is not stored.
@@ -150,4 +161,34 @@ export function progress(items) {
 // stepState words a step for its badge: Done, or what it asks.
 export function stepState(item) {
   return item?.done ? "Done" : item?.kind === kindRecommended ? "Recommended" : item?.kind === kindOptional ? "Optional" : "To do";
+}
+
+// firstRun reports a host still being set up: Initialize or the harness login
+// is not done. The Workbench then shows the Get started card alone, without
+// the sidebar or majordomo, until both are.
+export function firstRun(items) {
+  const done = id => list(items).some(item => item.id === id && item.done);
+  return !done(stepInitialize) || !done(stepLogin);
+}
+
+// nextStep is the id of the step to do next: the first one not done that is
+// required or recommended, in list order; empty when none is open.
+export function nextStep(items) {
+  return list(items).find(item => !item.done && (item.kind === kindRequired || item.kind === kindRecommended))?.id ?? "";
+}
+
+// loginSessionEnded reports that the identity cell of a login the user
+// watches has ended: it was seen (listed, or attached) and now is gone or no
+// longer active. A cell not seen yet is still being created, never ended.
+export function loginSessionEnded({ seen, found, state } = {}) {
+  return !!seen && (!found || !isActiveCell(state));
+}
+
+// loginOutcome reads what a login session left on its identity: "failed"
+// with the reason when its cell failed to start, "logged-in" when the
+// identity now holds a login, "empty" otherwise (the user quit the login).
+export function loginOutcome(logins, connector, volume) {
+  const identity = loginIdentitiesFor(logins, connector).find(item => sameRef(item.volume, volume));
+  if (identity?.startError) return { kind: "failed", message: identity.startError };
+  return { kind: identity?.state === loginLoggedIn ? "logged-in" : "empty", message: "" };
 }

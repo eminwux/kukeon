@@ -92,6 +92,9 @@ type tokenForGitView struct {
 	Name      string   `json:"name"`
 	// TokenName is the github identity's default name.
 	TokenName string `json:"tokenName"`
+	// Account reports that POST /api/connectors/{connector}/account reads
+	// the account a token belongs to, which fills the commit author.
+	Account bool `json:"account"`
 }
 
 // connectorMethodView is one way a connector reaches a cell.
@@ -133,7 +136,7 @@ func viewConnector(conn *connector.Connector) connectorView {
 		view.TokenForGit = &tokenForGitView{
 			Connector: intconnector.GitIdentityTag,
 			Hosts:     []string{intconnector.GitHubTokenHost}, Username: intconnector.GitHubTokenUsername,
-			Name: githubtoken.DefaultGitName, TokenName: githubtoken.DefaultName,
+			Name: githubtoken.DefaultGitName, TokenName: githubtoken.DefaultName, Account: true,
 		}
 	}
 	if len(conn.Spec.Methods) == 0 {
@@ -194,10 +197,17 @@ func decodeJSONBody(r *http.Request, limit int64, out any) error {
 // connectorAPI serves the connectors routes over one catalog.
 type connectorAPI struct {
 	catalog *connector.Catalog
+	// github is where a token's account is looked up: GitHubAPI and the
+	// default client, unless a test points it elsewhere.
+	github githubAPI
+	// dial and starts serve the login sessions started in the background
+	// (startLogin): they outlive the request and its client.
+	dial   Dial
+	starts *loginStarts
 }
 
 func registerConnectorRoutes(mux *http.ServeMux, dial Dial, catalog *connector.Catalog) {
-	api := connectorAPI{catalog: catalog}
+	api := connectorAPI{catalog: catalog, dial: dial, starts: newLoginStarts(), github: defaultGitHubAPI}
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, api.list())
 	})
@@ -207,6 +217,7 @@ func registerConnectorRoutes(mux *http.ServeMux, dial Dial, catalog *connector.C
 	mux.HandleFunc("POST /api/connectors/{connector}/identities", resourceRoute(dial, api.createIdentity))
 	mux.HandleFunc(gitImportPath, resourceRoute(dial, api.importGit))
 	mux.HandleFunc("POST /api/configs/connector", resourceRoute(dial, api.pickForConfig))
+	mux.HandleFunc("POST /api/connectors/{connector}/account", api.accountHandler)
 	registerLoginIdentityRoutes(mux, dial, api)
 }
 
@@ -395,15 +406,29 @@ type identityRequest struct {
 	Certificate string `json:"certificate,omitempty"`
 	KnownHosts  string `json:"knownHosts,omitempty"`
 
-	// MakeDefault also makes the stored identity the connector's default at
-	// the identity's scope; Method names the method it is the default of, for
-	// a connector with several.
-	MakeDefault bool   `json:"makeDefault,omitempty"`
+	// MakeDefault makes the stored identity the connector's default at the
+	// identity's scope (true) or leaves the defaults alone (false). Absent,
+	// the identity becomes the default only where none resolves yet: the
+	// first identity of a connector is its default unless the user says no.
+	// Method names the method it is the default of, for a connector with
+	// several.
+	MakeDefault *bool  `json:"makeDefault,omitempty"`
 	Method      string `json:"method,omitempty"`
 	// Git, on a connector that offers it (tokenForGit), also stores the token
 	// as a git identity limited to its hosts (issue #1693). The token is the
 	// request's value: it is sent once, and both Secrets are built from it.
-	Git *githubtoken.Git `json:"git,omitempty"`
+	Git *tokenGitRequest `json:"git,omitempty"`
+}
+
+// tokenGitRequest is the git identity stored from a token, and its own
+// default choice.
+type tokenGitRequest struct {
+	githubtoken.Git
+
+	// MakeDefault is the request's makeDefault for the git identity, read the
+	// same three ways. The two are independent: each identity is the default
+	// of its own connector, and either may have one already.
+	MakeDefault *bool `json:"makeDefault,omitempty"`
 }
 
 // material lists the request's secret material, for masking errors.
@@ -467,12 +492,28 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 	if err != nil {
 		return nil, redactCreationError(err, input.material())
 	}
+	if conn.Metadata.Name == intconnector.GitHubIdentityTag {
+		if account := a.tokenAccount(ctx, input.Value); account != "" {
+			if doc.Spec.Identity == nil {
+				doc.Spec.Identity = map[string]string{}
+			}
+			doc.Spec.Identity[intconnector.IdentityAccount] = account
+		}
+	}
 	var defaultTarget scopedefaults.Target
-	if input.MakeDefault {
+	makeDefault := input.MakeDefault != nil && *input.MakeDefault
+	switch {
+	case makeDefault:
 		// The default is checked before anything is stored: a connector or a
 		// method that takes no default fails the request whole.
 		if defaultTarget, err = scopedefaults.FindTarget(a.catalog, conn, input.Method); err != nil {
 			return nil, err
+		}
+	case input.MakeDefault == nil:
+		// Unasked, a connector that takes no default, or a scope that already
+		// has one, is left alone.
+		if target, findErr := scopedefaults.FindTarget(a.catalog, conn, input.Method); findErr == nil {
+			defaultTarget, makeDefault = target, !a.defaultResolves(ctx, c, conn, doc, input.Method)
 		}
 	}
 	created, err := c.CreateSecret(ctx, doc)
@@ -490,7 +531,7 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 	}
 	result := storedResult(stored)
 	result.StaleGit = staleGit(ctx, c, conn, doc, stored.Scope)
-	if !input.MakeDefault {
+	if !makeDefault {
 		return result, nil
 	}
 	ref := githubtoken.Ref(doc)
@@ -509,6 +550,37 @@ func (a connectorAPI) createIdentity(ctx context.Context, c kukeonv1.Client, r *
 		Identity: set.Identity, Previous: set.Previous, Action: set.Action,
 	}}
 	return result, nil
+}
+
+// defaultResolves reports whether a default already resolves for the
+// connector method at the scope of doc. A failed lookup counts as one: an
+// identity is never made the default on a guess.
+func (a connectorAPI) defaultResolves(
+	ctx context.Context, c kukeonv1.Client, conn *connector.Connector, doc v1beta1.SecretDoc, method string,
+) bool {
+	scope := scopedefaults.Scope{Realm: doc.Metadata.Realm, Space: doc.Metadata.Space, Stack: doc.Metadata.Stack}
+	resolves, err := scopedefaults.Resolves(ctx, c, a.catalog, conn, scope, method)
+	return err != nil || resolves
+}
+
+// defaultPick is which identities stored from a token become their
+// connector's default. Each follows its own makeDefault — the request's for
+// the token, git.makeDefault for the git identity: true, false, or — unasked
+// — only where no default of its connector resolves at its scope yet.
+func (a connectorAPI) defaultPick(
+	ctx context.Context, c kukeonv1.Client, input identityRequest,
+) func(v1beta1.SecretDoc) bool {
+	return func(doc v1beta1.SecretDoc) bool {
+		makeDefault := input.MakeDefault
+		if doc.Spec.Connector == intconnector.GitIdentityTag {
+			makeDefault = input.Git.MakeDefault
+		}
+		if makeDefault != nil {
+			return *makeDefault
+		}
+		conn, ok := a.catalog.Find(doc.Spec.Connector)
+		return ok && !a.defaultResolves(ctx, c, conn, doc, "")
+	}
 }
 
 // staleGit names the git identity linked to a github identity stored without
@@ -561,12 +633,13 @@ func (a connectorAPI) createTokenForGit(
 		return nil, err
 	}
 	plan, err := githubtoken.Build(a.catalog, githubtoken.Options{
-		Scope: scope, Name: input.Name, Token: input.Value, Git: input.Git,
+		Scope: scope, Name: input.Name, Token: input.Value, Git: &input.Git.Git,
+		Account: a.tokenAccount(ctx, input.Value),
 	}, existing)
 	if err != nil {
 		return nil, tokenError(err)
 	}
-	stored, err := githubtoken.Store(ctx, c, a.catalog, plan, input.MakeDefault)
+	stored, err := githubtoken.Store(ctx, c, a.catalog, plan, a.defaultPick(ctx, c, input))
 	if err != nil {
 		return nil, err
 	}

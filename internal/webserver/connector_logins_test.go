@@ -19,11 +19,15 @@ package webserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -35,12 +39,45 @@ import (
 type loginClient struct {
 	connectorClient
 
+	// mu guards the maps: the web server starts a login cell in the
+	// background, while the test reads them.
+	mu      sync.Mutex
 	volumes map[string]v1beta1.VolumeDoc // "realm/space/stack/name"
 	cells   map[string]v1beta1.CellDoc   // "realm/space/stack/name"
 	started []v1beta1.CellDoc
 	// startErr, when set, is the error a create returns after storing the
 	// cell, as a start whose container exits at once does.
 	startErr func(cell string) error
+	// hold, when set, keeps a create from answering until it is closed —
+	// after storing the cell, as a start pulling its image does.
+	hold chan struct{}
+}
+
+// startedCells returns the cells the client was asked to create so far.
+func (c *loginClient) startedCells() []v1beta1.CellDoc {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]v1beta1.CellDoc{}, c.started...)
+}
+
+// cellCount returns how many cells the client holds.
+func (c *loginClient) cellCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.cells)
+}
+
+// waitFor polls cond until it holds: a login cell starts after the request
+// that started it answered.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func volumeDocKey(md v1beta1.VolumeMetadata) string {
@@ -52,6 +89,8 @@ func cellDocKey(doc v1beta1.CellDoc) string {
 }
 
 func (c *loginClient) ListVolumes(context.Context, string, string, string) ([]v1beta1.VolumeDoc, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	out := make([]v1beta1.VolumeDoc, 0, len(c.volumes))
 	for _, volume := range c.volumes {
 		out = append(out, volume)
@@ -60,11 +99,15 @@ func (c *loginClient) ListVolumes(context.Context, string, string, string) ([]v1
 }
 
 func (c *loginClient) GetVolume(_ context.Context, doc v1beta1.VolumeDoc) (kukeonv1.GetVolumeResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	volume, ok := c.volumes[volumeDocKey(doc.Metadata)]
 	return kukeonv1.GetVolumeResult{Volume: volume, MetadataExists: ok}, nil
 }
 
 func (c *loginClient) CreateVolume(_ context.Context, doc v1beta1.VolumeDoc) (kukeonv1.CreateVolumeResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.volumes == nil {
 		c.volumes = map[string]v1beta1.VolumeDoc{}
 	}
@@ -80,6 +123,8 @@ func (c *loginClient) ListRealms(context.Context) ([]v1beta1.RealmDoc, error) {
 }
 
 func (c *loginClient) GetCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.GetCellResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	cell, ok := c.cells[cellDocKey(doc)]
 	if !ok {
 		return kukeonv1.GetCellResult{}, errdefs.ErrCellNotFound
@@ -88,11 +133,17 @@ func (c *loginClient) GetCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.
 }
 
 func (c *loginClient) CreateCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.CreateCellResult, error) {
+	c.mu.Lock()
 	if c.cells == nil {
 		c.cells = map[string]v1beta1.CellDoc{}
 	}
 	c.cells[cellDocKey(doc)] = doc
 	c.started = append(c.started, doc)
+	hold := c.hold
+	c.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	if c.startErr != nil {
 		return kukeonv1.CreateCellResult{}, c.startErr(doc.Metadata.Name)
 	}
@@ -100,6 +151,8 @@ func (c *loginClient) CreateCell(_ context.Context, doc v1beta1.CellDoc) (kukeon
 }
 
 func (c *loginClient) DeleteCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.DeleteCellResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	delete(c.cells, cellDocKey(doc))
 	return kukeonv1.DeleteCellResult{}, nil
 }
@@ -291,10 +344,11 @@ func TestLoginIdentityCreateAndLogin(t *testing.T) {
 		t.Fatalf("login status=%d body=%s", w.Code, w.Body)
 	}
 	first := decodeBody[loginResult](t, w)
-	if first.Created || first.Attached || first.Identity.Session == nil || len(c.started) != 1 {
-		t.Fatalf("login = %+v, started = %d; want one new session on the existing volume", first, len(c.started))
+	waitFor(t, "the identity cell to start", func() bool { return len(c.startedCells()) == 1 })
+	if first.Created || first.Attached || first.Identity.Session == nil {
+		t.Fatalf("login = %+v; want one new session on the existing volume", first)
 	}
-	cell := c.started[0]
+	cell := c.startedCells()[0]
 	session := first.Identity.Session
 	if session.Cell != cell.Metadata.Name || session.Realm != "dev" || session.Container == "" {
 		t.Errorf("session = %+v, want the coordinates of cell %q", session, cell.Metadata.Name)
@@ -309,13 +363,13 @@ func TestLoginIdentityCreateAndLogin(t *testing.T) {
 
 	w = connectorRequest(t, handler, http.MethodPost, "/api/connectors/"+name+"/login", body)
 	second := decodeBody[loginResult](t, w)
-	if w.Code != http.StatusOK || !second.Attached || len(c.started) != 1 ||
+	if w.Code != http.StatusOK || !second.Attached || len(c.startedCells()) != 1 ||
 		second.Identity.Session == nil || second.Identity.Session.Cell != session.Cell {
 		t.Fatalf(
 			"second login = %+v (status %d), started = %d; want the running session",
 			second,
 			w.Code,
-			len(c.started),
+			len(c.startedCells()),
 		)
 	}
 
@@ -327,9 +381,10 @@ func TestLoginIdentityCreateAndLogin(t *testing.T) {
 }
 
 // TestLoginIdentityImmediateExit: a login whose identity cell's container
-// exits within the startup grace window answers with the container's last
-// output, and no `kuke log` pointer at the cell the failed start removed
-// (issue #1825).
+// exits within the startup grace window still answers with the session — the
+// start runs after the answer — and the identity list then reports the
+// container's last output, with no `kuke log` pointer at the cell the failed
+// start removed (issue #1825). A new login clears the reported failure.
 func TestLoginIdentityImmediateExit(t *testing.T) {
 	const exitLine = "error: this CPU is missing SSE4.2 support, which Bun requires."
 	name := loginConnectorName(t)
@@ -343,29 +398,147 @@ func TestLoginIdentityImmediateExit(t *testing.T) {
 		})
 	}
 	handler := loginHandler(t, c)
+	body := `{"name":"personal","scope":{"realm":"dev"}}`
 
-	w := connectorRequest(t, handler, http.MethodPost, "/api/connectors/"+name+"/login",
-		`{"name":"personal","scope":{"realm":"dev"}}`)
-	if w.Code == http.StatusOK {
-		t.Fatalf("login status=%d body=%s, want an error", w.Code, w.Body)
+	w := connectorRequest(t, handler, http.MethodPost, "/api/connectors/"+name+"/login", body)
+	if w.Code != http.StatusOK || decodeBody[loginResult](t, w).Identity.Session == nil {
+		t.Fatalf("login status=%d body=%s, want the session", w.Code, w.Body)
 	}
-	var got struct {
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
+	var failure string
+	waitFor(t, "the start failure", func() bool {
+		listed := decodeBody[[]loginIdentityView](t,
+			connectorRequest(t, handler, http.MethodGet, "/api/connectors/logins", ""))
+		if len(listed) == 1 {
+			failure = listed[0].StartError
+		}
+		return failure != ""
+	})
+	if !strings.HasSuffix(failure, "; last output:\n  "+exitLine) {
+		t.Errorf("start error %q does not end with the container's output", failure)
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode %s: %v", w.Body, err)
+	if strings.Contains(failure, "kuke log") {
+		t.Errorf("start error %q points at kuke log for the removed cell", failure)
 	}
-	if !strings.HasSuffix(got.Error.Message, "; last output:\n  "+exitLine) {
-		t.Errorf("message %q does not end with the container's output", got.Error.Message)
+	if n := c.cellCount(); n != 0 {
+		t.Errorf("%d cells left, want the failed identity cell removed", n)
 	}
-	if strings.Contains(got.Error.Message, "kuke log") {
-		t.Errorf("message %q points at kuke log for the removed cell", got.Error.Message)
+
+	c.mu.Lock()
+	c.startErr, c.hold = nil, make(chan struct{})
+	c.mu.Unlock()
+	connectorRequest(t, handler, http.MethodPost, "/api/connectors/"+name+"/login", body)
+	listed := decodeBody[[]loginIdentityView](t,
+		connectorRequest(t, handler, http.MethodGet, "/api/connectors/logins", ""))
+	close(c.hold)
+	if len(listed) != 1 || listed[0].StartError != "" {
+		t.Errorf("list after a new login = %+v, want no start error", listed)
 	}
-	if len(c.cells) != 0 {
-		t.Errorf("cells = %+v, want the failed identity cell removed", c.cells)
+}
+
+// TestLoginJoinClearsStartError: a login that joins a session started
+// elsewhere — here by another server, as by the CLI — drops the failure of an
+// earlier start: the session it joined did start.
+func TestLoginJoinClearsStartError(t *testing.T) {
+	name := loginConnectorName(t)
+	c := &loginClient{connectorClient: *devScopes()}
+	c.startErr = func(string) error { return errors.New("image pull failed") }
+	handler := loginHandler(t, c)
+	login := func(h http.Handler) loginResult {
+		t.Helper()
+		w := connectorRequest(t, h, http.MethodPost, "/api/connectors/"+name+"/login",
+			`{"name":"personal","scope":{"realm":"dev"}}`)
+		if w.Code != http.StatusOK {
+			t.Fatalf("login status=%d body=%s", w.Code, w.Body)
+		}
+		return decodeBody[loginResult](t, w)
 	}
+	startError := func() string {
+		t.Helper()
+		listed := decodeBody[[]loginIdentityView](t,
+			connectorRequest(t, handler, http.MethodGet, "/api/connectors/logins", ""))
+		if len(listed) != 1 {
+			t.Fatalf("list = %+v, want the identity", listed)
+		}
+		return listed[0].StartError
+	}
+
+	login(handler)
+	waitFor(t, "the start failure", func() bool { return startError() != "" })
+
+	c.mu.Lock()
+	c.startErr = nil
+	c.mu.Unlock()
+	if other := login(loginHandler(t, c)); other.Attached {
+		t.Fatalf("login elsewhere = %+v, want a new session", other)
+	}
+	waitFor(t, "the session started elsewhere", func() bool { return c.cellCount() == 1 })
+	if startError() == "" {
+		t.Fatal("the failure is gone before the join, so the join is not what clears it")
+	}
+	if joined := login(handler); !joined.Attached {
+		t.Fatalf("login = %+v, want the running session joined", joined)
+	}
+	if got := startError(); got != "" {
+		t.Errorf("start error after the join = %q, want none", got)
+	}
+}
+
+// TestLoginStartsJoinedKeepsOtherEntries: a join drops only a failure from
+// before it. A start still running keeps its entry, so its failure is still
+// reported, and so does a failure recorded while the join was under way.
+func TestLoginStartsJoinedKeepsOtherEntries(t *testing.T) {
+	ref := v1beta1.VolumeRef{Name: "personal", Realm: "dev"}
+	key := loginidentity.IdentityKey(ref)
+	asked := time.Now()
+	for name, tc := range map[string]struct {
+		start loginStart
+		kept  bool
+	}{
+		"an earlier failure":        {loginStart{nonce: "a", err: "failed", at: asked.Add(-time.Minute)}, false},
+		"a start still running":     {loginStart{nonce: "a", at: asked.Add(-time.Minute)}, true},
+		"a failure during the join": {loginStart{nonce: "a", err: "failed", at: asked.Add(time.Millisecond)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			starts := newLoginStarts()
+			starts.last[key] = tc.start
+			starts.joined(ref, asked)
+			if _, kept := starts.last[key]; kept != tc.kept {
+				t.Errorf("entry kept = %v, want %v", kept, tc.kept)
+			}
+		})
+	}
+}
+
+// TestLoginAnswersBeforeTheCellStarts: the login answers with the session
+// while the identity cell is still starting (an image pull), so the browser
+// can open the cell's starting screen at once.
+func TestLoginAnswersBeforeTheCellStarts(t *testing.T) {
+	name := loginConnectorName(t)
+	c := &loginClient{connectorClient: *devScopes(), hold: make(chan struct{})}
+	defer close(c.hold)
+	handler := loginHandler(t, c)
+
+	done := make(chan *loginResult, 1)
+	go func() {
+		w := connectorRequest(t, handler, http.MethodPost, "/api/connectors/"+name+"/login",
+			`{"name":"personal","scope":{"realm":"dev"}}`)
+		if w.Code != http.StatusOK {
+			t.Errorf("login status=%d body=%s", w.Code, w.Body)
+			done <- nil
+			return
+		}
+		result := decodeBody[loginResult](t, w)
+		done <- &result
+	}()
+	select {
+	case result := <-done:
+		if result == nil || result.Identity.Session == nil || result.Identity.Session.Cell == "" {
+			t.Fatalf("login = %+v, want the session's coordinates", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the login waited for the identity cell to start")
+	}
+	waitFor(t, "the identity cell to be created", func() bool { return len(c.startedCells()) == 1 })
 }
 
 // TestLoginIdentityRejections: a connector without a login method, an unknown
@@ -398,8 +571,8 @@ func TestLoginIdentityRejections(t *testing.T) {
 					t.Errorf("%s: body %s does not mention %q", action, w.Body, tc.want)
 				}
 			}
-			if len(c.started) != 0 {
-				t.Errorf("a cell was started: %+v", c.started)
+			if started := c.startedCells(); len(started) != 0 {
+				t.Errorf("a cell was started: %+v", started)
 			}
 		})
 	}

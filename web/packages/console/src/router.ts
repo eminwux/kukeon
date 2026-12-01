@@ -38,6 +38,11 @@ export function routeHref(path: string): string {
   return current.href(path);
 }
 
+// hereLink is the href of the page on screen, for a flow that comes back to it.
+export function hereLink(): string {
+  return routeHref(currentRoutePath());
+}
+
 export function navigate(href: string) {
   current.navigate(href);
 }

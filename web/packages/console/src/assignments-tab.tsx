@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useNotify } from "./notifications";
 import { apiFetch } from "@kukeon/api-client";
@@ -7,25 +7,45 @@ import { PlanView } from "./team-plan";
 import { editBody } from "./team-form.mjs";
 import { defaultsAPI, teamsAPI } from "./teams.mjs";
 import { teamsLink } from "./routes";
-import type { Sources, TeamForm, TeamOutcome, TeamSummary, TeamView } from "./teams.mjs";
-import { harnessStates, loginLoggedIn, loginMethods, sharedLoginNote } from "./connectors.mjs";
+import { currentRoutePath, hereLink, navigate, routeHref } from "./router";
+import type { FormConnector, Sources, TeamForm, TeamOutcome, TeamSummary, TeamView } from "./teams.mjs";
+import { harnessStates, loginLoggedIn, sharedLoginNote } from "./connectors.mjs";
 import type { Connector } from "./connectors.mjs";
 import {
-  affectedRoles, cellState, cellText, choiceOf, defaultsBody, foldedRoles, gridRows, harnessConnectors, inheritingTeams, keepRows, keepsLoginMethod, loginSummary,
-  nextDefaults, ownLoginNames, ownVolumeName, pickIdentity, pickInherit, pickMethod, pickOf, pickOwn, pickSystem, pickerGroups, resolve, roleLogin, roleRuns, ruleText,
-  runsAny, sameChoice, sharedRoles, systemNotation, withRoleChoice, withTeamChoice,
+  applyDrafts, choiceOf, choiceOptions, defaultOf, defaultsBody, draftChanges, exceptionsOf, harnessConnectors, harnessSummary, inheritingTeams, ownLoginNames,
+  pickInherit, pickMethod, roleRuns, roleTargets, sharedAfter, systemNotation, targetLabels, teamsAfter,
 } from "./assignments.mjs";
-import type { CellState, Choice, GridRow, RoleLogin, RowFlags } from "./assignments.mjs";
+import type { Draft, Drafts, Exception, Problem, RoleTarget, Target } from "./assignments.mjs";
 
-// The Assignments tab of the Identities page (#1790, #1812): which identity each team and role authenticates
-// a harness with. Rows are All teams (the TeamDefaults), then each team with its roles indented under it;
-// columns are the connectors that authenticate a harness. A role cell shows the login identity the role ends
-// up with and whether it holds a login; Change opens an editor that writes the existing connector fields only,
-// and a change is previewed — every team it recomposes — before it is applied.
+// The Assignments tab of the Identities page (#1790, #1812): which login identity — or token — each team
+// and role authenticates a harness with. Three screens, one harness at a time:
+// - Overview: how assignments resolve, and one card per harness — the login every agent uses, how many
+//   teams and roles choose otherwise, and the logins roles use that hold no login.
+// - Edit: the All teams default and the exceptions — teams and roles that choose themselves. Edits are
+//   drafts; nothing is written.
+// - Review: before → after per role in plain words, what follows from it, the per-team plans on demand,
+//   and Apply.
+// The screen and harness are in the route (?harness=<name>&step=edit|review); drafts live in memory only.
+// Writes are the existing connector fields: the TeamDefaults', a team's and a role entry's.
 
-type Change = { row: GridRow; connector: Connector; pick: string; choice: Choice | undefined; text: string };
-type PreviewItem = { team: string; form?: TeamForm; outcome?: TeamOutcome; error?: Failure };
-type Editing = { row: string; connector: string; mode?: string };
+type Screen = "overview" | "edit" | "review";
+type PreviewItem = { team: string; form: TeamForm; apply?: TeamForm; reapply: boolean; outcome?: TeamOutcome; error?: Failure };
+
+const assignmentsPath = "/identities/assignments";
+const noDrafts: Drafts = { rows: {} };
+function screenLink(harness?: string, step?: Screen): string {
+  const query = new URLSearchParams();
+  if (harness) query.set("harness", harness);
+  if (step && step !== "overview") query.set("step", step);
+  const text = query.toString();
+  return routeHref(`${assignmentsPath}${text ? `?${text}` : ""}`);
+}
+function readScreen(): { harness: string; step: Screen } {
+  const path = currentRoutePath();
+  const query = new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?") + 1) : "");
+  const step = query.get("step");
+  return { harness: query.get("harness") ?? "", step: step === "edit" || step === "review" ? step : "overview" };
+}
 
 // useTeams reads every stored team's view and form: GET /api/teams, then GET /api/teams/<name>.
 function useTeams(revision: number): { teams?: TeamView[]; error?: Failure } {
@@ -46,149 +66,83 @@ function useTeams(revision: number): { teams?: TeamView[]; error?: Failure } {
   return list.error ? { error: list.error } : state;
 }
 
-function rowName(row: GridRow): string { return row.kind === "defaults" ? "All teams" : row.kind === "team" ? row.label : `${row.team}/${row.role}`; }
 function title(connector: Connector): string { return connector.title || connector.name; }
+const rowLabel = (key: string) => key.startsWith("team:") ? `Team ${key.slice(5)}` : key.slice(5).replace("/", " / ");
 
-// Context is what every cell reads: the defaults' choices, the stored teams, the login identities and the
-// System default of a connector.
-type Context = { defaults: Record<string, Choice>; byName: Map<string, TeamView>; logins: unknown[] | undefined; system: (connector: Connector) => string; teams: TeamView[] };
-
-function roleOf(team: TeamView | undefined, role: string | undefined) { return team?.view?.roles.items.find(item => item.name === role); }
-function runs(row: GridRow, connector: Connector, ctx: Context): boolean {
-  if (row.kind !== "role") return true;
-  const team = ctx.byName.get(row.team ?? "");
-  return roleRuns(roleOf(team, row.role), team?.view?.harnesses.items, connector);
-}
-function stateOf(row: GridRow, connector: Connector, ctx: Context): CellState {
-  return cellState({ row, connector, defaults: ctx.defaults, team: row.team ? ctx.byName.get(row.team) : undefined, system: ctx.system(connector) });
-}
-function loginOf(row: GridRow, connector: Connector, ctx: Context, state = stateOf(row, connector, ctx)): RoleLogin | undefined {
-  return row.kind === "role" ? roleLogin({ logins: ctx.logins, connector, team: row.team, role: row.role, resolved: state.resolved }) : undefined;
-}
-// teamCount is how many of a team's roles that run the connector's harness resolve to a login identity
-// holding a login, of those resolving to a login identity at all.
-function teamCount(team: TeamView | undefined, connector: Connector, ctx: Context): { loggedIn: number; total: number } {
-  const name = team?.summary.name ?? "";
-  let loggedIn = 0, total = 0;
-  for (const role of team?.view?.roles.items ?? []) {
-    if (!roleRuns(role, team?.view?.harnesses.items, connector)) continue;
-    const login = loginOf({ key: `role:${name}/${role.name}`, kind: "role", team: name, role: role.name, label: role.name }, connector, ctx);
-    if (!login) continue;
-    total++;
-    if (login.state === loginLoggedIn) loggedIn++;
-  }
-  return { loggedIn, total };
-}
-// aboveText words what Inherit means on a row: the rule of the level above, as compose resolves it.
-function aboveText(row: GridRow, connector: Connector, ctx: Context): string {
-  const system = ctx.system(connector);
-  if (row.kind === "team") {
-    const own = ctx.defaults[connector.name];
-    return own ? ruleText(pickOf(own, connector, system), own, connector, system, "defaults") : "each role its own";
-  }
-  const team = ctx.byName.get(row.team ?? "");
-  const above = resolve({ name: connector.name, defaults: ctx.defaults, team: { inherit: !!team?.form?.connectors.inherit, items: team?.form?.connectors.items ?? {} } });
-  return above.found ? ruleText(pickOf(above.choice, connector, system), above.choice, connector, system, "team") : "each role its own";
-}
-// describe words a pick the way the cell shows it once picked.
-function describe(row: GridRow, connector: Connector, pick: string, choice: Choice | undefined, ctx: Context): string {
-  const system = ctx.system(connector);
-  if (pick === pickInherit) return row.kind === "defaults" ? "Not set — each role its own" : row.kind === "team" ? `same as All teams → ${aboveText(row, connector, ctx)}` : `same as team ${row.team} → ${aboveText(row, connector, ctx)}`;
-  if (pick === pickOwn && row.kind === "role") return `its own login ${ownVolumeName(row.team, row.role, connector)}`;
-  return ruleText(pick, choice, connector, system, row.kind);
+// HowAssignmentsWork is the picture of how a choice resolves, collapsible and remembered in this browser.
+const howKey = "kukeon-assignments-howto";
+function HowAssignmentsWork() {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(howKey) !== "closed"; } catch { return true; } });
+  const toggle = (next: boolean) => { setOpen(next); try { localStorage.setItem(howKey, next ? "open" : "closed"); } catch { /* per-browser convenience only */ } };
+  // Three 180-wide boxes with a 100-wide arrow between each pair, the arrow's note above and below it.
+  const box = (x: number, heading: string, line: string) => <g>
+    <rect x={x} y={8} width={180} height={64} rx={8} className="howto-box" />
+    <text x={x + 90} y={34} textAnchor="middle" className="howto-heading">{heading}</text>
+    <text x={x + 90} y={54} textAnchor="middle" className="howto-line">{line}</text>
+  </g>;
+  const arrow = (x: number) => <g>
+    <line x1={x + 8} y1={40} x2={x + 92} y2={40} className="howto-arrow" markerEnd="url(#howto-head)" />
+    <text x={x + 50} y={31} textAnchor="middle" className="howto-note">unless it sets</text>
+    <text x={x + 50} y={57} textAnchor="middle" className="howto-note">its own</text>
+  </g>;
+  return <details className="assignments-howto" open={open} onToggle={event => toggle((event.target as HTMLDetailsElement).open)}>
+    <summary>How it works</summary>
+    <svg viewBox="0 0 740 80" role="img" aria-label="All teams, then Team, then Role: each level uses the one before it unless it sets its own" className="howto-picture">
+      <defs><marker id="howto-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="howto-head" /></marker></defs>
+      {box(0, "All teams", "what every agent uses")}
+      {arrow(180)}
+      {box(280, "Team", "overrides All teams")}
+      {arrow(460)}
+      {box(560, "Role", "overrides its team")}
+    </svg>
+    <p className="description">A role that nothing chooses for keeps its own login, <code>{"<team>-<role>-<harness>-state"}</code>. Running cells keep their login until they restart. Git and GitHub identities per role are set in Edit team › Credentials, on the <a href={teamsLink()}>Teams</a> page; every login identity is listed on the <a href={identitiesLink()}>Identities</a> tab.</p>
+  </details>;
 }
 
-// LoginResult names a role's login identity with its login state, and offers Log in when the identity is
-// listed (its scope is known).
-function LoginResult({ login, connector, onStarted }: { login: RoleLogin; connector: Connector; onStarted: () => void }) {
-  return <>
-    <code className="assignment-identity">{login.name}</code>{" "}
-    {login.found ? <LoginStateBadge state={login.state} /> : <span className="badge">Not created yet</span>}
-    {login.session && <> <span className="badge">Login running</span></>}
-    {login.found && login.volume && <> <LoginButton connector={connector.name} title={title(connector)} volume={login.volume} state={login.state} running={!!login.session} method={login.method || undefined} className="subtle-button assignment-login" onStarted={onStarted} /></>}
-  </>;
+function TargetText({ target, labels }: { target: Target | undefined; labels: Map<string, string> }) {
+  if (!target) return <span className="description">—</span>;
+  if (target.kind === "token") return <span>{target.name}</span>;
+  return <span><code>{labels.get(target.id) ?? target.name}</code> {target.found ? <LoginStateBadge state={target.state} /> : <span className="badge">Not created yet</span>}</span>;
 }
 
-// CellResult is what one cell shows: on a role row the identity the role resolves to; on a team row the
-// rule in words and how many of its roles are logged in; on the All teams row the rule.
-function CellResult({ row, connector, state, ctx, onStarted }: { row: GridRow; connector: Connector; state: CellState; ctx: Context; onStarted: () => void }) {
-  const system = ctx.system(connector);
-  if (row.kind === "role") {
-    const login = loginOf(row, connector, ctx, state);
-    return login ? <LoginResult login={login} connector={connector} onStarted={onStarted} /> : <span className="assignment-rule">{cellText(state.resolved, connector, system)}</span>;
-  }
-  const rule = state.own ? ruleText(state.pick, state.own, connector, system, row.kind) : row.kind === "team" ? "same as All teams" : "each role its own";
-  if (row.kind === "defaults") return <span className="assignment-rule">{rule}</span>;
-  const count = teamCount(ctx.byName.get(row.team ?? ""), connector, ctx);
-  return <span className="assignment-rule">{rule}{count.total > 0 && <span className="description assignment-count"> · {count.loggedIn} of {count.total} logged in</span>}</span>;
+function LogIn({ connector, item, onStarted }: { connector: Connector; item: Problem | Target; onStarted: () => void }) {
+  if (!item.found || !item.volume) return null;
+  return <LoginButton connector={connector.name} title={title(connector)} volume={item.volume} state={item.state} running={!!item.session} method={item.method || undefined} returnTo={hereLink()} onStarted={onStarted} />;
 }
 
-// Editor is the Change editor of one cell (#1812): four choices that write the same values as the old
-// picker — Inherit, own per role, a login identity (the System default among them), a token method.
-function Editor({ row, connector, state, value, mode: initialMode, ctx, ownNames, disabled, onPick, onClose }: {
-  row: GridRow; connector: Connector; state: CellState; value: { pick: string; choice: Choice | undefined } | undefined; mode?: string; ctx: Context; ownNames: string[]; disabled: boolean;
-  onPick: (pick: string, choice: Choice | undefined) => void; onClose: () => void;
-}) {
-  const name = useId();
-  const system = ctx.system(connector);
-  const pick = value?.pick ?? state.pick;
-  const current = value ? value.choice : state.own;
-  const modeOf = (item: string) => item === pickInherit ? "inherit" : item === pickOwn ? "own" : item.startsWith(pickMethod) ? "token" : "shared";
-  const [mode, setMode] = useState(initialMode ?? modeOf(pick));
-  const login = loginMethods(connector).length > 0;
-  const tokens = connector.methods.filter(method => !keepsLoginMethod(connector, method.name));
-  const own = row.kind === "role" ? ownVolumeName(row.team, row.role, connector) : "";
-  const groups = pickerGroups(ctx.logins, connector, system, { ownNames, exclude: own });
-  const sharedPick = mode === "shared" && (pick === pickSystem || pick.startsWith(pickIdentity)) ? pick : "";
-  const listed = groups.some(group => group.items.some(item => item.value === sharedPick));
-  const method = pick.startsWith(pickMethod) ? pick.slice(pickMethod.length) : tokens[0]?.name ?? "";
-  const stateValue = pick.startsWith(pickMethod) ? current?.state ?? "" : "";
-  const choose = (next: string, harness = "") => onPick(next, next === pickInherit ? undefined : choiceOf(next, connector, system, harness));
-  const label = `${title(connector)} for ${row.kind === "defaults" ? "All teams" : row.kind === "team" ? row.team : `${row.team} / ${row.role}`}`;
-  const inheritLabel = row.kind === "defaults" ? "Not set — each role its own" : row.kind === "team" ? "Same as All teams" : `Same as team ${row.team}`;
-  const radio = (id: string, text: ReactNode, onSelect: () => void, enabled = true) => <label className="schema-check"><input type="radio" name={name} checked={mode === id} disabled={disabled || !enabled} onChange={() => { setMode(id); onSelect(); }} /><span>{text}</span></label>;
-  return <fieldset className="assignment-editor" disabled={disabled} aria-label={label}>
-    <legend>{label}</legend>
-    <div className="assignment-choice">{radio("inherit", <>{inheritLabel}{row.kind !== "defaults" && <span className="description"> → {aboveText(row, connector, ctx)}</span>}</>, () => choose(pickInherit))}</div>
-    {login && <div className="assignment-choice">{radio("own", row.kind === "role" ? <>Its own login <code>{own}</code></> : <>Each role its own login</>, () => choose(pickOwn))}</div>}
-    {login && <div className="assignment-choice">
-      {radio("shared", "A shared login", () => { if (sharedPick) choose(sharedPick); }, groups.length > 0)}
-      {mode === "shared" && <select aria-label={`${label} login identity`} value={sharedPick} onChange={event => { if (event.target.value) choose(event.target.value); }}>
-        <option value="">Choose a login identity…</option>
-        {groups.map(group => <optgroup key={group.key} label={group.label}>{group.items.map(item => <option key={item.value} value={item.value}>{item.label}{item.state ? ` — ${item.state}` : ""}</option>)}</optgroup>)}
-        {sharedPick && !listed && <option value={sharedPick}>{sharedPick.slice(pickIdentity.length)}</option>}
-      </select>}
-    </div>}
-    {tokens.length > 0 && <div className="assignment-choice">
-      {radio("token", login ? "A token instead of a login" : "A token", () => choose(`${pickMethod}${method}`))}
-      {mode === "token" && <>
-        <select aria-label={`${label} method`} value={method} onChange={event => choose(`${pickMethod}${event.target.value}`, stateValue)}>{tokens.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select>
-        <label className="assignment-state">state <select aria-label={`${label} harness state`} value={stateValue} onChange={event => choose(`${pickMethod}${method}`, event.target.value)}>
-          {harnessStates.map(item => <option key={item} value={item === harnessStates[0] ? "" : item}>{item}</option>)}
-        </select></label>
-      </>}
-    </div>}
-    <div className="connector-actions"><button type="button" className="subtle-button" onClick={onClose}>Close</button></div>
-  </fieldset>;
+// ChoiceSelect is one choice of the Edit screen: the options of choiceOptions, grouped, and for a token
+// its harness state under Advanced.
+function ChoiceSelect({ label, connector, system, options, draft, onChange, disabled }: { label: string; connector: Connector; system: string; options: ReturnType<typeof choiceOptions>; draft: Draft; onChange: (draft: Draft) => void; disabled?: boolean }) {
+  const groups = [...new Set(options.map(item => item.group))];
+  const state = draft.pick.startsWith(pickMethod) ? draft.choice?.state ?? "" : "";
+  const pick = (value: string, harness = "") => onChange({ pick: value, choice: value === pickInherit ? undefined : choiceOf(value, connector, system, harness) });
+  return <div className="assignment-choice-row">
+    <select aria-label={label} value={draft.pick} disabled={disabled} onChange={event => pick(event.target.value)}>
+      {groups.map(group => group ? <optgroup key={group} label={group}>{options.filter(item => item.group === group).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</optgroup>
+        : options.filter(item => !item.group).map(item => <option key={item.value} value={item.value}>{item.label}</option>))}
+      {!options.some(item => item.value === draft.pick) && <option value={draft.pick}>{draft.pick}</option>}
+    </select>
+    {draft.pick.startsWith(pickMethod) && <details className="assignment-advanced"><summary>Advanced</summary>
+      <label className="assignment-state">Harness state <select aria-label={`${label} harness state`} value={state} disabled={disabled} onChange={event => pick(draft.pick, event.target.value)}>
+        {harnessStates.map(item => <option key={item} value={item === harnessStates[0] ? "" : item}>{item}</option>)}
+      </select></label>
+    </details>}
+  </div>;
 }
-
 export function AssignmentsTab({ revision, onChanged }: { revision: number; onChanged: () => void }) {
   const [reads, setReads] = useState(0);
-  // While a login session runs the login identities are re-read every few seconds, so a cell's state
-  // follows the login as it ends.
+  // While a login session runs the login identities are re-read every few seconds, so a state follows the
+  // login as it ends.
   const [tick, setTick] = useState(0);
   const catalog = useResource<Connector[]>("/connectors", revision);
   const logins = useResource<unknown[]>("/connectors/logins", revision + reads + tick);
   const sources = useResource<Sources>("/sources", revision + reads);
   const { teams, error } = useTeams(revision + reads);
-  const [change, setChange] = useState<Change>();
-  const [editing, setEditing] = useState<Editing>();
+  const [drafts, setDrafts] = useState<{ harness: string; value: Drafts }>();
   const [preview, setPreview] = useState<PreviewItem[]>();
   const [pending, setPending] = useState("");
   const [failure, setFailure] = useState<Failure>();
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [overrides, setOverrides] = useState(false);
-  const [notLoggedIn, setNotLoggedIn] = useState(false);
   const { notify } = useNotify();
   const running = (logins.data ?? []).some(item => !!(item as { session?: unknown } | null)?.session);
   useEffect(() => {
@@ -197,159 +151,243 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
     return () => window.clearInterval(timer);
   }, [running]);
   const columns = harnessConnectors(catalog.data);
-  const defaults = (sources.data?.defaultForm?.connectors ?? {}) as Record<string, Choice>;
-  const rows = useMemo(() => gridRows(defaults, teams), [defaults, teams]);
-  const byName = new Map((teams ?? []).map(team => [team.summary.name, team]));
-  const ctx: Context = { defaults, byName, logins: logins.data, system: connector => systemNotation(logins.data, connector), teams: teams ?? [] };
-  const reset = () => { setChange(undefined); setPreview(undefined); setFailure(undefined); setEditing(undefined); };
+  const defaults = (sources.data?.defaultForm?.connectors ?? {}) as Record<string, FormConnector>;
+  const route = readScreen();
+  const connector = columns.find(item => item.name === route.harness);
+  const system = connector ? systemNotation(logins.data, connector) : "";
+  const current = drafts && connector && drafts.harness === connector.name ? drafts.value : noDrafts;
+  const changed = !!current.defaults || Object.keys(current.rows).length > 0;
+  // Drafts live in memory: Review without any (after a reload) is Edit with what is stored.
+  const step: Screen = !connector ? "overview" : route.step === "review" && !changed ? "edit" : route.step;
+  const plan = useMemo(() => connector ? applyDrafts({ defaults, teams, connector, drafts: current, inheritedRoles: sources.data?.defaultForm?.roles }) : undefined,
+    [connector, defaults, teams, current, sources.data]);
+  const before = useMemo(() => connector ? roleTargets({ defaults, teams, connector, logins: logins.data, system }) : [], [connector, defaults, teams, logins.data, system]);
+  const after = useMemo(() => connector && plan ? roleTargets({ defaults: plan.defaults, teams: teamsAfter(teams, plan.forms), connector, logins: logins.data, system }) : [], [connector, plan, teams, logins.data, system]);
+  const changes = draftChanges(before, after);
+  const loading = catalog.loading || (!teams && !error) || (sources.loading && !sources.data);
+  const refresh = () => setReads(value => value + 1);
+  const go = (harness?: string, next?: Screen) => { setFailure(undefined); navigate(screenLink(harness, next)); };
+  const setDraft = (update: (value: Drafts) => Drafts) => { if (connector) { setPreview(undefined); setDrafts({ harness: connector.name, value: update(current) }); } };
+  const cancel = () => { setDrafts(undefined); setPreview(undefined); go(); };
 
-  // The teams a change recomposes, each with the form it is previewed and applied with.
-  function planned(next: Change): PreviewItem[] {
-    if (next.row.kind === "defaults") {
-      const items = nextDefaults(defaults, next.connector.name, next.choice);
-      return inheritingTeams(teams).map(name => ({ team: name, form: { ...byName.get(name)!.form!, connectors: { inherit: false, items } } }));
+  // The teams a draft recomposes: each team it edits, with the form it is applied with, and — when the
+  // defaults change — every team inheriting them, reapplied. A team that inherits is previewed with the
+  // new defaults declared, since the stored ones are only written on Apply.
+  function planned(): PreviewItem[] {
+    if (!plan || !teams) return [];
+    const inheriting = new Set(plan.defaultsChanged ? inheritingTeams(teams) : []);
+    const out: PreviewItem[] = [];
+    for (const team of teams) {
+      const name = team.summary.name;
+      const form = plan.forms.get(name);
+      if (!form && !inheriting.has(name)) continue;
+      const base = form ?? team.form!;
+      const previewForm = plan.defaultsChanged && base.connectors.inherit ? { ...base, connectors: { inherit: false, items: plan.defaults } } : base;
+      out.push({ team: name, form: previewForm, apply: form, reapply: !form });
     }
-    const team = byName.get(next.row.team ?? "");
-    if (!team?.form) return [];
-    const form = next.row.kind === "team" ? withTeamChoice(team.form, next.connector.name, next.choice, defaults)
-      : withRoleChoice(team.form, next.row.role ?? "", next.connector.name, next.choice, sources.data?.defaultForm?.roles);
-    return [{ team: team.summary.name, form }];
+    return out;
   }
-  async function runPreview() {
-    if (!change || pending) return;
+  async function review() {
+    if (!connector || pending) return;
     setPending("preview"); setFailure(undefined);
-    const items = planned(change);
-    const out = await Promise.all(items.map(async item => {
-      try { return { ...item, outcome: await sendJSON<TeamOutcome>(teamsAPI("preview"), editBody(item.team, item.form!)) }; }
+    const items = planned();
+    setPreview(await Promise.all(items.map(async item => {
+      try { return { ...item, outcome: await sendJSON<TeamOutcome>(teamsAPI("preview"), editBody(item.team, item.form)) }; }
       catch (caught) { return { ...item, error: toFailure(caught) }; }
-    }));
-    setPreview(out);
+    })));
     setPending("");
+    go(connector.name, "review");
   }
   async function apply() {
-    if (!change || !preview || pending) return;
+    if (!connector || !plan || pending) return;
     setPending("apply"); setFailure(undefined);
     const found: string[] = [];
+    const items = preview ?? planned();
     try {
-      if (change.row.kind === "defaults") {
-        await sendJSON(defaultsAPI, defaultsBody(change.connector.name, change.choice));
-        for (const item of preview) {
-          const outcome = await sendJSON<TeamOutcome>(teamsAPI(item.team, "reapply"), {});
-          found.push(...(outcome.result?.warnings ?? []));
-        }
-      } else {
-        for (const item of preview) {
-          const outcome = await sendJSON<TeamOutcome>(teamsAPI(), editBody(item.team, item.form!));
-          found.push(...(outcome.result?.warnings ?? []));
-        }
+      if (plan.defaultsChanged) await sendJSON(defaultsAPI, defaultsBody(connector.name, current.defaults?.choice));
+      for (const item of items) {
+        const outcome = item.apply ? await sendJSON<TeamOutcome>(teamsAPI(), editBody(item.team, item.apply)) : await sendJSON<TeamOutcome>(teamsAPI(item.team, "reapply"), {});
+        found.push(...(outcome.result?.warnings ?? []));
       }
-      notify({ key: `assignment:${change.row.key}:${change.connector.name}`, tone: "success", message: `${title(change.connector)} for ${rowName(change.row)} set to ${change.text}${preview.length ? `; recomposed ${preview.map(item => item.team).join(", ")}` : ""}.` });
+      notify({ key: `assignment:${connector.name}`, tone: "success", message: `${title(connector)} assignments applied: ${changes.length} ${changes.length === 1 ? "role changes" : "roles change"} identity${items.length ? `; recomposed ${items.map(item => item.team).join(", ")}` : ""}.` });
       setWarnings(found);
-      reset();
-      setReads(value => value + 1);
+      setDrafts(undefined); setPreview(undefined);
+      refresh();
       onChanged();
+      go();
     } catch (caught) { setFailure(toFailure(caught)); }
     finally { setPending(""); }
   }
-  // pick holds one pending change; picking the stored value again drops it.
-  function pick(row: GridRow, connector: Connector, value: string, choice: Choice | undefined) {
-    const stored = stateOf(row, connector, ctx);
-    const same = value === stored.pick && (value === pickInherit || sameChoice(choice, stored.own));
-    setPreview(undefined); setFailure(undefined);
-    setChange(same ? undefined : { row, connector, pick: value, choice, text: describe(row, connector, value, choice, ctx) });
-  }
 
-  // The rows the filters keep, roles that run no harness of any column folded into their team's line.
-  const flags: Record<string, RowFlags> = {};
-  for (const row of rows) {
-    flags[row.key] = {
-      own: columns.some(connector => runs(row, connector, ctx) && !!stateOf(row, connector, ctx).own),
-      empty: row.kind === "role" && columns.some(connector => { if (!runs(row, connector, ctx)) return false; const login = loginOf(row, connector, ctx); return !!login && login.state !== loginLoggedIn; }),
-    };
-  }
-  const shown = keepRows(rows.filter(row => {
-    if (row.kind !== "role") return true;
-    const team = byName.get(row.team ?? "");
-    return runsAny(roleOf(team, row.role), team?.view?.harnesses.items, columns);
-  }), flags, { overrides, notLoggedIn });
-  const affected = change ? affectedRoles(teams, change.row, change.connector) : [];
-  const identity = change?.choice?.identity ?? "";
-  const shared = change && identity ? sharedRoles(logins.data, identity, affected) : [];
-  const serverWarnings = (preview ?? []).flatMap(item => (item.outcome?.connectors ?? []).map(row => row.warning ?? "").filter(Boolean));
-  const loading = catalog.loading || (!teams && !error) || (sources.loading && !sources.data);
-  const isEditing = (row: GridRow, connector: Connector) => editing?.row === row.key && editing.connector === connector.name;
-  const allTeams = rows.find(row => row.kind === "defaults");
-  const refresh = () => setReads(value => value + 1);
-
-  function cell(row: GridRow, connector: Connector) {
-    const label = `${rowName(row)} ${title(connector)}`;
-    if (!runs(row, connector, ctx)) return <td key={connector.name} className="assignment-cell" aria-label={label}><span className="description">—</span></td>;
-    const state = stateOf(row, connector, ctx);
-    const mine = change && change.row.key === row.key && change.connector.name === connector.name ? change : undefined;
-    return <td key={connector.name} className={`assignment-cell${mine ? " is-pending" : ""}`} aria-label={label}>
-      <div className="assignment-result">
-        {mine ? <><span className="assignment-rule">{mine.text}</span> <span className="badge assignment-pending">Pending</span></> : <CellResult row={row} connector={connector} state={state} ctx={ctx} onStarted={refresh} />}
-        {!isEditing(row, connector) && <button type="button" className="subtle-button assignment-change-button" aria-label={`Change ${label}`} disabled={!!pending || (!!change && !mine)} onClick={() => { setEditing({ row: row.key, connector: connector.name }); }}>Change</button>}
-      </div>
-      {isEditing(row, connector) && <Editor key={`${row.key}:${connector.name}:${editing?.mode ?? ""}`} row={row} connector={connector} state={state} value={mine ? { pick: mine.pick, choice: mine.choice } : undefined} mode={editing?.mode} ctx={ctx} ownNames={ownLoginNames(teams, connector)} disabled={!!pending}
-        onPick={(value, choice) => pick(row, connector, value, choice)} onClose={() => setEditing(undefined)} />}
-    </td>;
-  }
+  const stepBar = connector && <ol className="wizard-steps" aria-label="Steps">
+    {(["overview", "edit", "review"] as Screen[]).map((item, i) => <li key={item}><button type="button" className="text-button" aria-current={item === step ? "step" : undefined}
+      disabled={!!pending || (item === "review" && !changed)} onClick={() => item === "review" ? void review() : go(item === "overview" ? undefined : connector.name, item)}>{i + 1}. {item === "overview" ? "Overview" : item === "edit" ? `Edit ${title(connector)}` : "Review"}</button></li>)}
+  </ol>;
 
   return <section className="panel identity-assignments" aria-label="Assignments">
     <div className="panel-heading"><h2>Assignments</h2><span className="badge">{teams?.length ?? 0} teams</span></div>
     <div className="panel-body">
-      <p className="description">Which login identity — or token — each team and role authenticates a harness with. A team that sets nothing gives each role its own, <code>{"<team>-<role>-<harness>-state"}</code>; a role takes its team's choice, and a team All teams'. The System default is the login identity of the <code>default</code> team's <code>agent</code> role. Running cells keep their identity until they are restarted. Login identities are listed on the <a href={identitiesLink()}>Identities</a> tab; Git and GitHub identities per role are set in Edit team › Credentials, on the <a href={teamsLink()}>Teams</a> page.</p>
       {catalog.error && <ErrorNotice error={catalog.error} kind="Connector" />}
       {error && <ErrorNotice error={error} kind="Team" />}
       {sources.error && <p className="stale">The defaults could not be read: {sources.error.message}</p>}
       {loading && <p role="status">Loading assignments…</p>}
       {warnings.map(item => <p key={item} className="connector-warning" role="note">{item}</p>)}
-      {teams && catalog.data && (columns.length ? <>
-        <div className="assignment-summary" role="group" aria-label="Login identities">{columns.map(connector => {
-          const sum = loginSummary(logins.data, connector);
-          const sharing = connector.methods.some(method => keepsLoginMethod(connector, method.name));
-          return <p key={connector.name} className="assignment-summary-line"><strong>{title(connector)}:</strong> <span>{sum.total} {sum.total === 1 ? "login identity" : "login identities"} · {sum.loggedIn} logged in</span>
-            {sharing && allTeams && <> <button type="button" className="subtle-button" disabled={!!pending || (!!change && !(change.row.kind === "defaults" && change.connector.name === connector.name))} onClick={() => setEditing({ row: allTeams.key, connector: connector.name, mode: "shared" })}>Share one login…</button></>}</p>;
-        })}</div>
-        <div className="list-controls assignment-filters">
-          <label className="schema-check"><input type="checkbox" checked={overrides} onChange={event => setOverrides(event.target.checked)} />Only overrides</label>
-          <label className="schema-check"><input type="checkbox" checked={notLoggedIn} onChange={event => setNotLoggedIn(event.target.checked)} />Not logged in</label>
-        </div>
-        <div className="table-scroll"><table className="assignment-grid" aria-label="Team identity assignments"><thead><tr><th scope="col">Team / role</th>{columns.map(connector => <th scope="col" key={connector.name}>{title(connector)}</th>)}</tr></thead><tbody>
-          {shown.map((row, i) => {
-            const next = shown[i + 1];
-            const team = row.team ? byName.get(row.team) : undefined;
-            const folded = row.kind !== "defaults" && (!next || next.kind !== "role" || next.team !== row.team) ? foldedRoles(team, columns) : [];
-            return <Fragment key={row.key}>
-              <tr className={`assignment-${row.kind}`} aria-label={rowName(row)}>
-                <th scope="row">{row.kind === "role" ? <span className="assignment-role">{row.label}</span> : <strong className="assignment-team-name">{row.kind === "defaults" ? "All teams" : row.label}</strong>}{row.system && <> <span className="badge">system</span></>}</th>
-                {columns.map(connector => cell(row, connector))}
-              </tr>
-              {folded.length > 0 && <tr className="assignment-folded"><td colSpan={columns.length + 1}><span className="description">{folded.length} {folded.length === 1 ? "role runs" : "roles run"} no harness here: {folded.join(", ")}</span></td></tr>}
-            </Fragment>;
-          })}
-        </tbody></table></div>
-      </> : <p>No connector authenticates a harness.</p>)}
-      {change && <div className="assignment-change" role="region" aria-label="Pending change">
-        <>
-          <p><strong>{title(change.connector)}</strong> for <strong>{rowName(change.row)}</strong> → {change.text}.{" "}
-            {change.row.kind === "defaults" ? <>Writes <code>connectors.{change.connector.name}</code> of the TeamDefaults and recomposes the teams that inherit it: {inheritingTeams(teams).join(", ") || "none"}.</> : change.row.kind === "team" ? <>Writes <code>spec.connectors.{change.connector.name}</code> of team {change.row.team}.</> : <>Writes <code>connectors.{change.connector.name}</code> of role {change.row.role} in team {change.row.team}.</>}</p>
-          {shared.length > 1 && <p className="connector-warning" role="note">Login identity <code>{identity.split("@")[0]}</code> would be shared by roles {shared.join(", ")}. {sharedLoginNote}</p>}
-          <div className="connector-actions">
-            <button type="button" disabled={!!pending} onClick={() => void runPreview()}>{pending === "preview" ? "Previewing…" : "Preview"}</button>
-            <button type="button" className="primary-action" disabled={!!pending || !preview || preview.some(item => item.error)} onClick={() => void apply()}>{pending === "apply" ? "Applying…" : "Apply"}</button>
-            <button type="button" className="subtle-button" disabled={!!pending} onClick={reset}>Cancel</button>
-          </div>
-          {failure && <ErrorNotice error={failure} kind="Team" />}
-        </>
-      </div>}
-      {change && preview && <div className="assignment-previews" role="region" aria-label="Previews">
-        {!preview.length && <p className="description" role="status">No team inherits it: only the defaults change.</p>}
-        {serverWarnings.map(item => <p key={item} className="connector-warning" role="note">{item}</p>)}
-        {preview.map(item => item.error ? <div key={item.team} className="error" role="alert"><strong>Preview failed: {item.team}</strong><p>{item.error.message}</p></div>
-          : item.outcome && <PlanView key={item.team} plan={item.outcome.plan} title={`Preview: ${item.team}`} />)}
-      </div>}
+      {stepBar}
+      {teams && catalog.data && !columns.length && <p>No connector authenticates a harness.</p>}
+      {teams && catalog.data && step === "overview" && columns.length > 0 && <>
+        <HowAssignmentsWork />
+        <div className="assignment-cards">{columns.map(item => <HarnessCard key={item.name} connector={item} summary={harnessSummary({ defaults, teams, connector: item, logins: logins.data, system: systemNotation(logins.data, item) })} onEdit={() => go(item.name, "edit")} onStarted={refresh} />)}</div>
+      </>}
+      {teams && connector && step === "edit" && <EditScreen connector={connector} teams={teams} defaults={defaults} logins={logins.data} system={system} drafts={current} after={after} changes={changes.length} changed={changed}
+        pending={pending} onDraft={setDraft} onReview={() => void review()} onCancel={cancel} />}
+      {teams && connector && step === "review" && <ReviewScreen connector={connector} changes={changes} after={after} logins={logins.data} preview={preview} drafts={current} defaultsText={defaultOf({ defaults: plan?.defaults, connector, system }).text}
+        pending={pending} failure={failure} onApply={() => void apply()} onBack={() => go(connector.name, "edit")} onStarted={refresh} />}
     </div>
   </section>;
+}
+
+// HarnessCard is the Overview's card of one harness: the login every agent uses, the exceptions, the
+// problems, and Change.
+function HarnessCard({ connector, summary, onEdit, onStarted }: { connector: Connector; summary: ReturnType<typeof harnessSummary>; onEdit: () => void; onStarted: () => void }) {
+  return <section className="assignment-card" aria-label={`${title(connector)} assignments`}>
+    <div className="assignment-card-heading"><h3>{title(connector)}</h3><button type="button" onClick={onEdit}>Change</button></div>
+    <p className="assignment-card-default">Agents log in with <strong>{summary.default.text}</strong>.</p>
+    <p className="description">{summary.exceptions ? `${summary.exceptions} ${summary.exceptions === 1 ? "team or role chooses" : "teams or roles choose"} otherwise.` : "No team or role chooses otherwise."}</p>
+    {summary.problems.length > 0 ? <ul className="assignment-problems" aria-label={`${title(connector)} logins to fix`}>{summary.problems.map(item => <li key={item.id}>
+      <span>{item.roles.length} {item.roles.length === 1 ? "role uses" : "roles use"} <code>{item.label}</code>, {item.found ? "which is not logged in" : "not created yet"} <span className="description">({item.roles.join(", ")})</span></span>
+      <LogIn connector={connector} item={item} onStarted={onStarted} />
+    </li>)}</ul> : <p className="assignment-ok" role="status">Every role's login is logged in.</p>}
+  </section>;
+}
+
+// EditScreen edits one harness: the All teams default, the exceptions, and Add exception. Who uses what
+// shows the result of the drafts, read-only.
+function EditScreen({ connector, teams, defaults, logins, system, drafts, after, changes, changed, pending, onDraft, onReview, onCancel }: {
+  connector: Connector; teams: TeamView[]; defaults: Record<string, FormConnector>; logins: unknown[] | undefined; system: string; drafts: Drafts; after: RoleTarget[];
+  changes: number; changed: boolean; pending: string; onDraft: (update: (value: Drafts) => Drafts) => void; onReview: () => void; onCancel: () => void;
+}) {
+  const stored = defaultOf({ defaults, connector, system });
+  const ownNames = ownLoginNames(teams, connector);
+  const defaultDraft = drafts.defaults ?? { pick: stored.pick, choice: stored.choice };
+  const setDefault = (draft: Draft) => onDraft(value => {
+    const same = draft.pick === stored.pick && JSON.stringify(draft.choice ?? {}) === JSON.stringify(stored.choice ?? {});
+    const next = { ...value };
+    if (same) delete next.defaults; else next.defaults = draft;
+    return next;
+  });
+  const labels = targetLabels(after.map(item => item.target));
+  const storedExceptions = exceptionsOf({ defaults, teams, connector, system });
+  // The exceptions on screen: the stored ones with their drafts, minus those removed, plus the added ones.
+  const shown: Array<Exception & { draft?: Draft }> = [
+    ...storedExceptions.filter(item => drafts.rows[item.key]?.pick !== pickInherit).map(item => ({ ...item, draft: drafts.rows[item.key] })),
+    ...Object.entries(drafts.rows).filter(([key, draft]) => draft.pick !== pickInherit && !storedExceptions.some(item => item.key === key)).map(([key, draft]) => ({
+      key, kind: key.startsWith("team:") ? "team" as const : "role" as const, team: key.slice(5).split("/")[0], role: key.startsWith("role:") ? key.slice(5).split("/")[1] : "", pick: draft.pick, choice: draft.choice ?? {}, text: "", draft,
+    })),
+  ];
+  const setRow = (key: string, draft: Draft | undefined) => onDraft(value => {
+    const rows = { ...value.rows };
+    const was = storedExceptions.find(item => item.key === key);
+    const back = draft === undefined || (was && draft.pick === was.pick && JSON.stringify(draft.choice ?? {}) === JSON.stringify(was.choice ?? {})) || (!was && draft.pick === pickInherit);
+    if (back) delete rows[key]; else rows[key] = draft!;
+    return { ...value, rows };
+  });
+  return <div className="assignment-edit" role="region" aria-label={`Edit ${title(connector)} assignments`}>
+    <section className="assignment-section" aria-label="Default for every agent">
+      <h3>Default for every agent</h3>
+      <p className="description">What every team's agents log in to {title(connector)} with, unless a team or role below chooses otherwise.</p>
+      <ChoiceSelect label={`${title(connector)} default for every agent`} connector={connector} system={system} options={choiceOptions(logins, connector, system, { kind: "defaults", ownNames })} draft={defaultDraft} onChange={setDefault} disabled={!!pending} />
+      {drafts.defaults && <span className="badge assignment-pending">Changed</span>}
+    </section>
+    <section className="assignment-section" aria-label="Exceptions">
+      <h3>Exceptions</h3>
+      {shown.length ? <ul className="assignment-exceptions">{shown.map(item => {
+        const label = item.kind === "team" ? `Team ${item.team}` : `${item.team} / ${item.role}`;
+        const draft = item.draft ?? { pick: item.pick, choice: item.choice };
+        return <li key={item.key} aria-label={label}>
+          <strong>{label}</strong>
+          <ChoiceSelect label={`${label} ${title(connector)}`} connector={connector} system={system} options={choiceOptions(logins, connector, system, { kind: item.kind, team: item.team, role: item.role, ownNames })} draft={draft} onChange={next => setRow(item.key, next)} disabled={!!pending} />
+          {item.draft && <span className="badge assignment-pending">{storedExceptions.some(stored => stored.key === item.key) ? "Changed" : "New"}</span>}
+          <button type="button" className="subtle-button" aria-label={`Remove ${label}`} disabled={!!pending} onClick={() => setRow(item.key, storedExceptions.some(stored => stored.key === item.key) ? { pick: pickInherit, choice: undefined } : undefined)}>Remove</button>
+        </li>;
+      })}</ul> : <p className="description">None: every team and role uses the default.</p>}
+      {Object.entries(drafts.rows).filter(([, draft]) => draft.pick === pickInherit).map(([key]) => <p key={key} className="description assignment-removed">{rowLabel(key)} will follow the level above again. <button type="button" className="link-button" onClick={() => setRow(key, undefined)}>Undo</button></p>)}
+      <AddException connector={connector} teams={teams} logins={logins} system={system} ownNames={ownNames} taken={new Set(shown.map(item => item.key))} disabled={!!pending} onAdd={(key, draft) => setRow(key, draft)} />
+    </section>
+    <details className="assignment-section assignment-effective">
+      <summary>Who uses what</summary>
+      <table aria-label={`Who uses what for ${title(connector)}`}><thead><tr><th scope="col">Team / role</th><th scope="col">Logs in with</th></tr></thead>
+        <tbody>{after.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.target} labels={labels} /></td></tr>)}</tbody></table>
+    </details>
+    <div className="connector-actions assignment-actions">
+      <button type="button" className="primary-action" disabled={!changed || !!pending} aria-busy={pending === "preview" || undefined} onClick={onReview}>{pending === "preview" ? "Preparing the review…" : changed ? `Review changes (${changes} ${changes === 1 ? "role" : "roles"})` : "Review changes"}</button>
+      <button type="button" className="subtle-button" disabled={!!pending} onClick={onCancel}>Cancel</button>
+    </div>
+  </div>;
+}
+
+// AddException adds a team or a role that chooses for itself.
+function AddException({ connector, teams, logins, system, ownNames, taken, disabled, onAdd }: {
+  connector: Connector; teams: TeamView[]; logins: unknown[] | undefined; system: string; ownNames: string[]; taken: Set<string>; disabled: boolean; onAdd: (key: string, draft: Draft) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [team, setTeam] = useState("");
+  const [role, setRole] = useState("");
+  const [draft, setDraft] = useState<Draft>();
+  const teamView = teams.find(item => item.summary.name === team);
+  const roles = (teamView?.view?.roles.items ?? []).filter(item => roleRuns(item, teamView?.view?.harnesses.items, connector)).map(item => item.name);
+  const key = role ? `role:${team}/${role}` : `team:${team}`;
+  const options = team ? choiceOptions(logins, connector, system, { kind: role ? "role" : "team", team, role, ownNames }) : [];
+  const value = draft ?? (options[0] ? { pick: options[0].value, choice: choiceOf(options[0].value, connector, system) } : undefined);
+  if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)}>Add exception</button>;
+  return <fieldset className="assignment-add" aria-label="Add exception" disabled={disabled}>
+    <legend>Add exception</legend>
+    <label>Team <select aria-label="Exception team" value={team} onChange={event => { setTeam(event.target.value); setRole(""); setDraft(undefined); }}>
+      <option value="">Choose a team…</option>
+      {teams.filter(item => item.form).map(item => <option key={item.summary.name} value={item.summary.name}>{item.summary.name}</option>)}
+    </select></label>
+    {team && <label>Role <select aria-label="Exception role" value={role} onChange={event => { setRole(event.target.value); setDraft(undefined); }}>
+      <option value="">All roles of the team</option>
+      {roles.map(name => <option key={name} value={name}>{name}</option>)}
+    </select></label>}
+    {team && value && <ChoiceSelect label="Exception identity" connector={connector} system={system} options={options} draft={value} onChange={setDraft} />}
+    {team && taken.has(key) && <p className="description">{rowLabel(key)} already has an exception: change it above.</p>}
+    <div className="connector-actions">
+      <button type="button" disabled={!team || !value || taken.has(key)} onClick={() => { onAdd(key, value!); setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Add</button>
+      <button type="button" className="subtle-button" onClick={() => { setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Cancel</button>
+    </div>
+  </fieldset>;
+}
+
+// ReviewScreen lists what a draft changes before anything is written.
+function ReviewScreen({ connector, changes, after, logins, preview, drafts, defaultsText, pending, failure, onApply, onBack, onStarted }: {
+  connector: Connector; changes: ReturnType<typeof draftChanges>; after: RoleTarget[]; logins: unknown[] | undefined; preview: PreviewItem[] | undefined; drafts: Drafts; defaultsText: string;
+  pending: string; failure: Failure | undefined; onApply: () => void; onBack: () => void; onStarted: () => void;
+}) {
+  const shared = sharedAfter(after, changes, logins);
+  const labels = targetLabels(changes.flatMap(item => [item.from, item.to]));
+  const notLoggedIn = [...new Map(changes.filter(item => item.to.kind === "login" && item.to.state !== loginLoggedIn).map(item => [item.to.id, item.to])).values()];
+  const failed = (preview ?? []).filter(item => item.error);
+  const serverWarnings = (preview ?? []).flatMap(item => (item.outcome?.connectors ?? []).map(row => row.warning ?? "").filter(Boolean));
+  return <div className="assignment-review" role="region" aria-label={`Review ${title(connector)} assignments`}>
+    {drafts.defaults && <p>The default for every agent becomes <strong>{defaultsText}</strong>.</p>}
+    {changes.length ? <table className="assignment-changes" aria-label="Changes"><thead><tr><th scope="col">Team / role</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
+      <tbody>{changes.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.from} labels={labels} /></td><td><TargetText target={item.to} labels={labels} /></td></tr>)}</tbody></table>
+      : <p className="description" role="status">No role changes identity: only the stored choices change.</p>}
+    <ul className="assignment-consequences" aria-label="What follows">
+      {changes.length > 0 && <li>Running cells of {changes.length === 1 ? "this role keep their" : "these roles keep their"} current login until they restart.</li>}
+      {shared.map(item => <li key={item.id} className="connector-warning">Login identity <code>{labels.get(item.id) ?? item.name}</code> would be shared by roles {item.roles.join(", ")}. {sharedLoginNote}</li>)}
+      {notLoggedIn.map(item => <li key={item.id}><code>{labels.get(item.id) ?? item.name}</code> {item.found ? "is not logged in" : "is not created yet"}: its roles cannot start a harness until it is. <LogIn connector={connector} item={item} onStarted={onStarted} /></li>)}
+      {serverWarnings.map(item => <li key={item} className="connector-warning">{item}</li>)}
+    </ul>
+    {failed.map(item => <div key={item.team} className="error" role="alert"><strong>Preview failed: {item.team}</strong><p>{item.error!.message}</p></div>)}
+    {(preview ?? []).length > 0 && <details className="assignment-details"><summary>Show details</summary>
+      <p className="description">{(preview ?? []).map(item => item.apply ? `Team ${item.team}: its connector choices are written` : `Team ${item.team}: reapplied with the new defaults`).join("; ")}.</p>
+      <div className="assignment-previews">{(preview ?? []).map(item => item.outcome && <PlanView key={item.team} plan={item.outcome.plan} title={`Preview: ${item.team}`} />)}</div>
+    </details>}
+    <div className="connector-actions assignment-actions">
+      <button type="button" className="primary-action" disabled={!!pending || failed.length > 0} aria-busy={pending === "apply" || undefined} onClick={onApply}>{pending === "apply" ? "Applying…" : "Apply"}</button>
+      <button type="button" className="subtle-button" disabled={!!pending} onClick={onBack}>Back</button>
+    </div>
+    {failure && <ErrorNotice error={failure} kind="Team" />}
+  </div>;
 }

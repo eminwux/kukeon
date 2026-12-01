@@ -4,7 +4,7 @@
 // method pinned first. No DOM, no network — unit-tested with node --test.
 
 import { teamOf } from "./cells.mjs";
-import { defaultScopeName, defaultTargets, identitiesFor, isRegistry, loginIdentitiesFor, loginMethods, refKey, refScope, secretRef } from "./connectors.mjs";
+import { defaultScopeName, defaultTargets, identitiesFor, identityFields, isRegistry, loginIdentitiesFor, loginMethods, refKey, refScope, secretRef } from "./connectors.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value : "";
@@ -35,6 +35,19 @@ export function roleOf(doc) {
 export function loginMethodOf(connector) {
   const methods = loginMethods(connector);
   return text((methods.find(method => method?.default) ?? methods[0])?.name);
+}
+
+// The states of a Secret identity: stored and complete, or missing a field its connector requires.
+export const secretReady = "ready";
+export const secretIncomplete = "incomplete";
+// secretStatus is the status of a Secret identity, from what can be read of it: its type and readable
+// fields. A Secret is never read back, so Ready means stored and complete, not that the value still
+// works. missing names the required fields that are empty; account is the account the value was
+// checked against when it was stored (the reserved key kukeon.io/account), if any.
+export function secretStatus(connector, identity) {
+  const fields = identity?.identity ?? identity?.fields ?? {};
+  const missing = identityFields(connector, text(identity?.type)).filter(field => field.required && !text(fields[field.name])).map(field => field.name);
+  return { state: missing.length ? secretIncomplete : secretReady, missing, account: text(fields["kukeon.io/account"]) };
 }
 
 const configKey = config => [config.realm, config.space ?? "", config.stack ?? "", config.name].join("/");
@@ -93,9 +106,10 @@ export function identityRows({ connectors, secrets, logins, configs, scopes }) {
       const key = refKey(ref);
       const usedBy = (users.get(key) ?? []).slice().sort((a, b) => configKey(a).localeCompare(configKey(b)));
       const named = defaults.filter(item => refKey(item.ref) === key);
+      const secret = secretStatus(connector, identity);
       rows.push({
         key: `${kindSecret}:${key}`, kind: kindSecret, connector: connector.name, title, ref, name: identity.name, scope: refScope(ref),
-        method: "", type: identity.type, fields: identity.identity, status: "", exists: true,
+        method: "", type: identity.type, fields: identity.identity, status: secret.state, secret, exists: true,
         usedBy, roles: uniqueSorted(usedBy.map(user => user.role)), defaults: named,
         unused: !usedBy.length && !named.length,
       });

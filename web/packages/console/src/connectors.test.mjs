@@ -5,7 +5,7 @@ import {
   groupComponents, identitiesFor, listedConnectors, identityErrors, identityFields, identityPayload, importPayload, importsFromHost, isRegistry, loginMethods, methodChoices, methodStatuses, originLabel, refKey, refLabel,
   emptySecretForm, registryEntries, sameRef, scopeAt, scopeFromParts, scopeLevel, scopeQuery, secretErrors, secretPayload, secretRef, secretTypeOf, storesNoValue, takesIdentity, targetScope, teamOf, unresolvedConnectors, usageFor,
   harnessEphemeral, harnessPersistent, keepsLogin, loginBody, loginEmpty, loginIdentitiesFor, loginLoggedIn, loginNameError, loginStateText, loginTone, picksIdentity, sessionScope, stateText, statusIdentity,
-  emptyGitForm, joinPerson, personError, splitPerson, identityDefaultOn, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload,
+  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload,
 } from "./connectors.mjs";
 import { blueprintForm, buildSpec, componentsWithoutIdentity, connectorsWithoutIdentity, emptyAnswers, formSections, groupChoice, missingAnswers } from "./config-form.mjs";
 
@@ -372,7 +372,9 @@ test("a git-delivered connector's opaque identity is author-only and importable"
   for (const other of [example, demo, pulls]) assert.equal(importsFromHost(other), false, other.name);
   assert.deepEqual(importPayload({ realm: " dev ", hosts: "github.com, gitlab.com/group", name: "", key: " .ssh/id_work ", passphraseFile: "", makeDefault: true }),
     { realm: "dev", makeDefault: true, hosts: ["github.com", "gitlab.com/group"], key: ".ssh/id_work" });
-  assert.deepEqual(importPayload({}), { realm: "default", makeDefault: false });
+  // Unchosen, makeDefault is not sent: the server makes the first git identity the default.
+  assert.deepEqual(importPayload({}), { realm: "default" });
+  assert.deepEqual(importPayload({ makeDefault: false }), { realm: "default", makeDefault: false });
 });
 
 // #1630: New Secret and Replace value write untagged Secrets of the three types.
@@ -474,7 +476,8 @@ const forge = {
 };
 
 test("a connector whose token serves git is read from the catalog alone", () => {
-  assert.deepEqual(tokenForGit(forge), { connector: "repo", hosts: ["forge.example.com"], username: "x-access-token", name: "forge-git", tokenName: "forge-token" });
+  assert.deepEqual(tokenForGit(forge), { connector: "repo", hosts: ["forge.example.com"], username: "x-access-token", name: "forge-git", tokenName: "forge-token", account: false });
+  assert.equal(tokenForGit({ tokenForGit: { ...forge.tokenForGit, account: true } }).account, true);
   assert.equal(tokenForGit(example), undefined);
   assert.deepEqual(tokenConnectors([example, forge, repo]).map(item => item.name), ["forge"]);
   // A new form starts on the advertised name; a rotation keeps the identity's own.
@@ -569,10 +572,61 @@ test("the scope is asked as where cells can use it, offering only the connector'
 test("Make this the default starts on when no default resolves for the target", () => {
   const [target] = defaultTargets(example);
   const row = effective => ({ connector: "example-token", component: "example-token", method: "token", delivery: "env", levels: {}, ...(effective ? { effective } : {}) });
-  assert.equal(identityDefaultOn([row()], example, target), true);
-  assert.equal(identityDefaultOn([row({ name: "x", realm: "dev" })], example, target), false);
-  assert.equal(identityDefaultOn(undefined, example, target), true);
-  assert.equal(identityDefaultOn([], example, undefined), false);
+  const own = (defaults, chosen) => identityDefaults({ connector: example, target, defaults, chosen }).own;
+  assert.deepEqual(own([row()]), { on: true, current: undefined, makeDefault: true });
+  assert.deepEqual(own([row({ name: "x", realm: "dev" })]), { on: false, current: { name: "x", realm: "dev" }, makeDefault: undefined });
+  // Ticked before the defaults load, and unsent: the server decides.
+  assert.deepEqual(own(undefined), { on: true, current: undefined, makeDefault: undefined });
+  // What the user set is what is sent.
+  assert.equal(own(undefined, { own: false }).makeDefault, false);
+  assert.equal(own([row({ name: "x", realm: "dev" })], { own: true }).makeDefault, true);
+  assert.deepEqual(identityDefaults({ connector: example, defaults: [] }), {});
+});
+
+test("a rotation names the method whenever it makes the identity the default", () => {
+  // Two token methods: the server cannot tell which default makeDefault is about without the method.
+  const acme = { name: "acme", secretTypes: ["opaque"], fields: [], methods: [
+    { name: "subscription-key", component: "acme-sub", default: true, delivery: "env", slot: "acme-sub" },
+    { name: "api-key", component: "acme-api", delivery: "env", slot: "acme-api" },
+  ] };
+  const [target] = defaultTargets(acme);
+  const row = effective => ({ connector: "acme", component: "acme-sub", method: "subscription-key", delivery: "env", levels: {}, ...(effective ? { effective } : {}) });
+  const form = { ...emptyIdentityForm(acme, { name: "key", type: "opaque" }), value: "v" };
+  const sent = (defaults, chosen, rotating = true) => {
+    const { own, method } = identityDefaults({ connector: acme, target, defaults, chosen, rotating });
+    const body = identityPayload(acme, { realm: "dev" }, form, { makeDefault: own.makeDefault, method });
+    return { makeDefault: body.makeDefault, method: body.method };
+  };
+  // Untouched, with no default yet: the box shows ticked and the request names its method.
+  assert.deepEqual(sent([row()]), { makeDefault: true, method: "subscription-key" });
+  assert.deepEqual(sent([row({ name: "x", realm: "dev" })], { own: true }), { makeDefault: true, method: "subscription-key" });
+  // Nothing asked of the default, so no method: the server leaves it alone.
+  assert.deepEqual(sent([row({ name: "x", realm: "dev" })]), { makeDefault: undefined, method: undefined });
+  assert.deepEqual(sent(undefined), { makeDefault: undefined, method: undefined });
+  assert.deepEqual(sent([row()], { own: false }), { makeDefault: false, method: undefined });
+  // A new identity always names it, so the server can make the first one the default.
+  assert.deepEqual(sent(undefined, {}, false), { makeDefault: undefined, method: "subscription-key" });
+});
+
+test("a token for git has a default box for each of its two identities", () => {
+  const [target] = defaultTargets(forge);
+  const row = (connector, component, name) => ({ connector, component, levels: {}, ...(name ? { effective: { name, realm: "dev" } } : {}) });
+  const boxes = (token, git, chosen) => {
+    const { own, git: gitBox } = identityDefaults({ connector: forge, target, git: "repo", defaults: [row("forge", "forge", token), row("repo", "repo", git)], chosen });
+    return [own, gitBox].map(box => [box.on, box.current?.name, box.makeDefault]);
+  };
+  assert.deepEqual(boxes(), [[true, undefined, true], [true, undefined, true]]);
+  // Only a forge default: its box is off, and the git box says it sets the git default.
+  assert.deepEqual(boxes("old-token"), [[false, "old-token", undefined], [true, undefined, true]]);
+  assert.deepEqual(boxes("old-token", undefined, { git: false }), [[false, "old-token", undefined], [false, undefined, false]]);
+  // Only a git default: the ticked forge box leaves it alone, and replacing it names it.
+  assert.deepEqual(boxes(undefined, "old-git"), [[true, undefined, true], [false, "old-git", undefined]]);
+  assert.deepEqual(boxes(undefined, "old-git", { git: true }), [[true, undefined, true], [true, "old-git", true]]);
+  // Setting one box says nothing about the other while the defaults load.
+  const loading = identityDefaults({ connector: forge, target, git: "repo", defaults: undefined, chosen: { own: false } });
+  assert.deepEqual([loading.own.makeDefault, loading.git.on, loading.git.makeDefault], [false, true, undefined]);
+  // Without git there is no git box.
+  assert.equal("git" in identityDefaults({ connector: forge, target, defaults: [] }), false);
 });
 
 // #1791: a login identity another role uses is warned about, never refused. A
@@ -591,4 +645,23 @@ test("responseWarnings and connectorWarnings read the daemon's warnings", () => 
 test("sharedLoginNote no longer says the one-role rule is absolute", () => {
   assert.doesNotMatch(sharedLoginNote, /^One login identity serves one role/);
   assert.match(sharedLoginNote, /may share it at your risk/);
+});
+
+test("fillAuthor fills the commit author from a token's account and keeps what the user typed", () => {
+  const account = { login: "octocat", name: "The Octocat", email: "octocat@example.com", emailSource: "primary" };
+  const empty = emptyGitForm(true);
+  assert.deepEqual(fillAuthor(empty, account), { ...empty, gitAuthorName: "The Octocat", gitAuthorEmail: "octocat@example.com" });
+  const typed = { ...empty, gitAuthorName: "Me", gitAuthorEmail: "" };
+  assert.deepEqual(fillAuthor(typed, account, { name: true }), { ...empty, gitAuthorName: "Me", gitAuthorEmail: "octocat@example.com" });
+  // A touched field the user emptied is filled again; force overwrites both.
+  assert.equal(fillAuthor({ ...empty, gitAuthorName: " " }, account, { name: true }).gitAuthorName, "The Octocat");
+  assert.deepEqual(fillAuthor(typed, account, { name: true, email: true }, true), { ...empty, gitAuthorName: "The Octocat", gitAuthorEmail: "octocat@example.com" });
+  assert.equal(fillAuthor(empty, { ...account, name: "" }).gitAuthorName, "octocat");
+  assert.equal(fillAuthor(empty, undefined), empty);
+});
+
+test("accountNote says where the author came from", () => {
+  assert.equal(accountNote({ login: "octocat", emailSource: "public" }), "From GitHub account @octocat, with its public email.");
+  assert.equal(accountNote({ login: "octocat", emailSource: "noreply" }), "From GitHub account @octocat, with GitHub's no-reply address.");
+  assert.equal(accountNote(undefined), "");
 });

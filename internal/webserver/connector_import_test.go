@@ -177,3 +177,30 @@ func TestGitImportAuthorOnlyAndRejections(t *testing.T) {
 		t.Fatalf("encrypted key: status=%d body=%s", w.Code, w.Body)
 	}
 }
+
+// TestGitImportDefaultUnasked: an import that does not say whether to make
+// the identity the default does on a Realm with no git default, and an
+// explicit false does not.
+func TestGitImportDefaultUnasked(t *testing.T) {
+	importHost(t, true, "[user]\n\tname = Dev\n\temail = dev@example.com\n")
+	c := devScopes()
+	handler := connectorHandler(t, c)
+	w := connectorRequest(
+		t,
+		handler,
+		http.MethodPost,
+		"/api/connectors/git/import",
+		`{"realm":"dev","makeDefault":false}`,
+	)
+	if got := decodeBody[gitImportResult](t, w); w.Code != http.StatusOK || got.Default != nil {
+		t.Fatalf("status=%d result=%+v, want no default", w.Code, got)
+	}
+	w = connectorRequest(t, handler, http.MethodPost, "/api/connectors/git/import", `{"realm":"dev"}`)
+	if got := decodeBody[gitImportResult](t, w); w.Code != http.StatusOK || got.Default == nil ||
+		got.Default.Action == "" {
+		t.Fatalf("status=%d result=%+v, want the first git identity made the default", w.Code, got)
+	}
+	if d := c.realm.Spec.Defaults; d == nil || d.Git == nil || d.Git.IdentityRef == nil {
+		t.Fatalf("realm defaults = %+v", d)
+	}
+}

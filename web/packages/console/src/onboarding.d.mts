@@ -1,4 +1,4 @@
-import type { Connector, LoginIdentity } from "./connectors.mjs";
+import type { Connector, LoginIdentity, SecretRef } from "./connectors.mjs";
 
 export const defaultTeam: string;
 export const stepInitialize: string;
@@ -30,6 +30,7 @@ export function connectorSetUp(connector: Connector | undefined, secrets: unknow
 export function recommendedFor(description: string | undefined): string;
 export function notSetUpText(connector: { description?: string } | undefined): string;
 export function harnessLoggedIn(connector: Connector | undefined, secrets: unknown[] | undefined, logins: unknown[] | undefined): boolean;
+export function harnessState(connector: Connector | undefined, secrets: unknown[] | undefined, logins: unknown[] | undefined, login?: LoginIdentity): "logged-in" | "token" | "none";
 export function configLogin(logins: unknown[] | undefined, connector: { name: string } | undefined, config: { name: string; realm?: string } | undefined): LoginIdentity | undefined;
 export function harnessConnector(connectors: Connector[] | undefined, harness: string | undefined): Connector | undefined;
 export function templateLogins(connectors: Connector[] | undefined, logins: unknown[] | undefined, templates: AgentTemplateRef[] | undefined): Array<{ connector: Connector; login?: LoginIdentity }>;
@@ -38,3 +39,7 @@ export function checklist(input?: ChecklistInput): Step[];
 export function requiredOpen(items: Step[] | undefined): Step[];
 export function progress(items: Step[] | undefined): { done: number; total: number };
 export function stepState(item: Step | undefined): string;
+export function firstRun(items: Step[] | undefined): boolean;
+export function nextStep(items: Step[] | undefined): string;
+export function loginSessionEnded(input?: { seen?: boolean; found?: boolean; state?: string }): boolean;
+export function loginOutcome(logins: unknown[] | undefined, connector: string, volume: Partial<SecretRef> | undefined): { kind: "failed" | "logged-in" | "empty"; message: string };

@@ -1,17 +1,18 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { teamsLink, workspaceLink } from "./routes";
 import {
   allowedLevels, blockingConnectors, blocksCells, clearMaterial, connectorStatuses, connectorTitle, defaultTargets, emptyGitForm, emptyIdentityForm, fieldList, fieldPerson, fieldSecret,
-  formatSecretReference, harnessEphemeral, identitiesFor, identityDefaultOn, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
+  accountNote, fillAuthor, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaults, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
   secretBasicAuth, secretOpaque, secretRef, secretSSHKey, secretTypeChoices, secretTypesOf, sessionScope, staleGitNotice, stateResolved, stateText, statusIdentity, storesNoValue, takesIdentity, targetScope, teamOf, tokenForGit, tokenGitErrors, tokenGitPayload,
   joinPerson, responseWarnings, sharedLoginNote, splitPerson,
 } from "./connectors.mjs";
-import type { ConfigMetadata, Connector, ConnectorStatus, FormField, Identity, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, VolumeRef } from "./connectors.mjs";
+import type { ConfigMetadata, Connector, ConnectorStatus, DefaultBox, FormField, Identity, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, TokenAccount, VolumeRef } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
 import { navigate, routeHref } from "./router";
+import { recordLogin } from "./login-return";
 
 // Shared pieces of the connectors UI (#1548, §7). Nothing here names a
 // connector: every label, field and choice comes from GET /api/connectors, the
@@ -29,7 +30,7 @@ export async function sendJSON<T>(path: string, body: unknown): Promise<T> {
   if (!response.ok) throw result.error ?? { code: "http_error", message: `HTTP ${response.status}` };
   return result as T;
 }
-export function connectorAPI(connector: string, action: "defaults" | "identities" | "import" | "logins" | "login"): string {
+export function connectorAPI(connector: string, action: "defaults" | "identities" | "import" | "logins" | "login" | "account"): string {
   return `/connectors/${encodeURIComponent(connector)}/${action}`;
 }
 // connectorCatalogLink opens the connector catalog, the Daemon page's Connectors tab (#1790), or one
@@ -92,6 +93,13 @@ function StateVolume({ status }: { status: ConnectorStatus }) {
 export function LoginStateBadge({ state }: { state: string | undefined }) {
   return <span className={`state-badge tone-${loginTone(state)}`}><span className="state-dot" aria-hidden="true" />{loginStateText(state)}</span>;
 }
+// SecretStateBadge is the status of a Secret identity (identities.mjs secretStatus): Ready, with the
+// account its value was checked against, or Incomplete with the required fields it lacks.
+export function SecretStateBadge({ status }: { status: { state: string; missing: string[]; account: string } }) {
+  const ready = status.state === "ready";
+  const title = ready ? "Stored and complete. The value is never read back, so this does not check that it still works." : `Missing ${status.missing.join(", ")}`;
+  return <span className={`state-badge tone-${ready ? "ok" : "warning"}`} title={title}><span className="state-dot" aria-hidden="true" />{ready ? "Ready" : "Incomplete"}{ready && status.account && <span className="state-badge-detail"> · @{status.account}</span>}</span>;
+}
 // HarnessState says where the harness of a token method keeps its state
 // (#1685): its state volume, or ephemeral.
 function HarnessState({ status }: { status: ConnectorStatus }) {
@@ -112,18 +120,26 @@ export function StatusIdentity({ status, team = "" }: { status: ConnectorStatus;
 // startLogin makes sure a login identity exists and an identity cell is logging
 // in to it, then opens that cell's terminal (#1685). A session already running
 // is attached to instead of starting a second one. The identity cell mounts
-// only the identity's Volume and deletes itself when the login ends.
-export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string): Promise<LoginIdentity | undefined> {
+// only the identity's Volume and deletes itself when the login ends. The
+// server answers before the cell has started, so the screen opens while the
+// cell is still being created and shows its starting screen. returnTo (a
+// route href) watches the login and goes back to that page when it ends
+// (login-return.ts).
+export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnTo?: string; title?: string } = {}): Promise<LoginIdentity | undefined> {
   const result = await sendJSON<LoginResult>(connectorAPI(connector, "login"), loginBody(volume.name ?? "", volume, method));
   const [identity] = loginIdentitiesFor([result.identity], connector);
-  if (identity?.session) navigate(workspaceLink(sessionScope(identity.session)));
+  if (identity?.session) {
+    const scope = sessionScope(identity.session);
+    if (options.returnTo) recordLogin({ scope, connector, title: options.title || connector, volume: identity.volume, returnTo: options.returnTo });
+    navigate(workspaceLink(scope));
+  }
   return identity;
 }
 
 // LoginButton logs in to one login identity: "Log in", "Log in again" once it
 // holds a login, or "Open login session" while one is running. idle replaces
 // "Log in" where the page words the offer itself (New agent's "Log in first").
-export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", onStarted }: {
+export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", returnTo, onStarted }: {
   connector: string;
   title: string;
   volume: Partial<SecretRef>;
@@ -133,6 +149,8 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   disabled?: boolean;
   idle?: string;
   className?: string;
+  // returnTo is the page to go back to when the login ends; omitted, the user stays on the cell.
+  returnTo?: string;
   onStarted?: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -141,7 +159,7 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   async function run() {
     if (pending) return;
     setPending(true); setError(undefined);
-    try { await startLogin(connector, volume, method); onStarted?.(); }
+    try { await startLogin(connector, volume, method, { returnTo, title }); onStarted?.(); }
     catch (caught) { setError(toFailure(caught)); }
     finally { setPending(false); }
   }
@@ -288,6 +306,36 @@ function SecretTypeChoice({ connector, value, onChange, disabled }: { connector:
 
 // PersonFields asks for a person — a commit author — as two boxes, Name and Email (#1745), in the markup
 // of the Config form's IdentityFields. The caller joins them into the `Name <email>` string requests carry.
+// useTokenAccount reads the account a token belongs to (POST
+// /api/connectors/{name}/account), once per token value, half a second after
+// the last keystroke. The token goes to the server only, which asks GitHub.
+function useTokenAccount(connector: string, token: string, enabled: boolean): { account?: TokenAccount; error?: Failure; pending: boolean } {
+  const [state, setState] = useState<{ account?: TokenAccount; error?: Failure; pending: boolean }>({ pending: false });
+  const value = enabled ? token.trim() : "";
+  useEffect(() => {
+    setState({ pending: false });
+    if (!value) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setState({ pending: true });
+      sendJSON<TokenAccount>(connectorAPI(connector, "account"), { value })
+        .then(account => { if (!cancelled) setState({ account, pending: false }); })
+        .catch(caught => { if (!cancelled) setState({ error: toFailure(caught), pending: false }); });
+    }, 500);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [connector, value]);
+  return state;
+}
+
+// AccountNote is the line under the commit author of a token for git: where it
+// was filled from, or why it could not be.
+function AccountNote({ lookup, onFill }: { lookup: { account?: TokenAccount; error?: Failure; pending: boolean }; onFill: () => void }) {
+  if (lookup.pending) return <small className="description" role="status">Reading the GitHub account…</small>;
+  if (lookup.error) return <small className="field-error" role="status">{lookup.error.code === "token_refused" ? "GitHub refused the token: check it, or enter the author by hand." : "GitHub could not be reached: enter the author by hand."}</small>;
+  if (!lookup.account) return <small className="description">Optional. The name and email of commits made with this identity; filled from the token's GitHub account once you paste it.</small>;
+  return <small className="description" role="status">{accountNote(lookup.account)} <button type="button" className="link-button" onClick={onFill}>Fill again from GitHub</button></small>;
+}
+
 function PersonFields({ label, required = false, name, email, onChange, disabled, help }: { label: string; required?: boolean; name: string; email: string; onChange: (name: string, email: string) => void; disabled: boolean; help?: ReactNode }) {
   const mark = required && <b aria-label="required"> *</b>;
   return <div className="schema-field person-fields" role="group" aria-label={label}>
@@ -347,6 +395,15 @@ export function SecretMaterialFields({ type, form, set, pending, authorOnly = fa
   </div>;
 }
 
+// DefaultChoice is one "Make this the default" box of the identity form, with what it does and the default
+// it would replace.
+function DefaultChoice({ box, label, where, gives, pending, onChange }: { box: DefaultBox; label: string; where: string; gives: string; pending: boolean; onChange: (on: boolean) => void }) {
+  return <>
+    <label className="schema-check"><input type="checkbox" checked={box.on} disabled={pending} onChange={event => onChange(event.target.checked)} />{label}{where && <> in {where}</>}</label>
+    <small className="description">{box.on ? <>Cells here that pick no identity get {gives}.</> : <>Stored only: set a default later on the Defaults tab.</>}{box.current && <> Current default: <code>{box.current.name}</code>{box.on && <>, which this replaces</>}.</>}</small>
+  </>;
+}
+
 // IdentityForm creates an identity of a connector — a tagged Secret — or, for
 // an existing one, rotates it: same name and scope, new value. The form is
 // generated from the connector's secretTypes and fields. Material is
@@ -357,7 +414,8 @@ type IdentityResult = { name: string; scope: Scope; action: string; git?: { name
 // IdentityForm also offers, on a connector whose token can serve git (#1693),
 // "Also use this token for git": the server stores the same token as a git
 // identity limited to the advertised hosts. With offerDefault, "Make this the
-// default" makes the stored identity (or both) the default at the same scope.
+// default" makes the stored identity the default at the same scope; with git,
+// each of the two identities has its own box.
 // The New identity wizard (#1812) fixes the method "Make this the default" applies to and the Secret type,
 // both picked in its step 1, and leaves the heading to the page: method, secretType and heading={false}.
 // Every other caller passes none of them.
@@ -381,11 +439,8 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   const [method, setMethod] = useState(() => (targets.find(item => connector.methods.find(m => m.name === item.method)?.default) ?? targets[0])?.method ?? "");
   const target = targets.find(item => item.method === method) ?? targets[0];
   const defaults = useResource<unknown[]>(target && scope.realm ? `/connectors/defaults?${scopeQuery(scope)}` : null, 0);
-  // "Make this the default" follows the scope — on where no default resolves
-  // yet, and for a new token with git — until the user sets it.
-  const [makeDefault, setMakeDefault] = useState<boolean>();
-  // Until the scope's defaults load, nothing is known to be missing: off.
-  const defaultOn = makeDefault ?? (!!target && ((git.git && !existing) || (!!defaults.data && identityDefaultOn(defaults.data, connector, target))));
+  // What the user set on each "Make this the default" box; identityDefaults decides the rest.
+  const [chosen, setChosen] = useState<{ own?: boolean; git?: boolean }>({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
@@ -394,6 +449,15 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   const title = connector.title || connector.name;
   const where = scopeParts(scope).join(" / ");
   const withGit = !!offer && git.git && form.type === secretOpaque;
+  const boxes = identityDefaults({ connector, target, git: withGit ? offer.connector : undefined, defaults: defaults.data, chosen, rotating: !!existing });
+  // The commit author fills itself from the token's GitHub account; a field the user typed in is kept. A
+  // rotation of a linked git identity keeps its stored author unless Fill again from GitHub is asked.
+  const [touched, setTouched] = useState<{ name?: boolean; email?: boolean }>({});
+  const lookup = useTokenAccount(connector.name, form.value ?? "", !!offer?.account && withGit);
+  useEffect(() => {
+    if (lookup.account && !linked) setGit(old => fillAuthor(old, lookup.account, touched));
+  }, [lookup.account]);
+  const fillAgain = () => { setGit(old => fillAuthor(old, lookup.account, {}, true)); setTouched({}); };
   const hosts = offer?.hosts.join(", ") ?? "";
   const set = (next: Partial<IdentityFormState>) => { setForm(old => ({ ...old, ...next })); setError(undefined); };
 
@@ -402,7 +466,10 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
     if (pending) return;
     const problems = !scope.realm ? ["Choose where the identity is stored."] : [...identityErrors(connector, form), ...(withGit ? tokenGitErrors(git) : [])];
     if (problems.length) { setError({ code: "invalid_request", message: problems.join(" ") }); return; }
-    const body = JSON.stringify(identityPayload(connector, scope, form, { makeDefault: !!target && defaultOn, method: target?.method, git: withGit ? tokenGitPayload(git) : undefined }));
+    const body = JSON.stringify(identityPayload(connector, scope, form, {
+      makeDefault: boxes.own?.makeDefault, method: boxes.method,
+      git: withGit ? { ...tokenGitPayload(git), ...(boxes.git?.makeDefault === undefined ? {} : { makeDefault: boxes.git.makeDefault }) } : undefined,
+    }));
     // The material leaves the form before the request is even sent.
     setForm(old => clearMaterial(old));
     setPending(true); setError(undefined);
@@ -413,7 +480,10 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       const verb = (action: string) => action === "updated" ? "rotated" : "created";
       const parts = [`${title} identity ${ref.name} ${verb(result.action)} in ${place}.`];
       if (result.git) parts.push(`Git identity ${result.git.name} ${verb(result.git.action)} for ${hosts}.`);
-      if (result.defaults?.length) parts.push(result.defaults.length > 1 ? `Both are now the defaults in ${place}.` : `It is now the default in ${place}.`);
+      const made = result.defaults ?? [];
+      if (made.length > 1) parts.push(`Both are now the defaults in ${place}.`);
+      else if (made.length && result.git) parts.push(made[0].connector === connector.name ? `${ref.name} is now the ${title} default in ${place}.` : `${result.git.name} is now the git default in ${place}.`);
+      else if (made.length) parts.push(`It is now the default in ${place}.`);
       // With git off, a git identity linked to the token keeps the previous one (#1707).
       const stale = staleGitNotice(result);
       if (stale) parts.push(stale);
@@ -437,14 +507,21 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       <label className="schema-check"><input type="checkbox" checked={git.git} disabled={pending} onChange={event => { setGit(old => ({ ...old, git: event.target.checked })); setError(undefined); }} />Also use this token for git on {hosts}</label>
       {git.git ? <>
         <p className="description">{linked ? <>Rotates the linked git identity <code>{linked.name}</code> too.</> : <>Also stored as the git identity <code>{offer.name}</code>: username and token, for HTTPS on {hosts} only.</>} Signing needs an SSH key: <a href={newIdentityLink(undefined, scope, `${offer.connector}/import`)}>Import from this machine</a>.</p>
-        <PersonFields label="Commit author" name={git.gitAuthorName} email={git.gitAuthorEmail} disabled={pending} help={<small>Optional. The name and email of commits made with this identity.</small>} onChange={(gitAuthorName, gitAuthorEmail) => { setGit(old => ({ ...old, gitAuthorName, gitAuthorEmail })); setError(undefined); }} />
+        <PersonFields label="Commit author" name={git.gitAuthorName} email={git.gitAuthorEmail} disabled={pending}
+          help={offer?.account ? <AccountNote lookup={lookup} onFill={fillAgain} /> : <small>Optional. The name and email of commits made with this identity.</small>}
+          onChange={(gitAuthorName, gitAuthorEmail) => {
+            // A field the user typed in is theirs until they empty it again.
+            setTouched(old => ({ name: gitAuthorName !== git.gitAuthorName ? !!gitAuthorName.trim() : old.name, email: gitAuthorEmail !== git.gitAuthorEmail ? !!gitAuthorEmail.trim() : old.email }));
+            setGit(old => ({ ...old, gitAuthorName, gitAuthorEmail })); setError(undefined);
+          }} />
         <label className="schema-field"><span>Username</span><input value={git.gitUsername} placeholder={offer.username} disabled={pending} autoComplete="off" spellCheck={false} onChange={event => { setGit(old => ({ ...old, gitUsername: event.target.value })); setError(undefined); }} /><small>Optional. {title} accepts any non-empty username with a personal access token; empty stores <code>{offer.username}</code>.</small></label>
       </> : <p className="description">Git is unchanged: the token reaches cells as an API token only.{linked && <> The linked git identity <code>{linked.name}</code> keeps the previous token: check the box to rotate it too.</>}</p>}
     </div>}
-    {target && <div className="schema-fields identity-default">
-      <label className="schema-check"><input type="checkbox" checked={defaultOn} disabled={pending} onChange={event => setMakeDefault(event.target.checked)} />Make this the default{where && <> in {where}</>}</label>
-      {targets.length > 1 && <label className="schema-field"><span>Default for</span><select aria-label={`${title} default method`} value={target.method} disabled={pending || !defaultOn} onChange={event => { setMethod(event.target.value); setMakeDefault(undefined); }}>{targets.map(item => <option key={item.method} value={item.method}>{item.method} method</option>)}</select></label>}
-      <small className="description">{defaultOn ? withGit ? <>Cells here that pick no identity get this token for {title} and for git.</> : <>Cells here that pick no identity get this one.</> : <>Stored only: set a default later on the Defaults tab.</>}</small>
+    {target && boxes.own && <div className="schema-fields identity-default">
+      <DefaultChoice box={boxes.own} label={boxes.git ? `Make this the ${title} default` : "Make this the default"} where={where} pending={pending} onChange={own => setChosen(old => ({ ...old, own }))}
+        gives={boxes.git ? `this token for ${title}` : "this one"} />
+      {targets.length > 1 && <label className="schema-field"><span>Default for</span><select aria-label={`${title} default method`} value={target.method} disabled={pending || !boxes.own.on} onChange={event => { setMethod(event.target.value); setChosen(old => ({ ...old, own: undefined })); }}>{targets.map(item => <option key={item.method} value={item.method}>{item.method} method</option>)}</select></label>}
+      {boxes.git && <DefaultChoice box={boxes.git} label="Make this the git default" where={where} pending={pending} onChange={value => setChosen(old => ({ ...old, git: value }))} gives="this token for git" />}
     </div>}
     <div className="connector-actions">
       <button type="submit" disabled={pending}>{pending ? "Saving…" : existing ? "Rotate identity" : "Create identity"}</button>

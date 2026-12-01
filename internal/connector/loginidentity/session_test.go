@@ -289,3 +289,45 @@ func immediateExit(cell string) error {
 			cell + " --container login` for details; last output:\n  " + sse42Exit,
 	})
 }
+
+// TestPrepareThenLaunch: Prepare decides the session without starting a
+// cell, and Launch starts it; a session Prepare joined is not started again.
+func TestPrepareThenLaunch(t *testing.T) {
+	realm := v1beta1.VolumeRef{Name: "claude", Realm: "r"}
+
+	t.Run("a new session starts only on Launch", func(t *testing.T) {
+		c := newSessionClient()
+		prepared, err := loginidentity.Prepare(context.Background(), c, loginCatalog(t), startRequest(realm))
+		if err != nil {
+			t.Fatalf("Prepare: %v", err)
+		}
+		if prepared.Session.Attached || prepared.Nonce == "" || len(c.created) != 0 ||
+			prepared.Session.Cell.Metadata.Name == "" {
+			t.Fatalf("prepared=%+v created=%d; want a cell decided and none created", prepared, len(c.created))
+		}
+		session, err := loginidentity.Launch(context.Background(), c, prepared)
+		if err != nil {
+			t.Fatalf("Launch: %v", err)
+		}
+		if len(c.created) != 1 || session.Cell.Metadata.Name != prepared.Session.Cell.Metadata.Name ||
+			c.created[0].Metadata.Labels[v1beta1.LabelIdentitySession] != prepared.Nonce {
+			t.Errorf("created=%+v session=%+v; want the prepared cell started with its nonce", c.created, session)
+		}
+	})
+
+	t.Run("a joined session is not started again", func(t *testing.T) {
+		c := newSessionClient()
+		storeSession(t, c, realm, v1beta1.CellStatePending, false)
+		prepared, err := loginidentity.Prepare(context.Background(), c, loginCatalog(t), startRequest(realm))
+		if err != nil {
+			t.Fatalf("Prepare: %v", err)
+		}
+		session, err := loginidentity.Launch(context.Background(), c, prepared)
+		if err != nil {
+			t.Fatalf("Launch: %v", err)
+		}
+		if !session.Attached || len(c.created) != 0 {
+			t.Errorf("attached=%v created=%d; want the running session joined", session.Attached, len(c.created))
+		}
+	})
+}

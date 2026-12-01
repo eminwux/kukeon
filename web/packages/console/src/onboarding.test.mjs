@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  checklist, configLogin, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell,
+  checklist, configLogin, firstRun, harnessState, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell,
   kindOptional, kindRecommended, kindRequired, notSetUpText, progress, recommendedFor, requiredOpen, stepAgent, stepGit, stepInitialize, stepLogin, stepMajordomo, stepState, teamsInitialized, templateLogins,
 } from "./onboarding.mjs";
 
@@ -151,4 +151,52 @@ test("a Config's login identity is the one that names it", () => {
   assert.deepEqual(pairs.map(pair => [pair.connector.name, pair.login?.volume.name, pair.login?.state]), [["demo", "default-agent-demo", "logged in"], ["other", undefined, undefined]]);
   // Before Initialize there is no template, so no login to reach.
   assert.deepEqual(templateLogins([demo], [], []).map(pair => pair.login), [undefined]);
+});
+
+test("firstRun holds until Initialize and the harness login are done", () => {
+  const items = done => checklist({ teams: done.init ? systemTeams : [], connectors, secrets: [], logins: done.login ? [login("demo", "demo", "logged in")] : [] });
+  assert.equal(firstRun(items({})), true);
+  assert.equal(firstRun(items({ init: true })), true);
+  assert.equal(firstRun(items({ login: true })), true);
+  assert.equal(firstRun(items({ init: true, login: true })), false);
+  // A token is a login too.
+  assert.equal(firstRun(checklist({ teams: systemTeams, connectors, secrets: [secret("demo-key", "demo")], logins: [] })), false);
+  assert.equal(firstRun(undefined), true);
+});
+
+test("nextStep is the first open required or recommended step", () => {
+  assert.equal(nextStep(checklist({ teams: [], connectors })), stepInitialize);
+  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, secrets: [], logins: [] })), stepLogin);
+  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, secrets: [], logins: [login("demo", "demo", "logged in")] })), stepGit);
+  // The optional majordomo step is skipped: the agent step is next once git is set up.
+  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, secrets: [secret("repo-key", "repo")], logins: [login("demo", "demo", "logged in")] })), stepAgent);
+  assert.equal(nextStep([]), "");
+});
+
+test("loginSessionEnded waits until the cell was seen", () => {
+  assert.equal(loginSessionEnded({ seen: false, found: false }), false);
+  assert.equal(loginSessionEnded({ seen: true, found: true, state: "Pending" }), false);
+  assert.equal(loginSessionEnded({ seen: true, found: true, state: "Ready" }), false);
+  assert.equal(loginSessionEnded({ seen: true, found: true, state: "Stopped" }), true);
+  assert.equal(loginSessionEnded({ seen: true, found: true, state: "Exited" }), true);
+  assert.equal(loginSessionEnded({ seen: true, found: false }), true);
+  assert.equal(loginSessionEnded(), false);
+});
+
+test("loginOutcome reads the identity a login session left", () => {
+  const volume = { name: "demo", realm: "default", space: "default", stack: "default" };
+  assert.deepEqual(loginOutcome([login("demo", "demo", "logged in")], "demo", volume), { kind: "logged-in", message: "" });
+  assert.deepEqual(loginOutcome([login("demo", "demo", "empty")], "demo", volume), { kind: "empty", message: "" });
+  assert.deepEqual(loginOutcome([{ ...login("demo", "demo", "empty"), startError: "image pull failed" }], "demo", volume), { kind: "failed", message: "image pull failed" });
+  assert.deepEqual(loginOutcome([login("other", "demo", "logged in")], "demo", volume), { kind: "empty", message: "" });
+  assert.deepEqual(loginOutcome(undefined, "demo", volume), { kind: "empty", message: "" });
+});
+
+test("harnessState tells each harness of the Log in step apart", () => {
+  assert.equal(harnessState(demo, [], [login("demo", "demo", "logged in")]), "logged-in");
+  assert.equal(harnessState(demo, [], [], { state: "logged in" }), "logged-in");
+  assert.equal(harnessState(demo, [secret("demo-key", "demo")], []), "token");
+  assert.equal(harnessState(other, [secret("demo-key", "demo")], [login("demo", "demo", "logged in")]), "none");
+  assert.equal(harnessState(demo, [], [login("demo", "demo", "empty")]), "none");
+  assert.equal(harnessState(undefined, [], []), "none");
 });

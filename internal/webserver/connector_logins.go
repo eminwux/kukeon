@@ -20,6 +20,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -52,6 +54,10 @@ type loginIdentityView struct {
 	// Session is the identity cell logging in to the Volume right now, if
 	// one is running.
 	Session *loginSessionCell `json:"session,omitempty"`
+	// StartError is why the last login session the web UI started for the
+	// Volume failed to start; the start runs after the login request
+	// answered, so this is where its failure is reported.
+	StartError string `json:"startError,omitempty"`
 }
 
 // loginSessionCell locates an identity cell and its attachable container.
@@ -103,6 +109,7 @@ func (a connectorAPI) loginIdentities(ctx context.Context, c kukeonv1.Client, _ 
 	for _, id := range identities {
 		view := viewLoginIdentity(id)
 		view.Session = runningLoginSession(ctx, c, id.Volume)
+		view.StartError = a.starts.failure(id.Volume)
 		out = append(out, view)
 	}
 	return out, nil
@@ -196,18 +203,119 @@ func (a connectorAPI) createLoginIdentity(ctx context.Context, c kukeonv1.Client
 // in to it, and returns the cell's coordinates for the browser to attach to
 // ("Log in" / "Log in again"). A session already running is returned as it
 // is, so a second click attaches instead of starting another.
+//
+// The answer does not wait for the cell to start: starting it includes the
+// image pull, and the browser shows the cell's starting screen meanwhile
+// instead of a busy button. The start runs in the background with its own
+// client and deadline, and a failure is reported in the identity list
+// (StartError).
 func (a connectorAPI) startLogin(ctx context.Context, c kukeonv1.Client, r *http.Request) (any, error) {
 	req, err := a.loginInput(r)
 	if err != nil {
 		return nil, err
 	}
-	session, err := loginidentity.Start(ctx, c, a.catalog, req)
+	asked := time.Now()
+	prepared, err := loginidentity.Prepare(ctx, c, a.catalog, req)
 	if err != nil {
 		return nil, loginError(err)
+	}
+	session := prepared.Session
+	ref := v1beta1.VolumeRef(session.Volume.Metadata)
+	if session.Attached {
+		a.starts.joined(ref, asked)
+	} else {
+		a.starts.launch(context.WithoutCancel(ctx), a.dial, ref, prepared)
 	}
 	identity := a.identityOf(ctx, c, session.Volume)
 	identity.Session = sessionCell(session.Cell)
 	return loginResult{Identity: identity, Created: session.VolumeCreated, Attached: session.Attached}, nil
+}
+
+// loginStartTimeout bounds a login session start run in the background: long
+// enough for a first pull of a harness image.
+const loginStartTimeout = 10 * time.Minute
+
+// loginFailureTTL is how long a start failure stays reported.
+const loginFailureTTL = time.Hour
+
+// loginStarts tracks the login sessions startLogin starts in the background:
+// the last start of each identity, and why it failed, if it did.
+type loginStarts struct {
+	mu   sync.Mutex
+	last map[string]loginStart
+}
+
+type loginStart struct {
+	nonce string
+	err   string
+	at    time.Time
+}
+
+func newLoginStarts() *loginStarts { return &loginStarts{last: map[string]loginStart{}} }
+
+// launch starts the prepared identity cell in the background. It replaces
+// the identity's last start, so an earlier failure is no longer reported.
+func (s *loginStarts) launch(ctx context.Context, dial Dial, ref v1beta1.VolumeRef, prepared loginidentity.Prepared) {
+	key := loginidentity.IdentityKey(ref)
+	s.mu.Lock()
+	s.last[key] = loginStart{nonce: prepared.Nonce, at: time.Now()}
+	s.mu.Unlock()
+	go func() {
+		startCtx, cancel := context.WithTimeout(ctx, loginStartTimeout)
+		defer cancel()
+		err := startPrepared(startCtx, dial, prepared)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.last[key].nonce != prepared.Nonce {
+			return // a newer start owns the identity
+		}
+		if err == nil {
+			delete(s.last, key)
+			return
+		}
+		s.last[key] = loginStart{nonce: prepared.Nonce, err: loginError(err).Error(), at: time.Now()}
+		for other, start := range s.last {
+			if time.Since(start.at) > loginFailureTTL {
+				delete(s.last, other)
+			}
+		}
+	}()
+}
+
+// joined drops the start failure an identity had when a login joined a
+// session already running for it (one the CLI started, say): that session
+// did start. A start still running keeps its entry, and a failure recorded
+// after asked — when the join began — may be the joined session's own.
+func (s *loginStarts) joined(ref v1beta1.VolumeRef, asked time.Time) {
+	key := loginidentity.IdentityKey(ref)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if start, ok := s.last[key]; ok && start.err != "" && start.at.Before(asked) {
+		delete(s.last, key)
+	}
+}
+
+func startPrepared(ctx context.Context, dial Dial, prepared loginidentity.Prepared) error {
+	client, err := dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = client.Close() }()
+	_, err = loginidentity.Launch(ctx, client, prepared)
+	return err
+}
+
+// failure is the last start failure of an identity; empty when its last
+// start succeeded, is still running, or failed too long ago, or when a login
+// has joined a running session since.
+func (s *loginStarts) failure(ref v1beta1.VolumeRef) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	start := s.last[loginidentity.IdentityKey(ref)]
+	if start.err == "" || time.Since(start.at) > loginFailureTTL {
+		return ""
+	}
+	return start.err
 }
 
 // identityOf describes one Volume as a login identity, with the Configs using

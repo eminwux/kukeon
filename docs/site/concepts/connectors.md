@@ -73,8 +73,9 @@ identity — `basic-auth`, username `x-access-token`, `hosts: github.com` — th
 records the github identity it came from in the reserved identity key
 `kukeon.io/token-from`. Storing the github identity again with git on rotates
 that linked git identity too; with git off, the linked git identity keeps the
-previous token, and the CLI and the web form warn about it. The web form's **Make this the default** sets
-both defaults. See
+previous token, and the CLI and the web form warn about it. The web form has a
+**Make this the … default** box for each of the two identities: GitHub's
+default and git's are set, kept or replaced separately. See
 [Use your GitHub token](../guides/git-credentials.md#1-use-your-github-token).
 
 ### `git`
@@ -94,6 +95,14 @@ A git identity stored from a GitHub token also carries `kukeon.io/token-from`, t
 github identity the token was copied from. Keys under `kukeon.io/` are reserved:
 kukeon writes them, every connector accepts them without declaring a field, and
 the delivery handler does not expand them.
+
+The web UI also records the GitHub account a token was checked against, in
+`kukeon.io/account`, on the github identity and on the git identity stored with
+it. kukeond checks an identity's reserved keys when it renders a cell, and one
+built before this key refuses the identity (`identity key "kukeon.io/account"
+is reserved`): it stores it, but a cell that uses it does not render. Upgrade
+kukeond before, or together with, the `kuke` that runs `kuke serve`. Identities
+already stored with the key work as they are once kukeond is upgraded.
 
 `git.identityRef` names such a Secret — on a Realm, Space or Stack default, on a
 Config's `git` block, or on one repo's `git`. When a cell is rendered the daemon
@@ -226,9 +235,13 @@ _Where can cells use it?_ chooses the scope its Secret is stored in:
 **Everywhere in realm `<realm>`** (preselected), **Only in one space…** or
 **Only in one stack…** — only the levels the connector accepts are offered, and
 a realm is chosen only when there is more than one. **Make this the default**
-(on when no default resolves there yet) then makes the new identity the
-connector's default at that same scope, as `makeDefault` (and, for a connector
-with several methods, `method`) on `POST /api/connectors/{connector}/identities`.
+starts checked — unless a default already resolves there, which the form then
+names — and makes the new identity the connector's default at that same scope,
+as `makeDefault` (and, for a connector with several methods, `method`) on
+`POST /api/connectors/{connector}/identities`. Unchecking it stores the
+identity with no default; a request that leaves `makeDefault` out makes the
+identity the default only where none resolves yet, so the first identity of a
+connector is its default.
 If the default cannot be set, the error says the identity was stored. A Secret without a
 tag still works wherever it is named by hand — one created before connectors
 existed needs no migration — but a Secret tagged for one connector is refused

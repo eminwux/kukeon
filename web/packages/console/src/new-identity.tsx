@@ -36,6 +36,7 @@ export function useScope(inventory: InventoryResource, initial: Scope | undefine
 export function ImportFromHost({ connector, inventory, onChanged }: { connector: Connector; inventory: InventoryResource; onChanged: () => void }) {
   const title = connector.title || connector.name;
   const [scope, setScope] = useScope(inventory, undefined);
+  // "Make it the Realm default" starts ticked; unticked, the import sets no default.
   const [form, setForm] = useState<Omit<ImportForm, "realm">>({ hosts: "", name: "", key: "", passphraseFile: "", makeDefault: true });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
@@ -64,7 +65,7 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
       <label className="schema-field"><span>Identity name</span><input value={form.name} placeholder="git-ssh, or git-author without a key" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
       <label className="schema-field"><span>Key</span><input value={form.key} placeholder=".ssh/id_ed25519" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ key: event.target.value })} /><small>A file in the server account's home directory. Empty: the key git signs with, else id_ed25519, id_ecdsa, id_rsa.</small></label>
       <label className="schema-field"><span>Passphrase file</span><input value={form.passphraseFile} placeholder=".ssh/passphrase" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ passphraseFile: event.target.value })} /><small>For a passphrase-protected key: a file in the server account's home directory.</small></label>
-      <label className="schema-check"><input type="checkbox" checked={form.makeDefault} disabled={pending} onChange={event => set({ makeDefault: event.target.checked })} />Make it the Realm default</label>
+      <label className="schema-check"><input type="checkbox" checked={form.makeDefault !== false} disabled={pending} onChange={event => set({ makeDefault: event.target.checked })} />Make it the Realm default</label>
     </div>
     <div className="connector-actions"><button type="submit" disabled={pending || !scope.realm}>{pending ? "Importing…" : "Import identity"}</button></div>
     {error && <ErrorNotice error={error} kind="Identity" />}
@@ -100,7 +101,8 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
     if (problem || !scope.realm) { setError({ code: "invalid_request", message: problem || "Choose where the login identity is stored." }); return; }
     setPending(login ? "login" : "create"); setError(undefined);
     try {
-      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent);
+      // The login comes back to the new identity's page when it ends.
+      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent, { title, returnTo: identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }) });
       else {
         await sendJSON(connectorAPI(connector.name, "logins"), loginBody(name, scope, sent));
         notify({ key: `login-identity:${connector.name}:${name.trim()}`, tone: "success", message: `${title} login identity ${name.trim()} created in ${scopeParts(scope).join(" / ")}.` });

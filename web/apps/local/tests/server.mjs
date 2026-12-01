@@ -324,6 +324,14 @@ export async function mockConnectorAPI(page, world) {
     const connector = world.connectors.find(item => item.name === decodeURIComponent(parts[2]));
     if (request.method() !== "POST" || !connector) return route.fulfill(fail(400, "invalid_request", `unknown connector "${parts[2]}"`));
     const body = record(request);
+    // The account a token belongs to: a token starting "refused" is refused by the forge, one starting
+    // "offline" finds it unreachable, any other is world.account (or the test account). Never stored.
+    if (parts[3] === "account") {
+      if (!connector.tokenForGit?.account) return route.fulfill(fail(400, "invalid_request", `connector "${connector.name}" has no account lookup`));
+      if (String(body.value).startsWith("refused")) return route.fulfill(fail(422, "token_refused", "GitHub refused the token"));
+      if (String(body.value).startsWith("offline")) return route.fulfill(fail(502, "github_unavailable", "GitHub could not be reached"));
+      return route.fulfill({ json: world.account ?? { login: "forge-dev", name: "Forge Dev", email: "forge-dev@example.com", emailSource: "primary" } });
+    }
     // The import of a git-delivered connector's identity from the server's
     // host (#1591): `.ssh/absent` stands for a key the server cannot read.
     if (parts[3] === "import") {
@@ -336,9 +344,10 @@ export async function mockConnectorAPI(page, world) {
       const index = world.secrets.findIndex(item => refPath(item) === refPath(secret));
       if (index >= 0) world.secrets[index] = secret; else world.secrets.push(secret);
       let made;
-      if (body.makeDefault) {
+      // Like the server: true sets the default, false does not, absent sets it where none is set yet.
+      const key = targetKey(connector, undefined);
+      if (body.makeDefault === true || (body.makeDefault === undefined && !world.defaults[realm]?.[key])) {
         const fills = world.defaults[realm] ??= {};
-        const key = targetKey(connector, undefined);
         made = { realm, identity: { name, realm }, ...(fills[key] ? { previous: fills[key] } : {}), action: "updated" };
         fills[key] = refOf({ name, realm });
       }
@@ -409,17 +418,29 @@ export async function mockConnectorAPI(page, world) {
     // With git off, the git identity linked to the token is not rotated: the result names it (#1707).
     const stale = offer && !body.git ? world.secrets.find(item => item.connector === offer.connector && item.identity?.["kukeon.io/token-from"] === link && scopePath(item) === scopePath(body.scope)) : undefined;
     if (stale) result.staleGit = refOf(stale);
-    if (body.makeDefault) {
+    // Like the server: true makes the identity the default, false does not, and absent only where its target
+    // has no default at the scope yet. The git identity follows git.makeDefault the same way, on its own. True
+    // names the method of a connector that has several.
+    const slots = connector.methods.filter(item => item.slot);
+    if (!body.git && body.makeDefault === true && slots.length > 1 && !slots.some(item => item.name === body.method)) return route.fulfill(fail(400, "invalid_request", `config error: connector "${connector.name}": name the method the default is for (one of: ${slots.map(item => item.name).join(", ")})`));
+    if (body.makeDefault !== false || (gitSecret && body.git.makeDefault !== false)) {
       const fills = world.defaults[scopePath(body.scope)] ??= {};
       const method = connector.methods.find(item => item.name === body.method) ?? (connector.methods.filter(item => item.slot).length === 1 ? connector.methods.find(item => item.slot) : undefined);
+      const wanted = (makeDefault, owner, ownerMethod) => makeDefault ?? !fills[targetKey(owner, ownerMethod)];
       const set = (owner, ownerMethod, made) => {
         const key = targetKey(owner, ownerMethod);
         const previous = fills[key];
         fills[key] = refOf({ name: made.name, ...body.scope });
         return { connector: owner.name, ...(ownerMethod ? { method: ownerMethod.name } : {}), scope: body.scope, level, identity: fills[key], ...(previous ? { previous } : {}), action: "updated" };
       };
-      result.defaults = [set(connector, method, secret)];
-      if (gitSecret) result.defaults.push(set(world.connectors.find(item => item.name === offer.connector), undefined, gitSecret));
+      const gitOwner = gitSecret ? world.connectors.find(item => item.name === offer.connector) : undefined;
+      // A connector that takes no default (no method with a slot, not git-delivered) is left alone unasked.
+      const takesDefault = !!method || connector.delivery === "git";
+      result.defaults = [];
+      if (takesDefault && wanted(body.makeDefault, connector, method)) result.defaults.push(set(connector, method, secret));
+      if (gitOwner && wanted(body.git.makeDefault, gitOwner, undefined)) result.defaults.push(set(gitOwner, undefined, gitSecret));
+      if (!result.defaults.length) delete result.defaults;
+      if (!Object.keys(fills).length) delete world.defaults[scopePath(body.scope)];
     }
     return route.fulfill({ json: result });
   });

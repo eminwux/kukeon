@@ -92,6 +92,9 @@ type Options struct {
 	// Name is the github identity's name. Empty: github-token.
 	Name  string
 	Token string
+	// Account, when known, is the GitHub login the token was checked against
+	// (LookupAccount); it is recorded on both identities (IdentityAccount).
+	Account string
 	// Git, when set, also stores the git identity.
 	Git *Git
 }
@@ -198,6 +201,10 @@ func Build(catalog *connector.Catalog, opts Options, existing []v1beta1.SecretDo
 		Metadata:   v1beta1.SecretMetadata{Name: name, Realm: scope.Realm, Space: scope.Space, Stack: scope.Stack},
 		Spec:       v1beta1.SecretSpec{Connector: desc.Name, Data: token},
 	}}
+	account := strings.TrimSpace(opts.Account)
+	if account != "" {
+		plan.Token.Spec.Identity = map[string]string{intconnector.IdentityAccount: account}
+	}
 	if err = intconnector.CheckSecret(desc, plan.Token.Spec); err != nil {
 		return Plan{}, fmt.Errorf("%w: %w", errdefs.ErrConfig, err)
 	}
@@ -205,7 +212,7 @@ func Build(catalog *connector.Catalog, opts Options, existing []v1beta1.SecretDo
 		plan.StaleGit = LinkedGit(existing, plan.Token)
 		return plan, nil
 	}
-	gitDoc, linked, err := buildGit(catalog, plan, *opts.Git, existing)
+	gitDoc, linked, err := buildGit(catalog, plan, *opts.Git, account, existing)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -216,7 +223,7 @@ func Build(catalog *connector.Catalog, opts Options, existing []v1beta1.SecretDo
 // buildGit builds the git identity of a plan: the linked one again, rotated,
 // or a new one.
 func buildGit(
-	catalog *connector.Catalog, plan Plan, opts Git, existing []v1beta1.SecretDoc,
+	catalog *connector.Catalog, plan Plan, opts Git, account string, existing []v1beta1.SecretDoc,
 ) (v1beta1.SecretDoc, bool, error) {
 	desc, err := find(catalog, intconnector.GitIdentityTag, plan.Scope)
 	if err != nil {
@@ -255,6 +262,9 @@ func buildGit(
 	}
 
 	identity := map[string]string{intconnector.IdentityTokenFrom: link}
+	if account != "" {
+		identity[intconnector.IdentityAccount] = account
+	}
 	hosts := cleanList(opts.Hosts)
 	author := strings.TrimSpace(opts.Author)
 	if linked != nil {
@@ -410,12 +420,19 @@ func describeLevel(scope scopedefaults.Scope) string {
 	return scope.Level() + " " + scopePath(scope)
 }
 
-// Store writes the plan's Secrets — the github identity first — and, with
-// makeDefault, makes each the default of its connector at the plan's scope.
+// AllDefaults makes every stored identity its connector's default.
+func AllDefaults(v1beta1.SecretDoc) bool { return true }
+
+// NoDefaults sets no default.
+func NoDefaults(v1beta1.SecretDoc) bool { return false }
+
+// Store writes the plan's Secrets — the github identity first — and makes
+// each one makeDefault picks the default of its connector at the plan's scope.
+// AllDefaults and NoDefaults are the two fixed picks.
 // A failure before anything is stored is returned as is; one after is a
 // *PartialError naming what was stored.
 func Store(
-	ctx context.Context, c Client, catalog *connector.Catalog, plan Plan, makeDefault bool,
+	ctx context.Context, c Client, catalog *connector.Catalog, plan Plan, makeDefault func(v1beta1.SecretDoc) bool,
 ) (Result, error) {
 	result := Result{Secrets: []Stored{}}
 	docs := []v1beta1.SecretDoc{plan.Token}
@@ -423,8 +440,10 @@ func Store(
 		docs = append(docs, *plan.Git)
 	}
 	var defaults []v1beta1.SecretDoc
-	if makeDefault {
-		defaults = docs
+	for _, doc := range docs {
+		if makeDefault != nil && makeDefault(doc) {
+			defaults = append(defaults, doc)
+		}
 	}
 	missing := func(from int) []string {
 		var out []string
