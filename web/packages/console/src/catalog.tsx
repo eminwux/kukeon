@@ -7,11 +7,11 @@ import type { InventoryResource, Row } from "./inventory";
 import { cellsForBlueprint, cellsForConfig, configsForBlueprint, configsForStateVolume, volumeMounts, type ConfigDoc } from "./relationships.mjs";
 import { DocumentRowLink, RowAction, RowActions } from "@kukeon/ui";
 import { catalogAPI, catalogApplyAPI, catalogDeleteAPI, catalogDocumentAPI } from "./catalog-url.mjs";
-import { DocumentEditor } from "./document-editor";
+import { StoredDocumentEdit } from "./document-editor";
 import { useNotify } from "./notifications";
 import { useModalDialog } from "@kukeon/ui";
 import { AskMajordomo, catalogQuestion } from "./majordomo";
-import { ConfigConnectors, LoginButton, LoginStateBadge, NeedsConnectorBadge, connectorCatalogLink, identitiesLink, sendJSON } from "./connector-ui";
+import { ConfigConnectors, LoginButton, LoginStateBadge, NeedsConnectorBadge, connectorCatalogLink, identitiesLink } from "./connector-ui";
 import { SecretForm } from "./secret-form";
 import { ScheduleDetails, cellLinker } from "./schedule";
 import { nextColumn, scheduleColumn, validTime, type Schedule, type ScheduleStatus } from "./schedule-format.mjs";
@@ -373,28 +373,6 @@ function ConfigDisplayName({ doc, inventory, onChanged }: { doc: CatalogDoc; inv
   return <><dt>Display name</dt><dd className="display-name-row"><span>{own || <span className="description">None — listed as {shown || doc.metadata.name}</span>}</span>{!isTemplate(doc) && <RenameControl subject={`agent ${scopeOf(doc.metadata).concat(doc.metadata.name).join(" / ")}`} current={own} onSave={async value => { inventory.setConfigAnnotations(ref, await renameConfig(ref, value)); onChanged(); }} />}</dd></>;
 }
 
-// DocumentEdit is a page's Edit document: the stored document as YAML, reviewed as a diff before it is applied.
-function DocumentEdit({ kind, scope, revision, onChanged }: { kind: string; scope: string[]; revision: number; onChanged: () => void }) {
-  const stored = useResource<{ document: string }>(catalogDocumentAPI(kind, scope), revision);
-  // Undefined until the first edit. A refresh then moves only the stored side of the diff, never the edit.
-  const [edited, setEdited] = useState<string>();
-  const { notify } = useNotify();
-  const plain = catalogPageLink(kind, scope);
-  const target = scope.join(" / ");
-  async function apply(document: string) {
-    const applied = await sendJSON<{ warnings?: string[] }>(catalogApplyAPI(kind, scope), { document });
-    notify({ key: `document:${JSON.stringify([kind, scope])}`, tone: applied.warnings?.length ? "warning" : "success", title: target, message: [`${singular[kind]} updated.`, ...applied.warnings ?? []].join(" ") });
-    onChanged();
-    return plain;
-  }
-  return <section className="panel" aria-label="Edit document"><div className="panel-heading"><h2>Edit document</h2></div><div className="panel-body">
-    <p className="description">Apply replaces the stored {singular[kind]}. Its name and scope cannot be changed. {applyKeeps[kind]}</p>
-    {stored.loading && !stored.data && <p role="status">Loading the stored document…</p>}
-    {stored.error && <ErrorNotice error={stored.error} kind={singular[kind]} />}
-    {stored.data && <DocumentEditor label={`${singular[kind]} document (YAML)`} kind={singular[kind]} text={edited ?? stored.data.document} stored={stored.data.document} onText={setEdited} onApply={apply} onCancel={() => { navigate(plain); }} />}
-  </div></section>;
-}
-
 function CatalogDetails({ kind, scope, document, edit = false, revision, inventory, onChanged }: { kind: string; scope: string[]; document: boolean; edit?: boolean; revision: number; inventory: InventoryResource; onChanged: () => void }) {
   const detail = useResource<CatalogDoc>(catalogAPI(kind, scope), revision);
   const doc = detail.data;
@@ -436,7 +414,7 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
     {detail.error && <ErrorNotice error={detail.error} kind={catalogTitles[kind].replace(/s$/, "")} />}
     {detail.error && doc && <p className="stale">Stale {kind} document — refresh failed.</p>}
     {kind === "secrets" && <p className="description">Secret values are redacted: they are never shown. The document cannot be edited, because a Secret's value is never returned to the browser.</p>}
-    {editing && <DocumentEdit kind={kind} scope={scope} revision={revision} onChanged={onChanged} />}
+    {editing && <StoredDocumentEdit kind={singular[kind]} scope={scope} documentAPI={catalogDocumentAPI(kind, scope)} applyAPI={catalogApplyAPI(kind, scope)} page={catalogPageLink(kind, scope)} description={`Its name and scope cannot be changed. ${applyKeeps[kind]}`} revision={revision} onChanged={onChanged} />}
     {doc && !editing && <section className="panel"><div className="panel-heading"><h2>{document ? "API document" : "Resource overview"}</h2></div>{document ? <pre tabIndex={0} aria-label={`Complete ${kind} JSON`}>{JSON.stringify(doc, null, 2)}</pre> : <div className="panel-body"><dl className="details-grid"><dt>Name</dt><dd>{doc.metadata.name}{kind === "configs" && isTemplate(doc) && <> <TemplateBadge /></>}</dd>{kind === "configs" && <ConfigDisplayName doc={doc} inventory={inventory} onChanged={onChanged} />}<dt>Scope</dt><dd>{scopeOf(doc.metadata).join(" / ")}</dd><dt>Kind</dt><dd>{doc.kind as string}</dd>{kind === "secrets" && <><dt>Type</dt><dd>{secretTypeOf(doc)}</dd>{secretConnector(doc) && <><dt>Identity of connector</dt><dd><a className="resource-name" href={connectorCatalogLink(secretConnector(doc))}><code>{secretConnector(doc)}</code></a></dd></>}</>}{kind !== "volumes" && <><dt>Labels</dt><dd>{Object.entries(doc.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(doc.metadata.labels ?? {}).length && "No labels"}</dd></>}{team && <><dt>Team</dt><dd>Owned by team <a className="resource-name" href={teamsLink(team)}>{team}</a>. <span className="description">The team's next apply replaces this Config, so its document is not edited here.</span> <a className="document-action" href={teamsLink(team, "edit")}>Edit team</a></dd></>}{kind === "configs" && !doc.spec?.schedule && <><dt>Schedule</dt><dd>None</dd></>}{kind === "volumes" && <><dt>Reclaim policy</dt><dd>{doc.spec?.reclaimPolicy as string || "Default (Delete)"}</dd></>}</dl><p className="description">Use View document for every API-exposed field.</p></div>}</section>}
     {doc && kind === "secrets" && !document && <SecretValue doc={doc} scope={scope} edit={edit} onChanged={onChanged} />}
     {doc && kind === "configs" && !document && !editing && !!doc.spec?.schedule && <ConfigSchedule doc={doc} inventory={inventory} />}

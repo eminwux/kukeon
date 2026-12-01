@@ -3250,6 +3250,257 @@ test("a Volume is edited with Edit document, and a refusal is shown verbatim and
   expect(state.posts).toEqual([edited, edited].map(document => ({ query: "?realm=prod", type: "application/json", body: { document } })));
 });
 
+// ---------------------------------------------------------------------------
+// Realms, Spaces and Stacks (#1857): New realm, New space and New stack, Edit document, Delete and Purge on the
+// page. "taken" is a stored name in every parent.
+async function mockScopeCreate(page) {
+  const posts = [];
+  await mock(page, (path, request) => {
+    if (request.method() !== "POST") return undefined;
+    const body = request.postDataJSON();
+    posts.push({ path, type: request.headers()["content-type"], body });
+    const parent = path.split("/").filter(Boolean).slice(1).filter((_, i) => i % 2 === 1);
+    const kind = ["realm", "space", "stack"][parent.length];
+    return body.name === "taken"
+      ? { status: 409, json: { error: { code: "already_exists", message: `${kind} already exists: ${[...parent, "taken"].join(" / ")}` } } }
+      : { json: { scope: [...parent, body.name], created: true } };
+  });
+  return posts;
+}
+const parentQuery = parent => `?parent=${encodeURIComponent(JSON.stringify(parent))}`;
+
+test("New realm, New space and New stack create the scope and open its page, and a stored name writes nothing", async ({ page }) => {
+  const posts = await mockScopeCreate(page);
+  for (const { kind, parent, api } of [
+    { kind: "realm", parent: [], api: "/api/realms" },
+    { kind: "space", parent: ["prod"], api: "/api/realms/prod/spaces" },
+    { kind: "stack", parent: ["prod", "shared"], api: "/api/realms/prod/spaces/shared/stacks" },
+  ]) {
+    const title = kind[0].toUpperCase() + kind.slice(1);
+    posts.length = 0;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${server.url}#/${kind}s`);
+    const heading = page.locator("main .page-heading");
+    await expect(heading.getByRole("link")).toHaveText([`New ${kind}`]);
+    await heading.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`#/new-${kind}$`));
+    await expect(heading.locator("h1")).toHaveText(`New ${kind}`);
+    await expect(heading.getByRole("link")).toHaveCount(0);
+    await expect(nav(page).getByRole("link", { name: `${title}s`, exact: true })).toHaveAttribute("aria-current", "page");
+    const form = page.getByRole("form", { name: `New ${kind}` });
+    const create = form.getByRole("button", { name: `Create ${kind}` });
+    const name = form.getByRole("textbox", { name: /^Name/ });
+
+    // Nothing is sent without a name and a parent.
+    await create.click();
+    await expect(form.getByRole("alert")).toContainText("Enter a name.");
+    if (parent.length) await expect(form.getByRole("alert")).toContainText("Choose the Realm");
+    expect(posts).toEqual([]);
+
+    await expect(form.getByRole("combobox")).toHaveCount(parent.length);
+    if (parent[0]) await form.getByLabel("Parent realm").selectOption(parent[0]);
+    if (parent[1]) await form.getByLabel("Parent space").selectOption(parent[1]);
+    await name.fill("taken");
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await create.click();
+    const alert = form.getByRole("alert");
+    await expect(alert).toContainText(`${title} already exists`);
+    await expect(alert).toContainText("Nothing was written.");
+    await expect(alert.getByRole("link", { name: "Open it" })).toHaveAttribute("href", `#/resource/${[...parent, "taken"].join("/")}`);
+
+    await name.fill("fresh");
+    await expect(alert).toHaveCount(0);
+    await create.click();
+    await expect(page).toHaveURL(new RegExp(`#/resource/${[...parent, "fresh"].join("/")}$`));
+    await expect(heading.locator("h1")).toHaveText("fresh");
+    await expect(toasts(page).filter({ hasText: `${title} created.` })).toBeVisible();
+    expect(posts).toEqual(["taken", "fresh"].map(value => ({ path: api, type: "application/json", body: { name: value } })));
+  }
+});
+
+test("New realm sends a containerd namespace from Advanced, and shows why one is refused", async ({ page }) => {
+  const refusal = 'realm namespace is used by another realm: namespace "dev.kukeon.io" belongs to realm "dev"';
+  const bodies = [];
+  await mock(page, (path, request) => {
+    if (request.method() !== "POST") return undefined;
+    bodies.push(request.postDataJSON());
+    return { status: 409, json: { error: { code: "in_use", message: refusal } } };
+  });
+  await page.goto(`${server.url}#/new-realm`);
+  const form = page.getByRole("form", { name: "New realm" });
+  const namespace = form.getByRole("textbox", { name: /^Containerd namespace/ });
+  await expect(namespace).toBeHidden();
+  await form.getByText("Advanced", { exact: true }).click();
+  await namespace.fill("dev.kukeon.io");
+  await form.getByRole("textbox", { name: /^Name/ }).fill("fresh");
+  await form.getByRole("button", { name: "Create realm" }).click();
+  await expect(form.getByRole("alert")).toContainText(refusal);
+  await expect(namespace).toHaveValue("dev.kukeon.io");
+  await expect(page).toHaveURL(/#\/new-realm$/);
+  expect(bodies).toEqual([{ name: "fresh", namespace: "dev.kukeon.io" }]);
+});
+
+test("New space and New stack prefill the parent the list is filtered to", async ({ page }) => {
+  const posts = await mockScopeCreate(page);
+  const button = page.locator("main .page-heading").getByRole("link");
+  // The list's scope, as a parent's page links to it.
+  await page.goto(`${server.url}#/stacks${parentQuery(["prod", "shared"])}`);
+  await button.click();
+  await expect(page).toHaveURL(`${server.url}/#/new-stack${parentQuery(["prod", "shared"])}`);
+  const form = page.getByRole("form", { name: "New stack" });
+  await expect(form.getByLabel("Parent realm")).toHaveValue("prod");
+  await expect(form.getByLabel("Parent space")).toHaveValue("shared");
+  await form.getByRole("textbox", { name: /^Name/ }).fill("fresh");
+  await form.getByRole("button", { name: "Create stack" }).click();
+  await expect(page).toHaveURL(/#\/resource\/prod\/shared\/fresh$/);
+  expect(posts.map(post => post.path)).toEqual(["/api/realms/prod/spaces/shared/stacks"]);
+
+  // The Realm filter.
+  await page.goto(`${server.url}#/spaces`);
+  await page.getByLabel("Filter by realm").selectOption("prod");
+  await expect(button).toHaveAttribute("href", `#/new-space${parentQuery(["prod"])}`);
+  await page.getByLabel("Filter by realm").selectOption("");
+  await expect(button).toHaveAttribute("href", "#/new-space");
+  await page.getByLabel("Filter by realm").selectOption("prod");
+  await button.click();
+  await expect(page.getByRole("form", { name: "New space" }).getByLabel("Parent realm")).toHaveValue("prod");
+  // Cancel goes back to the list of that parent, and the filter of the list left behind is gone.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(`${server.url}/#/spaces${parentQuery(["prod"])}`);
+  await page.goto(`${server.url}#/stacks`);
+  await expect(button).toHaveAttribute("href", "#/new-stack");
+});
+
+test("a Space's egress rules are changed with Edit document, and a refused rename or parent change keeps the text", async ({ page }) => {
+  const stored = "apiVersion: v1beta1\nkind: Space\nmetadata:\n  name: shared\n  labels: {}\nspec:\n  realmId: prod\n  network:\n    egress:\n      default: deny\n";
+  const base = "/api/realms/prod/spaces/shared";
+  const state = { stored, posts: [] };
+  const refusals = {
+    "name: renamed": { status: 400, code: "invalid_request", message: "configuration error: the document is prod / renamed, not prod / shared; its name and scope cannot be changed" },
+    "realmId: dev": { status: 400, code: "invalid_request", message: "configuration error: the document is dev / shared, not prod / shared; its name and scope cannot be changed" },
+    "cniConfigPath": { status: 422, code: "document_refused", message: 'space "shared" has breaking changes: [spec.cniConfigPath]. Delete the space and recreate it with the new spec' },
+  };
+  await mock(page, (path, request) => {
+    if (path === `${base}/document`) return { json: { document: state.stored } };
+    if (path !== `${base}/apply`) return undefined;
+    const { document } = request.postDataJSON();
+    state.posts.push(document);
+    const refused = Object.entries(refusals).find(([text]) => document.includes(text))?.[1];
+    if (refused) return { status: refused.status, json: { error: { code: refused.code, message: refused.message } } };
+    state.stored = document;
+    return { json: { name: "shared", scope: ["prod", "", "", ""], action: "updated", changes: ["spec.network.egress"] } };
+  });
+  await page.goto(`${server.url}#/spaces`);
+  await page.getByRole("link", { name: "Edit document of space prod / shared" }).click();
+  await expect(page).toHaveURL(/#\/resource\/prod\/shared\?edit=1$/);
+  await expect(page.getByRole("heading", { name: "Resource overview" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Edit document" })).toContainText("New egress rules take effect at once");
+  const editor = page.getByRole("textbox", { name: "Space document (YAML)" });
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  const review = page.getByRole("button", { name: "Review changes" });
+  await expect(editor).toHaveValue(stored);
+  const alert = content(page).getByRole("alert");
+  for (const [edited, refusal] of [
+    [stored.replace("name: shared", "name: renamed"), refusals["name: renamed"]],
+    [stored.replace("realmId: prod", "realmId: dev"), refusals["realmId: dev"]],
+    [stored.replace("  network:", "  cniConfigPath: /other\n  network:"), refusals.cniConfigPath],
+  ]) {
+    await editor.fill(edited);
+    await review.click();
+    await apply.click();
+    await expect(alert.locator("p")).toHaveText(refusal.message);
+    await expect(editor).toHaveValue(edited);
+  }
+
+  const opened = stored.replace("default: deny\n", "default: deny\n      allow:\n        - host: example.com\n          ports: [443]\n");
+  await editor.fill(opened);
+  await review.click();
+  await expect(page.getByRole("group", { name: "Document changes" })).toContainText("host: example.com");
+  await apply.click();
+  await expect(page).toHaveURL(/#\/resource\/prod\/shared$/);
+  await expect(toasts(page).filter({ hasText: "Space updated." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
+  expect(state.posts).toHaveLength(4);
+  expect(state.posts.at(-1)).toBe(opened);
+});
+
+test("Realm, Space and Stack rows and pages order their actions, and cells have no Edit document", async ({ page }) => {
+  await mock(page);
+  for (const [kind, scope] of [["realm", "dev"], ["space", "dev/shared"], ["stack", "dev/shared/services"]]) {
+    await page.goto(`${server.url}#/${kind}s`);
+    const row = page.locator("tbody tr").first();
+    await expect(row.locator(".row-action")).toHaveCount(4);
+    expect(await row.locator(".row-action").evaluateAll(items => items.map(item => item.title))).toEqual(["View document", "Edit document", "Delete…", "Purge…"]);
+    await page.goto(`${server.url}#/resource/${scope}`);
+    await expect(headerActions(page)).toHaveText(["Edit document", "View document", "Delete", "Purge"]);
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+  await page.goto(`${server.url}#/resource/dev/shared/services/same?document=1`);
+  await expect(headerActions(page)).toHaveText(["Show overview"]);
+});
+
+test("Delete and Purge on a scope's page confirm like the row, stay on a refusal and then open the list", async ({ page }) => {
+  const posts = [];
+  const removed = new Set();
+  await mock(page, (path, request) => {
+    if (request.method() === "POST") {
+      const options = request.postDataJSON();
+      posts.push({ path, options });
+      if (path.endsWith("/purge") && !options.cascade) return { status: 409, json: { error: { code: "has_dependencies", message: 'space "shared" has 1 stack(s)' } } };
+      removed.add(path.replace(/\/(delete|purge)$/, ""));
+      return { json: { action: path.split("/").at(-1), metadataDeleted: true, ...options, deleted: [], purged: [] } };
+    }
+    return removed.has(path) ? { status: 404, json: { error: { code: "not_found", message: "not found" } } } : undefined;
+  });
+  const dialog = page.getByRole("dialog");
+
+  await page.goto(`${server.url}#/resource/dev/shared/services`);
+  await page.locator(".detail-actions").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Delete stack" })).toBeVisible();
+  await expect(dialog.getByText("dev / shared / services", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("1 cell");
+  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /I understand/ }).check();
+  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await expect(page).toHaveURL(/#\/stacks$/);
+  await expect(toasts(page).filter({ hasText: "Stack deleted." })).toBeVisible();
+
+  await page.goto(`${server.url}#/resource/dev/shared`);
+  const purge = page.locator(".detail-actions").getByRole("button", { name: "Purge", exact: true });
+  const confirmPurge = async cascade => {
+    await purge.click();
+    await expect(dialog.getByRole("button", { name: "Confirm Purge" })).toBeDisabled();
+    if (cascade) await dialog.getByRole("checkbox", { name: /--cascade/ }).check();
+    await dialog.getByLabel("Type the full target above to enable Purge").fill("dev / shared");
+    await dialog.getByRole("button", { name: "Confirm Purge" }).click();
+  };
+  await confirmPurge(false);
+  await expect(toasts(page).filter({ hasText: "Purge refused" })).toContainText("Enable cascade");
+  await expect(page).toHaveURL(/#\/resource\/dev\/shared$/);
+  await confirmPurge(true);
+  await expect(page).toHaveURL(/#\/spaces$/);
+  expect(posts).toEqual([
+    { path: "/api/realms/dev/spaces/shared/stacks/services/delete", options: { force: false, cascade: false } },
+    { path: "/api/realms/dev/spaces/shared/purge", options: { force: false, cascade: false } },
+    { path: "/api/realms/dev/spaces/shared/purge", options: { force: false, cascade: true } },
+  ]);
+});
+
+test("the kuke-system realm's page has no Delete or Purge and says why, and its Spaces' pages have both", async ({ page }) => {
+  await mock(page, path => path === "/api/realms" ? { json: [doc(["default"]), doc(["kuke-system"])] } : undefined);
+  await page.goto(`${server.url}#/resource/kuke-system`);
+  await expect(headerActions(page)).toHaveText(["Edit document", "View document"]);
+  await expect(content(page).getByText("cannot be deleted or purged here, because kukeond runs in it")).toBeVisible();
+  await page.goto(`${server.url}#/resource/kuke-system/shared`);
+  await expect(headerActions(page)).toHaveText(["Edit document", "View document", "Delete", "Purge"]);
+  await expect(content(page).getByText("cannot be deleted or purged here")).toHaveCount(0);
+  await page.locator(".detail-actions").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("dialog").locator(".scope-action-warning")).toContainText("can stop kukeond");
+});
+
 test("a Secret's page has Replace value first and Delete last, and says why its document cannot be edited", async ({ page }) => {
   const requests = [];
   await mockCatalog(page, url => { requests.push(url.pathname); return undefined; });
@@ -8544,7 +8795,7 @@ test("the Manage navigation marks the current kind on list, detail and form page
   await mock(page);
   await mockCatalog(page);
   await mockDaemon(page);
-  const current = { "#/resources": "Overview", "#/realms": "Realms", "#/resource/dev": "Realms", "#/resource/dev/shared": "Spaces", "#/resource/dev/shared/services": "Stacks", "#/cells": "Cells", "#/configs": "Configs", "#/new-config": "Configs", "#/new-volume": "Volumes", "#/new-secret": "Secrets", "#/teams": "Teams", "#/new-team": "Teams", "#/teams/web/edit": "Teams", "#/sources": "Sources", "#/images": "Images", "#/daemon": "Daemon", "#/daemon/logs": "Daemon", "#/health": "Daemon", "#/daemon/health": "Daemon" };
+  const current = { "#/resources": "Overview", "#/realms": "Realms", "#/resource/dev": "Realms", "#/resource/dev/shared": "Spaces", "#/resource/dev/shared/services": "Stacks", "#/cells": "Cells", "#/configs": "Configs", "#/new-config": "Configs", "#/new-volume": "Volumes", "#/new-secret": "Secrets", "#/new-realm": "Realms", "#/new-space": "Spaces", "#/new-stack": "Stacks", "#/teams": "Teams", "#/new-team": "Teams", "#/teams/web/edit": "Teams", "#/sources": "Sources", "#/images": "Images", "#/daemon": "Daemon", "#/daemon/logs": "Daemon", "#/health": "Daemon", "#/daemon/health": "Daemon" };
   for (const [hash, name] of Object.entries(current)) {
     await page.goto(`${server.url}${hash}`);
     await expect(nav(page).locator('[aria-current="page"]'), hash).toHaveText([name]);

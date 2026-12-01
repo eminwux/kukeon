@@ -1,3 +1,5 @@
+import { newScopeRoute } from "./scope-route.mjs";
+
 // The one New <kind> button of a list (docs/web-ui-design.md, Entity CRUDL guideline): its label and the route
 // it opens, by the list's view. A list without a row has no button.
 const actions = {
@@ -8,7 +10,13 @@ const actions = {
   secrets: { label: "New secret", route: "/new-secret" },
 };
 
+// The scope lists, by depth. Their button prefills the parent the list is filtered to.
+const scopeLists = ["realms", "spaces", "stacks"];
+
 // headingAction is the button of the list a route shows; an entity's page, which has a scope, has none.
 export function headingAction(route) {
-  return route.scope.length ? undefined : Object.hasOwn(actions, route.view) ? actions[route.view] : undefined;
+  if (route.scope.length) return undefined;
+  const depth = scopeLists.indexOf(route.view);
+  if (depth >= 0) return { label: `New ${route.view.slice(0, -1)}`, route: newScopeRoute(depth, route.parent) };
+  return Object.hasOwn(actions, route.view) ? actions[route.view] : undefined;
 }

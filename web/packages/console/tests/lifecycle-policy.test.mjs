@@ -7,6 +7,7 @@ import {
   cellsWithin,
   descendantCounts,
   disruptsDaemon,
+  pageAfterRemoval,
   parentActionsAllowed,
   deleteOperationComplete,
   purgeOperationComplete,
@@ -58,6 +59,22 @@ test("parent row actions are hidden only on the kuke-system realm row", () => {
   assert.equal(parentActionsAllowed(["r", "s", "t", "c"]), false);
   assert.equal(disruptsDaemon(["kuke-system", "kukeon"]), true);
   assert.equal(disruptsDaemon(["default", "kuke-system"]), false);
+});
+
+test("a removed scope's page opens its list, a page inside it home, and any other page stays", () => {
+  const after = (view, scope, removed) => pageAfterRemoval({ view, scope }, removed);
+  for (const removed of [["dev"], ["dev", "web"], ["dev", "web", "api"]]) assert.equal(after("resource", removed, removed), "list");
+  assert.equal(after("resource", ["dev", "web"], ["dev"]), "home");
+  assert.equal(after("workspace", ["dev", "web", "api", "cell"], ["dev", "web"]), "home");
+  assert.equal(after("volumes", ["dev", "data"], ["dev"]), "home");
+  assert.equal(after("images", ["dev", "example/work:v1"], ["dev"]), "home");
+  // The list a row was removed from, a parent's page, and another scope's.
+  assert.equal(after("spaces", [], ["dev", "web"]), "");
+  assert.equal(after("resource", ["dev"], ["dev", "web"]), "");
+  assert.equal(after("resource", ["prod", "web"], ["dev", "web"]), "");
+  // Pages whose scope is a name, not a path: a team called like the realm, a Volume called like the space.
+  for (const view of ["teams", "sources", "identities", "daemon-connectors"]) assert.equal(after(view, ["dev"], ["dev"]), "", view);
+  assert.equal(after("volumes", ["dev", "web"], ["dev", "web"]), "");
 });
 
 test("descendant counts and removed cells come from the inventory beneath the scope", () => {

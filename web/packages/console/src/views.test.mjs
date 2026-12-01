@@ -16,7 +16,7 @@ test("viewOf puts terminals, cell pages, New and New Cell in Workbench", () => {
 });
 
 test("viewOf puts every other route in Manage", () => {
-  for (const view of ["dashboard", "realms", "spaces", "stacks", "cells", "blueprints", "configs", "volumes", "secrets", "identities", "teams", "new-team", "sources", "images", "daemon", "daemon-logs", "daemon-connectors", "health", "new-config", "new-volume", "new-secret"]) {
+  for (const view of ["dashboard", "realms", "spaces", "stacks", "cells", "blueprints", "configs", "volumes", "secrets", "identities", "teams", "new-team", "sources", "images", "daemon", "daemon-logs", "daemon-connectors", "health", "new-config", "new-volume", "new-secret", "new-realm", "new-space", "new-stack"]) {
     assert.equal(viewOf(route(view)), "manage", view);
   }
   assert.equal(viewOf(route("resource", ["r"])), "manage");

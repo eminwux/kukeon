@@ -62,7 +62,8 @@ func TestAccessPolicy(t *testing.T) {
 		{"localhost:5129", "null", "GET", "/", 403},
 		{"localhost:5129", "https://localhost:5129", "GET", "/", 403},
 		{"localhost:5129", "http://evil", "GET", "/api/realms", 403},
-		{"localhost:5129", "", "POST", "/api/realms", 405},
+		{"localhost:5129", "http://evil", "POST", "/api/realms", 403},
+		{"localhost:5129", "", "POST", "/api/connection", 405},
 	} {
 		r := httptest.NewRequest(tc.method, "http://"+tc.host+tc.path, nil)
 		if tc.origin != "" {

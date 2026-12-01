@@ -10,8 +10,16 @@ test("a list has the New button of its own kind", () => {
   assert.deepEqual(headingAction({ view: "cells", scope: [] }), { label: "New cell", route: "/new" });
 });
 
+test("a scope list's New button prefills the parent the list is filtered to", () => {
+  const parent = ["dev", "web"];
+  assert.deepEqual(headingAction({ view: "realms", scope: [] }), { label: "New realm", route: "/new-realm" });
+  assert.deepEqual(headingAction({ view: "spaces", scope: [], parent: [] }), { label: "New space", route: "/new-space" });
+  assert.deepEqual(headingAction({ view: "spaces", scope: [], parent: ["dev"] }), { label: "New space", route: `/new-space?parent=${encodeURIComponent('["dev"]')}` });
+  assert.deepEqual(headingAction({ view: "stacks", scope: [], parent }), { label: "New stack", route: `/new-stack?parent=${encodeURIComponent(JSON.stringify(parent))}` });
+});
+
 test("entity pages, create pages and other views have no New button", () => {
   assert.equal(headingAction({ view: "blueprints", scope: ["dev", "web"] }), undefined);
   assert.equal(headingAction({ view: "secrets", scope: ["dev", "token"] }), undefined);
-  for (const view of ["new-blueprint", "new-config", "new-volume", "new-secret", "workbench", "images", "constructor"]) assert.equal(headingAction({ view, scope: [] }), undefined, view);
+  for (const view of ["new-blueprint", "new-config", "new-volume", "new-secret", "new-realm", "new-space", "new-stack", "workbench", "images", "constructor"]) assert.equal(headingAction({ view, scope: [] }), undefined, view);
 });

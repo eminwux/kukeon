@@ -86,6 +86,11 @@ func (b *Exec) CreateRealm(realm intmodel.Realm) (CreateRealmResult, error) {
 
 		// Create new realm
 		resultRealm, err = b.runner.CreateRealm(realm)
+		// Returned without ErrCreateRealm: an error that matches two kinds
+		// crosses the wire as either one.
+		if errors.Is(err, errdefs.ErrRealmNamespaceInUse) || errors.Is(err, errdefs.ErrInvalidRealmNamespace) {
+			return res, err
+		}
 		if err != nil && !errors.Is(err, errdefs.ErrNamespaceAlreadyExists) {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateRealm, err)
 		}

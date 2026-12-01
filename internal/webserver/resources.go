@@ -83,7 +83,10 @@ func registerResourceRoutes(mux *http.ServeMux, dial Dial) {
 	registerStackRoutes(mux, dial)
 	registerCellRoutes(mux, dial)
 	registerCellLifecycleRoutes(mux, dial)
-	registerParentLifecycleRoutes(mux, dial)
+	scopeLocks := &parentOperationLocks{}
+	registerParentLifecycleRoutes(mux, dial, scopeLocks)
+	registerScopeCreateRoutes(mux, dial, scopeLocks)
+	registerScopeDocumentRoutes(mux, dial, scopeLocks)
 	registerContainerRoutes(mux, dial)
 	registerContainerLogRoute(mux, dial)
 	registerRecordingRoutes(mux, dial)

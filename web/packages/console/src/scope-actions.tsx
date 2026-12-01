@@ -87,39 +87,54 @@ function ParentActionConfirmation({
   </dialog>;
 }
 
-// Delete and Purge icons for one Realms, Spaces or Stacks row. Both always confirm first.
-export function ParentRowActions({
-  scope,
-  counts,
-  allowed,
-  operation,
-  onAction,
-}: {
+type ParentActionsProps = {
   scope: string[];
   counts: number[];
   allowed: boolean;
   operation?: LifecycleFeedback;
   onAction: (scope: string[], action: ParentAction, options: PurgeOptions) => void;
-}) {
+};
+
+// The Delete and Purge of one scope, which both always confirm first, as a row and a page offer them.
+function useParentActions({ scope, counts, allowed, operation, onAction }: ParentActionsProps) {
   const [confirming, setConfirming] = useState<ParentAction | null>(null);
   const pending = operation?.phase === "pending";
-  const target = scope.join(" / ");
-  const kind = kinds[scope.length - 1];
+  const actions = (allowed ? ["delete", "purge"] as const : []).map(action => ({
+    action,
+    verb: action === "delete" ? "Delete" : "Purge",
+    busy: pending && operation?.action === action,
+    start: () => { if (!pending) setConfirming(action); },
+  }));
+  const dialog = confirming && <ParentActionConfirmation
+    action={confirming}
+    scope={scope}
+    counts={counts}
+    onCancel={() => setConfirming(null)}
+    onConfirm={options => { setConfirming(null); onAction(scope, confirming, options); }}
+  />;
+  return { pending, actions, dialog };
+}
+
+// The icons of one Realms, Spaces or Stacks row, in the guideline's order: open, edit, delete, purge.
+export function ParentRowActions(props: ParentActionsProps) {
+  const { pending, actions, dialog } = useParentActions(props);
+  const target = props.scope.join(" / ");
+  const kind = kinds[props.scope.length - 1];
   return <>
     <RowActions busy={pending}>
-      {allowed && (["delete", "purge"] as const).map(action => {
-        const verb = action === "delete" ? "Delete" : "Purge";
-        const busy = pending && operation?.action === action;
-        return <RowAction key={action} icon={action} label={`${verb} ${kind} ${target}`} title={`${verb}…`} danger disabled={pending} busy={busy} onClick={() => { if (!pending) setConfirming(action); }} />;
-      })}
-      <DocumentRowLink href={resourceLink(scope, true)} label={target} />
+      <DocumentRowLink href={resourceLink(props.scope, true)} label={target} />
+      <RowAction icon="edit" href={resourceLink(props.scope, false, true)} label={`Edit document of ${kind} ${target}`} title="Edit document" />
+      {actions.map(({ action, verb, busy, start }) => <RowAction key={action} icon={action} label={`${verb} ${kind} ${target}`} title={`${verb}…`} danger disabled={pending} busy={busy} onClick={start} />)}
     </RowActions>
-    {confirming && <ParentActionConfirmation
-      action={confirming}
-      scope={scope}
-      counts={counts}
-      onCancel={() => setConfirming(null)}
-      onConfirm={options => { setConfirming(null); onAction(scope, confirming, options); }}
-    />}
+    {dialog}
+  </>;
+}
+
+// The Delete and Purge buttons of a Realm's, Space's or Stack's page header.
+export function ParentPageActions(props: ParentActionsProps) {
+  const { pending, actions, dialog } = useParentActions(props);
+  return <>
+    {actions.map(({ action, verb, busy, start }) => <button key={action} type="button" className="danger-action" disabled={pending} onClick={start}>{busy ? action === "delete" ? "Deleting…" : "Purging…" : verb}</button>)}
+    {dialog}
   </>;
 }

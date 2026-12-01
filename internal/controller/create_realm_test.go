@@ -20,6 +20,7 @@ package controller_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
+	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
 
 func TestCreateRealm_NewRealmCreation(t *testing.T) {
@@ -860,6 +862,33 @@ func TestCreateRealm_NameTrimming(t *testing.T) {
 
 			if tt.wantResult != nil {
 				tt.wantResult(t, result)
+			}
+		})
+	}
+}
+
+// A refused namespace keeps its own kind on the wire. Wrapped in
+// ErrCreateRealm too, it would match two kinds and cross as either one.
+func TestCreateRealm_NamespaceRefusalKeepsItsKind(t *testing.T) {
+	for want, refusal := range map[string]error{
+		"RealmNamespaceInUse":   errdefs.ErrRealmNamespaceInUse,
+		"InvalidRealmNamespace": errdefs.ErrInvalidRealmNamespace,
+	} {
+		t.Run(want, func(t *testing.T) {
+			ctrl := setupTestController(t, &fakeRunner{
+				GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
+					return intmodel.Realm{}, errdefs.ErrRealmNotFound
+				},
+				CreateRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
+					return intmodel.Realm{}, fmt.Errorf("%w: detail", refusal)
+				},
+			})
+			_, err := ctrl.CreateRealm(buildTestRealm("new", "shared.example"))
+			if !errors.Is(err, refusal) || errors.Is(err, errdefs.ErrCreateRealm) {
+				t.Fatalf("error = %v", err)
+			}
+			if kind := kukeonv1.KindFromError(err); kind != want {
+				t.Fatalf("kind = %q, want %q", kind, want)
 			}
 		})
 	}

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { toFailure } from "./connector-ui";
+import { sendJSON, toFailure } from "./connector-ui";
 import { ManifestDiffGrid, ManifestDiffToolbar, useManifestDiff } from "./manifest-diff-view";
-import { ErrorNotice, type Failure } from "./request";
+import { useNotify } from "./notifications";
+import { ErrorNotice, useResource, type Failure } from "./request";
 import { navigate } from "./router";
 
 // DocumentReview is the diff Apply is offered with.
@@ -55,4 +56,34 @@ export function DocumentEditor({ label, kind, text, stored, applyLabel = "Apply"
     </div>
     {stored !== undefined && reviewed === text && <DocumentReview stored={stored} edited={text} actions={changed => <div className="document-editor-actions">{applyButton(changed)}</div>} />}
   </div>;
+}
+
+// StoredDocumentEdit is a page's Edit document: the stored document as YAML, read from documentAPI, reviewed as a
+// diff and then applied through applyAPI. page is the entity's page, which Cancel and a finished apply open.
+export function StoredDocumentEdit({ kind, scope, documentAPI, applyAPI, page, description, revision, onChanged }: {
+  kind: string;
+  scope: string[];
+  documentAPI: string;
+  applyAPI: string;
+  page: string;
+  description: string;
+  revision: number;
+  onChanged: () => void;
+}) {
+  const stored = useResource<{ document: string }>(documentAPI, revision);
+  // Undefined until the first edit. A refresh then moves only the stored side of the diff, never the edit.
+  const [edited, setEdited] = useState<string>();
+  const { notify } = useNotify();
+  async function apply(document: string) {
+    const applied = await sendJSON<{ warnings?: string[] }>(applyAPI, { document });
+    notify({ key: `document:${applyAPI}`, tone: applied.warnings?.length ? "warning" : "success", title: scope.join(" / "), message: [`${kind} updated.`, ...applied.warnings ?? []].join(" ") });
+    onChanged();
+    return page;
+  }
+  return <section className="panel" aria-label="Edit document"><div className="panel-heading"><h2>Edit document</h2></div><div className="panel-body">
+    <p className="description">Apply replaces the stored {kind}. {description}</p>
+    {stored.loading && !stored.data && <p role="status">Loading the stored document…</p>}
+    {stored.error && <ErrorNotice error={stored.error} kind={kind} />}
+    {stored.data && <DocumentEditor label={`${kind} document (YAML)`} kind={kind} text={edited ?? stored.data.document} stored={stored.data.document} onText={setEdited} onApply={apply} onCancel={() => { navigate(page); }} />}
+  </div></section>;
 }

@@ -77,8 +77,7 @@ func (l *parentOperationLocks) tryAcquire(scope parentScope) (func(), bool) {
 
 type parentAction func(ctx context.Context, client kukeonv1.Client, scope parentScope, force, cascade bool) (map[string]any, error)
 
-func registerParentLifecycleRoutes(mux *http.ServeMux, dial Dial) {
-	locks := &parentOperationLocks{}
+func registerParentLifecycleRoutes(mux *http.ServeMux, dial Dial, locks *parentOperationLocks) {
 	routes := []struct {
 		pattern string
 		depth   int

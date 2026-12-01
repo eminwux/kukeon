@@ -377,10 +377,14 @@ func apiErrorStatus(err error) (int, string) {
 	case errors.Is(err, errdefs.ErrCellAlreadyExists),
 		errors.Is(err, errdefs.ErrBlueprintAlreadyExists),
 		errors.Is(err, errdefs.ErrSecretAlreadyExists),
-		errors.Is(err, errdefs.ErrVolumeAlreadyExists):
+		errors.Is(err, errdefs.ErrVolumeAlreadyExists),
+		errors.Is(err, errdefs.ErrRealmAlreadyExists),
+		errors.Is(err, errdefs.ErrSpaceAlreadyExists),
+		errors.Is(err, errdefs.ErrStackAlreadyExists):
 		status, code = http.StatusConflict, "already_exists"
 	case errors.Is(err, errdefs.ErrSecretInUse),
-		errors.Is(err, errdefs.ErrVolumeInUse):
+		errors.Is(err, errdefs.ErrVolumeInUse),
+		errors.Is(err, errdefs.ErrRealmNamespaceInUse):
 		status, code = http.StatusConflict, "in_use"
 	case errors.Is(err, errdefs.ErrCellNotFromConfig):
 		status, code = http.StatusConflict, "not_from_config"
@@ -412,6 +416,7 @@ func apiErrorStatus(err error) (int, string) {
 		errors.Is(err, errdefs.ErrVolumeNameRequired),
 		errors.Is(err, errdefs.ErrSecretNameRequired),
 		errors.Is(err, errdefs.ErrInvalidRealmName),
+		errors.Is(err, errdefs.ErrInvalidRealmNamespace),
 		errors.Is(err, errdefs.ErrRealmNameRequired),
 		errors.Is(err, errdefs.ErrInvalidName),
 		errors.Is(err, errdefs.ErrSpaceNameRequired),

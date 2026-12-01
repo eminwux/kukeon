@@ -3,7 +3,7 @@ import { routeHref } from "./router";
 
 // PageHeading is every page's heading: the title, and on a list its count and its one New <kind> button, which
 // heading-action.mjs names per view.
-export function PageHeading({ title, context, count, route }: { title?: string; context?: string; count?: number; route: { view: string; scope: string[] } }) {
+export function PageHeading({ title, context, count, route }: { title?: string; context?: string; count?: number; route: { view: string; scope: string[]; parent?: string[] } }) {
   const action = headingAction(route);
   return <div className="page-heading">
     <h1 tabIndex={-1}>{title}</h1>
