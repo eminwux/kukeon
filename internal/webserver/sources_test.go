@@ -167,3 +167,54 @@ spec:
 		t.Fatalf("refusal does not name the team: %s", w.Body)
 	}
 }
+
+// TestSourceEditKeepsGitSettings: the Edit form (#1858) replaces a Source
+// with force and knows its identity by name only, so a replacement keeps the
+// git settings kuke apply stored, and an unchanged identity's scope.
+func TestSourceEditKeepsGitSettings(t *testing.T) {
+	c, h := teamFixture(t)
+	const stored = `apiVersion: v1beta1
+kind: Source
+metadata: {name: extra, realm: default}
+spec:
+  url: https://example.test/extra.git
+  branch: main
+  git:
+    identityRef: {name: git-ssh, realm: default, space: tools}
+    author: {name: Dev, email: dev@example.test}
+    committer: {name: Bot, email: bot@example.test}
+`
+	for _, tc := range []struct {
+		name, identity string
+		want           *config.SecretRef
+	}{
+		{"same identity", "git-ssh", &config.SecretRef{Name: "git-ssh", Realm: "default", Space: "tools"}},
+		{"other identity", "git-other", &config.SecretRef{Name: "git-other", Realm: "default"}},
+		{"no identity", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.sources["extra"] = []byte(stored)
+			w := connectorRequest(t, h, http.MethodPost, "/api/sources", jsonBody(t, map[string]any{
+				"name": "extra", "url": "https://example.test/extra.git", "tag": "v1",
+				"identity": tc.identity, "force": true,
+			}))
+			if w.Code != http.StatusOK {
+				t.Fatalf("edit: %d %s", w.Code, w.Body)
+			}
+			var doc struct {
+				Spec config.SourceSpec `yaml:"spec"`
+			}
+			if err := yaml.Unmarshal(c.sources["extra"], &doc); err != nil {
+				t.Fatal(err)
+			}
+			git := doc.Spec.Git
+			if doc.Spec.Tag != "v1" || doc.Spec.Branch != "" || git == nil || git.Author == nil ||
+				git.Author.Name != "Dev" || git.Committer == nil || git.Committer.Name != "Bot" {
+				t.Fatalf("stored = %s", c.sources["extra"])
+			}
+			if (git.IdentityRef == nil) != (tc.want == nil) || (tc.want != nil && *git.IdentityRef != *tc.want) {
+				t.Fatalf("identity = %+v, want %+v", git.IdentityRef, tc.want)
+			}
+		})
+	}
+}

@@ -133,7 +133,7 @@ can cells use it?_, for every kind. A choice made in step 1 is not asked again
 in step 2, and leaving step 2 drops what was typed in it.
 
 Teams are created and edited through a wizard, not a YAML box (#1644). New
-team (`#/new-team`, opened from the Teams list) steps through Project, Other
+team (`#/new-team`, opened from the Teams page heading) steps through Project, Other
 sources, Roles and harnesses, Tasks and schedules, Credentials and Review;
 Edit team (`#/teams/<name>/edit`) is the same wizard from Other sources on,
 filled from the stored team, with an **Edit as YAML** tab for everything the
@@ -149,8 +149,11 @@ schedules, harnesses, connectors and Configs — each list badged `declared` or
 `inherited`, with Edit, Export, Reapply and Delete; Export shows the team as a
 `kuketeam.yaml` with Copy and Download. Sources have a Manage page of their
 own (`#/sources`), since a Source belongs to no team: the stored Sources with
-the teams that use them, New source, and a Source's contents with the default
-toggles. New Cell's manual form can fill a repository from a Source; it copies
+the teams that use them, New source (`#/new-source`), and a Source's page with
+its contents and the default toggles. Edit source (`#/sources/<name>/edit`) is
+the New source form, filled in and with a fixed name; it keeps the git settings
+it does not show. Replacing a Source that teams or the defaults use asks first
+and names them. New Cell's manual form can fill a repository from a Source; it copies
 the fields and the cell does not follow the Source afterwards.
 
 ## Entity CRUDL guideline
@@ -165,7 +168,7 @@ is not complete yet.
 - The top-bar **New** button is the only entry point for running cells. A **New \<kind\>** button on a Manage list creates a stored entity.
 - One **New \<kind\>** button per list, in the page heading, in sentence case ("New config", not "New Config"), only for the kind that list shows.
 - A kind the browser cannot create shows no button and one line saying where it comes from.
-- Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`, `#/new-config`, `#/new-volume`, `#/new-secret`, `#/new-realm`, `#/new-space`, `#/new-stack` and `#/new-team` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
+- Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`, `#/new-config`, `#/new-volume`, `#/new-secret`, `#/new-realm`, `#/new-space`, `#/new-stack`, `#/new-team` and `#/new-source` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
 - Required fields come first; advanced options are collapsed. Default names contain no spaces.
 - After creating, the browser opens the new entity's page.
 
@@ -204,7 +207,7 @@ is not complete yet.
 
 A create page is `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`,
 `#/new-config`, `#/new-volume`, `#/new-secret`, `#/new-realm`, `#/new-space`,
-`#/new-stack` and `#/new-team` already are. `#/new` is the chooser for running cells, with its
+`#/new-stack`, `#/new-team` and `#/new-source` already are. `#/new` is the chooser for running cells, with its
 paths at `#/new/<option>`. `#/<kind>/new` is not used where an entity's page
 is `#/<kind>/<name>` (Teams, Sources), because it would make an entity named
 `new` unreachable; `routes.ts` already records this for `#/new-team`.
@@ -228,8 +231,8 @@ completes a row replaces its link with "—".
 | Configs              | **New config** (`#/new-config`, from a Blueprint)                      | Page                     | Edit document; display name and connectors. A team's Config is edited from its team. | Row, bulk, page                                  | Search, bulk                        | —                                                       |
 | Volumes              | **New volume** (`#/new-volume`)                                        | Page                     | Edit document                                                                        | Row, bulk, page                                  | Search, bulk                        | —                                                       |
 | Secrets              | **New secret** (`#/new-secret`)                                        | Page; values never shown | Replace value                                                                        | Row, bulk, page                                  | Search, bulk                        | —                                                       |
-| Teams                | **New team** (`#/new-team`, wizard)                                    | Page                     | Edit (wizard), Reapply, Update (panel on the page)                                   | Row and page; not for system teams               | Search, row actions                 | [step 6](https://github.com/eminwux/kukeon/issues/1858) |
-| Sources              | **New source** (`#/new-source`)                                        | Page                     | Edit (form)                                                                          | Row and page, confirmed                          | Search, row actions                 | [step 6](https://github.com/eminwux/kukeon/issues/1858) |
+| Teams                | **New team** (`#/new-team`, wizard)                                    | Page                     | Edit (wizard), Reapply, Update (panel on the page)                                   | Row and page; not for system teams               | Search, row actions                 | —                                                       |
+| Sources              | **New source** (`#/new-source`)                                        | Page                     | Edit (form)                                                                          | Row and page, confirmed                          | Search, row actions                 | —                                                       |
 | Identities           | **New identity** (`#/identities/new`, wizard)                          | Page                     | Rotate, log in again                                                                 | Page and bulk                                    | Search, bulk                        | [step 7](https://github.com/eminwux/kukeon/issues/1859) |
 | Registry credentials | **Add credential**                                                     | Table row                | Replace                                                                              | Not available: the daemon and CLI have no delete | Table                               | [step 7](https://github.com/eminwux/kukeon/issues/1859) |
 | Images               | Not available: images arrive when a cell pulls them or through the CLI | Page                     | Not available: images are read-only                                                  | Not available: CLI only                          | List                                | [step 7](https://github.com/eminwux/kukeon/issues/1859) |

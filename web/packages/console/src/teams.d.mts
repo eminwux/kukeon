@@ -7,6 +7,7 @@ export const codeOutOfDate: string;
 export const repositoryOrigin: string;
 export const defaultsAPI: string;
 export const newTeamRoute: string;
+export const newSourceRoute: string;
 export const inspectAPI: string;
 
 export type TeamSummary = {
@@ -100,7 +101,7 @@ export type DeleteResult = { deleted: boolean; removed: { kind: string; name: st
 export type SourceForm = { name: string; url: string; refKind: string; ref: string; identity: string; force?: boolean };
 
 export function teamsRoute(name?: string, section?: "edit" | "export"): string;
-export function sourcesRoute(name?: string): string;
+export function sourcesRoute(name?: string, section?: "edit"): string;
 export function teamsAPI(name?: string, action?: string): string;
 export function exportAPI(name: string, options?: { hostFields?: boolean; explicit?: boolean }): string;
 export function sourcesAPI(name?: string, action?: string): string;
@@ -119,9 +120,14 @@ export function sourceItems(contents: unknown): { roles: OfferedRole[]; harnesse
 export function toggledDefaults(current: Sources | undefined, kind: "role" | "harness", item: { name: string; source: string; path: string }, on: boolean): { roles?: string[]; harnesses?: string[] };
 export function isDefault(current: Sources | undefined, kind: "role" | "harness", source: string, path: string): boolean;
 export function sourcePayload(form: Partial<SourceForm>): Record<string, unknown>;
+export function sourceFormOf(source: Source): SourceForm;
 export function sourceErrors(form: Partial<SourceForm>): string[];
 export function usesLabel(use: SourceUse): string;
-export function sourceTeams(source: StoredSource | undefined): string[];
+export function sourceTeams(source: { usedBy: SourceUse[] } | undefined): string[];
+export function usedByDefaults(source: { usedBy: SourceUse[] } | undefined): boolean;
+export function offersLabel(change: SourceChange | undefined): string;
+export function searchSources(sources: StoredSource[], query: string): StoredSource[];
+export function searchTeams(teams: TeamSummary[], query: string): TeamSummary[];
 export function inheritingNote(change: DefaultsChange | undefined): string;
 export function deleteSummary(result: DeleteResult | undefined): { removed: string[]; liveCells: string[]; keptVolumes: string[] };
 export function teamConfigs(configs: unknown, team: string): { name: string; scope: string[] }[];

@@ -43,6 +43,9 @@ type SourceOptions struct {
 	Identity *config.SecretRef
 	// Force replaces a stored Source of the name.
 	Force bool
+	// KeepGit makes a replacement keep the stored spec.git settings no
+	// option sets, for a caller that edits a Source (the web UI, #1858).
+	KeepGit bool
 }
 
 // SourceChange reports a stored Source.
@@ -121,6 +124,13 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 		}
 		spec.Git = &config.SourceGit{IdentityRef: &ref}
 	}
+	if got.Exists && opts.KeepGit {
+		stored, storedErr := storedSourceSpec(ctx, opts.Client, opts.Name)
+		if storedErr != nil {
+			return SourceChange{}, storedErr
+		}
+		spec.Git = keepGit(stored.Git, spec.Git)
+	}
 	source := sourceOf(opts.Name, spec)
 	stage := identityOf(opts.Client, config.DefaultRealm)
 	if !hasRef(source) {
@@ -158,6 +168,26 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 		return SourceChange{}, err
 	}
 	return change, nil
+}
+
+// keepGit is the stored git settings with the identity next names. The same
+// identity name keeps its stored scope; none removes it.
+func keepGit(stored, next *config.SourceGit) *config.SourceGit {
+	if stored == nil {
+		return next
+	}
+	kept := *stored
+	switch {
+	case next == nil:
+		kept.IdentityRef = nil
+	case stored.IdentityRef == nil || stored.IdentityRef.Name != next.IdentityRef.Name:
+		kept.IdentityRef = next.IdentityRef
+	}
+	if kept.IdentityRef == nil && kept.Author == nil && kept.Committer == nil &&
+		kept.Credential == nil && kept.Signing == nil && kept.Sign == nil {
+		return nil
+	}
+	return &kept
 }
 
 // sourceOf is a stored Source as a source of that name.

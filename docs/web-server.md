@@ -1491,7 +1491,11 @@ A secret binding's `source.env` / `source.file` is read by that process.
   harnesses (or "defaults" when inherited) and number of Configs. The `kuke`
   and `default` system teams are badged, cannot be deleted, and the page names
   the team in its system-team note; when `kuke` is not stored the page offers
-  [**Initialize**](#initialize). **New team** opens the wizard.
+  [**Initialize**](#initialize). **New team**, in the page heading, opens the
+  wizard. Search matches a team's name and project address, and shows the
+  number of results. Each row can open, edit and delete its team. A row's
+  delete asks for the same confirmation as the team's page and shows the same
+  result above the list; a system team's row has no delete.
 - **New team** (`#/new-team`, `kuke create team`) is a wizard of six steps;
   **Next** stays disabled while a step has problems and **Back** keeps every
   input:
@@ -1592,13 +1596,37 @@ A secret binding's `source.env` / `source.file` is read by that process.
 [Source](site/manifests/source.md) — those `kuke create source` stored and
 those a team's declaration defined — with its address, ref, git identity and
 the teams (and defaults) that use it. A Source belongs to no team and has no
-clone path. **New source** is `kuke create source` (name, address, ref, git
-identity). A Source's page (`#/sources/<name>`) lists its uses; **Show
-contents** (`kuke source show`) fetches it and lists the roles and harnesses it
-offers, each with a **Default** toggle (`kuke team defaults set`), after which
-the page names the teams that inherit the defaults — they change only when
-reapplied; **Delete** is `kuke delete source`, refused while a default or a
-stored team uses the Source, with the uses named.
+clone path. Search matches a Source's name and address, and shows the number of
+results. Each row can open, edit and delete its Source. A Source's page
+(`#/sources/<name>`) lists its uses. **Show contents** (`kuke source show`)
+fetches it and lists the roles and harnesses it offers, each with a **Default**
+toggle (`kuke team defaults set`), after which the page names the teams that
+inherit the defaults — they change only when reapplied.
+
+- **New source** (`#/new-source`), in the list's page heading, is
+  `kuke create source`: name, address, ref and git identity. The new Source's
+  page opens afterwards. If the name is taken, nothing is written and the form
+  links to the stored Source.
+- **Edit** (`#/sources/<name>/edit`), on the page and on the row, is the same
+  form filled in from the stored Source. The name cannot be changed. **Save
+  source** fetches the repository and replaces the stored Source
+  (`POST /api/sources` with `force`). If teams or the defaults use the Source, a
+  confirmation names them before anything is sent. Afterwards the Source's page
+  names the teams to reapply, because a changed Source reaches a team only on
+  its next apply. If the save is refused, the form keeps what was typed. Changes
+  made elsewhere since the form opened are overwritten.
+
+  Unlike `kuke create source --force`, which replaces all of `spec.git`, a save
+  keeps the [git settings](site/manifests/source.md#specgit-object-optional) the
+  form does not show: `author`, `committer`, `credential`, `signing` and `sign`.
+  If the git identity is not changed, it also keeps its scope. A newly chosen
+  identity is read from realm `default`, and **Default** removes the identity.
+
+- **Delete**, on the page and on the row, is `kuke delete source` after a
+  confirmation that names the Source. If the page already knows that teams or
+  the defaults use it, the confirmation lists those uses and cannot be
+  submitted. If kukeond refuses because the Source is in use, the confirmation
+  shows its message, which names the uses.
 
 Preview and apply are separate requests and each composes from scratch, so a
 branch may move between them; the apply result is authoritative.

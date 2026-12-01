@@ -7101,6 +7101,8 @@ async function mockTeams(page) {
   return world;
 }
 const wizard = page => page.getByRole("region", { name: /New team wizard|Edit team form/ });
+// The header row of a team's or a Source's page: Back, then its actions.
+const pageActions = page => content(page).locator(".detail-actions");
 const lastPost = (world, path) => world.requests.filter(item => item.path === path && item.body).at(-1)?.body;
 
 test("New team reads a repository with a git identity, walks the steps, previews and adds the team, asking before a replace", async ({ page }) => {
@@ -7111,7 +7113,8 @@ test("New team reads a repository with a git identity, walks the steps, previews
   const list = page.getByRole("region", { name: "Teams list" });
   await expect(list.getByRole("row")).toHaveCount(3);
   await expect(list.getByRole("row").filter({ hasText: "kuke" }).first()).toContainText("system");
-  await list.getByRole("link", { name: "New team" }).click();
+  await expect(list.getByRole("link", { name: "New team" })).toHaveCount(0);
+  await page.locator(".page-heading").getByRole("link", { name: "New team" }).click();
   await expect(page).toHaveURL(/#\/new-team$/);
   await expect(page.locator(".page-heading h1")).toHaveText("New team");
   await expect(nav(page).getByRole("link", { name: "Teams" })).toHaveAttribute("aria-current", "page");
@@ -7204,16 +7207,21 @@ test("a team page shows its project, sources, roles, tasks, harnesses and connec
   await expect(task).toContainText("@hourly");
   await expect(task.getByRole("link", { name: "web-dev-claude-health-sweep" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude-health-sweep");
   const overview = page.getByRole("region", { name: "Team overview" });
-  await expect(overview.getByRole("link", { name: "Edit" })).toHaveAttribute("href", "#/teams/web/edit");
-  await expect(overview.getByRole("link", { name: "Export" })).toHaveAttribute("href", "#/teams/web/export");
-  await overview.getByRole("button", { name: "Reapply" }).click();
+  await expect(pageActions(page).locator("a, button")).toHaveText(["← Back to teams", "Edit", "Export", "Reapply", "Update", "Delete"]);
+  await expect(pageActions(page).getByRole("link", { name: "Edit" })).toHaveAttribute("href", "#/teams/web/edit");
+  await expect(pageActions(page).getByRole("link", { name: "Export" })).toHaveAttribute("href", "#/teams/web/export");
+  await pageActions(page).getByRole("button", { name: "Reapply" }).click();
   await expect(page.getByRole("status").filter({ hasText: "applied: 4 resources" })).toBeVisible();
   expect(lastPost(world, "/api/teams/web/reapply")).toEqual({});
 
-  await overview.getByRole("button", { name: "Delete" }).click();
+  await pageActions(page).getByRole("button", { name: "Delete" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete team" });
   await dialog.getByRole("checkbox").check();
+  // The team's next read answers 404, and the result stays.
+  world.teams = world.teams.filter(team => team.name !== "web");
+  const reread = page.waitForResponse(response => new URL(response.url()).pathname === "/api/teams/web" && response.status() === 404);
   await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await reread;
   const deleted = page.getByRole("region", { name: "Deleted team" });
   await expect(deleted).toContainText("CellConfig web-dev-claude");
   await expect(deleted).toContainText("default/web/default/web-dev-claude-state");
@@ -7223,7 +7231,7 @@ test("a team page shows its project, sources, roles, tasks, harnesses and connec
 const updatePanel = page => page.getByRole("region", { name: "Update", exact: true });
 const openUpdate = async page => {
   await page.goto(`${server.url}#/teams/web`);
-  await page.getByRole("region", { name: "Team overview" }).getByRole("button", { name: "Update", exact: true }).click();
+  await pageActions(page).getByRole("button", { name: "Update", exact: true }).click();
 };
 
 test("Update reviews every change in a panel on the team page and writes only on Apply (#1849)", async ({ page }) => {
@@ -7232,7 +7240,7 @@ test("Update reviews every change in a panel on the team page and writes only on
   const overview = page.getByRole("region", { name: "Team overview" });
   await expect(overview).toContainText("Reapply rebuilds the team from the stored Team and its recorded source commits");
   // By keyboard alone: open, and the focus moves into the panel.
-  const update = overview.getByRole("button", { name: "Update", exact: true });
+  const update = pageActions(page).getByRole("button", { name: "Update", exact: true });
   await update.focus();
   await page.keyboard.press("Enter");
   const panel = updatePanel(page);
@@ -7311,14 +7319,14 @@ test("Update says when a team is up to date, when only commits changed, and show
 
   const overview = page.getByRole("region", { name: "Team overview" });
   world.updatePreview = () => ({ json: teamUpdate({ documents: [], sharedBlueprints: [] }) });
-  await overview.getByRole("button", { name: "Update", exact: true }).click();
+  await pageActions(page).getByRole("button", { name: "Update", exact: true }).click();
   await expect(panel.getByText("No document changes. Apply records the new commits.")).toBeVisible();
   await expect(panel.getByRole("group", { name: "Versions" }).locator(".drift-head.drift-right .update-version")).toHaveText(["agents 4444444", "project 3333333"]);
   await expect(panel.getByRole("button", { name: "Apply" })).toBeEnabled();
   await panel.getByRole("button", { name: "Cancel" }).click();
 
   world.updatePreview = () => ({ json: teamUpdate({ sources: same, commitsChanged: false }) });
-  await overview.getByRole("button", { name: "Update", exact: true }).click();
+  await pageActions(page).getByRole("button", { name: "Update", exact: true }).click();
   await expect(panel.getByRole("group", { name: "Diff of Team web (changed)" }).locator(".drift-head.drift-right .update-version")).toHaveText(["agents 2222222", "project 1111111"]);
   await expect(panel.getByRole("button", { name: "Apply" })).toBeEnabled();
 });
@@ -7405,8 +7413,8 @@ test("an edit that moves the project ref offers Update, and a system team has no
 
   await page.goto(`${server.url}#/teams/kuke`);
   const overview = page.getByRole("region", { name: "Team overview" });
-  await expect(overview.getByRole("button", { name: "Reapply" })).toBeVisible();
-  await expect(overview.getByRole("button", { name: "Update", exact: true })).toHaveCount(0);
+  await expect(pageActions(page).getByRole("button", { name: "Reapply" })).toBeVisible();
+  await expect(pageActions(page).getByRole("button", { name: "Update", exact: true })).toHaveCount(0);
   await expect(overview).toContainText("New versions come with kuke team init --upgrade");
 });
 
@@ -7414,13 +7422,13 @@ test("the kuke and default teams cannot be deleted from their pages", async ({ p
   const world = await mockTeams(page);
   await page.goto(`${server.url}#/teams/kuke`);
   const overview = page.getByRole("region", { name: "Team overview" });
-  await expect(overview.getByRole("button", { name: "Reapply" })).toBeVisible();
-  await expect(overview.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await expect(pageActions(page).getByRole("button", { name: "Reapply" })).toBeVisible();
+  await expect(pageActions(page).getByRole("button", { name: "Delete" })).toHaveCount(0);
   await expect(overview).toContainText("The kuke system team cannot be deleted; reset it with kuke team init --force");
   // The default team (#1692) is a system team too, and the note names it.
   world.teams.push({ ...world.teams[0], name: "default", roles: ["agent"], configs: ["default-agent-claude", "default-agent-codex"] });
   await page.goto(`${server.url}#/teams/default`);
-  await expect(overview.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await expect(pageActions(page).getByRole("button", { name: "Delete" })).toHaveCount(0);
   await expect(overview).toContainText("The default system team cannot be deleted; reset it with kuke team init --force");
 });
 
@@ -7529,7 +7537,74 @@ test("Export shows the team as a kuketeam.yaml with its two options, Copy and Do
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("kind: Team");
 });
 
-test("the Sources page lists, creates, shows contents, toggles a default and reports a refused delete", async ({ page }) => {
+test("the Teams list searches, and its rows open, edit and delete a team", async ({ page }) => {
+  const world = await mockTeams(page);
+  await page.goto(`${server.url}#/teams`);
+  const list = page.getByRole("region", { name: "Teams list" });
+  const rows = list.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  const web = rows.filter({ hasText: "example.test/web" });
+  await expect(web.locator(".row-action")).toHaveCount(3);
+  expect(await web.locator(".row-action").evaluateAll(items => items.map(item => item.title))).toEqual(["Open", "Edit", "Delete…"]);
+  await expect(web.getByRole("link", { name: "Open team web" })).toHaveAttribute("href", "#/teams/web");
+  await expect(web.getByRole("link", { name: "Edit team web" })).toHaveAttribute("href", "#/teams/web/edit");
+  // A system team cannot be deleted, as on its page.
+  await expect(list.getByRole("link", { name: "Edit team kuke" })).toBeVisible();
+  await expect(list.getByRole("button", { name: "Delete team kuke" })).toHaveCount(0);
+
+  const search = list.getByRole("searchbox", { name: "Search" });
+  await expect(list.locator(".result-count")).toHaveText("2 results");
+  await search.fill("EXAMPLE.test");
+  await expect(rows).toHaveCount(1);
+  await expect(list.locator(".result-count")).toHaveText("1 result");
+  await search.fill("nothing");
+  await expect(list.getByRole("heading", { name: "No matching teams" })).toBeVisible();
+  await search.fill("");
+
+  await web.getByRole("button", { name: "Delete team web" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete team" });
+  await expect(dialog).toContainText("web");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(lastPost(world, "/api/teams/web/delete")).toBeUndefined();
+  await web.getByRole("button", { name: "Delete team web" }).click();
+  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  world.teams = world.teams.filter(team => team.name !== "web");
+  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await expect(page.getByRole("region", { name: "Deleted team" })).toContainText("default/web/default/web-dev-claude-state");
+  expect(lastPost(world, "/api/teams/web/delete")).toEqual({});
+  await expect(rows).toHaveCount(1);
+  await expect(page).toHaveURL(/#\/teams$/);
+});
+
+test("a failed refresh keeps what was typed in Edit team", async ({ page }) => {
+  await mockTeams(page);
+  let fail = false;
+  await page.route(url => url.pathname === "/api/teams/web", route => fail
+    ? route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "kukeond is not reachable" } } }) : route.fallback());
+  await page.goto(`${server.url}#/teams/web/edit`);
+  const ref = wizard(page).getByLabel("Project ref", { exact: true });
+  await ref.fill("release");
+  fail = true;
+  await page.locator(".toolbar").getByRole("button", { name: "Refresh" }).click();
+  await expect(content(page).getByRole("alert").filter({ hasText: "kukeond is not reachable" })).toBeVisible();
+  await expect(ref).toHaveValue("release");
+});
+
+test("a refused team delete from its row is shown above the list", async ({ page }) => {
+  await mockTeams(page);
+  await page.route(url => url.pathname === "/api/teams/web/delete", route => route.fulfill({ status: 500, json: { error: { code: "team_failed", message: "delete team web: kukeond refused" } } }));
+  await page.goto(`${server.url}#/teams`);
+  await page.getByRole("button", { name: "Delete team web" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete team" });
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(content(page).locator(".error[role=alert]")).toContainText("kukeond refused");
+  await expect(page.getByRole("region", { name: "Teams list" }).locator("tbody tr")).toHaveCount(2);
+});
+
+test("the Sources page lists, searches, shows contents and toggles a default", async ({ page }) => {
   const world = await mockTeams(page);
   await page.goto(`${server.url}#/teams`);
   await nav(page).getByRole("link", { name: "Sources" }).click();
@@ -7541,29 +7616,209 @@ test("the Sources page lists, creates, shows contents, toggles a default and rep
   await expect(agents.getByRole("link", { name: "web" })).toHaveAttribute("href", "#/teams/web");
   await expect(agents).toContainText("the defaults");
   await expect(list.getByRole("row").filter({ hasText: "kukeon" })).toContainText("git-ssh");
+  // No form under the list.
+  await expect(content(page).locator("form")).toHaveCount(0);
+  expect(await agents.locator(".row-action").evaluateAll(items => items.map(item => item.title))).toEqual(["Open", "Edit", "Delete…"]);
+  await expect(agents.getByRole("link", { name: "Edit source agents" })).toHaveAttribute("href", "#/sources/agents/edit");
 
-  const create = page.getByRole("region", { name: "New source" });
-  await create.getByLabel("Name").fill("tools");
-  await create.getByLabel("Address").fill("github.com/acme/tools");
-  await create.getByLabel("Git identity").selectOption("git-ssh");
-  await create.getByRole("button", { name: "Store source" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Source tools created" })).toContainText("offers 1 roles");
-  expect(lastPost(world, "/api/sources")).toEqual({ name: "tools", url: "github.com/acme/tools", identity: "git-ssh" });
+  const rows = list.locator("tbody tr");
+  const search = list.getByRole("searchbox", { name: "Search" });
+  await expect(list.locator(".result-count")).toHaveText("2 results");
+  await search.fill("EMINWUX");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("kukeon");
+  await expect(list.locator(".result-count")).toHaveText("1 result");
+  await search.fill("nothing");
+  await expect(list.getByRole("heading", { name: "No matching sources" })).toBeVisible();
+  await search.fill("");
 
-  await agents.getByRole("link", { name: "agents" }).click();
+  await agents.getByRole("link", { name: "agents", exact: true }).click();
   await expect(page).toHaveURL(/#\/sources\/agents$/);
-  const overview = page.getByRole("region", { name: "Source overview" });
-  await expect(overview.getByRole("list", { name: "Used by" })).toContainText("team web");
-  await overview.getByRole("button", { name: "Show contents" }).click();
+  await expect(page.locator(".page-heading").getByRole("link")).toHaveCount(0);
+  await expect(pageActions(page).locator("a, button")).toHaveText(["← Back to sources", "Edit", "Show contents", "Delete"]);
+  await expect(page.getByRole("region", { name: "Source overview" }).getByRole("list", { name: "Used by" })).toContainText("team web");
+  await pageActions(page).getByRole("button", { name: "Show contents" }).click();
   const contents = page.getByRole("region", { name: "Source contents" });
   await expect(contents.getByRole("table", { name: "Roles in agents" })).toContainText("pick-issue (@hourly)");
   await expect(contents.getByRole("checkbox", { name: "Default role dev" })).toBeChecked();
   await contents.getByRole("checkbox", { name: "Default role pm" }).click();
   expect(lastPost(world, "/api/team-defaults")).toEqual({ roles: ["dev", "pm=agents:pm"] });
   await expect(page.getByRole("status").filter({ hasText: "Defaults updated" })).toContainText("Teams inheriting from the defaults: web.");
-  await overview.getByRole("button", { name: "Delete" }).click();
-  await expect(content(page).locator(".error[role=alert]")).toContainText("referenced by team web (role dev)");
+});
+
+test("New source stores a Source on its own page and opens it; a taken name links to the stored one", async ({ page }) => {
+  const world = await mockTeams(page);
+  let taken = true;
+  await page.route(url => url.pathname === "/api/sources", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    if (taken) return route.fulfill({ status: 409, json: { error: { code: "already_exists", message: "source agents is stored; use --force to replace it" } } });
+    const { name, url, identity } = route.request().postDataJSON();
+    world.sources.sources.push({ name, url, identity, branch: "main", usedBy: [], defaultRoles: [], defaultHarnesses: [] });
+    return route.fallback();
+  });
+  await page.goto(`${server.url}#/sources`);
+  await page.locator(".page-heading").getByRole("link", { name: "New source" }).click();
+  await expect(page).toHaveURL(/#\/new-source$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("New source");
+  await expect(page.locator(".breadcrumbs").getByRole("link", { name: "Sources" })).toHaveAttribute("href", "#/sources");
+  await expect(nav(page).getByRole("link", { name: "Sources" })).toHaveAttribute("aria-current", "page");
+  const form = page.getByRole("form", { name: "New source form" });
+  await expect(form.getByRole("button", { name: "Store source" })).toBeDisabled();
+  await form.getByLabel("Name").fill("agents");
+  await form.getByLabel("Address").fill("github.com/acme/tools");
+  await form.getByLabel("Git identity").selectOption("git-ssh");
+  await form.getByRole("button", { name: "Store source" }).click();
+  await expect(form.getByRole("alert")).toContainText("A Source named agents is already stored. Nothing was written.");
+  await expect(form.getByRole("alert").getByRole("link", { name: "Open it" })).toHaveAttribute("href", "#/sources/agents");
+  await expect(form.getByLabel("Address")).toHaveValue("github.com/acme/tools");
+
+  taken = false;
+  await form.getByLabel("Name").fill("tools");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await form.getByRole("button", { name: "Store source" }).click();
+  await expect(page).toHaveURL(/#\/sources\/tools$/);
+  await expect(toasts(page).filter({ hasText: "Source tools created" })).toContainText("offers 1 role and 0 harnesses");
+  await expect(page.getByRole("region", { name: "Source overview" })).toContainText("github.com/acme/tools");
+  expect(lastPost(world, "/api/sources")).toEqual({ name: "tools", url: "github.com/acme/tools", identity: "git-ssh" });
+});
+
+test("a Source named new keeps its page and its edit form", async ({ page }) => {
+  const world = await mockTeams(page);
+  world.sources.sources.push({ name: "new", url: "example.test/new", branch: "main", usedBy: [], defaultRoles: [], defaultHarnesses: [] });
+  await page.goto(`${server.url}#/sources/new`);
+  await expect(page.getByRole("region", { name: "Source overview" })).toContainText("example.test/new");
+  await page.goto(`${server.url}#/sources/new/edit`);
+  await expect(page.getByRole("form", { name: "Edit source form" }).getByLabel("Name")).toHaveValue("new");
+  await page.goto(`${server.url}#/sources/missing/edit`);
+  await expect(content(page).getByRole("alert")).toContainText("No Source missing is stored.");
+});
+
+test("Edit source is filled in with a fixed name, and replaces a used Source only after naming who uses it", async ({ page }) => {
+  const world = await mockTeams(page);
+  let refuse = true;
+  await page.route(url => url.pathname === "/api/sources", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON();
+    world.requests.push({ path: "/api/sources", body });
+    if (refuse) return route.fulfill({ status: 422, json: { error: { code: "team_failed", message: "fetch example.test/agents: tag v2 not found" } } });
+    const stored = world.sources.sources.find(source => source.name === body.name);
+    delete stored.branch;
+    Object.assign(stored, { url: body.url, tag: body.tag });
+    return route.fulfill({ json: { action: "updated", source: { name: body.name, url: body.url, tag: body.tag }, usedBy: [...stored.usedBy, { team: "api", as: "declared", name: "agents" }], discovered: { roles: [], harnesses: [] } } });
+  });
+  await page.goto(`${server.url}#/sources/agents`);
+  await pageActions(page).getByRole("link", { name: "Edit" }).click();
+  await expect(page).toHaveURL(/#\/sources\/agents\/edit$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("Edit source");
+  await expect(page.locator(".breadcrumbs").getByRole("link", { name: "agents" })).toHaveAttribute("href", "#/sources/agents");
+  const form = page.getByRole("form", { name: "Edit source form" });
+  await expect(form.getByLabel("Name")).toHaveValue("agents");
+  await expect(form.getByLabel("Name")).not.toBeEditable();
+  await expect(form.getByLabel("Address")).toHaveValue("https://example.test/agents");
+  await expect(form.getByLabel("Ref kind")).toHaveValue("branch");
+  await expect(form.getByLabel("Ref", { exact: true })).toHaveValue("main");
+  await expect(form.getByLabel("Git identity")).toHaveValue("");
+  await form.getByLabel("Address").fill("example.test/agents");
+  await form.getByLabel("Ref kind").selectOption("tag");
+  await form.getByLabel("Ref", { exact: true }).fill("v2");
+
+  // Nothing is sent before the confirmation, which names the team and the defaults.
+  await form.getByRole("button", { name: "Save source" }).click();
+  const dialog = page.getByRole("dialog", { name: "Replace source" });
+  await expect(dialog.getByRole("list", { name: "Used by" }).getByRole("listitem")).toHaveText(["team web", "the defaults"]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(lastPost(world, "/api/sources")).toBeUndefined();
+
+  // A refusal keeps what was typed.
+  await form.getByRole("button", { name: "Save source" }).click();
+  await dialog.getByRole("button", { name: "Replace source" }).click();
+  await expect(form.getByRole("alert")).toContainText("tag v2 not found");
+  await expect(form.getByLabel("Ref", { exact: true })).toHaveValue("v2");
+
+  refuse = false;
+  await form.getByRole("button", { name: "Save source" }).click();
+  await dialog.getByRole("button", { name: "Replace source" }).click();
   await expect(page).toHaveURL(/#\/sources\/agents$/);
+  expect(lastPost(world, "/api/sources")).toEqual({ name: "agents", url: "example.test/agents", tag: "v2", force: true });
+  await expect(page.getByRole("region", { name: "Source overview" })).toContainText("tag v2");
+  // The teams to reapply are the ones the server returned.
+  const notice = content(page).getByRole("status").filter({ hasText: "Source agents updated" });
+  await expect(notice).toContainText("Reapply each team that uses it to apply the change: api, web.");
+  await expect(notice.getByRole("link", { name: "api" })).toHaveAttribute("href", "#/teams/api");
+  await pageActions(page).getByRole("link", { name: "Back to sources" }).click();
+  await page.getByRole("link", { name: "Open source agents" }).click();
+  await expect(page.getByRole("region", { name: "Source overview" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test("an unused Source is saved without a confirmation, and a failed refresh keeps the edit", async ({ page }) => {
+  const world = await mockTeams(page);
+  let fail = false;
+  await page.route(url => url.pathname === "/api/sources", route => fail && route.request().method() === "GET"
+    ? route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "kukeond is not reachable" } } }) : route.fallback());
+  await page.goto(`${server.url}#/sources`);
+  await page.getByRole("link", { name: "Edit source kukeon" }).click();
+  const form = page.getByRole("form", { name: "Edit source form" });
+  await expect(form.getByLabel("Ref kind")).toHaveValue("tag");
+  await expect(form.getByLabel("Git identity")).toHaveValue("git-ssh");
+  await form.getByLabel("Ref", { exact: true }).fill("v3");
+  fail = true;
+  await page.locator(".toolbar").getByRole("button", { name: "Refresh" }).click();
+  await expect(content(page).getByText("Stale sources — refresh failed.")).toBeVisible();
+  await expect(form.getByLabel("Ref", { exact: true })).toHaveValue("v3");
+  fail = false;
+  await form.getByRole("button", { name: "Save source" }).click();
+  await expect(page).toHaveURL(/#\/sources\/kukeon$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(lastPost(world, "/api/sources")).toEqual({ name: "kukeon", url: "github.com/eminwux/kukeon", tag: "v3", identity: "git-ssh", force: true });
+});
+
+test("deleting a Source asks first on its row and its page, and an in-use Source names who uses it", async ({ page }) => {
+  const world = await mockTeams(page);
+  let inUse = true;
+  await page.route(url => url.pathname === "/api/sources/kukeon/delete", route => {
+    world.requests.push({ path: "/api/sources/kukeon/delete", body: route.request().postDataJSON() });
+    if (inUse) return route.fulfill({ status: 409, json: { error: { code: "in_use", message: "source kukeon is referenced by team late (harness claude)" } } });
+    world.sources.sources = world.sources.sources.filter(source => source.name !== "kukeon");
+    return route.fulfill({ json: { deleted: true } });
+  });
+  await page.goto(`${server.url}#/sources`);
+  const dialog = page.getByRole("dialog", { name: "Delete source" });
+  // Known to be used: the dialog says by what and cannot be confirmed, on the row and on the page.
+  for (const open of [
+    () => page.getByRole("button", { name: "Delete source agents" }).click(),
+    async () => { await page.goto(`${server.url}#/sources/agents`); await pageActions(page).getByRole("button", { name: "Delete" }).click(); },
+  ]) {
+    await open();
+    await expect(dialog).toContainText("agents");
+    await expect(dialog.getByRole("list", { name: "Used by" }).getByRole("listitem")).toHaveText(["team web (role dev)", "default role dev"]);
+    await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  }
+  expect(lastPost(world, "/api/sources/agents/delete")).toBeUndefined();
+
+  // A use the list did not know of: the refusal is shown in the dialog.
+  await page.goto(`${server.url}#/sources`);
+  const row = page.getByRole("button", { name: "Delete source kukeon" });
+  await row.click();
+  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  expect(lastPost(world, "/api/sources/kukeon/delete")).toBeUndefined();
+  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("referenced by team late (harness claude)");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(row).toBeFocused();
+
+  inUse = false;
+  await page.goto(`${server.url}#/sources/kukeon`);
+  await pageActions(page).getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await expect(page).toHaveURL(/#\/sources$/);
+  expect(lastPost(world, "/api/sources/kukeon/delete")).toEqual({});
+  await expect(toasts(page).filter({ hasText: "Source kukeon deleted." })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Sources list" }).locator("tbody tr")).toHaveCount(1);
 });
 
 test("New Cell fills a repository from a stored Source and shows its identity", async ({ page }) => {
@@ -7929,7 +8184,7 @@ test("each route family shows its view's sidebar and side of the switch", async 
   await mock(page, path => path.endsWith("/containers") ? { json: [{ id: "shell", attachable: true }] } : undefined);
   await mockCatalog(page);
   const workbench = ["#/", "#/workspace/dev/shared/services/api", "#/new", "#/new/shell", "#/agents/new", "#/new-cell", "#/resource/dev/shared/services/api", "#/resource/dev/shared/services/api?document=1", "#/resource/dev/shared/services/api/web"];
-  const manage = ["#/resources", "#/realms", "#/cells", "#/resource/dev", "#/resource/dev/shared/services", "#/configs", "#/new-config", "#/secrets", "#/identities", "#/identities/assignments", "#/daemon/connectors", "#/teams", "#/new-team", "#/sources", "#/images", "#/daemon", "#/daemon/logs", "#/health", "#/daemon/health"];
+  const manage = ["#/resources", "#/realms", "#/cells", "#/resource/dev", "#/resource/dev/shared/services", "#/configs", "#/new-config", "#/secrets", "#/identities", "#/identities/assignments", "#/daemon/connectors", "#/teams", "#/new-team", "#/sources", "#/new-source", "#/images", "#/daemon", "#/daemon/logs", "#/health", "#/daemon/health"];
   // The settings routes; each one shows Profile, the only section (#1745).
   const settings = ["#/settings", "#/settings/profile", "#/settings/nothing"];
   for (const hash of [...workbench, ...manage, ...settings]) {
@@ -8795,7 +9050,7 @@ test("the Manage navigation marks the current kind on list, detail and form page
   await mock(page);
   await mockCatalog(page);
   await mockDaemon(page);
-  const current = { "#/resources": "Overview", "#/realms": "Realms", "#/resource/dev": "Realms", "#/resource/dev/shared": "Spaces", "#/resource/dev/shared/services": "Stacks", "#/cells": "Cells", "#/configs": "Configs", "#/new-config": "Configs", "#/new-volume": "Volumes", "#/new-secret": "Secrets", "#/new-realm": "Realms", "#/new-space": "Spaces", "#/new-stack": "Stacks", "#/teams": "Teams", "#/new-team": "Teams", "#/teams/web/edit": "Teams", "#/sources": "Sources", "#/images": "Images", "#/daemon": "Daemon", "#/daemon/logs": "Daemon", "#/health": "Daemon", "#/daemon/health": "Daemon" };
+  const current = { "#/resources": "Overview", "#/realms": "Realms", "#/resource/dev": "Realms", "#/resource/dev/shared": "Spaces", "#/resource/dev/shared/services": "Stacks", "#/cells": "Cells", "#/configs": "Configs", "#/new-config": "Configs", "#/new-volume": "Volumes", "#/new-secret": "Secrets", "#/new-realm": "Realms", "#/new-space": "Spaces", "#/new-stack": "Stacks", "#/teams": "Teams", "#/new-team": "Teams", "#/teams/web/edit": "Teams", "#/sources": "Sources", "#/new-source": "Sources", "#/images": "Images", "#/daemon": "Daemon", "#/daemon/logs": "Daemon", "#/health": "Daemon", "#/daemon/health": "Daemon" };
   for (const [hash, name] of Object.entries(current)) {
     await page.goto(`${server.url}${hash}`);
     await expect(nav(page).locator('[aria-current="page"]'), hash).toHaveText([name]);
