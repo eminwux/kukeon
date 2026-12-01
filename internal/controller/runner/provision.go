@@ -1070,7 +1070,7 @@ func cellSpaceBridgeName(cell intmodel.Cell) (string, error) {
 	return cni.SafeBridgeName(networkName), nil
 }
 
-func (r *Exec) provisionNewCell(cell intmodel.Cell) (intmodel.Cell, error) {
+func (r *Exec) provisionNewCell(cell intmodel.Cell, provisioned intmodel.CellState) (intmodel.Cell, error) {
 	// The inner closure owns the actual provisioning work. The outer
 	// function captures provisionStarted via closure and, on any error
 	// past the stub write, flips the on-disk record to Failed with a
@@ -1082,6 +1082,11 @@ func (r *Exec) provisionNewCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	// like StartCell / StartContainer) keeps the new code lint-clean
 	// against nonamedreturns.
 	var provisionStarted bool
+	// Before the stub write: readers build paths from the persisted CellName
+	// while the images are still being pulled (issue #1851).
+	for i := range cell.Spec.Containers {
+		cell.Spec.Containers[i].CellName = containerCellName(cell, nil)
+	}
 	out, err := func() (intmodel.Cell, error) {
 		// Update cell metadata
 		if err := r.UpdateCellMetadata(cell); err != nil {
@@ -1126,7 +1131,7 @@ func (r *Exec) provisionNewCell(cell intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, err
 		}
 
-		markCellMaterialized(&cell)
+		markCellMaterialized(&cell, provisioned)
 
 		// Update cell metadata
 		if err = r.UpdateCellMetadata(cell); err != nil {
@@ -1458,9 +1463,9 @@ func (r *Exec) createCellContainers(cell *intmodel.Cell) (containerd.Container, 
 		isRoot := cell.Spec.RootContainerID != "" && containerSpec.ID == cell.Spec.RootContainerID
 
 		// Ensure container spec has required names
-		if containerSpec.CellName == "" {
-			containerSpec.CellName = cellID
-		}
+		// Every record made here is new, so its files go under the cell's own
+		// directory, whatever cellId the manifest carries (issue #1851).
+		containerSpec.CellName = cellName
 		if containerSpec.SpaceName == "" {
 			containerSpec.SpaceName = spaceName
 		}
@@ -1541,7 +1546,7 @@ func (r *Exec) createCellContainers(cell *intmodel.Cell) (containerd.Container, 
 				containerdID, buildErr = naming.BuildContainerdID(
 					containerSpec.SpaceName,
 					containerSpec.StackName,
-					containerSpec.CellName,
+					cellID,
 					containerSpec.ID,
 				)
 				if buildErr != nil {
@@ -1901,9 +1906,7 @@ func (r *Exec) ensureCellContainers(cell *intmodel.Cell) (containerd.Container, 
 		}
 
 		// Ensure container spec has required names
-		if containerSpec.CellName == "" {
-			containerSpec.CellName = cellID
-		}
+		containerSpec.CellName = containerCellName(*cell, &containerSpec)
 		if containerSpec.SpaceName == "" {
 			containerSpec.SpaceName = spaceName
 		}
@@ -1927,7 +1930,7 @@ func (r *Exec) ensureCellContainers(cell *intmodel.Cell) (containerd.Container, 
 			containerdID, buildErr = naming.BuildContainerdID(
 				containerSpec.SpaceName,
 				containerSpec.StackName,
-				containerSpec.CellName,
+				cellID,
 				containerSpec.ID,
 			)
 			if buildErr != nil {
@@ -2148,6 +2151,13 @@ func (r *Exec) ensureCellRootContainerSpec(cell intmodel.Cell) (intmodel.Contain
 		return intmodel.ContainerSpec{}, errdefs.ErrCellIDRequired
 	}
 
+	// The cell's directory, hostname and KUKEON_CELL_NAME use its name; only
+	// containerd IDs use its ID (issue #1851).
+	cellName := strings.TrimSpace(cell.Metadata.Name)
+	if cellName == "" {
+		cellName = cellID
+	}
+
 	// Extract and validate realm name
 	realmName := strings.TrimSpace(cell.Spec.RealmName)
 	if realmName == "" {
@@ -2217,7 +2227,7 @@ func (r *Exec) ensureCellRootContainerSpec(cell intmodel.Cell) (intmodel.Contain
 		}
 		rootSpec = ctr.DefaultRootContainerSpec(
 			containerdID,
-			cellID,
+			cellName,
 			realmName,
 			spaceName,
 			stackName,
@@ -2252,7 +2262,7 @@ func (r *Exec) ensureCellRootContainerSpec(cell intmodel.Cell) (intmodel.Contain
 		rootSpec.ContainerdID = containerdID
 	}
 	if rootSpec.CellName == "" {
-		rootSpec.CellName = cellID
+		rootSpec.CellName = cellName
 	}
 	if rootSpec.RealmName == "" {
 		rootSpec.RealmName = realmName

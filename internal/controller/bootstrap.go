@@ -751,10 +751,14 @@ func (b *Exec) bootstrapCell(section *CellSection, cellDoc *v1beta1.CellDoc) err
 			return fmt.Errorf("%w: %w", errdefs.ErrCreateCell, err)
 		}
 	default:
-		ensuredCell, err = b.runner.CreateCell(cell)
+		_, err = b.runner.CreateAndStartCell(cell)
+		if errors.Is(err, errdefs.ErrStartNewCell) {
+			return err
+		}
 		if err != nil {
 			return fmt.Errorf("%w: %w", errdefs.ErrCreateCell, err)
 		}
+		startCellAfterEnsure = false
 	}
 
 	if startCellAfterEnsure {

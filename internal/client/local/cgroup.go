@@ -157,10 +157,15 @@ func (c *Client) resolveContainerCgroup(
 	res.HostCgroup = &hostCgroup
 	containerdID := strings.TrimSpace(container.ContainerdID)
 	if containerdID == "" {
+		// containerd IDs use the cell's ID, which can differ from its name.
+		cellID := strings.TrimSpace(cell.Spec.ID)
+		if cellID == "" {
+			cellID = scope.Cell
+		}
 		if container.Root {
-			containerdID, err = naming.BuildRootContainerdID(scope.Space, scope.Stack, scope.Cell)
+			containerdID, err = naming.BuildRootContainerdID(scope.Space, scope.Stack, cellID)
 		} else {
-			containerdID, err = naming.BuildContainerdID(scope.Space, scope.Stack, scope.Cell, container.ID)
+			containerdID, err = naming.BuildContainerdID(scope.Space, scope.Stack, cellID, container.ID)
 		}
 		if err != nil {
 			return res, err

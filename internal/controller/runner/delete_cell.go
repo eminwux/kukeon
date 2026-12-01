@@ -185,6 +185,13 @@ func (r *Exec) deleteCellLocked(cell intmodel.Cell) error {
 		// Continue with metadata deletion
 	}
 
+	// Remove what containers created before issue #1851 keep outside the
+	// cell's directory. This runs before the metadata goes: it names those
+	// directories, so a failed removal can be retried.
+	if err = r.removeStrayCellDirs(internalCell); err != nil {
+		return fmt.Errorf("%w: %w", errdefs.ErrDeleteCell, err)
+	}
+
 	// Delete cell metadata file
 	metadataFilePath := fs.CellMetadataPath(
 		r.opts.RunPath,

@@ -171,12 +171,8 @@ func purgeCellContainerIDs(cell intmodel.Cell, cellID string) ([]string, error) 
 			if stackName == "" {
 				stackName = cell.Spec.StackName
 			}
-			containerCell := spec.CellName
-			if containerCell == "" {
-				containerCell = cellID
-			}
 			var err error
-			containerID, err = naming.BuildContainerdID(spaceName, stackName, containerCell, spec.ID)
+			containerID, err = naming.BuildContainerdID(spaceName, stackName, cellID, spec.ID)
 			if err != nil {
 				idErrors = append(idErrors, fmt.Errorf("build container ID for %q: %w", spec.ID, err))
 				continue
@@ -238,6 +234,10 @@ func (r *Exec) purgeCellCgroup(cell intmodel.Cell) (bool, error) {
 }
 
 func (r *Exec) purgeCellMetadata(cell intmodel.Cell) (bool, error) {
+	// First, as in deleteCellLocked: the metadata names these directories.
+	if err := r.removeStrayCellDirs(cell); err != nil {
+		return false, err
+	}
 	metadataRunPath := fs.CellMetadataDir(
 		r.opts.RunPath,
 		cell.Spec.RealmName,

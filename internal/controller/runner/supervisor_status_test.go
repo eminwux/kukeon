@@ -544,3 +544,30 @@ func TestPopulateCellContainerStatuses_StoppedKeepsPriorReason(t *testing.T) {
 		})
 	}
 }
+
+// TestPopulateCellContainerStatuses_SupervisorDocUnderContainerCellName pins
+// that the supervisor document is read from where kuketty writes it: the
+// container's CellName, which is the cell's spec.id, not its name, for a
+// container created before issue #1851.
+func TestPopulateCellContainerStatuses_SupervisorDocUnderContainerCellName(t *testing.T) {
+	fake := &deleteCellFakeClient{
+		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+			return containerd.Status{Status: containerd.Stopped, ExitStatus: 70, ExitTime: time.Now()}, nil
+		},
+	}
+	r := newDeleteCellTestExec(t, fake)
+	seedDeleteCellRealm(t, r, "default")
+	cell, _ := supervisorTestCell(r.opts.RunPath)
+	cell.Spec.ID = "agents-id"
+	cell.Spec.Containers[0].CellName = "agents-id"
+	ttyDir := fs.ContainerTTYDir(r.opts.RunPath, "default", "kukeon", "kukeon", "agents-id", "work")
+	writeSupervisorFile(t, ttyDir, mustJSON(t, repoFailedDoc()))
+
+	if err := r.populateCellContainerStatuses(&cell); err != nil {
+		t.Fatal(err)
+	}
+	if st := cell.Status.Containers[0]; st.Supervisor == nil || st.Reason != v1beta1.ContainerReasonRepoFailed {
+		t.Errorf("supervisor = %+v, reason = %q; the document was not read", st.Supervisor, st.Reason)
+	}
+}

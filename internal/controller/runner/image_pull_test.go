@@ -60,9 +60,9 @@ func TestPopulateCellContainerStatuses_ImagePull(t *testing.T) {
 				return ctr.PullProgress{}, false
 			}
 			switch id {
-			case "sp_st_web_app":
+			case "sp_st_web-id_app":
 				return pull, true
-			case "sp_st_web_sidecar":
+			case "sp_st_web-id_sidecar":
 				return ctr.PullProgress{Ref: "sidecar", Unpacking: true, StartedAt: started}, true
 			}
 			return ctr.PullProgress{}, false
@@ -114,7 +114,7 @@ func TestContainerdIDOf(t *testing.T) {
 	}{
 		{"persisted", intmodel.ContainerSpec{ID: "app", CellName: "web", ContainerdID: "kept"}, "kept"},
 		{"root uses the cell ID", cell.Spec.Containers[0], "sp_st_web-id_root"},
-		{"workload uses its cell name", cell.Spec.Containers[1], "sp_st_web_app"},
+		{"workload uses the cell ID, not its cell name", cell.Spec.Containers[1], "sp_st_web-id_app"},
 		{"workload without a cell name", intmodel.ContainerSpec{ID: "app"}, "sp_st_web-id_app"},
 	}
 	for _, c := range cases {

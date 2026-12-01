@@ -83,6 +83,7 @@ var (
 	ErrCellIDRequired         = errors.New("cell id is required")
 	ErrGetCell                = errors.New("failed to get cell")
 	ErrCreateCell             = errors.New("failed to create cell")
+	ErrStartNewCell           = errors.New("failed to start cell containers") // the cell was created
 	ErrDiskPressure           = errors.New("data volume is under disk pressure")
 	ErrCreateRootContainer    = errors.New("failed to create root container")
 	ErrNetworkConfigNotLoaded = errors.New("network config not loaded")

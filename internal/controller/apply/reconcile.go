@@ -498,13 +498,13 @@ func reconcileCell(r runner.Runner, desired intmodel.Cell) (ReconcileResult, err
 	return result, nil
 }
 
-// createAndStartCell materializes a not-yet-existing cell: CreateCell stages
-// its containers, StartCell brings them up (matching controller.CreateCell,
-// which also starts cells), and UpdateCellMetadata persists the runner-set
-// status. Pulled out of ReconcileCell to keep that function under the funlen
+// createAndStartCell creates and starts a not-yet-existing cell, as
+// controller.CreateCell does. The runner persists the started cell under the
+// per-cell lock; a write from here could overwrite a concurrent locked writer
+// (issue #1569). Pulled out of ReconcileCell to keep that function under the funlen
 // budget.
 //
-// Before CreateCell it stamps the same managed scope labels
+// Before that it stamps the same managed scope labels
 // controller.CreateCell does, so an apply-born cell is selectable by
 // `-l cell.kukeon.io=<name>` and the UpdateCell (#455) / RecreateCell (#1377)
 // preservation has something to preserve (#1461). The label map is cloned
@@ -518,17 +518,13 @@ func createAndStartCell(r runner.Runner, desired intmodel.Cell) (intmodel.Cell, 
 		strings.TrimSpace(desired.Spec.StackName),
 		strings.TrimSpace(desired.Metadata.Name),
 	)
-	created, createErr := r.CreateCell(desired)
-	if createErr != nil {
-		return intmodel.Cell{}, fmt.Errorf("failed to create cell: %w", createErr)
+	started, err := r.CreateAndStartCell(desired)
+	if errors.Is(err, errdefs.ErrStartNewCell) {
+		return intmodel.Cell{}, fmt.Errorf("cell was created: %w", err)
 	}
-	started, startErr := r.StartCell(created)
-	if startErr != nil {
-		return intmodel.Cell{}, fmt.Errorf("failed to start cell after creation: %w", startErr)
+	if err != nil {
+		return intmodel.Cell{}, fmt.Errorf("failed to create cell: %w", err)
 	}
-	// runner.StartCell persists the started cell under the per-cell lock;
-	// a second write from this snapshot is redundant and could overwrite a
-	// concurrent locked writer (issue #1569).
 	return started, nil
 }
 

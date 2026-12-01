@@ -89,6 +89,7 @@ func TestReconcileCell_AutoDeleteOverridesRestartPolicyNever(t *testing.T) {
 		},
 	}
 
+	persistForTick(t, r, cell)
 	_, outcome, err := r.ReconcileCell(cell)
 	if err != nil {
 		t.Fatalf("ReconcileCell: unexpected error: %v", err)
@@ -104,6 +105,7 @@ func TestReconcileCell_AutoDeleteOverridesRestartPolicyNever(t *testing.T) {
 	// either and the cell metadata stays for the operator.
 	cell.Spec.AutoDelete = false
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)
+	persistForTick(t, r, cell)
 	_, outcome, err = r.ReconcileCell(cell)
 	if err != nil {
 		t.Fatalf("ReconcileCell (no --rm): unexpected error: %v", err)

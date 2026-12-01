@@ -21,6 +21,7 @@ package runner
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -432,6 +433,7 @@ func TestReconcileCell_RestartFiresAndSuppressesWindDown(t *testing.T) {
 		Status: intmodel.CellStatus{State: intmodel.CellStateReady, ReadyObserved: true},
 	}
 
+	persistForTick(t, r, cell)
 	_, outcome, err := r.ReconcileCell(cell)
 	if err != nil {
 		t.Fatalf("ReconcileCell: unexpected error: %v", err)
@@ -523,6 +525,7 @@ func TestReconcileCell_AutoDeleteWithOnFailureRestartWins(t *testing.T) {
 		Status: intmodel.CellStatus{State: intmodel.CellStateReady, ReadyObserved: true},
 	}
 
+	persistForTick(t, r, cell)
 	_, outcome, err := r.ReconcileCell(cell)
 	if err != nil {
 		t.Fatalf("ReconcileCell: unexpected error: %v", err)
@@ -594,6 +597,7 @@ func TestReconcileCell_RestartHoldsCellDegraded(t *testing.T) {
 		Status: intmodel.CellStatus{State: intmodel.CellStateReady, ReadyObserved: true},
 	}
 
+	persistForTick(t, r, cell)
 	outCell, outcome, err := r.ReconcileCell(cell)
 	if err != nil {
 		t.Fatalf("ReconcileCell: unexpected error: %v", err)
@@ -851,5 +855,111 @@ func TestRestartDecisionFor_HonorsUserMaxRetries(t *testing.T) {
 	}
 	if got := r.restartDecisionFor(cell, "work", intmodel.RestartPolicyOnFailure, restartBackoff, onFailureMaxRestarts); got != restartFired {
 		t.Errorf("got %v, want restartFired (default cap of 5 not yet reached)", got)
+	}
+}
+
+// TestReconcileCell_StaleSpecRestartsFromPersisted covers a tick that listed a
+// cell at its first metadata write (no root, no ContainerdID) and got its lock
+// after the cell became Ready and its workload crashed. The restart must use
+// the spec, generation and restart count on disk: with the listed spec it
+// fails and still uses up the only retry.
+func TestReconcileCell_StaleSpecRestartsFromPersisted(t *testing.T) {
+	realm, space, stack, cellName := "default", "lab", "suite", "stale-spec"
+	rootCID := space + "_" + stack + "_" + cellName + "_root"
+	workCID := space + "_" + stack + "_" + cellName + "_workload"
+	maxRetries := int64(1)
+
+	fake := &deleteCellFakeClient{
+		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+			return &cgroup2.Manager{}, nil
+		},
+		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		taskStatusFn: func(_, id string) (containerd.Status, error) {
+			if id == workCID {
+				return containerd.Status{Status: containerd.Stopped, ExitStatus: 1, ExitTime: time.Now()}, nil
+			}
+			return containerd.Status{Status: containerd.Running}, nil
+		},
+	}
+	r := newDeleteCellTestExec(t, fake)
+	seedDeleteCellRealm(t, r, realm)
+
+	workload := intmodel.ContainerSpec{
+		ID: "workload", RestartPolicy: intmodel.RestartPolicyOnFailure, RestartMaxRetries: &maxRetries,
+	}
+	stub := intmodel.Cell{
+		Metadata: intmodel.CellMetadata{Name: cellName},
+		Spec: intmodel.CellSpec{
+			ID: cellName, RealmName: realm, SpaceName: space, StackName: stack,
+			Containers: []intmodel.ContainerSpec{workload},
+		},
+	}
+	persistForTick(t, r, stub)
+	cells, err := r.ListCells(realm, space, stack)
+	if err != nil || len(cells) != 1 {
+		t.Fatalf("ListCells = %d cells, error %v; want the stub", len(cells), err)
+	}
+	listed := cells[0]
+
+	ready := stub
+	workload.ContainerdID = workCID
+	ready.Spec.RootContainerID = "root"
+	ready.Spec.Containers = []intmodel.ContainerSpec{
+		{ID: "root", ContainerdID: rootCID, Root: true}, workload,
+	}
+	ready.Status = intmodel.CellStatus{
+		State: intmodel.CellStateReady, ReadyObserved: true,
+		Containers: []intmodel.ContainerStatus{
+			{ID: "workload", Name: "workload", RestartCount: 2},
+		},
+	}
+	persistForTick(t, r, ready)
+	before, err := r.GetCell(stub)
+	if err != nil {
+		t.Fatalf("GetCell: %v", err)
+	}
+	if before.Metadata.Generation <= listed.Metadata.Generation {
+		t.Fatalf("generation %d on disk, %d listed: the listed spec is not stale",
+			before.Metadata.Generation, listed.Metadata.Generation)
+	}
+
+	// Fails as StartContainer does for a container without a ContainerdID.
+	restarts := 0
+	r.restartContainerFn = func(cell intmodel.Cell, id string) (intmodel.Cell, error) {
+		restarts++
+		for _, c := range cell.Spec.Containers {
+			if c.ID == id && c.ContainerdID == workCID {
+				return cell, nil
+			}
+		}
+		return intmodel.Cell{}, fmt.Errorf("container %q has empty ContainerdID", id)
+	}
+
+	_, outcome, err := r.ReconcileCell(listed)
+	if err != nil {
+		t.Fatalf("ReconcileCell: %v", err)
+	}
+	if restarts != 1 || !outcome.Updated {
+		t.Errorf("restarts = %d, Updated = %v; want 1, true", restarts, outcome.Updated)
+	}
+	got, err := r.GetCell(stub)
+	if err != nil {
+		t.Fatalf("GetCell after the tick: %v", err)
+	}
+	if got.Status.State != intmodel.CellStateDegraded {
+		t.Errorf("state = %v, want Degraded while the restart settles", got.Status.State)
+	}
+	if got.Metadata.Generation != before.Metadata.Generation ||
+		got.Status.ObservedGeneration != before.Metadata.Generation {
+		t.Errorf("generation %d, observed %d; want both %d",
+			got.Metadata.Generation, got.Status.ObservedGeneration, before.Metadata.Generation)
+	}
+	if len(got.Spec.Containers) != 2 {
+		t.Errorf("%d containers in the persisted spec, want 2", len(got.Spec.Containers))
+	}
+	for _, c := range got.Status.Containers {
+		if c.ID == "workload" && c.RestartCount != 3 {
+			t.Errorf("RestartCount = %d, want 3", c.RestartCount)
+		}
 	}
 }

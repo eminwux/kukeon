@@ -18,6 +18,7 @@ package apply_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -70,6 +71,20 @@ func (f *failedRetryFakeRunner) CreateCell(cell intmodel.Cell) (intmodel.Cell, e
 	}
 	cell.Status.State = intmodel.CellStateStopped
 	return cell, nil
+}
+
+// CreateAndStartCell runs the fake's two steps as the real runner does.
+func (f *failedRetryFakeRunner) CreateAndStartCell(cell intmodel.Cell) (intmodel.Cell, error) {
+	created, err := f.CreateCell(cell)
+	if err != nil {
+		return intmodel.Cell{}, err
+	}
+	created.Spec.RuntimeEnv = cell.Spec.RuntimeEnv
+	started, err := f.StartCell(created)
+	if err != nil {
+		return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrStartNewCell, err)
+	}
+	return started, nil
 }
 
 func (f *failedRetryFakeRunner) StartCell(cell intmodel.Cell) (intmodel.Cell, error) {

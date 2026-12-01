@@ -133,12 +133,7 @@ func (r *Exec) updateContainerLocked(
 	if desiredContainer.StackName == "" {
 		desiredContainer.StackName = existing.Spec.StackName
 	}
-	if desiredContainer.CellName == "" {
-		desiredContainer.CellName = existing.Spec.ID
-		if desiredContainer.CellName == "" {
-			desiredContainer.CellName = existing.Metadata.Name
-		}
-	}
+	desiredContainer.CellName = containerCellName(existing, actualContainer)
 
 	// spec.defaults.container inheritance is applied in ensureCellContainers,
 	// below, for both the create and recreate-on-breaking-change paths.

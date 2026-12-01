@@ -1240,6 +1240,15 @@ func durableStoppedFixture(
 	}
 }
 
+// persistForTick writes cell to disk. ReconcileCell reads the state it acts
+// on from there, not from the cell it is given.
+func persistForTick(t *testing.T, r *Exec, cell intmodel.Cell) {
+	t.Helper()
+	if err := r.UpdateCellMetadata(cell); err != nil {
+		t.Fatalf("persist cell: %v", err)
+	}
+}
+
 func taskNotFound(string) (containerd.Status, error) {
 	return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 }
@@ -1250,9 +1259,11 @@ func taskExited(code uint32) func(string) (containerd.Status, error) {
 	}
 }
 
-// reconcileTicks runs ReconcileCell n times, failing on an error or a reap.
+// reconcileTicks persists cell, as a tick lists it from disk, and runs
+// ReconcileCell n times, failing on an error or a reap.
 func reconcileTicks(t *testing.T, r *Exec, cell intmodel.Cell, n int) intmodel.Cell {
 	t.Helper()
+	persistForTick(t, r, cell)
 	for tick := 1; tick <= n; tick++ {
 		next, outcome, err := r.ReconcileCell(cell)
 		if err != nil {
@@ -1274,7 +1285,7 @@ func TestReconcileCell_MaterializedCellStaysStopped(t *testing.T) {
 	for _, rootOnly := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rootOnly=%v", rootOnly), func(t *testing.T) {
 			r, cell := durableStoppedFixture(t, rootOnly, taskNotFound, intmodel.CellStatus{})
-			markCellMaterialized(&cell)
+			markCellMaterialized(&cell, intmodel.CellStateStopped)
 			got := reconcileTicks(t, r, cell, 3)
 			if got.Status.State != intmodel.CellStateStopped {
 				t.Errorf("State = %v, want Stopped (a never-started cell did not exit)", got.Status.State)
@@ -1351,7 +1362,7 @@ func TestReconcileCell_StoppedWithExternalTaskDerivesReady(t *testing.T) {
 		t.Run(origin, func(t *testing.T) {
 			r, cell := durableStoppedFixture(t, false, running, intmodel.CellStatus{})
 			if origin == "materialized" {
-				markCellMaterialized(&cell)
+				markCellMaterialized(&cell, intmodel.CellStateStopped)
 			} else {
 				cell.Status = intmodel.CellStatus{State: intmodel.CellStateStopped, ReadyObserved: true}
 				markCellOperatorStopped(&cell)

@@ -30,7 +30,52 @@ import (
 
 func (r *Exec) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	defer r.lockCell(cell)()
+	return r.createCellLocked(cell, intmodel.CellStateStopped)
+}
 
+// CreateAndStartCell creates and starts a cell; see Runner. Holding the lock
+// across both steps keeps a reconcile tick from relabeling the cell between
+// them.
+func (r *Exec) CreateAndStartCell(cell intmodel.Cell) (intmodel.Cell, error) {
+	defer r.lockCell(cell)()
+
+	created, err := r.createCellLocked(cell, intmodel.CellStatePending)
+	if err != nil {
+		r.settleUnstartedCell(cell)
+		return intmodel.Cell{}, err
+	}
+	// RuntimeEnv is never persisted, so it must come from the request (#834).
+	created.Spec.RuntimeEnv = cell.Spec.RuntimeEnv
+	started, err := r.startCellLocked(created)
+	if err != nil {
+		r.settleUnstartedCell(created)
+		return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrStartNewCell, err)
+	}
+	return started, nil
+}
+
+// settleUnstartedCell marks cell Stopped when it is still Pending after its
+// create and start ended in an error. Most failures mark it Failed; one
+// before anything was started (say, an unreadable space) does not, and
+// nothing would move it out of Pending. The caller must hold the cell's lock.
+func (r *Exec) settleUnstartedCell(cell intmodel.Cell) {
+	err := r.patchCellMetadataLocked(cell, func(fresh *intmodel.Cell) bool {
+		if fresh.Status.State != intmodel.CellStatePending {
+			return false
+		}
+		markCellMaterialized(fresh, intmodel.CellStateStopped)
+		return true
+	})
+	if err != nil && !errors.Is(err, errdefs.ErrCellNotFound) {
+		r.logger.WarnContext(r.ctx, "failed to mark unstarted cell Stopped",
+			"cell", cell.Metadata.Name, "error", err)
+	}
+}
+
+// createCellLocked is the body of CreateCell. A newly provisioned cell is
+// persisted in state provisioned: Stopped, or Pending when the caller starts
+// it next. The caller must hold the cell's lock.
+func (r *Exec) createCellLocked(cell intmodel.Cell, provisioned intmodel.CellState) (intmodel.Cell, error) {
 	if err := r.ensureClientConnected(); err != nil {
 		return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrConnectContainerd, err)
 	}
@@ -95,6 +140,7 @@ func (r *Exec) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 					"alreadyExists", existingContainerIDs[container.ID],
 				)
 				if !existingContainerIDs[container.ID] {
+					container.CellName = containerCellName(existingCell, nil)
 					existingCell.Spec.Containers = append(existingCell.Spec.Containers, container)
 					r.logger.DebugContext(
 						r.ctx,
@@ -112,16 +158,8 @@ func (r *Exec) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, ensureErr
 		}
 
-		// Populate container statuses after ensuring cell and persist them
-		if err = r.PopulateAndPersistCellContainerStatuses(&ensuredCell); err != nil {
-			r.logger.WarnContext(r.ctx, "failed to populate container statuses",
-				"cell", ensuredCell.Metadata.Name,
-				"error", err)
-			// If UpdateCellMetadata failed, return error; otherwise continue (populate is best-effort)
-			if errors.Is(err, errdefs.ErrWriteMetadata) || errors.Is(err, errdefs.ErrConversionFailed) {
-				return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrUpdateCellMetadata, err)
-			}
-			// Continue anyway - status population is best-effort
+		if err = r.persistCreatedCellStatuses(&ensuredCell); err != nil {
+			return intmodel.Cell{}, err
 		}
 
 		return ensuredCell, nil
@@ -139,24 +177,33 @@ func (r *Exec) CreateCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	}
 
 	// Cell not found, create new cell
-	resultCell, err := r.provisionNewCell(cell)
+	resultCell, err := r.provisionNewCell(cell, provisioned)
 	if err != nil {
 		return intmodel.Cell{}, err
 	}
 
-	// Populate container statuses after creating cell and persist them
-	if err = r.PopulateAndPersistCellContainerStatuses(&resultCell); err != nil {
-		r.logger.WarnContext(r.ctx, "failed to populate container statuses",
-			"cell", resultCell.Metadata.Name,
-			"error", err)
-		// If UpdateCellMetadata failed, return error; otherwise continue (populate is best-effort)
-		if errors.Is(err, errdefs.ErrWriteMetadata) || errors.Is(err, errdefs.ErrConversionFailed) {
-			return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrUpdateCellMetadata, err)
-		}
-		// Continue anyway - status population is best-effort
+	if err = r.persistCreatedCellStatuses(&resultCell); err != nil {
+		return intmodel.Cell{}, err
 	}
 
 	return resultCell, nil
+}
+
+// persistCreatedCellStatuses populates and persists the container statuses of
+// a cell that was just created or ensured. Populating is best-effort; only a
+// failed metadata write is returned.
+func (r *Exec) persistCreatedCellStatuses(cell *intmodel.Cell) error {
+	err := r.PopulateAndPersistCellContainerStatuses(cell)
+	if err == nil {
+		return nil
+	}
+	r.logger.WarnContext(r.ctx, "failed to populate container statuses",
+		"cell", cell.Metadata.Name,
+		"error", err)
+	if errors.Is(err, errdefs.ErrWriteMetadata) || errors.Is(err, errdefs.ErrConversionFailed) {
+		return fmt.Errorf("%w: %w", errdefs.ErrUpdateCellMetadata, err)
+	}
+	return nil
 }
 
 // guardDiskPressure fails fast with errdefs.ErrDiskPressure when the data

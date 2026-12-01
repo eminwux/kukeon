@@ -178,9 +178,8 @@ func (r *Exec) resolveContainerdTarget(cell intmodel.Cell, containerID string) (
 
 // containerdIDOf returns the containerd ID of a container of cell: the
 // persisted one, else the one provisioning will give it. Provisioning names
-// the root container after the cell's ID but any other container after its
-// CellName, which is the cell's metadata name: the two differ when a cell
-// sets spec.id.
+// every container after the cell's ID, never after CellName: that is the
+// cell's metadata name, and the two differ when a cell sets spec.id.
 func containerdIDOf(cell intmodel.Cell, cellID string, spec intmodel.ContainerSpec) (string, error) {
 	if spec.ContainerdID != "" {
 		return spec.ContainerdID, nil
@@ -190,11 +189,7 @@ func containerdIDOf(cell intmodel.Cell, cellID string, spec intmodel.ContainerSp
 	if spec.Root {
 		id, err = naming.BuildRootContainerdID(cell.Spec.SpaceName, cell.Spec.StackName, cellID)
 	} else {
-		cellName := spec.CellName
-		if cellName == "" {
-			cellName = cellID
-		}
-		id, err = naming.BuildContainerdID(cell.Spec.SpaceName, cell.Spec.StackName, cellName, spec.ID)
+		id, err = naming.BuildContainerdID(cell.Spec.SpaceName, cell.Spec.StackName, cellID, spec.ID)
 	}
 	if err != nil {
 		return "", fmt.Errorf("failed to build containerd ID: %w", err)

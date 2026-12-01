@@ -399,14 +399,8 @@ func (r *Exec) RefreshCell(cell intmodel.Cell) (intmodel.Cell, int, error) {
 	current, getErr := r.GetCell(cell)
 	switch {
 	case getErr == nil:
-		originalStatus.State = current.Status.State
-		originalStatus.Reason = current.Status.Reason
-		originalStatus.Message = current.Status.Message
-		originalStatus.ReadyObserved = current.Status.ReadyObserved
-		cell.Status.State = current.Status.State
-		cell.Status.Reason = current.Status.Reason
-		cell.Status.Message = current.Status.Message
-		cell.Status.ReadyObserved = current.Status.ReadyObserved
+		adoptPersistedState(&originalStatus, current.Status)
+		adoptPersistedState(&cell.Status, current.Status)
 	case errors.Is(getErr, errdefs.ErrCellNotFound):
 		r.logger.DebugContext(r.ctx, "refresh: cell metadata gone, skipping",
 			"cell", cell.Metadata.Name)
@@ -450,8 +444,9 @@ func (r *Exec) RefreshCell(cell intmodel.Cell) (intmodel.Cell, int, error) {
 	case cellStateIsSticky(originalStatus.State):
 		// Sticky Error / Failed: keep state, reason and message.
 		newStatus.State = originalStatus.State
-	case cellStoppedIsDurable(originalStatus, cell):
-		// Create-only or operator-stopped Stopped: keep it.
+	case cellStoppedIsDurable(originalStatus, cell), cellCreateInterrupted(originalStatus, cell):
+		// Create-only or operator-stopped Stopped: keep it. A create that was
+		// cut short settles there too.
 		newStatus.State = intmodel.CellStateStopped
 	default:
 		// Derive cell state from the container snapshot when the cgroup
@@ -736,20 +731,34 @@ func (r *Exec) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcom
 	// disk after acquiring it; re-read now and short-circuit when the
 	// metadata is gone. The post-reboot heal (#855) is unaffected: on a
 	// genuine reboot the metadata survives, so GetCell succeeds here.
-	if _, err := r.GetCell(cell); err != nil {
-		if errors.Is(err, errdefs.ErrCellNotFound) {
-			r.logger.DebugContext(r.ctx, "reconcile: cell metadata gone, skipping",
-				"cell", cell.Metadata.Name,
-				"realm", cell.Spec.RealmName,
-				"space", cell.Spec.SpaceName,
-				"stack", cell.Spec.StackName)
-			return cell, ReconcileOutcome{Vanished: true}, nil
-		}
+	//
+	// The rest of the tick acts on the cell from that same read, spec and
+	// status together: a stop, start, create or update that held the lock may
+	// have changed either since the list. A stale Ready would let this tick
+	// auto-delete a `--rm` cell the operator just stopped (#1371). A stale
+	// spec beside a fresh Ready would let it restart a container the listed
+	// spec has no ContainerdID for, and use up a retry. Only the listed
+	// container statuses are kept, as what changes are detected against:
+	// GetCell returns live ones.
+	listedContainers := cell.Status.Containers
+	current, getErr := r.GetCell(cell)
+	switch {
+	case getErr == nil:
+		cell = current
+	case errors.Is(getErr, errdefs.ErrCellNotFound):
+		r.logger.DebugContext(r.ctx, "reconcile: cell metadata gone, skipping",
+			"cell", cell.Metadata.Name,
+			"realm", cell.Spec.RealmName,
+			"space", cell.Spec.SpaceName,
+			"stack", cell.Spec.StackName)
+		return cell, ReconcileOutcome{Vanished: true}, nil
+	default:
 		r.logger.DebugContext(r.ctx, "reconcile: failed to re-read cell after lock",
-			"cell", cell.Metadata.Name, "error", err)
+			"cell", cell.Metadata.Name, "error", getErr)
 	}
 
 	originalStatus := cell.Status
+	originalStatus.Containers = listedContainers
 
 	// Sticky terminal states are preserved instead of re-derived
 	// (cellStateIsSticky): CellStateFailed (a kukeon bring-up fault, #407) and
@@ -852,10 +861,14 @@ func (r *Exec) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcom
 	// breadcrumb (an operator stop of an already-finished cell, such as the
 	// `kuke run --rm` kill) is not preserved, so it still settles to Exited on
 	// this tick and `--rm` reaping keeps working.
-	if cellStoppedIsDurable(originalStatus, cell) {
+	//
+	// A Pending cell is settled to Stopped the same way: its create was cut
+	// short (cellCreateInterrupted).
+	if cellStoppedIsDurable(originalStatus, cell) || cellCreateInterrupted(originalStatus, cell) {
 		cell.Status.State = intmodel.CellStateStopped
 		cell.Status.ReadyObserved = originalStatus.ReadyObserved
-		updated := originalStatus.CgroupReady != cell.Status.CgroupReady ||
+		updated := originalStatus.State != cell.Status.State ||
+			originalStatus.CgroupReady != cell.Status.CgroupReady ||
 			!containerStatusesEqual(originalStatus.Containers, cell.Status.Containers) ||
 			observedGenerationBehind(originalStatus, cell.Metadata.Generation)
 		if updated {
@@ -1196,6 +1209,17 @@ func cellStateIsSticky(s intmodel.CellState) bool {
 		s == intmodel.CellStateError
 }
 
+// adoptPersistedState copies the fields RefreshCell's guards decide on from
+// current, the status read under the cell's lock, onto status, which the
+// caller listed before it waited for that lock. The container statuses stay
+// as listed: they are what changes are detected against.
+func adoptPersistedState(status *intmodel.CellStatus, current intmodel.CellStatus) {
+	status.State = current.State
+	status.Reason = current.Reason
+	status.Message = current.Message
+	status.ReadyObserved = current.ReadyObserved
+}
+
 // cellStoppedIsDurable reports whether ReconcileCell must keep a persisted
 // CellStateStopped instead of re-deriving it (#1486). original is the status
 // read before this tick; cell carries the freshly populated container
@@ -1223,6 +1247,17 @@ func cellStoppedIsDurable(original intmodel.CellStatus, cell intmodel.Cell) bool
 		return false
 	}
 	return !cellWorkloadActive(cell)
+}
+
+// cellCreateInterrupted reports whether a cell is Pending because its create,
+// or the start that follows, was cut short, such as by a daemon restart.
+// CreateCell and CreateAndStartCell hold the cell's lock until the cell
+// leaves Pending, so with original read under that lock no create by this
+// daemon is still running. Such a cell never ran: deriving its state would
+// claim it Exited. A cell whose workload is active derives normally (Ready).
+func cellCreateInterrupted(original intmodel.CellStatus, cell intmodel.Cell) bool {
+	return original.State == intmodel.CellStatePending && !original.ReadyObserved &&
+		!cellWorkloadActive(cell)
 }
 
 // cellStateAutoDeleteTriggers returns true for the post-reconcile cell
@@ -1737,17 +1772,19 @@ func markCellReady(cell *intmodel.Cell) {
 
 // markCellMaterialized stamps the post-provision, not-yet-started state a
 // freshly created cell persists with (#1371). Provisioning creates the cgroup
-// and containers but starts no task, so the cell is Stopped and has never been
-// Ready: the ReadyObserved latch and the first-ready ReadyAt timestamp stay
-// unset until a start path actually establishes readiness via markCellReady.
-// Latching here (the pre-#1371 behavior) let the reconciler's auto-delete gate
-// treat a create-only Spec.AutoDelete cell as one that had run, and left a
-// fused run whose start then failed carrying a fabricated readyAt /
-// readyObserved. Every create-and-start caller (controller.CreateCell, apply,
-// bootstrap) follows provisioning with runner.StartCell, whose success path
-// funnels through markCellReady, so readiness still latches eagerly there.
-func markCellMaterialized(cell *intmodel.Cell) {
-	cell.Status.State = intmodel.CellStateStopped
+// and containers but starts no task, so the cell has never been Ready: the
+// ReadyObserved latch and the first-ready ReadyAt timestamp stay unset until
+// a start path actually establishes readiness via markCellReady. Latching
+// here (the pre-#1371 behavior) let the reconciler's auto-delete gate treat a
+// create-only Spec.AutoDelete cell as one that had run, and left a fused run
+// whose start then failed carrying a fabricated readyAt / readyObserved.
+//
+// state is Stopped for a create-only cell, and Pending for one that
+// CreateAndStartCell starts next: a reader must not take that cell for a
+// stopped one (issue #1850). Its start ends in markCellReady, markCellFailed
+// or settleUnstartedCell.
+func markCellMaterialized(cell *intmodel.Cell, state intmodel.CellState) {
+	cell.Status.State = state
 	cell.Status.ReadyObserved = false
 	cell.Status.ReadyAt = time.Time{}
 }

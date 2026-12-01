@@ -243,12 +243,7 @@ func (r *Exec) updateCellLocked(desired intmodel.Cell) (intmodel.Cell, error) {
 		if desiredContainer.StackName == "" {
 			desiredContainer.StackName = existing.Spec.StackName
 		}
-		if desiredContainer.CellName == "" {
-			desiredContainer.CellName = existing.Spec.ID
-			if desiredContainer.CellName == "" {
-				desiredContainer.CellName = existing.Metadata.Name
-			}
-		}
+		desiredContainer.CellName = containerCellName(existing, actualContainers[desiredContainer.ID])
 		newContainers = append(newContainers, desiredContainer)
 	}
 

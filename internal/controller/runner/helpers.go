@@ -1191,9 +1191,13 @@ func (r *Exec) populateCellContainerStatuses(cell *intmodel.Cell) error {
 		var liveStages []intmodel.StageStatus
 		var docResult supervisorDocResult
 		if containerSpec.Attachable {
+			// kuketty's tty directory is under the container's CellName, which
+			// is not the cell's name for a container created before issue
+			// #1851 in a cell that sets another spec.id.
 			docResult = readSupervisorDoc(fs.ContainerTTYDir(
 				r.opts.RunPath,
-				cell.Spec.RealmName, cell.Spec.SpaceName, cell.Spec.StackName, cell.Metadata.Name,
+				cell.Spec.RealmName, cell.Spec.SpaceName, cell.Spec.StackName,
+				containerCellName(*cell, &containerSpec),
 				containerSpec.ID,
 			))
 			switch {
