@@ -475,9 +475,11 @@ func (u *update) preview() (*UpdatePreview, error) {
 		Sources: updateSources(before, after), SourcesRecorded: len(before) > 0,
 		File: u.file, Documents: []UpdateDocument{}, SharedBlueprint: []UpdateBlueprintUse{},
 		CommitsChanged: !sameVersions(before, after),
-		MissingSecrets: slices.Concat([]string{}, u.plan.MissingSecrets),
-		CreateSecrets:  slices.Concat([]string{}, u.plan.CreateSecrets),
-		Notes:          slices.Concat([]string{}, u.notes, u.plan.Notes),
+		// Not slices.Concat: it returns nil, which is null in JSON, when all
+		// its arguments are empty.
+		MissingSecrets: append([]string{}, u.plan.MissingSecrets...),
+		CreateSecrets:  append([]string{}, u.plan.CreateSecrets...),
+		Notes:          append(append([]string{}, u.notes...), u.plan.Notes...),
 	}
 	for _, source := range after {
 		out.Token.Sources = append(out.Token.Sources, kukeonv1.TeamSourceVersion(source))
