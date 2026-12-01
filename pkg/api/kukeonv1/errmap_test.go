@@ -122,6 +122,20 @@ func TestInUseRefusalsRoundTrip(t *testing.T) {
 	}
 }
 
+// TestVolumeScopeNotFoundRoundTrip: the web UI's Volume create answers 404
+// only when this sentinel survives the RPC (issue #1856).
+func TestVolumeScopeNotFoundRoundTrip(t *testing.T) {
+	serverErr := fmt.Errorf("%w: realm %q", errdefs.ErrVolumeScopeNotFound, "r")
+	apiErr := kukeonv1.ToAPIError(serverErr)
+	if apiErr.Kind != "VolumeScopeNotFound" {
+		t.Fatalf("Kind = %q, want VolumeScopeNotFound", apiErr.Kind)
+	}
+	clientErr := kukeonv1.FromAPIError(apiErr)
+	if !errors.Is(clientErr, errdefs.ErrVolumeScopeNotFound) || clientErr.Error() != serverErr.Error() {
+		t.Fatalf("round-tripped error %v lost the sentinel or message", clientErr)
+	}
+}
+
 // TestTeamErrorKinds pins the wire kinds of the issue #1618 team sentinels.
 func TestTeamErrorKinds(t *testing.T) {
 	for kind, sentinel := range map[string]error{

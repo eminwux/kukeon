@@ -54,7 +54,10 @@ func (c *volumeClient) CreateVolume(
 	_ context.Context, doc v1beta1.VolumeDoc,
 ) (kukeonv1.CreateVolumeResult, error) {
 	c.created = append(c.created, doc)
-	return kukeonv1.CreateVolumeResult{Volume: doc, Created: true}, c.createErr
+	// A daemon error reaches the route over RPC, which keeps only the
+	// sentinels errmap.go registers.
+	return kukeonv1.CreateVolumeResult{Volume: doc, Created: true},
+		kukeonv1.FromAPIError(kukeonv1.ToAPIError(c.createErr))
 }
 
 func TestCatalogVolumeCreate(t *testing.T) {

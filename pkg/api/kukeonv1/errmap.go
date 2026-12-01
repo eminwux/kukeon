@@ -93,6 +93,7 @@ var kindToSentinel = map[string]error{
 	"VolumeInUse":               errdefs.ErrVolumeInUse,
 	"VolumeIdentity":            errdefs.ErrVolumeIdentity,
 	"VolumeConnectorInvalid":    errdefs.ErrVolumeConnectorInvalid,
+	"VolumeScopeNotFound":       errdefs.ErrVolumeScopeNotFound,
 	"TeamNotFound":              errdefs.ErrTeamNotFound,
 	"TeamDefaultsNotFound":      errdefs.ErrTeamDefaultsNotFound,
 	"TeamApplyOnly":             errdefs.ErrTeamApplyOnly,

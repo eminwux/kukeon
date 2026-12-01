@@ -630,7 +630,7 @@ var (
 	ErrDeleteSecret   = errors.New("failed to delete secret")
 
 	// ErrSecretAlreadyExists is a create that would overwrite a stored
-	// Secret: the web UI's New Secret never replaces one (issue #1630).
+	// Secret: the web UI's New secret never replaces one (issue #1630).
 	ErrSecretAlreadyExists = errors.New("secret already exists")
 
 	// Repo-related errors (containers[].repos[], issue #617).
