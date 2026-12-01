@@ -1,3 +1,4 @@
+import { newIdentityRoute } from "./connectors.mjs";
 import { newScopeRoute } from "./scope-route.mjs";
 import { newSourceRoute, newTeamRoute } from "./teams.mjs";
 
@@ -21,5 +22,8 @@ export function headingAction(route) {
   if (route.scope.length) return undefined;
   const depth = scopeLists.indexOf(route.view);
   if (depth >= 0) return { label: `New ${route.view.slice(0, -1)}`, route: newScopeRoute(depth, route.parent) };
+  // The Identities list is one tab of its page: Assignments, Defaults and the wizard are sections of the same
+  // view. Its button opens the wizard on the connector the list is filtered on.
+  if (route.view === "identities") return route.section || route.action ? undefined : { label: "New identity", route: newIdentityRoute(route.connector) };
   return Object.hasOwn(actions, route.view) ? actions[route.view] : undefined;
 }

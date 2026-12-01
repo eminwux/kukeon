@@ -3964,6 +3964,9 @@ test("Administration Images lists a realm's inventory, switches realm scope and 
   await page.goto(`${server.url}#/resources`);
   await nav(page).getByRole("link", { name: "Images" }).click();
   await expect(page).toHaveURL(/#\/images$/);
+  // #1859: no New button, and one line saying where images come from.
+  await expect(content(page).locator(".images-intro")).toHaveText("Images arrive when a cell pulls them, or through kuke image load and kuke build. This list is read-only.");
+  await expect(page.locator("main .page-heading").getByRole("link")).toHaveCount(0);
   const list = page.getByRole("region", { name: "Images list" });
   await expect(list.getByText("dev.kukeon.io")).toBeVisible();
   const sized = list.getByRole("row", { name: /alpine/ });
@@ -4071,8 +4074,37 @@ test("realm registry credentials list server and Secret on the Images page, keep
   await expect(panel.getByRole("row", { name: /fallback/ })).toContainText("Default (registry from image reference)");
   await expect(panel.getByRole("columnheader", { name: "Username" })).toHaveCount(0);
 
+  // #1859: no delete; the form is rendered only when asked for, and Cancel gives the focus back.
+  await expect(panel).toContainText("A credential can be replaced but not deleted here.");
+  await expect(panel.getByRole("link", { name: "edit the realm's document" })).toHaveAttribute("href", "#/resource/dev?edit=1");
+  await expect(panel.getByRole("button", { name: /delete/i })).toHaveCount(0);
   const form = panel.getByRole("form", { name: "Add or replace registry credential" });
-  await panel.getByRole("button", { name: "Replace credential for ghcr.io" }).click();
+  const add = panel.locator(".panel-heading").getByRole("button", { name: "Add credential" });
+  const replace = panel.getByRole("button", { name: "Replace credential for ghcr.io" });
+  await expect(form).toHaveCount(0);
+  await add.click();
+  await expect(form.getByLabel("Server")).toBeFocused();
+  await expect(form.getByLabel("Server")).toHaveValue("");
+  await expect(add).toBeDisabled();
+  await form.getByLabel("Token").fill(token);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await replace.click();
+  await expect(form.getByLabel("Username")).toBeFocused();
+  await expect(form.getByLabel("Token")).toHaveValue("");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(replace).toBeFocused();
+  // Add credential on an open replace form starts an empty one.
+  await replace.click();
+  await expect(form.getByLabel("Server")).toHaveValue("ghcr.io");
+  await add.click();
+  await expect(form.getByLabel("Server")).toHaveValue("");
+  await expect(form.getByLabel("Server")).toBeFocused();
+  expect(posts).toHaveLength(0);
+
+  await replace.click();
   await expect(form.getByLabel("Server")).toHaveValue("ghcr.io");
   await form.getByLabel("Username").fill("robot");
   await expect(form.getByLabel("Token")).toHaveAttribute("type", "password");
@@ -4086,18 +4118,24 @@ test("realm registry credentials list server and Secret on the Images page, keep
   expect(posts[0].body).toEqual({ server: "ghcr.io", username: "robot", password: token });
   expect(posts[0].url).not.toContain(token);
   expect(posts[0].headers["content-type"]).toBe("application/json");
-  await expect(form.getByLabel("Token")).toHaveValue("");
+  await expect(form).toHaveCount(0);
+  await expect(replace).toBeFocused();
   expect(await page.content()).not.toContain(token);
   expect(page.url()).not.toContain(token);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))).not.toContain(token);
 
+  await panel.getByRole("button", { name: "Replace credential for Default" }).click();
+  await expect(form.getByLabel("Server")).toHaveValue("");
   await form.getByLabel("Username").fill("default-user");
   await form.getByLabel("Token").fill(token);
   await form.getByRole("button", { name: "Replace credential" }).click();
   await expect(panel.getByRole("row", { name: /Default/ })).toContainText("registry-default-default-user");
   expect(posts[1].body.server).toBe("");
+  await expect(form).toHaveCount(0);
 
+  // A refused save keeps the form open, without the token.
   mode = "invalid";
+  await add.click();
   await form.getByLabel("Server").fill("ghcr.io/org");
   await form.getByLabel("Username").fill("u");
   await form.getByLabel("Token").fill(token);
@@ -4109,6 +4147,9 @@ test("realm registry credentials list server and Secret on the Images page, keep
   await form.getByRole("button", { name: "Add credential" }).click();
   await expect(panel.getByRole("alert")).toContainText("Permission denied");
   expect(await page.content()).not.toContain(token);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(add).toBeFocused();
 
   // Switching the Realm switches the image list and the credentials together.
   await page.getByRole("combobox", { name: "Realm", exact: true }).selectOption("prod");
@@ -4682,7 +4723,7 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
   // step 1 is its one card, step 2 the form generated from it: a single secret type needs no type picker, and
   // its one readable field is required.
   await expect(identities.getByRole("form")).toHaveCount(0);
-  await page.getByRole("link", { name: "New identity" }).click();
+  await page.locator("main .page-heading").getByRole("link", { name: "New identity" }).click();
   await expect(page).toHaveURL(/#\/identities\/new\?connector=example-token$/);
   await expect(page.locator(".page-heading h1")).toHaveText("New identity");
   await expect(page.locator(".page-heading .page-context")).toHaveText("Example");
@@ -5701,12 +5742,22 @@ test("Identities lists every Secret and login identity in one table, one line ea
   await expect(page).toHaveURL(/#\/identities$/);
   const table = page.getByRole("table", { name: "Identities", exact: true });
   const row = name => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
-  // One introduction, and the filter, the search box and New identity in one row of controls (#1812).
+  // One introduction, the filter and the search box in one row of controls (#1812), and New identity in the
+  // page heading of this tab only (#1859).
   await expect(content(page).getByText(/^An identity is/)).toHaveCount(1);
   const controls = content(page).locator(".identities-controls");
   await expect(controls.getByRole("combobox", { name: "Filter identities by connector" })).toBeVisible();
   await expect(controls.getByRole("searchbox", { name: "Search identities" })).toBeVisible();
-  await expect(controls.getByRole("link", { name: "New identity" })).toBeVisible();
+  await expect(controls.getByRole("link")).toHaveCount(0);
+  const heading = page.locator("main .page-heading");
+  await expect(heading.getByRole("link")).toHaveText(["New identity"]);
+  await expect(heading.getByRole("link")).toHaveAttribute("href", "#/identities/new");
+  for (const tab of ["Assignments", "Defaults"]) {
+    await page.getByRole("navigation", { name: "Identities sections" }).getByRole("link", { name: tab }).click();
+    await expect(heading.locator("h1")).toHaveText(tab);
+    await expect(heading.getByRole("link")).toHaveCount(0);
+  }
+  await page.getByRole("navigation", { name: "Identities sections" }).getByRole("link", { name: "Identities" }).click();
   await expect(table.getByRole("columnheader")).toHaveText(["", "Name", "Connector", "Method / type", "Scope", "Status", "Used by", "Actions"]);
   await expect(table.getByRole("checkbox", { name: "Select all 8 identities" })).toBeVisible();
   // Every tagged Secret but the registry credential (its home is Images), every login identity, no plain
@@ -6378,8 +6429,9 @@ test("the registry-delivered connector is managed on the Images page, which save
 
   // Replacing an entry asks for the login again: the username lives only in the Secret.
   // The token stays write-only.
-  await panel.getByRole("button", { name: "Replace credential for registry.example.com" }).click();
   const form = panel.getByRole("form", { name: "Add or replace registry credential" });
+  await expect(form).toHaveCount(0);
+  await panel.getByRole("button", { name: "Replace credential for registry.example.com" }).click();
   await expect(form.getByLabel("Server")).toHaveValue("registry.example.com");
   await expect(form.getByLabel("Username")).toHaveValue("");
   await form.getByLabel("Username").fill("old");
@@ -6389,10 +6441,11 @@ test("the registry-delivered connector is managed on the Images page, which save
   await expect(other.getByRole("link", { name: "registry-registry.example.com" })).toHaveAttribute("href", "#/secrets/dev/registry-registry.example.com");
   expect(world.posts("/api/realms/dev/registry-credentials")).toHaveLength(1);
   expect(world.posts("/api/realms/dev/registry-credentials")[0].body).toEqual({ server: "registry.example.com", username: "old", password: token });
-  await expect(form.getByLabel("Token")).toHaveValue("");
+  await expect(form).toHaveCount(0);
   expect(await page.content()).not.toContain(token);
 
   // A new server gets a Secret-backed entry too, and the Realm page counts the same entries.
+  await panel.getByRole("button", { name: "Add credential" }).click();
   await form.getByLabel("Server").fill("registry.example.org");
   await form.getByLabel("Username").fill("bot");
   await form.getByLabel("Token").fill(token);

@@ -1115,10 +1115,11 @@ views; a failed refresh keeps the last list and marks it stale.
 
 kukeond reads the inventory over its Unix-socket API (the read-only
 `ListImages` and `GetImage` methods); `kuke serve` never opens the containerd
-socket. The image list is read-only: load, delete, prune, and build images with
-`kuke image` and `kuke build`, which stay daemon-independent. Below the list,
-the selected Realm's [registry credentials](#registry-credentials) are shown
-with the form to add or replace one; switching the Realm switches both.
+socket. The image list is read-only, and the page says so: images arrive when a
+cell pulls them, or through `kuke image load` and `kuke build`. Delete and prune
+them with `kuke image`; these commands stay daemon-independent. Below the list
+are the selected Realm's [registry credentials](#registry-credentials);
+switching the Realm switches both.
 
 ## Registry credentials
 
@@ -1131,9 +1132,19 @@ The table lists each entry's server and Secret; an entry with an empty
 server is the default, which applies to the registry named in the image
 reference. Passwords and tokens are never displayed.
 
-The form adds a credential, or replaces the entry for the same server while
-keeping every other entry. **Replace** on a row pre-fills its server; the
-username and token must be typed again, since both live only in the Secret.
+**Add credential**, in the panel's heading, opens an empty form; a row's edit
+icon opens the same form with its server filled in. Saving adds a credential, or
+replaces the entry for the same server while keeping every other entry. The
+username and token must be typed again, since both live only in the Secret. The
+form closes on a save or **Cancel**, and the focus returns to the control that
+opened it; a refused save keeps it open.
+
+A credential can be replaced but not deleted in the panel, and `kuke` has no
+delete command for one. To remove an entry, leave it out of the realm's
+`spec.registryCredentials`, with [**Edit document**](#create-and-edit-realms-spaces-and-stacks)
+on the Realm's page, which the panel links, or with `kuke apply`. Its Secret is
+kept.
+
 The token is sent only in the JSON body of
 `POST /api/realms/{realm}/registry-credentials`
 (`{ "server", "username", "password" }`), cleared from the form on submit, and
@@ -1215,8 +1226,9 @@ catalog for the Configs using a Secret. Each identity is one row; the detail
 **Connector** filters the table on one connector
 (`#/identities?connector=<name>`); filtered, the tab shows the table only.
 **Search** narrows the rows below the pinned ones by name, and they are listed
-25 a page. The filter, the search box and **New identity** share one row. Values and logins are
-write-only: only names, scopes, types, readable fields and whether a login is
+25 a page. The filter and the search box share one row. **New identity** is in
+the page heading of this tab and opens the wizard on the filtered connector.
+Values and logins are write-only: only names, scopes, types, readable fields and whether a login is
 present are shown.
 
 **System defaults** are pinned first, one per connector × method: for a

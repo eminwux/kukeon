@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 // Inline stroke glyphs drawn on the same 24px grid as the toolbar refresh and appearance icons.
 const glyphs = {
@@ -53,7 +53,7 @@ export function RowAction({ icon, label, title, href, onClick, danger = false, d
   label: string;
   title: string;
   href?: string;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   danger?: boolean;
   disabled?: boolean;
   busy?: boolean;
