@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ErrorNotice, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
-import { IdentityForm, ScopePicker, ScopeRadio, connectorAPI, identitiesLink, identityPageLink, newIdentityLink, sendJSON, startLogin, toFailure } from "./connector-ui";
+import { IdentityForm, ScopePicker, ScopeRadio, connectorAPI, identitiesLink, identityPageLink, newIdentityLink, sendJSON, toFailure, useStartLogin } from "./connector-ui";
 import {
   connectorLevels, defaultScopeName, importPayload, loginBody, loginIdentitiesFor, loginMethods, loginNameError, refKey, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, sharedLoginNote,
 } from "./connectors.mjs";
@@ -94,6 +94,7 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
   const { shown, report } = useFailureReport();
+  const startLogin = useStartLogin();
   const problem = loginNameError(name);
   const sent = methods.length > 1 ? method || undefined : undefined;
   const taken = loginIdentitiesFor(logins, connector.name).some(item => refKey(item.volume) === refKey({ name: name.trim(), ...scope }));

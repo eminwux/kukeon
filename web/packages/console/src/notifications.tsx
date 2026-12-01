@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { failureTitle, type Failure, type Resource } from "./request";
+import { failureTitle, type Resource } from "./request";
 import type { Inventory } from "./inventory";
 import { Icon } from "@kukeon/ui";
 
@@ -32,7 +32,7 @@ export function useShown() {
 export function useFailureReport() {
   const { notify } = useNotify();
   const shown = useShown();
-  const report = useCallback((failure: Failure, toast: { key: string; title: string }, show: (failure: Failure) => void) => {
+  const report = useCallback(<T extends { message: string }>(failure: T, toast: { key: string; title: string; link?: ToastInput["link"] }, show: (failure: T) => void) => {
     if (shown.current) show(failure);
     else notify({ ...toast, tone: "error", message: failure.message });
   }, [notify, shown]);

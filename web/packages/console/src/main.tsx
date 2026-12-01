@@ -21,6 +21,7 @@ import { RenameControl, renameCell, renameConfig } from "./display-name";
 import { useInventory, type Inventory, type InventoryResource, type Doc, type RuntimeStatus } from "./inventory";
 import { apiPath, catalogTitles, daemonLink, healthLink, homeLink, imagesLink, kinds, listLink, newLink, newTeamLink, overviewLink, readRoute, resourceLink, settingsLink, sourcesLink, teamsLink, titles, workspaceLink, type Route } from "./routes";
 import type { CreatedAgent } from "./new-agent";
+import type { CreatedOptions } from "./new-cell";
 import { manageAttention, viewOf } from "./views.mjs";
 import { ManageNav } from "./manage-nav";
 import { WorkbenchGrid } from "./workbench";
@@ -787,7 +788,8 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   }
   // After creation (#1603) the UI lands on cellTerminal only when the cell is started with a terminal attached
   // and has a workload to attach to; otherwise on cellRead, which never opens a terminal session.
-  async function handleCellCreated(cell: Doc, options: { start: boolean; attach: boolean; warnings?: string[] }) {
+  // A person who left the form (shown is false) stays where they are, and no terminal attaches.
+  async function handleCellCreated(cell: Doc, options: CreatedOptions) {
     const start = options.start;
     const spec = cell.spec as { realmId?: unknown; spaceId?: unknown; stackId?: unknown; containers?: { id?: unknown; attachable?: unknown; root?: unknown }[]; tty?: { default?: unknown } } | undefined;
     if (typeof spec?.realmId !== "string" || typeof spec.spaceId !== "string" || typeof spec.stackId !== "string") {
@@ -802,8 +804,8 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
     if (typeof selected?.id === "string") terminals.select(scope, selected.id);
     inventory.upsertCell(cell);
     setRevision(value => value + 1);
-    const openTerminal = options.start && options.attach && typeof selected?.id === "string";
-    navigate(openTerminal ? workspaceLink(scope) : resourceLink(scope));
+    const openTerminal = options.shown && options.start && options.attach && typeof selected?.id === "string";
+    if (options.shown) navigate(openTerminal ? workspaceLink(scope) : resourceLink(scope));
     const key = `create:${JSON.stringify(scope)}`;
     const link = { href: resourceLink(scope), label: "View cell details" };
     notify({ key, tone: start ? "pending" : "success", message: start ? `Cell ${scope.join(" / ")} created. Starting it…` : `Cell ${scope.join(" / ")} created and left stopped.`, link });
@@ -824,14 +826,15 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
       notify({ key, tone: "error", message: `Cell ${scope.join(" / ")} was created stopped, but start failed: ${error instanceof Error ? error.message : "The daemon request failed."}`, link });
     } finally { setRevision(value => value + 1); }
   }
-  // A new agent (#1692) is stored and started by the server; the page then opens its cell's terminal.
-  function handleAgentCreated(agent: CreatedAgent) {
+  // A new agent (#1692) is stored and started by the server; the page then opens its cell's terminal,
+  // unless the person left the form.
+  function handleAgentCreated(agent: CreatedAgent, shown: boolean) {
     const { cell, config } = agent;
     const scope = [cell.realm, cell.space ?? "", cell.stack ?? "", cell.name];
     setRevision(value => value + 1);
     const named = config.annotations?.["kukeon.io/display-name"];
     notify({ key: `agent:${JSON.stringify(scope)}`, tone: "success", message: `Agent ${named ? `${named} ` : ""}created: cell ${scope.join(" / ")} started.`, link: { href: resourceLink(scope), label: "View cell details" } });
-    navigate(workspaceLink(scope));
+    if (shown) navigate(workspaceLink(scope));
   }
   // Workbench (terminals) or Manage (resources), derived from the route and never stored (#1635).
   // An extension route (#1754) shows beside the sidebar its route names: Manage unless Settings.

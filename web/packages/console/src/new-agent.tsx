@@ -6,6 +6,7 @@ import { displayNameError, harnessTitle, ownDisplayName } from "./cells.mjs";
 import type { Doc } from "./inventory";
 import { nextName } from "./new-entry.mjs";
 import { ChoiceCards, StepFrame } from "./new-steps";
+import { useFailureReport } from "./notifications";
 import { ErrorNotice, useResource } from "./request";
 import { catalogPageLink, teamsLink } from "./routes";
 import { InitializePrompt } from "./initialize";
@@ -24,13 +25,15 @@ type AgentFailure = { code?: string; message?: string; step?: string; config?: C
 export type AgentAnswers = { step: number; harness: string; name?: string };
 
 const scopeOf = (c: Coordinates) => [c.realm, c.space, c.stack, c.name].filter((part): part is string => !!part);
+const failureHeading = (failure: AgentFailure) => failure.step && failure.config ? "Agent stored, but not started" : failure.code === "template_not_found" ? "Template missing" : "Agent not created";
 const stepText: Record<string, string> = { "create-cell": "creating its first cell", "start-cell": "starting its first cell" };
 
 export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChanged }: {
   revision: number;
   answers: AgentAnswers;
   onAnswers: (patch: Partial<AgentAnswers>) => void;
-  onCreated: (agent: CreatedAgent) => void;
+  // shown says whether the form was still on screen when the create ended.
+  onCreated: (agent: CreatedAgent, shown: boolean) => void;
   onChanged: () => void;
 }) {
   const templates = useResource<{ templates: AgentTemplate[] }>("/agents/templates", revision);
@@ -41,6 +44,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
   const configs = useResource<Doc[]>("/catalog/configs", revision);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<AgentFailure>();
+  const { shown, report } = useFailureReport();
   const harness = available.some(template => template.harness === answers.harness) ? answers.harness : available[0]?.harness ?? "";
   const defaultName = nextName(harness, (configs.data ?? []).map(ownDisplayName));
   const name = answers.name ?? defaultName;
@@ -63,15 +67,23 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
   async function create() {
     if (!harness || pending || nameError || !named) return;
     setPending(true); setFailure(undefined);
+    const displayName = name.trim() || defaultName;
+    const fail = (failed: AgentFailure) => {
+      const message = failed.message ?? "Request failed.";
+      const stored = failed.step ? failed.config : undefined;
+      report({ message: stored ? `Config ${stored.name} was stored; ${stepText[failed.step!] ?? failed.step} failed: ${message}` : message },
+        { key: `agent-create:${displayName}`, title: `${failureHeading(failed)}: ${displayName}`, ...(stored ? { link: { href: catalogPageLink("configs", scopeOf(stored)), label: "View Config" } } : {}) },
+        () => setFailure(failed));
+    };
     try {
-      const response = await apiFetch("/agents", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ harness, displayName: name.trim() || defaultName }) });
+      const response = await apiFetch("/agents", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ harness, displayName }) });
       let body: { error?: AgentFailure } & Partial<CreatedAgent> = {};
       try { body = await response.json(); } catch { /* Use the HTTP status below. */ }
-      if (!response.ok) { setFailure(body.error ?? { message: `Request failed (HTTP ${response.status})` }); return; }
-      if (!body.config || !body.cell) { setFailure({ message: "The server created the agent but returned no cell. Refresh the inventory to find it." }); return; }
-      onCreated(body as CreatedAgent);
+      if (!response.ok) { fail(body.error ?? { message: `Request failed (HTTP ${response.status})` }); return; }
+      if (!body.config || !body.cell) { fail({ message: "The server created the agent but returned no cell. Refresh the inventory to find it." }); return; }
+      onCreated(body as CreatedAgent, shown.current);
     } catch (error) {
-      setFailure({ message: `The creation outcome could not be confirmed. Refresh the inventory before retrying. ${error instanceof Error ? error.message : ""}`.trim() });
+      fail({ message: `The creation outcome could not be confirmed. Refresh the inventory before retrying. ${error instanceof Error ? error.message : ""}`.trim() });
     } finally { setPending(false); }
   }
   const steps = [
@@ -94,7 +106,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
     intro="An agent that knows it runs in kukeon. It has no project checkout; clone one in its terminal when you need it."
     actions={connector && loginFirst && <LoginButton connector={connector.name} title={connector.title || connector.name} volume={loginFirst.volume} state={loginFirst.state} running={!!loginFirst.session} method={loginFirst.method || undefined} idle="Log in first" disabled={pending} returnTo={hereLink()} />}>
     {failure && <div className="error" role="alert">
-      <strong>{failure.step && failure.config ? "Agent stored, but not started" : failure.code === "template_not_found" ? "Template missing" : "Agent not created"}</strong>
+      <strong>{failureHeading(failure)}</strong>
       <p>{failure.step && failure.config ? <>Config <a className="resource-name" href={catalogPageLink("configs", scopeOf(failure.config))}>{failure.config.name}</a> was stored; {stepText[failure.step] ?? failure.step} failed: {failure.message}</> : failure.message}</p>
     </div>}
   </StepFrame>;

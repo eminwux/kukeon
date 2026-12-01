@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Doc, InventoryResource } from "./inventory";
 import { useResource } from "./request";
+import { useFailureReport } from "./notifications";
 import { cellAdvanced, containerFields } from "./creation-schema.mjs";
 import type { Field } from "./creation-schema.mjs";
 import { defaultTarget, initialTarget, shellContainer, type ManualSeed } from "./new-entry.mjs";
@@ -74,7 +75,8 @@ function useReviewScroll(preview: Preview | undefined) {
 // What happens after Create (#1603): the cell is started and a terminal attached unless the operator opts out.
 // warnings are risks the daemon accepted when it created the cell (#1791), such as a login identity another
 // role uses; the created-cell notice shows them.
-export type CreatedOptions = { start: boolean; attach: boolean; warnings?: string[] };
+// shown says whether the form was still on screen when the create ended.
+export type CreatedOptions = { start: boolean; attach: boolean; shown: boolean; warnings?: string[] };
 
 // PreviewPanel holds only preview output, set apart from the form (#1603): its own heading, a "Not created
 // yet" badge and an accent border, and a control to hide it. Hiding it makes Create render afresh.
@@ -207,6 +209,7 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
   const [pending, setPending] = useState(false);
   const [stage, setStage] = useState<"preview" | "create">("preview");
   const [error, setError] = useState("");
+  const { shown, report } = useFailureReport();
   const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [envOpen, setEnvOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -249,11 +252,14 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
         if (result.error?.code === "connector_unresolved" || result.error?.code === "connector_invalid") setSaved(value => value + 1);
         throw new Error(create && (result.error?.code === "unavailable" || response.status >= 500) ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message);
       }
-      if (create) onCreated(result as CellDoc, { start, attach: start && attach, warnings: responseWarnings(result) });
+      if (create) onCreated(result as CellDoc, { start, attach: start && attach, shown: shown.current, warnings: responseWarnings(result) });
       else setPreview(result as Preview);
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "The request could not reach the web server.";
-      setError(create && failure instanceof TypeError ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message);
+      const text = create && failure instanceof TypeError ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message;
+      const subject = name.trim() || config.doc.metadata.name;
+      if (create) report({ message: text }, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, () => setError(text));
+      else setError(text);
     }
     finally { setPending(false); }
   }
@@ -352,6 +358,7 @@ function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryRe
   const [start, setStart] = useState(true);
   const [attach, setAttach] = useState(true);
   const [error, setError] = useState("");
+  const { shown, report } = useFailureReport();
   const realm = String(model.realm ?? "");
   const spaces = (inventory.data?.rows[1] ?? []).filter(row => row.scope[0] === realm);
   const space = String(model.space ?? "");
@@ -380,11 +387,14 @@ function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryRe
         const message = result.error?.message ?? result.message ?? `Request failed (HTTP ${response.status})`;
         throw new Error(create && (result.error?.code === "unavailable" || response.status >= 500) ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message);
       }
-      if (create) onCreated(result as CellDoc, { start, attach: start && attach });
+      if (create) onCreated(result as CellDoc, { start, attach: start && attach, shown: shown.current });
       else setPreview(result as Preview);
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "The request could not reach the web server.";
-      setError(create && failure instanceof TypeError ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message);
+      const text = create && failure instanceof TypeError ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message;
+      const subject = String(model.name).trim();
+      if (create) report({ message: text }, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, () => setError(text));
+      else setError(text);
     }
     finally { setPending(false); }
   }

@@ -8,7 +8,7 @@ import { cellsForBlueprint, cellsForConfig, configsForBlueprint, configsForState
 import { DocumentRowLink, RowAction, RowActions } from "@kukeon/ui";
 import { catalogAPI, catalogApplyAPI, catalogDeleteAPI, catalogDocumentAPI } from "./catalog-url.mjs";
 import { StoredDocumentEdit } from "./document-editor";
-import { useNotify } from "./notifications";
+import { useNotify, useShown } from "./notifications";
 import { useModalDialog } from "@kukeon/ui";
 import { AskMajordomo, catalogQuestion } from "./majordomo";
 import { ConfigConnectors, LoginButton, LoginStateBadge, NeedsConnectorBadge, connectorCatalogLink, identitiesLink } from "./connector-ui";
@@ -381,8 +381,7 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
   const [deleting, setDeleting] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState("");
   // A delete that ends after the person left this page does not navigate.
-  const shown = useRef(false);
-  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  const shown = useShown();
   const team = doc ? owningTeam(kind, doc) : "";
   const editable = !!doc && documentKinds.has(kind) && !team;
   const editing = editable && edit && !document;

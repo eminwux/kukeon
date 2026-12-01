@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import { apiFetch } from "@kukeon/api-client";
 import { LoginButton, LoginStateBadge, identitiesLink, sendJSON, toFailure } from "./connector-ui";
 import { PlanView } from "./team-plan";
@@ -144,6 +144,7 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
   const [failure, setFailure] = useState<Failure>();
   const [warnings, setWarnings] = useState<string[]>([]);
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   const running = (logins.data ?? []).some(item => !!(item as { session?: unknown } | null)?.session);
   useEffect(() => {
     if (!running) return undefined;
@@ -187,26 +188,33 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
     }
     return out;
   }
+  // The tab's screens are routes of this one component, so a person can leave a screen and keep the tab.
+  const stayed = (from: string) => shown.current && currentRoutePath() === from;
   async function review() {
     if (!connector || pending) return;
     setPending("preview"); setFailure(undefined);
+    const from = currentRoutePath();
     const items = planned();
     setPreview(await Promise.all(items.map(async item => {
       try { return { ...item, outcome: await sendJSON<TeamOutcome>(teamsAPI("preview"), editBody(item.team, item.form)) }; }
       catch (caught) { return { ...item, error: toFailure(caught) }; }
     })));
     setPending("");
-    go(connector.name, "review");
+    if (stayed(from)) go(connector.name, "review");
   }
   async function apply() {
     if (!connector || !plan || pending) return;
     setPending("apply"); setFailure(undefined);
+    const from = currentRoutePath();
     const found: string[] = [];
     const items = preview ?? planned();
+    // Apply is several writes: a failure after the first leaves the earlier ones saved.
+    let saved = false;
     try {
-      if (plan.defaultsChanged) await sendJSON(defaultsAPI, defaultsBody(connector.name, current.defaults?.choice));
+      if (plan.defaultsChanged) { await sendJSON(defaultsAPI, defaultsBody(connector.name, current.defaults?.choice)); saved = true; }
       for (const item of items) {
         const outcome = item.apply ? await sendJSON<TeamOutcome>(teamsAPI(), editBody(item.team, item.apply)) : await sendJSON<TeamOutcome>(teamsAPI(item.team, "reapply"), {});
+        saved = true;
         found.push(...(outcome.result?.warnings ?? []));
       }
       notify({ key: `assignment:${connector.name}`, tone: "success", message: `${title(connector)} assignments applied: ${changes.length} ${changes.length === 1 ? "role changes" : "roles change"} identity${items.length ? `; recomposed ${items.map(item => item.team).join(", ")}` : ""}.` });
@@ -214,8 +222,8 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
       setDrafts(undefined); setPreview(undefined);
       refresh();
       onChanged();
-      go();
-    } catch (caught) { setFailure(toFailure(caught)); }
+      if (stayed(from)) go();
+    } catch (caught) { report(toFailure(caught), { key: `assignment:${connector.name}`, title: `${title(connector)} assignments ${saved ? "only partly applied" : "not applied"}` }, setFailure); }
     finally { setPending(""); }
   }
 
@@ -233,6 +241,8 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
       {loading && <p role="status">Loading assignments…</p>}
       {warnings.map(item => <p key={item} className="connector-warning" role="note">{item}</p>)}
       {stepBar}
+      {/* Review shows the failure itself; this is for a person who went to another screen of the tab. */}
+      {failure && step !== "review" && <ErrorNotice error={failure} kind="Team" />}
       {teams && catalog.data && !columns.length && <p>No connector authenticates a harness.</p>}
       {teams && catalog.data && step === "overview" && columns.length > 0 && <>
         <HowAssignmentsWork />
