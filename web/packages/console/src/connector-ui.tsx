@@ -376,7 +376,7 @@ function IdentityFieldInput({ field, value, onChange, disabled, secrets, listId 
 }
 
 // SecretMaterialFields are the write-only inputs of one Secret type, shared by
-// the identity form and the New Secret / Replace value form. An author-only
+// the identity form and the New secret / Replace value form. An author-only
 // identity takes none.
 export function SecretMaterialFields({ type, form, set, pending, authorOnly = false, valueLabel = "Value" }: { type: string; form: IdentityFormState; set: (next: Partial<IdentityFormState>) => void; pending: boolean; authorOnly?: boolean; valueLabel?: string }) {
   const secretInput = { autoComplete: "new-password", spellCheck: false, disabled: pending } as const;

@@ -57,16 +57,27 @@ spec:
     name: template
     realm: r
 `
+	testVolumeYAML = `apiVersion: v1beta1
+kind: Volume
+metadata:
+  name: item
+  realm: r
+  space: s
+  stack: t
+spec:
+  reclaimPolicy: Retain
+`
 	testDocumentQuery = "?realm=r&space=s&stack=t"
 )
 
-// documentClient is a daemon holding at most one Blueprint and one Config. It
-// records the documents it is asked to apply.
+// documentClient is a daemon holding at most one Blueprint, one Config and one
+// Volume. It records the documents it is asked to apply.
 type documentClient struct {
 	kukeonv1.FakeClient
 
 	blueprint *v1beta1.CellBlueprintDoc
 	config    *v1beta1.CellConfigDoc
+	volume    *v1beta1.VolumeDoc
 	getErr    error
 
 	applied  []string
@@ -94,6 +105,15 @@ func (c *documentClient) GetConfig(
 	return kukeonv1.GetConfigResult{Config: *c.config, MetadataExists: true}, nil
 }
 
+func (c *documentClient) GetVolume(
+	_ context.Context, doc v1beta1.VolumeDoc,
+) (kukeonv1.GetVolumeResult, error) {
+	if c.getErr != nil || c.volume == nil || c.volume.Metadata.Name != doc.Metadata.Name {
+		return kukeonv1.GetVolumeResult{}, c.getErr
+	}
+	return kukeonv1.GetVolumeResult{Volume: *c.volume, MetadataExists: true}, nil
+}
+
 func (c *documentClient) ApplyDocuments(
 	_ context.Context, raw []byte,
 ) (kukeonv1.ApplyDocumentsResult, error) {
@@ -104,14 +124,19 @@ func (c *documentClient) ApplyDocuments(
 	return kukeonv1.ApplyDocumentsResult{Resources: []kukeonv1.ApplyResourceResult{c.resource}}, nil
 }
 
-// newDocumentClient stores the two test documents and accepts an apply of kind.
+// newDocumentClient stores the three test documents and accepts an apply of kind.
 func newDocumentClient(t *testing.T, kind string) *documentClient {
 	t.Helper()
-	c := &documentClient{blueprint: &v1beta1.CellBlueprintDoc{}, config: &v1beta1.CellConfigDoc{}}
+	c := &documentClient{
+		blueprint: &v1beta1.CellBlueprintDoc{}, config: &v1beta1.CellConfigDoc{}, volume: &v1beta1.VolumeDoc{},
+	}
 	if err := yaml.Unmarshal([]byte(testBlueprintYAML), c.blueprint); err != nil {
 		t.Fatal(err)
 	}
 	if err := yaml.Unmarshal([]byte(testConfigYAML), c.config); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(testVolumeYAML), c.volume); err != nil {
 		t.Fatal(err)
 	}
 	c.resource = kukeonv1.ApplyResourceResult{
@@ -121,10 +146,14 @@ func newDocumentClient(t *testing.T, kind string) *documentClient {
 }
 
 func documentYAML(kind string) string {
-	if kind == catalogConfigs {
+	switch kind {
+	case catalogConfigs:
 		return testConfigYAML
+	case catalogVolumes:
+		return testVolumeYAML
+	default:
+		return testBlueprintYAML
 	}
-	return testBlueprintYAML
 }
 
 func documentBody(t *testing.T, document string) string {
@@ -213,24 +242,62 @@ func TestCatalogDocumentRead(t *testing.T) {
 			t.Fatal("the stored document was changed")
 		}
 	})
+	t.Run("a Volume has its policy and no status", func(t *testing.T) {
+		for stored, want := range map[v1beta1.ReclaimPolicy]string{
+			"":                    "reclaimPolicy: Delete",
+			v1beta1.ReclaimDelete: "reclaimPolicy: Delete",
+			v1beta1.ReclaimRetain: "reclaimPolicy: Retain",
+		} {
+			c := newDocumentClient(t, catalogVolumes)
+			// kukeond leaves these out of its answer.
+			c.volume.APIVersion, c.volume.Kind = "", ""
+			c.volume.Spec = v1beta1.VolumeSpec{ReclaimPolicy: stored, Connector: "demo", LoginMarker: "login.json"}
+			c.volume.Status.Login = &v1beta1.LoginStatus{State: v1beta1.LoginStateLoggedIn}
+			w := serveDocument(t, c, http.MethodGet, "volumes/item/document"+testDocumentQuery, "")
+			var result catalogDocumentResult
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s err=%v", w.Code, w.Body, err)
+			}
+			for _, line := range []string{
+				"apiVersion: v1beta1", "kind: Volume", want, "connector: demo", "loginMarker: login.json",
+			} {
+				if !strings.Contains(result.Document, line) {
+					t.Fatalf("no %q in document %s", line, result.Document)
+				}
+			}
+			if strings.Contains(result.Document, "status:") {
+				t.Fatalf("document = %s", result.Document)
+			}
+		}
+	})
 	t.Run("missing", func(t *testing.T) {
 		w := serveDocument(t, &documentClient{}, http.MethodGet, "configs/item/document"+testDocumentQuery, "")
 		wantAPIError(t, w, http.StatusNotFound, "not_found")
 	})
-	t.Run("only kinds with documents", func(t *testing.T) {
-		for _, kind := range []string{catalogSecrets, catalogVolumes} {
-			w := serveDocument(t, &documentClient{}, http.MethodGet, kind+"/item/document"+testDocumentQuery, "")
-			if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "document:") {
-				t.Fatalf("%s: status=%d body=%s", kind, w.Code, w.Body)
-			}
+	t.Run("Secrets have no document routes", func(t *testing.T) {
+		c := newDocumentClient(t, catalogVolumes)
+		w := serveDocument(t, c, http.MethodGet, "secrets/item/document"+testDocumentQuery, "")
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "document:") {
+			t.Fatalf("document: status=%d body=%s", w.Code, w.Body)
+		}
+		body := documentBody(t, testVolumeYAML)
+		w = serveDocument(t, c, http.MethodPost, "secrets/item/apply"+testDocumentQuery, body)
+		// The web UI's files are served at "GET /", so the mux answers a POST
+		// without a route with 405.
+		if w.Code != http.StatusMethodNotAllowed || len(c.applied) != 0 {
+			t.Fatalf("apply: status=%d body=%s applied=%q", w.Code, w.Body, c.applied)
 		}
 	})
 }
 
 func TestCatalogDocumentApply(t *testing.T) {
-	for _, kind := range []string{catalogBlueprints, catalogConfigs} {
+	for _, kind := range []string{catalogBlueprints, catalogConfigs, catalogVolumes} {
 		document := documentYAML(kind)
 		header, _, _ := strings.Cut(document, "spec:")
+		invalidSpec := "spec: {}\n"
+		if kind == catalogVolumes {
+			invalidSpec = "spec:\n  reclaimPolicy: Keep\n"
+		}
 		apply := func(t *testing.T, c *documentClient, document string) *httptest.ResponseRecorder {
 			t.Helper()
 			return serveDocument(t, c, http.MethodPost, kind+"/item/apply"+testDocumentQuery, documentBody(t, document))
@@ -270,7 +337,7 @@ func TestCatalogDocumentApply(t *testing.T) {
 			"two documents":     document + "---\n" + document,
 			"no document":       "",
 			"broken YAML":       "kind: [",
-			"an invalid spec":   header + "spec: {}\n",
+			"an invalid spec":   header + invalidSpec,
 		} {
 			t.Run(kind+"/refuses "+name, func(t *testing.T) {
 				c := newDocumentClient(t, kind)
@@ -386,6 +453,7 @@ func TestCatalogDocumentWriteProtections(t *testing.T) {
 	for path, document := range map[string]string{
 		"blueprints/item/apply" + testDocumentQuery: testBlueprintYAML,
 		"configs/item/apply" + testDocumentQuery:    testConfigYAML,
+		"volumes/item/apply" + testDocumentQuery:    testVolumeYAML,
 		catalogBlueprints:                           testBlueprintYAML,
 	} {
 		t.Run(path, func(t *testing.T) {

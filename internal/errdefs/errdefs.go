@@ -782,9 +782,12 @@ var (
 	ErrVolumeIdentity = errors.New("volume is not a login identity of the connector")
 	ErrWriteVolume    = errors.New("failed to write volume")
 	ErrVolumeNotFound = errors.New("volume not found")
-	ErrGetVolume      = errors.New("failed to get volume")
-	ErrListVolumes    = errors.New("failed to list volumes")
-	ErrDeleteVolume   = errors.New("failed to delete volume")
+	// ErrVolumeAlreadyExists is a create that would update a stored Volume:
+	// the web UI's New volume never changes one (issue #1856).
+	ErrVolumeAlreadyExists = errors.New("volume already exists")
+	ErrGetVolume           = errors.New("failed to get volume")
+	ErrListVolumes         = errors.New("failed to list volumes")
+	ErrDeleteVolume        = errors.New("failed to delete volume")
 	// ErrVolumeReclaimPolicyInvalid rejects a spec.reclaimPolicy that is neither
 	// "Retain" nor "Delete" (an empty value is allowed and means Delete). The
 	// selective cascade reclaim lands in step 3 (#1237).

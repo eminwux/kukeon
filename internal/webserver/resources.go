@@ -75,6 +75,7 @@ func registerResourceRoutes(mux *http.ServeMux, dial Dial) {
 	registerCatalogDeleteRoutes(mux, dial)
 	registerCatalogDocumentRoutes(mux, dial)
 	registerCatalogSecretRoute(mux, dial)
+	registerCatalogVolumeRoute(mux, dial)
 	registerCreateRoutes(mux, dial)
 	registerAgentRoutes(mux, dial)
 	registerConfigRoutes(mux, dial)

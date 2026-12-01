@@ -88,7 +88,7 @@ func registerCatalogSecretRoute(mux *http.ServeMux, dial Dial) {
 	mux.HandleFunc("POST /api/catalog/secrets/{name}", resourceRoute(dial, writeCatalogSecret))
 }
 
-// writeCatalogSecret is the web UI's New Secret and Replace value. Create
+// writeCatalogSecret is the web UI's New secret and Replace value. Create
 // refuses an existing Secret and replace refuses a missing one; a Secret
 // tagged with a connector is not written here, because the daemon's overwrite
 // is wholesale and would erase the tag — its identity route rotates it. These

@@ -4,6 +4,8 @@ const actions = {
   cells: { label: "New cell", route: "/new" },
   blueprints: { label: "New blueprint", route: "/new-blueprint" },
   configs: { label: "New config", route: "/new-config" },
+  volumes: { label: "New volume", route: "/new-volume" },
+  secrets: { label: "New secret", route: "/new-secret" },
 };
 
 // headingAction is the button of the list a route shows; an entity's page, which has a scope, has none.

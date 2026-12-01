@@ -62,6 +62,7 @@ type documentKind struct {
 }
 
 // documentKinds are the kinds the document routes accept, by route segment.
+// Secrets are left out: a Secret's value must not reach the browser.
 func documentKinds() map[string]documentKind {
 	return map[string]documentKind{
 		catalogBlueprints: {
@@ -107,6 +108,27 @@ func documentKinds() map[string]documentKind {
 						errdefs.ErrConfigTeamOwned, doc.Metadata.Name, team)
 				}
 				return nil
+			},
+		},
+		catalogVolumes: {
+			kind: v1beta1.KindVolume,
+			coordinates: func(doc *parser.Document) (string, [4]string) {
+				md := doc.VolumeDoc.Metadata
+				return md.Name, [4]string{md.Realm, md.Space, md.Stack}
+			},
+			stored: func(stored any) (any, error) {
+				doc, ok := stored.(v1beta1.VolumeDoc)
+				if !ok {
+					return nil, fmt.Errorf("unexpected volume document %T", stored)
+				}
+				doc.APIVersion, doc.Kind = v1beta1.APIVersionV1Beta1, v1beta1.KindVolume
+				doc.Status = v1beta1.VolumeStatus{}
+				// kukeond stores Delete as no policy. Written out, the
+				// Volume's own setting is there to edit.
+				if doc.Spec.ReclaimPolicy == "" {
+					doc.Spec.ReclaimPolicy = v1beta1.ReclaimDelete
+				}
+				return doc, nil
 			},
 		},
 	}
