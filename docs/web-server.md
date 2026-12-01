@@ -288,7 +288,8 @@ and report `unsupported`: they are never marked until they are restarted.
 On a Manage page the sidebar is one flat list, the **Manage navigation**:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
 Identities, Teams, Sources, Images and Daemon. The current page's link is marked: the
-kind's link on its list and detail pages, Blueprints on New blueprint, Configs
+kind's link on its list and detail pages, Realms, Spaces and Stacks on New
+realm, New space and New stack, Blueprints on New blueprint, Configs
 on New Config, Volumes on New volume, Secrets on New secret, Identities on its identity forms, Teams on New team and on a team's Edit
 team and Export screens, Daemon on its Status, Health, Logs and Connectors tabs. No page has a horizontal
 navigation row. The breadcrumb root is **Overview** on Manage pages and
@@ -436,18 +437,100 @@ Permission errors, daemon rejections, and partial cleanup leave the cell visible
 when kukeond still reports it. Refresh inventory before retrying an action with
 an unknown outcome.
 
+## Create and edit realms, spaces, and stacks
+
+The Realms, Spaces and Stacks lists each have one button in their heading:
+**New realm** (`#/new-realm`), **New space** (`#/new-space`) and **New stack**
+(`#/new-stack`). A Space asks for its Realm, a Stack for its Realm and Space,
+and each asks for a name: lower-case letters and digits, with `-` only between
+them. When the list is narrowed to a parent, by its scope or its Realm filter,
+the button carries it and the form starts with it
+(`#/new-stack?parent=["default","web"]`, URL-encoded). A name the parent already
+has is refused, nothing is written, and the form links to the existing page.
+After the create, the new Realm's, Space's or Stack's page opens. The documents
+sent are the ones `kuke create realm|space|stack` sends.
+
+A Realm's **Advanced** section sets its containerd namespace. Left empty, it is
+the realm name plus the instance suffix (`dev` gets `dev.kukeon.io` on the
+default instance). kukeond refuses a namespace containerd does not accept and one
+that belongs to another realm, and writes nothing: deleting or purging a realm
+removes every container and image in its namespace.
+
+**Edit document**, on the page (`?edit=1`) or from the row, works as it does for
+a [Blueprint](#blueprints-configs-volumes-and-secrets): the stored document as
+YAML, without its status, **Review changes**, then **Apply**. kukeond decides
+what an edit may change:
+
+| Kind  | Can change                                                         | Cannot change                         |
+| ----- | ------------------------------------------------------------------ | ------------------------------------- |
+| Realm | Labels, `spec.defaults`, `spec.images`, `spec.registryCredentials` | Name, `spec.namespace`                |
+| Space | Labels, `spec.defaults`, `spec.network.egress`                     | Name, `spec.realmId`, `cniConfigPath` |
+| Stack | Labels, `spec.id`, `spec.defaults`                                 | Name, `spec.realmId`, `spec.spaceId`  |
+
+A refused change is shown as it was answered and the edited text is kept. Labels
+kukeond manages (`*.kukeon.io`) stay when an edit leaves them out. A Realm's
+`spec.registryCredentials` names Secrets and never holds a token.
+
+To change a Space's egress rules, edit `spec.network.egress`:
+
+```yaml
+spec:
+  realmId: default
+  network:
+    egress:
+      default: deny
+      allow:
+        - host: example.com
+          ports: [443]
+```
+
+kukeond rebuilds the Space's egress chain when the document is applied, so a
+removed rule or a change from `allow` to `deny` takes effect at once. Removing
+`spec.network` allows all egress.
+
+The routes, each under the same Host/Origin and session checks as every other
+route:
+
+| Route                                                              | Body                       | Daemon call      |
+| ------------------------------------------------------------------ | -------------------------- | ---------------- |
+| `POST /api/realms`                                                 | `{ "name", "namespace"? }` | `CreateRealm`    |
+| `POST /api/realms/{realm}/spaces`                                  | `{ "name" }`               | `CreateSpace`    |
+| `POST /api/realms/{realm}/spaces/{space}/stacks`                   | `{ "name" }`               | `CreateStack`    |
+| `GET …/document` after a realm, space or stack path (three routes) | —                          | `Get…`           |
+| `POST …/apply` after a realm, space or stack path (three routes)   | `{ "document" }`           | `ApplyDocuments` |
+
+The paths are `/api/realms/{realm}`, `/api/realms/{realm}/spaces/{space}` and
+`/api/realms/{realm}/spaces/{space}/stacks/{stack}`.
+
+A create requires `Content-Type: application/json` with exactly one JSON object
+of at most 1 KiB; unknown fields and invalid names are refused with
+`invalid_request` (400). A parent that does not exist returns `not_found` (404),
+and a name it already has `already_exists` (409). Both are checked before the
+write, not atomically with it. Another realm's namespace returns `in_use` (409)
+and an invalid one `invalid_request` (400). Success returns `scope`, the new
+path as a list, and `created`, which is `false` when another write stored the
+name in between.
+
+Document and apply answer like the [catalog routes](#catalog-http-api). Apply
+refuses a document whose kind, name or parent is not the route's (400) and a
+scope that is not stored (404), so it never creates one; a change kukeond
+refuses returns `document_refused` (422) with its message unchanged. Create and
+apply return `operation_in_progress` (409) while an action that overlaps them
+runs, as [Delete and Purge](#realm-space-and-stack-delete-and-purge) do.
+
 ## Realm, space, and stack Delete and Purge
 
 Rows in the Realms, Spaces, and Stacks tables carry **Delete** and **Purge**
-icons, matching `kuke delete|purge realm|space|stack`. Each icon opens a
-confirmation that names the exact target and the child counts already in the
+icons, and each realm, space and stack page has the same two buttons, matching
+`kuke delete|purge realm|space|stack`. Each opens a confirmation that names the exact target and the child counts already in the
 inventory. It also offers `--cascade` and `--force`, both unchecked. Delete
 requires an acknowledgment checkbox. Purge requires typing the full scope.
 Without `--cascade` or `--force`, kukeond refuses to remove a parent that has
 children. The UI shows that refusal verbatim, with a hint to enable cascade,
 and nothing changes.
 
-The `kuke-system` realm row has no Delete or Purge icon. For spaces and stacks
+The `kuke-system` realm has no Delete or Purge on its row or its page, and the
+page says why. For spaces and stacks
 inside `kuke-system`, the confirmation warns that the action can stop kukeond
 and disconnect the UI, and that `kuke init` recovers it.
 
@@ -455,7 +538,9 @@ After the request, the UI reads the target again. Terminal tabs of cells under
 the target close only when that read confirms the target is gone. The inventory
 is then refreshed. Rows, their descendants, and sidebar cells disappear only
 when the refreshed read omits them. A partial result is reported as incomplete
-and lists the daemon's `deleted`/`purged` items.
+and lists the daemon's `deleted`/`purged` items. Once the target is confirmed
+gone, its own page opens the kind's list, and a page of something inside it
+opens the Workbench; any other page stays.
 
 The JSON POST endpoints take an optional body `{ "force": false, "cascade": false }`
 (`Content-Type: application/json`; omitted fields default to `false`):
@@ -1002,8 +1087,10 @@ Every parameter renders, even when it is unset:
 | **Host network (no CNI attachment)**            | The cell shares the host network namespace and is not attached to the space bridge                     |
 | **No (default)**                                | `hostNetwork` or `hostPID` is false or unset                                                           |
 
-The section is read-only; edit egress rules and network settings through the
-resource documents. Permission and daemon failures use the same notices as
+The section is read-only. Change a Space's egress rules with **Edit document**
+on its page (see
+[Create and edit realms, spaces, and stacks](#create-and-edit-realms-spaces-and-stacks)).
+Permission and daemon failures use the same notices as
 other resource views.
 
 ## Images

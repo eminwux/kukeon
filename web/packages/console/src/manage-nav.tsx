@@ -1,5 +1,6 @@
 import { catalogTitles, daemonLink, imagesLink, listLink, overviewLink, sourcesLink, teamsLink, titles, type Route } from "./routes";
 import { identitiesLink } from "./connector-ui";
+import { newScopeViews } from "./scope-route.mjs";
 import { routeHref } from "./router";
 import { ExtensionNavLinks } from "./extensions";
 
@@ -8,7 +9,7 @@ import { ExtensionNavLinks } from "./extensions";
 // to a row that wraps.
 export function ManageNav({ route }: { route: Route }) {
   const activeDepth = route.view === "resource" ? Math.min(route.scope.length - 1, 3) : titles.findIndex(title => title.toLowerCase() === route.view);
-  const scoped = (depth: number) => ({ title: titles[depth], href: listLink(depth), active: activeDepth === depth });
+  const scoped = (depth: number) => ({ title: titles[depth], href: listLink(depth), active: activeDepth === depth || route.view === newScopeViews[depth] });
   const links = [
     { title: "Overview", href: overviewLink(), active: route.view === "dashboard" },
     scoped(0), scoped(1), scoped(2), scoped(3),

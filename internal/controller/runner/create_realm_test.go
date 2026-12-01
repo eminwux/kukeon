@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -29,8 +30,10 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -837,5 +840,37 @@ func TestCreateRealm_NamespacePreSeeded_PersistsReady(t *testing.T) {
 	}
 	if persisted.Status.CgroupPath == "" {
 		t.Error("persisted cgroupPath is empty, want non-empty")
+	}
+}
+
+// A namespace the new realm cannot have is refused before anything is written,
+// so these cases need no containerd.
+func TestCreateRealm_RefusesNamespaceBeforeWriting(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// stored is the namespace of the realm that exists already.
+		stored, namespace string
+		want              error
+	}{
+		{"another realm's", "shared.example", "shared.example", errdefs.ErrRealmNamespaceInUse},
+		{"another realm's by default", consts.RealmNamespace("new"), "", errdefs.ErrRealmNamespaceInUse},
+		{"invalid", "other.example", "not/a namespace", errdefs.ErrInvalidRealmNamespace},
+		{"too long", "other.example", strings.Repeat("n", 77), errdefs.ErrInvalidRealmNamespace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, runPath := setupTestRunner(t)
+			createRealmMetadata(t, runPath, "owner", tc.stored, intmodel.RealmStateReady)
+
+			_, err := r.CreateRealm(intmodel.Realm{
+				Metadata: intmodel.RealmMetadata{Name: "new"},
+				Spec:     intmodel.RealmSpec{Namespace: tc.namespace},
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("CreateRealm() error = %v, want %v", err, tc.want)
+			}
+			if _, statErr := os.Stat(fs.RealmMetadataPath(runPath, "new")); !os.IsNotExist(statErr) {
+				t.Fatalf("realm metadata was written: %v", statErr)
+			}
+		})
 	}
 }

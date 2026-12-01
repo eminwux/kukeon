@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/pkg/identifiers"
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/cgroupcheck"
 	"github.com/eminwux/kukeon/internal/cni"
@@ -61,6 +62,9 @@ func (r *Exec) provisionNewRealm(realm intmodel.Realm) (intmodel.Realm, error) {
 	// behavior here so both layers converge on the same safe default.
 	if strings.TrimSpace(realm.Spec.Namespace) == "" {
 		realm.Spec.Namespace = consts.RealmNamespace(strings.TrimSpace(realm.Metadata.Name))
+	}
+	if err := r.checkNewRealmNamespace(realm); err != nil {
+		return intmodel.Realm{}, err
 	}
 
 	// Update realm metadata with Creating state
@@ -107,6 +111,30 @@ func (r *Exec) provisionNewRealm(realm intmodel.Realm) (intmodel.Realm, error) {
 	}
 
 	return realm, nil
+}
+
+// checkNewRealmNamespace refuses a new realm's containerd namespace before
+// anything is written: one containerd would not accept, which would leave a
+// Failed realm behind, and one another realm has. Container IDs do not carry
+// the realm, so two realms in one namespace would collide, and deleting or
+// purging either would remove the containers and images of both. A namespace
+// that exists without a realm stays allowed: `kuke init` relies on it.
+func (r *Exec) checkNewRealmNamespace(realm intmodel.Realm) error {
+	namespace := realm.Spec.Namespace
+	if err := identifiers.Validate(namespace); err != nil {
+		return fmt.Errorf("%w: %w", errdefs.ErrInvalidRealmNamespace, err)
+	}
+	realms, err := r.ListRealms()
+	if err != nil {
+		return fmt.Errorf("list realms: %w", err)
+	}
+	for _, other := range realms {
+		if other.Metadata.Name != realm.Metadata.Name && other.Spec.Namespace == namespace {
+			return fmt.Errorf("%w: namespace %q belongs to realm %q",
+				errdefs.ErrRealmNamespaceInUse, namespace, other.Metadata.Name)
+		}
+	}
+	return nil
 }
 
 func (r *Exec) createRealmContainerdNamespace(realm intmodel.Realm) error {

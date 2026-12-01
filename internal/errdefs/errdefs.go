@@ -785,6 +785,23 @@ var (
 	// ErrVolumeAlreadyExists is a create that would update a stored Volume:
 	// the web UI's New volume never changes one (issue #1856).
 	ErrVolumeAlreadyExists = errors.New("volume already exists")
+
+	// ErrRealmAlreadyExists is a create from `kuke serve` of a stored realm,
+	// which the daemon's own create would reconcile instead.
+	ErrRealmAlreadyExists = errors.New("realm already exists")
+	// ErrSpaceAlreadyExists is ErrRealmAlreadyExists for a space of a realm.
+	ErrSpaceAlreadyExists = errors.New("space already exists")
+	// ErrStackAlreadyExists is ErrRealmAlreadyExists for a stack of a space.
+	ErrStackAlreadyExists = errors.New("stack already exists")
+
+	// ErrInvalidRealmNamespace is a realm create with a containerd namespace
+	// containerd does not accept. Nothing is written.
+	ErrInvalidRealmNamespace = errors.New("realm namespace is invalid")
+
+	// ErrRealmNamespaceInUse is a realm create with another realm's containerd
+	// namespace: deleting or purging either realm would remove the containers
+	// and images of both. Nothing is written.
+	ErrRealmNamespaceInUse = errors.New("realm namespace is used by another realm")
 	ErrGetVolume           = errors.New("failed to get volume")
 	ErrListVolumes         = errors.New("failed to list volumes")
 	ErrDeleteVolume        = errors.New("failed to delete volume")

@@ -42,15 +42,18 @@ import { DaemonHealthPage, DaemonLogsPage } from "./daemon";
 import { CellLifecycleControls, CellRowActions, type LifecycleAction, type LifecycleFeedback, type PurgeOptions } from "./lifecycle";
 import { InventoryIndicator, NotificationProvider, useNotify } from "./notifications";
 import { SystemNotices } from "./system-notice-toasts";
-import { availableLifecycleActions, cellRemovalConfirmed, cellsWithin, deleteOperationComplete, descendantCounts, parentActionsAllowed, purgeOperationComplete, requestedPurgeOptions } from "./lifecycle-policy.js";
+import { availableLifecycleActions, cellRemovalConfirmed, cellsWithin, deleteOperationComplete, descendantCounts, pageAfterRemoval, parentActionsAllowed, purgeOperationComplete, requestedPurgeOptions } from "./lifecycle-policy.js";
 import { BulkActions, SelectAllBox, SelectRowBox, countNoun, useSelection, type BulkAction, type BulkRow } from "./bulk-ui";
-import { ParentRowActions, type ParentAction } from "./scope-actions";
+import { ParentPageActions, ParentRowActions, type ParentAction } from "./scope-actions";
 import { AskMajordomo, AskProvider, MajordomoPanel, MajordomoRailButton, MajordomoSidebarEntry, MajordomoToolbarButton, cellQuestion, mobileMaxWidth, useMajordomo, useMajordomoDock, useViewportWidth } from "./majordomo";
 import { HealthPage, storedHealthSeen, type Summary } from "./health";
 import { connectorCatalogLink, identitiesLink } from "./connector-ui";
 import { NewSecretPage } from "./secret-form";
 import { NewBlueprintPage } from "./new-blueprint";
 import { NewVolumePage } from "./new-volume";
+import { NewScopePage } from "./new-scope";
+import { newScopeViews } from "./scope-route.mjs";
+import { StoredDocumentEdit } from "./document-editor";
 import { PageHeading } from "./page-heading";
 import { DriftDiff } from "./drift-diff";
 import { configureRouter, navigate, onRouteChange, routeHref, type Router } from "./router";
@@ -168,7 +171,7 @@ function parentBulkActions(depth: number, operations: Record<string, LifecycleFe
 // The Cells table's Sync filter (#1817), in the DriftBadge wording.
 const syncLabels: Record<string, string> = { "in-sync": "In sync", drift: "Drift", unknown: "Drift unknown" };
 
-function ResourceList({ depth, inventory, parent, state: initialState, sync: initialSync, operations, onLifecycleAction, onParentAction }: {
+function ResourceList({ depth, inventory, parent, state: initialState, sync: initialSync, operations, onRealmFilter, onLifecycleAction, onParentAction }: {
   depth: number;
   inventory: Resource<Inventory>;
   parent: string[];
@@ -177,6 +180,8 @@ function ResourceList({ depth, inventory, parent, state: initialState, sync: ini
   // The Cells table's Sync filter, preselected by ?sync= (#1817); an unknown value is All.
   sync?: string;
   operations: Record<string, LifecycleFeedback>;
+  // Told the Realm filter's choice, "" for all, which the heading's New button prefills.
+  onRealmFilter: (realm: string) => void;
   // Both resolve to the action's final feedback, so a batch can report each row (#1745); quiet leaves the
   // per-row toast to the batch's one summary.
   onLifecycleAction: (scope: string[], action: LifecycleAction, state?: string, options?: PurgeOptions, quiet?: boolean) => Promise<LifecycleFeedback | undefined>;
@@ -184,6 +189,7 @@ function ResourceList({ depth, inventory, parent, state: initialState, sync: ini
 }) {
   const [search, setSearch] = useState("");
   const [realm, setRealm] = useState("");
+  useEffect(() => { onRealmFilter(realm); return () => onRealmFilter(""); }, [realm, onRealmFilter]);
   const [state, setState] = useState(initialState ?? "");
   const [sync, setSync] = useState(depth === 3 && syncFilters.includes(initialSync ?? "") ? initialSync! : "");
   const [page, setPage] = useState(0);
@@ -221,27 +227,53 @@ function ResourceList({ depth, inventory, parent, state: initialState, sync: ini
     <div className="pagination"><span>{filtered.length ? `${currentPage * pageSize + 1}–${Math.min((currentPage + 1) * pageSize, filtered.length)} of ${filtered.length}` : "0 results"}</span><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button><button disabled={(currentPage + 1) * pageSize >= filtered.length} onClick={() => setPage(currentPage + 1)}>Next</button></div>
   </section>;
 }
-function ResourceDetails({ route, revision }: { route: Route; revision: number }) {
+// What an edited document cannot change, and what a change does, by depth (internal/controller/apply/diff.go).
+const scopeEditNotes = [
+  "Its name and containerd namespace cannot be changed.",
+  "Its name, realm and CNI config path cannot be changed. New egress rules take effect at once; new container defaults apply to containers created or updated later.",
+  "Its name, realm and space cannot be changed.",
+];
+function ResourceDetails({ route, revision, inventory, operations, onParentAction, onChanged }: {
+  route: Route;
+  revision: number;
+  inventory: Resource<Inventory>;
+  operations: Record<string, LifecycleFeedback>;
+  onParentAction: (scope: string[], action: ParentAction, options: PurgeOptions) => void;
+  onChanged: () => void;
+}) {
   const depth = route.scope.length - 1;
   const kind = kinds[depth];
+  // Realms, Spaces and Stacks are edited and removed on their page (#1857); cells and containers are not.
+  const isParent = depth < 3;
   const detail = useResource<Doc>(apiPath(route.scope), revision);
   const containers = useResource<{ id: string; attachable?: boolean; root?: boolean }[]>(depth === 3 ? `${apiPath(route.scope)}/containers` : null, revision);
   const status = detail.data && (depth === 3 || depth === 4) && !route.document && <StatusSummary status={detail.data.status} kind={kind} />;
   const overview = detail.data && <section className="panel resource-overview"><div className="panel-heading"><h2>{route.document ? "API document" : "Resource overview"}</h2><StateBadge state={detail.data.status?.state} /></div>{route.document ? <pre tabIndex={0} aria-label={`Complete ${kind} JSON`}>{JSON.stringify(detail.data, null, 2)}</pre> : <div className="panel-body"><dl className="details-grid"><dt>Name</dt><dd>{detail.data.metadata.name}</dd><dt>Kind</dt><dd>{detail.data.kind ?? kind}</dd><dt>Scope</dt><dd className="mono-id">{route.scope.join(" / ")}</dd><dt>API version</dt><dd>{detail.data.apiVersion ?? "Not reported"}</dd><dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd></dl>{depth < 3 && <a className="text-link" href={listLink(depth + 1, route.scope)}>View {titles[depth + 1].toLowerCase()} in this {kind} →</a>}</div>}</section>;
   const related = detail.data && !route.document && <RelatedResources doc={detail.data} revision={revision} />;
   const containerPanel = depth === 3 && <section className="panel container-panel"><div className="panel-heading"><h2>Containers</h2><span className="badge">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span></div><div className="panel-body">{containers.loading && <p>Loading containers…</p>}{containers.error && <ErrorNotice error={containers.error} />}{containers.error && containers.data && <p className="stale">Stale container list — refresh failed.</p>}{!containers.loading && !containers.error && !containers.data?.length && <p>No containers found.</p>}<ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...route.scope, container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...route.scope, container.id], true)} label={container.id} /></li>)}</ul></div></section>;
+  const editing = isParent && !!detail.data && !!route.edit && !route.document;
+  const removable = parentActionsAllowed(route.scope);
   return <>
-    <div className="detail-actions"><a href={listLink(Math.min(depth, 3))}>← Back to {titles[Math.min(depth, 3)].toLowerCase()}</a><a className="document-action" href={resourceLink(route.scope, !route.document)}>{route.document ? "Show overview" : "View document"}</a></div>
+    {/* The page's actions in the guideline's order: Back, Edit, the kind's own, Delete. */}
+    <div className="detail-actions"><a href={listLink(Math.min(depth, 3))}>← Back to {titles[Math.min(depth, 3)].toLowerCase()}</a><div>
+      {isParent && detail.data && !editing && <a className="document-action" href={resourceLink(route.scope, false, true)}>Edit document</a>}
+      <a className="document-action" href={resourceLink(route.scope, !route.document)}>{route.document ? "Show overview" : "View document"}</a>
+      {isParent && detail.data && <ParentPageActions scope={route.scope} counts={descendantCounts(inventory.data?.rows ?? [], route.scope)} allowed={removable} operation={operations[JSON.stringify(route.scope)]} onAction={onParentAction} />}
+    </div></div>
     {detail.loading && <p role="status">Loading {kind} details…</p>}
     {detail.error && <ErrorNotice error={detail.error} kind={kind} />}
     {detail.error && detail.data && <p className="stale">Stale resource details — refresh failed.</p>}
-    {status}
-    {overview}
-    {related}
-    {containerPanel}
-    {depth === 0 && detail.data && !route.document && <RealmImagesPanel realm={route.scope[0]} revision={revision} credentials={registryEntries(detail.data).length} />}
-    {detail.data && !route.document && networkKinds.includes(kind) && <NetworkPanel scope={route.scope} revision={revision} />}
-    {detail.data && !route.document && <CgroupPanel scope={route.scope} revision={revision} />}
+    {isParent && detail.data && !removable && <p className="description">The <code>{route.scope[0]}</code> realm cannot be deleted or purged here, because kukeond runs in it.</p>}
+    {editing && <StoredDocumentEdit kind={titles[depth].slice(0, -1)} scope={route.scope} documentAPI={`${apiPath(route.scope)}/document`} applyAPI={`${apiPath(route.scope)}/apply`} page={resourceLink(route.scope)} description={scopeEditNotes[depth]} revision={revision} onChanged={onChanged} />}
+    {!editing && <>
+      {status}
+      {overview}
+      {related}
+      {containerPanel}
+      {depth === 0 && detail.data && !route.document && <RealmImagesPanel realm={route.scope[0]} revision={revision} credentials={registryEntries(detail.data).length} />}
+      {detail.data && !route.document && networkKinds.includes(kind) && <NetworkPanel scope={route.scope} revision={revision} />}
+      {detail.data && !route.document && <CgroupPanel scope={route.scope} revision={revision} />}
+    </>}
   </>;
 }
 
@@ -436,6 +468,8 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   const [connectorTitle, setConnectorTitle] = useState<{ name: string; title: string }>();
   // How many entities the shown catalog list has, for the page heading.
   const [listCount, setListCount] = useState<CatalogCount>();
+  // The Realm filter of the shown Spaces, Stacks or Cells list, for the page heading's New button.
+  const [realmFilter, setRealmFilter] = useState("");
   const sidebar = useSidebarLayout();
   // The sidebar and the grid filter and group independently (#1686).
   const sidebarFilter = useCellFilter(sidebarGroupingKey, settings.defaultGroupBy, settings.showSidebarSearch);
@@ -699,8 +733,8 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
       const presence = await readCellPresence(scope);
       if (presence === false) {
         for (const cell of cells) terminals.removeCell(cell);
-        const current = readRoute();
-        if (current.scope.length >= scope.length && scope.every((part, index) => current.scope[index] === part)) navigate(homeLink());
+        const next = pageAfterRemoval(readRoute(), scope);
+        if (next) navigate(next === "list" ? listLink(scope.length - 1) : homeLink());
       }
       const text = presence === false ? ` A fresh daemon read confirms the ${kind} is gone.`
         : presence === true ? ` A fresh daemon read confirms the ${kind} still exists.`
@@ -830,6 +864,7 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   const inventoryKeys = useMemo(() => inventory.data && !inventory.error && !inventory.data.failures.length ? (allCells ?? []).map(row => cellId(row.scope)) : null, [inventory.data, inventory.error, allCells]);
   const unread = useUnread(unreadScopes, readingCells, view === "workbench", inventoryKeys, settings.unreadPollSeconds * 1000, settings.unreadQuietSeconds * 1000);
   const depth = titles.findIndex(title => title.toLowerCase() === route.view);
+  const newScopeDepth = newScopeViews.indexOf(route.view);
   const catalog = Object.keys(catalogTitles).includes(route.view);
   const images = route.view === "images";
   const daemonView = route.view === "daemon" || route.view === "daemon-logs" || route.view === "daemon-connectors";
@@ -850,7 +885,7 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   // The New identity wizard (#1812), #/identities/new, and the historical …/new-identity and …/new-login it replaces.
   const identityWizard = identitiesView && (route.section === "new" || route.action === "new-identity" || route.action === "new-login");
   const identityAction = identityWizard ? "New identity" : identitiesView && route.scope[0] && route.action ? route.action === "identity" || route.action === "login" ? route.identity?.at(-1) ?? "Identity" : route.action === "rotate-identity" ? "Rotate identity" : "New identity" : undefined;
-  const heading = extensionView ? extensionRoute?.route.title ?? "Page not found" : route.view === "settings" ? "Settings" : identitiesView ? identityAction ?? (route.section === "assignments" ? "Assignments" : route.section === "defaults" ? "Defaults" : "Identities") : connectorsView ? connectorHeading ?? "Connectors" : teamsView ? teamAction ?? route.scope[0] ?? "Teams" : route.view === "new-team" ? "New team" : sourcesView ? route.scope[0] ?? "Sources" : route.view === "health" ? "Health" : route.view === "daemon" ? "Daemon" : route.view === "daemon-logs" ? "Daemon logs" : isWorkspace ? route.scope.at(-1) ?? "Cell" : route.view === "new" ? "New" : route.view === "new-cell" ? "New Cell" : route.view === "new-blueprint" ? "New blueprint" : route.view === "new-config" ? "New Config" : route.view === "new-volume" ? "New volume" : route.view === "new-secret" ? "New secret" : images ? route.scope[1] ?? "Images" : catalog ? route.scope.at(-1) ?? catalogTitles[route.view] : route.view === "resource" ? route.scope.at(-1) : depth >= 0 ? titles[depth] : route.view === "workbench" ? "Workbench" : "Overview";
+  const heading = extensionView ? extensionRoute?.route.title ?? "Page not found" : route.view === "settings" ? "Settings" : identitiesView ? identityAction ?? (route.section === "assignments" ? "Assignments" : route.section === "defaults" ? "Defaults" : "Identities") : connectorsView ? connectorHeading ?? "Connectors" : teamsView ? teamAction ?? route.scope[0] ?? "Teams" : route.view === "new-team" ? "New team" : sourcesView ? route.scope[0] ?? "Sources" : route.view === "health" ? "Health" : route.view === "daemon" ? "Daemon" : route.view === "daemon-logs" ? "Daemon logs" : isWorkspace ? route.scope.at(-1) ?? "Cell" : route.view === "new" ? "New" : route.view === "new-cell" ? "New Cell" : route.view === "new-blueprint" ? "New blueprint" : route.view === "new-config" ? "New Config" : route.view === "new-volume" ? "New volume" : route.view === "new-secret" ? "New secret" : newScopeDepth >= 0 ? `New ${kinds[newScopeDepth]}` : images ? route.scope[1] ?? "Images" : catalog ? route.scope.at(-1) ?? catalogTitles[route.view] : route.view === "resource" ? route.scope.at(-1) : depth >= 0 ? titles[depth] : route.view === "workbench" ? "Workbench" : "Overview";
   // Only a scope path or realm qualifies the title; generic subtitles were dropped.
   const headingContext = teamAction ? route.scope[0] : identitiesView ? identityAction ? identityConnectorTitle ?? "" : identityConnectorTitle ?? "" : connectorsView ? connectorHeading && connectorHeading !== route.scope[0] ? route.scope[0] : "" : isWorkspace ? route.scope.join(" / ") : images ? route.scope[1] ? route.scope[0] : "" : route.view === "resource" || (catalog && route.scope.length > 0) ? route.scope.join(" / ") : "";
   const daemonStatus = inventory.daemon.error?.code === "permission_denied" ? "Permission denied" : inventory.daemon.error ? "Unavailable" : inventory.daemon.loading ? "Checking…" : "Connected";
@@ -922,10 +957,10 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
         </div>
       </header>
       <div className={`workspace-content ${isWorkspace ? "cell-workspace-content" : ""}${cellTerminalActive ? " cell-screen-content" : ""}`}>
-        {!cellScreenScope && <PageHeading title={heading} context={headingContext} count={listCount?.kind === route.view && !route.scope.length ? listCount.count : undefined} route={route} />}
+        {!cellScreenScope && <PageHeading title={heading} context={headingContext} count={listCount?.kind === route.view && !route.scope.length ? listCount.count : undefined} route={route.parent.length || !realmFilter ? route : { ...route, parent: [realmFilter] }} />}
         {/* Until the daemon lists the login cell, or when it failed to start, the login screen says so. */}
         {onLoginScreen && (!loginRecord!.seen || loginRecord!.error) ? <LoginStartPanel record={loginRecord!} /> : <CellDetailsScreen title={heading ?? "Cell"} view={cellView} scope={cellScreenScope} revision={revision} inventory={inventory} manager={terminals} theme={theme} autoAttach={settings.autoAttach} operations={operations} onLifecycleAction={runCellLifecycle} inPanel={!!cellScreenScope && panelCells.includes(cellId(cellScreenScope))} onOpenInPanel={openInPanel} onChanged={() => setRevision(value => value + 1)} />}
-        {isWorkspace ? null : extensionView ? <ExtensionPage id={route.extension} path={route.extensionPath} /> : route.view === "settings" ? <SettingsPage inventory={inventory} /> : route.view === "new-cell" ? <Suspense fallback={<p role="status">Loading Cell creation form…</p>}><NewCellPage key={JSON.stringify([route.config, route.manual])} revision={revision} inventory={inventory} configScope={route.config} manual={route.manual} onCreated={handleCellCreated} /></Suspense> : route.view === "new" ? <Suspense fallback={<p role="status">Loading the New page…</p>}><NewPage revision={revision} inventory={inventory} theme={theme} option={route.action} onCellCreated={handleCellCreated} onAgentCreated={handleAgentCreated} onChanged={refresh} /></Suspense> : route.view === "new-config" ? <Suspense fallback={<p role="status">Loading Config creation form…</p>}><NewConfigPage key={JSON.stringify(route.blueprint ?? [])} revision={revision} inventory={inventory} blueprintScope={route.blueprint} onCreated={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-blueprint" ? <NewBlueprintPage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : route.view === "new-volume" ? <NewVolumePage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : route.view === "new-secret" ? <NewSecretPage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : identitiesView ? <Suspense fallback={<p role="status">Loading identities…</p>}><IdentitiesPage key={route.section ?? ""} connector={route.scope[0] ?? route.connector} section={route.section} target={route.target} action={route.action} identity={route.identity} identityType={route.identityType} revision={revision} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onTitle={setConnectorTitle} /></Suspense> : connectorsView ? <Suspense fallback={<p role="status">Loading connectors…</p>}><ConnectorCatalogPage name={route.scope[0]} revision={revision} onTitle={setConnectorTitle} /></Suspense> : teamsView ? <Suspense fallback={<p role="status">Loading teams…</p>}><TeamsPage name={route.scope[0]} section={route.action} revision={revision} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-team" ? <Suspense fallback={<p role="status">Loading the team wizard…</p>}><NewTeamPage key={newTeamLink()} onChanged={() => setRevision(value => value + 1)} /></Suspense> : sourcesView ? <Suspense fallback={<p role="status">Loading sources…</p>}><SourcesPage name={route.scope[0]} revision={revision} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "health" ? <HealthPage revision={revision} major={major} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onSeen={markReportSeen} /> : route.view === "daemon" ? <DaemonHealthPage revision={revision} inventory={inventory} /> : route.view === "daemon-logs" ? <DaemonLogsPage revision={revision} /> : images ? <ImagesPage scope={route.scope} revision={revision} /> : catalog ? <CatalogPage kind={route.view} scope={route.scope} document={route.document} edit={!!route.edit} revision={revision} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onCount={setListCount} /> : route.view === "resource" ? route.scope.length === 4 && !route.document ? null : <ResourceDetails key={JSON.stringify(route.scope)} route={route} revision={revision} /> : route.view === "workbench" ? <><GetStarted onboarding={onboarding} onOpenMajordomo={() => dock.setOpen(true)} onChanged={refresh} /><WorkbenchGrid inventory={inventory} filter={gridFilter} listStyle={settings.cellListStyle} showSearch={settings.showGridSearch} showGroupBy={settings.showGridGroupBy} terminalStates={terminals.cellStates} unread={unread} showUnreadBytes={settings.showUnreadBytes} screenSeconds={settings.gridScreenSeconds} /></> : depth >= 0 ? <ResourceList key={route.view + JSON.stringify(route.parent) + (route.state ?? "") + "\n" + (route.sync ?? "")} depth={depth} inventory={inventory} parent={route.parent} state={route.state} sync={route.sync} operations={operations} onLifecycleAction={runCellLifecycle} onParentAction={runParentAction} /> : <Dashboard inventory={inventory} reports={reports} />}
+        {isWorkspace ? null : extensionView ? <ExtensionPage id={route.extension} path={route.extensionPath} /> : route.view === "settings" ? <SettingsPage inventory={inventory} /> : route.view === "new-cell" ? <Suspense fallback={<p role="status">Loading Cell creation form…</p>}><NewCellPage key={JSON.stringify([route.config, route.manual])} revision={revision} inventory={inventory} configScope={route.config} manual={route.manual} onCreated={handleCellCreated} /></Suspense> : route.view === "new" ? <Suspense fallback={<p role="status">Loading the New page…</p>}><NewPage revision={revision} inventory={inventory} theme={theme} option={route.action} onCellCreated={handleCellCreated} onAgentCreated={handleAgentCreated} onChanged={refresh} /></Suspense> : route.view === "new-config" ? <Suspense fallback={<p role="status">Loading Config creation form…</p>}><NewConfigPage key={JSON.stringify(route.blueprint ?? [])} revision={revision} inventory={inventory} blueprintScope={route.blueprint} onCreated={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-blueprint" ? <NewBlueprintPage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : route.view === "new-volume" ? <NewVolumePage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : route.view === "new-secret" ? <NewSecretPage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : newScopeDepth >= 0 ? <NewScopePage key={route.view + JSON.stringify(route.parent)} depth={newScopeDepth} parent={route.parent} inventory={inventory} onChanged={refresh} /> : identitiesView ? <Suspense fallback={<p role="status">Loading identities…</p>}><IdentitiesPage key={route.section ?? ""} connector={route.scope[0] ?? route.connector} section={route.section} target={route.target} action={route.action} identity={route.identity} identityType={route.identityType} revision={revision} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onTitle={setConnectorTitle} /></Suspense> : connectorsView ? <Suspense fallback={<p role="status">Loading connectors…</p>}><ConnectorCatalogPage name={route.scope[0]} revision={revision} onTitle={setConnectorTitle} /></Suspense> : teamsView ? <Suspense fallback={<p role="status">Loading teams…</p>}><TeamsPage name={route.scope[0]} section={route.action} revision={revision} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-team" ? <Suspense fallback={<p role="status">Loading the team wizard…</p>}><NewTeamPage key={newTeamLink()} onChanged={() => setRevision(value => value + 1)} /></Suspense> : sourcesView ? <Suspense fallback={<p role="status">Loading sources…</p>}><SourcesPage name={route.scope[0]} revision={revision} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "health" ? <HealthPage revision={revision} major={major} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onSeen={markReportSeen} /> : route.view === "daemon" ? <DaemonHealthPage revision={revision} inventory={inventory} /> : route.view === "daemon-logs" ? <DaemonLogsPage revision={revision} /> : images ? <ImagesPage scope={route.scope} revision={revision} /> : catalog ? <CatalogPage kind={route.view} scope={route.scope} document={route.document} edit={!!route.edit} revision={revision} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onCount={setListCount} /> : route.view === "resource" ? route.scope.length === 4 && !route.document ? null : <ResourceDetails key={JSON.stringify(route.scope)} route={route} revision={revision} inventory={inventory} operations={operations} onParentAction={runParentAction} onChanged={refresh} /> : route.view === "workbench" ? <><GetStarted onboarding={onboarding} onOpenMajordomo={() => dock.setOpen(true)} onChanged={refresh} /><WorkbenchGrid inventory={inventory} filter={gridFilter} listStyle={settings.cellListStyle} showSearch={settings.showGridSearch} showGroupBy={settings.showGridGroupBy} terminalStates={terminals.cellStates} unread={unread} showUnreadBytes={settings.showUnreadBytes} screenSeconds={settings.gridScreenSeconds} /></> : depth >= 0 ? <ResourceList key={route.view + JSON.stringify(route.parent) + (route.state ?? "") + "\n" + (route.sync ?? "")} depth={depth} inventory={inventory} parent={route.parent} state={route.state} sync={route.sync} operations={operations} onRealmFilter={setRealmFilter} onLifecycleAction={runCellLifecycle} onParentAction={runParentAction} /> : <Dashboard inventory={inventory} reports={reports} />}
         <footer>Daemon inventory · {inventory.data ? <>Last refreshed <time dateTime={inventory.data.updatedAt}>{new Date(inventory.data.updatedAt).toLocaleTimeString()}</time></> : "Not refreshed yet"} · Refreshes every {settings.refreshSeconds} s.</footer>
       </div>
     </main>

@@ -364,6 +364,16 @@ func TestCatalogDocumentApply(t *testing.T) {
 				t.Fatalf("message = %q, want %q", message, c.resource.Error)
 			}
 		})
+		t.Run(kind+"/daemon refusal without a name is verbatim", func(t *testing.T) {
+			c := newDocumentClient(t, kind)
+			c.resource.Name = ""
+			c.resource.Action = applyActionFailed
+			c.resource.Error = "conversion failed: an invalid field"
+			message := wantAPIError(t, apply(t, c, document), http.StatusUnprocessableEntity, "document_refused")
+			if message != c.resource.Error {
+				t.Fatalf("message = %q, want %q", message, c.resource.Error)
+			}
+		})
 		t.Run(kind+"/failed call", func(t *testing.T) {
 			c := newDocumentClient(t, kind)
 			c.applyErr = errors.New("connection lost")

@@ -31,6 +31,18 @@ export function parentActionsAllowed(scope) {
   return scope.length >= 1 && scope.length <= 3 && !(scope.length === 1 && scope[0] === systemRealm);
 }
 
+// The views whose route scope is a path in the hierarchy; a team's, a source's or a connector's is its name.
+const scopedViews = ["resource", "workspace", "blueprints", "configs", "volumes", "secrets"];
+
+// Where a removed realm, space or stack leaves the page on screen: its own page opens its list, a page of
+// something in it opens home, and any other page stays ("").
+export function pageAfterRemoval(route, scope) {
+  if (route.view === "images") return scope.length === 1 && route.scope[0] === scope[0] ? "home" : "";
+  if (!scopedViews.includes(route.view)) return "";
+  if (within(scope, route.scope)) return "home";
+  return route.view === "resource" && route.scope.length === scope.length && scope.every((part, index) => route.scope[index] === part) ? "list" : "";
+}
+
 // Any target inside kuke-system can stop kukeond and disconnect the UI.
 export function disruptsDaemon(scope) {
   return scope[0] === systemRealm;

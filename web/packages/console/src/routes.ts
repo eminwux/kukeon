@@ -1,5 +1,6 @@
 import { currentRoutePath, routeHref } from "./router";
 import { manualSeed, newOptions, type ManualSeed, type NewOption } from "./new-entry.mjs";
+import { newScopeViews, parentParam } from "./scope-route.mjs";
 import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs";
 
 export const kinds = ["realm", "space", "stack", "cell", "container"];
@@ -49,6 +50,10 @@ export function readRoute(): Route {
     if (parts[0] === "new-volume") return { view: "new-volume", scope: [], parent: [], document: false };
     // #/new-secret opens the New secret page.
     if (parts[0] === "new-secret") return { view: "new-secret", scope: [], parent: [], document: false };
+    // #/new-realm, #/new-space?parent=[realm] and #/new-stack?parent=[realm, space] open the create page of a
+    // scope (#1857), with its parent prefilled.
+    const newScopeDepth = newScopeViews.indexOf(parts[0]);
+    if (newScopeDepth >= 0) return { view: parts[0], scope: [], parent: parentParam(params.get("parent"), newScopeDepth), document: false };
     // The identity routes (#1790): #/identities lists every identity, ?connector=<name> filters it, and with
     // ?scope=[realm, space, stack] it opens the Defaults tab on that scope (#1812);
     // #/identities/assignments is the Assignments tab; #/identities/new is the New identity wizard, which the
@@ -112,13 +117,14 @@ export function readRoute(): Route {
     // #/<kind>/<scope…>/<name>?edit=1 opens a Secret with its Replace value form, and a Blueprint, a Config or
     // a Volume with its document editor.
     if (Object.keys(catalogTitles).includes(parts[0])) return { view: parts[0], scope: parts.slice(1, 6), parent: [], document: params.has("document"), edit: params.has("edit") };
-    if (parts[0] === "resource") return { view: "resource", scope: parts.slice(1, 6), parent: [], document: params.has("document") };
+    // #/resource/<scope…>?edit=1 opens a Realm, a Space or a Stack with its document editor.
+    if (parts[0] === "resource") return { view: "resource", scope: parts.slice(1, 6), parent: [], document: params.has("document"), edit: params.has("edit") };
     if (titles.some(title => title.toLowerCase() === parts[0])) {
-      const parent: unknown = JSON.parse(params.get("parent") ?? "[]");
+      const parent = parentParam(params.get("parent"), 4);
       // ?state= and ?sync= preselect the Cells table's State and Sync filters (#1635, #1817).
       const state = params.get("state") ?? undefined;
       const sync = params.get("sync") ?? undefined;
-      return { view: parts[0], scope: [], parent: Array.isArray(parent) && parent.every(p => typeof p === "string") ? parent.slice(0, 4) : [], document: false, ...(state ? { state } : {}), ...(sync ? { sync } : {}) };
+      return { view: parts[0], scope: [], parent, document: false, ...(state ? { state } : {}), ...(sync ? { sync } : {}) };
     }
     // Historical hierarchy bookmarks have no /resource prefix.
     return { view: "resource", scope: parts.slice(0, 5), parent: [], document: false };
@@ -162,8 +168,9 @@ export function daemonLink(section?: "logs" | "connectors"): string {
 export function imagesLink(realm?: string, ref?: string): string {
   return routeHref("/images" + [realm, ref].filter((value): value is string => !!value).map(value => "/" + encodeURIComponent(value)).join(""));
 }
-export function resourceLink(scope: string[], document = false): string {
-  return routeHref("/resource/" + scope.map(encodeURIComponent).join("/") + (document ? "?document=1" : ""));
+// resourceLink opens a resource's page; edit opens a Realm's, Space's or Stack's document editor.
+export function resourceLink(scope: string[], document = false, edit = false): string {
+  return routeHref("/resource/" + scope.map(encodeURIComponent).join("/") + (document ? "?document=1" : edit ? "?edit=1" : ""));
 }
 export function listLink(depth: number, parent: string[] = [], state?: string): string {
   const query = [parent.length ? `parent=${encodeURIComponent(JSON.stringify(parent))}` : "", state ? `state=${encodeURIComponent(state)}` : ""].filter(Boolean).join("&");

@@ -210,9 +210,8 @@ func applyCatalogDocument(segment string, kind documentKind) catalogRoute {
 		if err != nil {
 			return nil, err
 		}
-		if docName != name || docScope != scope {
-			return nil, fmt.Errorf("%w: the document is %s, not %s; its name and scope cannot be changed",
-				errdefs.ErrConfig, documentPath(docName, docScope), documentPath(name, scope))
+		if err = checkDocumentTarget(docName, docScope, name, scope); err != nil {
+			return nil, err
 		}
 		stored, err := getCatalog(ctx, c, segment, scope, name)
 		if err != nil {
@@ -260,6 +259,16 @@ func catalogTarget(r *http.Request) (string, [4]string, error) {
 	return name, scope, nil
 }
 
+// checkDocumentTarget refuses a document that names another entity than the
+// route's.
+func checkDocumentTarget(docName string, docScope [4]string, name string, scope [4]string) error {
+	if docName == name && docScope == scope {
+		return nil
+	}
+	return fmt.Errorf("%w: the document is %s, not %s; its name and scope cannot be changed",
+		errdefs.ErrConfig, documentPath(docName, docScope), documentPath(name, scope))
+}
+
 // decodeCatalogDocument reads the request's one document, validates it with
 // the parser kukeond uses, and returns it with its name and scope. Validation
 // trims the name and the scope but kukeond stores them as they are, so
@@ -302,7 +311,9 @@ func decodeCatalogDocument(r *http.Request, kind documentKind) ([]byte, string, 
 	return docs[0], name, scope, nil
 }
 
-// applyOneDocument applies raw and returns what kukeond reports for it.
+// applyOneDocument applies raw and returns what kukeond reports for it. A
+// document kukeond could not convert, such as one with an invalid default, is
+// reported as failed without its name; raw is the only document it can be.
 func applyOneDocument(
 	ctx context.Context, c kukeonv1.Client, kind v1beta1.Kind, name string, scope [4]string, raw []byte,
 ) (any, error) {
@@ -311,7 +322,8 @@ func applyOneDocument(
 		return nil, err
 	}
 	for _, resource := range result.Resources {
-		if resource.Kind != string(kind) || resource.Name != name {
+		unnamed := resource.Name == "" && resource.Action == applyActionFailed
+		if resource.Kind != string(kind) || (resource.Name != name && !unnamed) {
 			continue
 		}
 		if resource.Action != applyActionFailed {

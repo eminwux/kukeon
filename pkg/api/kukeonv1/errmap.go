@@ -47,6 +47,8 @@ var kindToSentinel = map[string]error{
 	"InvalidCellState":          errdefs.ErrInvalidCellState,
 	"PermissionDenied":          fs.ErrPermission,
 	"RealmNotFound":             errdefs.ErrRealmNotFound,
+	"InvalidRealmNamespace":     errdefs.ErrInvalidRealmNamespace,
+	"RealmNamespaceInUse":       errdefs.ErrRealmNamespaceInUse,
 	"SpaceNotFound":             errdefs.ErrSpaceNotFound,
 	"StackNotFound":             errdefs.ErrStackNotFound,
 	"ContainerNotFound":         errdefs.ErrContainerNotFound,

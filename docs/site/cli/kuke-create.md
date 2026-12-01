@@ -19,6 +19,8 @@ kuke create realm [NAME] [--namespace <ns>]
 | ------------- | ----------------------------- | ---------------------------------- |
 | `--namespace` | `<realm>.kukeon.io` (derived) | Containerd namespace for the realm |
 
+A new realm is refused, and nothing is written, when its namespace is one containerd does not accept or belongs to another realm: deleting or purging a realm removes every container and image in its namespace.
+
 ```bash
 sudo kuke create realm mytenant
 sudo kuke create realm mytenant --namespace mytenant.kukeon.io
