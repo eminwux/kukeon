@@ -136,6 +136,26 @@ func TestVolumeScopeNotFoundRoundTrip(t *testing.T) {
 	}
 }
 
+// TestDocumentScopeNotFoundRoundTrip: the web UI answers 404 for a Secret or
+// Config created in a missing scope only when these sentinels survive the RPC
+// (issue #1871).
+func TestDocumentScopeNotFoundRoundTrip(t *testing.T) {
+	for kind, sentinel := range map[string]error{
+		"SecretScopeNotFound": errdefs.ErrSecretScopeNotFound,
+		"ConfigScopeNotFound": errdefs.ErrConfigScopeNotFound,
+	} {
+		serverErr := fmt.Errorf("%w: realm %q", sentinel, "r")
+		apiErr := kukeonv1.ToAPIError(serverErr)
+		if apiErr.Kind != kind {
+			t.Errorf("Kind = %q, want %q", apiErr.Kind, kind)
+		}
+		if clientErr := kukeonv1.FromAPIError(apiErr); !errors.Is(clientErr, sentinel) ||
+			clientErr.Error() != serverErr.Error() {
+			t.Errorf("%s round trip = %v", kind, clientErr)
+		}
+	}
+}
+
 // TestTeamErrorKinds pins the wire kinds of the issue #1618 team sentinels.
 func TestTeamErrorKinds(t *testing.T) {
 	for kind, sentinel := range map[string]error{

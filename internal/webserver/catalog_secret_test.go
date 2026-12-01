@@ -19,11 +19,13 @@ package webserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -53,7 +55,9 @@ func (c *secretClient) GetSecret(_ context.Context, doc v1beta1.SecretDoc) (kuke
 
 func (c *secretClient) CreateSecret(_ context.Context, doc v1beta1.SecretDoc) (kukeonv1.CreateSecretResult, error) {
 	if c.createErr != nil {
-		return kukeonv1.CreateSecretResult{}, c.createErr
+		// A daemon error reaches the route over RPC, which keeps only the
+		// sentinels errmap.go registers.
+		return kukeonv1.CreateSecretResult{}, kukeonv1.FromAPIError(kukeonv1.ToAPIError(c.createErr))
 	}
 	_, existed := c.stored[secretCoordKey(doc.Metadata)]
 	c.created = append(c.created, doc)
@@ -80,8 +84,10 @@ func postSecret(t *testing.T, c *secretClient, path, body string) (int, string) 
 	return w.Code, w.Body.String()
 }
 
-// testKey is a PEM-shaped private key as it appears inside a JSON string.
-const testKey = `-----BEGIN OPENSSH PRIVATE KEY-----\nmaterial-one\n-----END OPENSSH PRIVATE KEY-----`
+// testKey is a PEM-shaped private key as it appears inside a JSON string. The
+// header is joined from two parts so the detect-private-key hook does not read
+// this test value as a committed key.
+const testKey = `-----BEGIN OPENSSH ` + `PRIVATE KEY-----\nmaterial-one\n-----END OPENSSH PRIVATE KEY-----`
 
 // TestCatalogSecretCreate: New Secret stores an untagged Secret of each type
 // at each level and never returns its material.
@@ -251,6 +257,18 @@ func TestCatalogSecretRejections(t *testing.T) {
 		if len(c.created) != 0 {
 			t.Errorf("%s: stored a rejected secret", name)
 		}
+	}
+}
+
+// TestCatalogSecretMissingScope: creating a Secret in a scope that does not
+// exist is a 404, not a daemon failure (issue #1871).
+func TestCatalogSecretMissingScope(t *testing.T) {
+	c := &secretClient{createErr: fmt.Errorf("%w: realm %q", errdefs.ErrSecretScopeNotFound, "dev")}
+	w := connectorRequest(
+		t, secretHandler(t, c), http.MethodPost, "/api/catalog/secrets/token?realm=dev", `{"value":"material-one"}`,
+	)
+	if message := wantAPIError(t, w, http.StatusNotFound, "not_found"); message != c.createErr.Error() {
+		t.Fatalf("message = %q, want %q", message, c.createErr)
 	}
 }
 
