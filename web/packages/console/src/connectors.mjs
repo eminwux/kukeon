@@ -146,6 +146,15 @@ export function scopeAt(scope, level) {
 }
 export function scopeLevel(scope) { return trimmed(scope?.stack) ? scopeLevels[2] : trimmed(scope?.space) ? scopeLevels[1] : scopeLevels[0]; }
 export function scopeParts(scope) { return [trimmed(scope?.realm), trimmed(scope?.space), trimmed(scope?.stack)].filter(Boolean); }
+// newIdentityRoute is the route of the New identity wizard (#1812), storing on the given scope. connector is
+// the connector it is opened on — step 1 shows only its cards, and Cancel returns to the list filtered on it;
+// type the card step 2 opens on (`<connector>/<card>`, see identity-types.mjs), or a bare connector name
+// for that connector's cards without filtering the list.
+export function newIdentityRoute(connector, scope, type) {
+  const parts = scopeParts(scope);
+  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
+  return "/identities/new" + (query ? `?${query}` : "");
+}
 // scopeFromParts reads a [realm, space, stack] path.
 export function scopeFromParts(parts) {
   const [realm, space, stack] = list(parts).map(trimmed);

@@ -20,6 +20,13 @@ test("a scope list's New button prefills the parent the list is filtered to", ()
   assert.deepEqual(headingAction({ view: "stacks", scope: [], parent }), { label: "New stack", route: `/new-stack?parent=${encodeURIComponent(JSON.stringify(parent))}` });
 });
 
+test("the Identities list's New button opens the wizard on the connector the list is filtered to", () => {
+  assert.deepEqual(headingAction({ view: "identities", scope: [] }), { label: "New identity", route: "/identities/new" });
+  assert.deepEqual(headingAction({ view: "identities", scope: [], connector: "a b" }), { label: "New identity", route: "/identities/new?connector=a%20b" });
+  for (const section of ["assignments", "defaults", "new"]) assert.equal(headingAction({ view: "identities", scope: [], section, connector: "github" }), undefined, section);
+  for (const action of ["identity", "login", "rotate-identity", "new-identity", "new-login"]) assert.equal(headingAction({ view: "identities", scope: ["github"], action }), undefined, action);
+});
+
 test("entity pages, create pages and other views have no New button", () => {
   assert.equal(headingAction({ view: "blueprints", scope: ["dev", "web"] }), undefined);
   assert.equal(headingAction({ view: "secrets", scope: ["dev", "token"] }), undefined);

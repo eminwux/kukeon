@@ -5,7 +5,7 @@ import type { InventoryResource } from "./inventory";
 import { teamsLink, workspaceLink } from "./routes";
 import {
   allowedLevels, blockingConnectors, blocksCells, clearMaterial, connectorStatuses, connectorTitle, defaultTargets, emptyGitForm, emptyIdentityForm, fieldList, fieldPerson, fieldSecret,
-  accountNote, fillAuthor, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaults, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
+  accountNote, fillAuthor, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaults, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, newIdentityRoute, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
   secretBasicAuth, secretOpaque, secretRef, secretSSHKey, secretTypeChoices, secretTypesOf, sessionScope, staleGitNotice, stateResolved, stateText, statusIdentity, storesNoValue, takesIdentity, targetScope, teamOf, tokenForGit, tokenGitErrors, tokenGitPayload,
   joinPerson, responseWarnings, sharedLoginNote, splitPerson,
 } from "./connectors.mjs";
@@ -48,14 +48,9 @@ export function defaultsLink(connector?: string, scope?: Partial<Scope>): string
   const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
   return routeHref("/identities/defaults" + (query ? `?${query}` : ""));
 }
-// newIdentityLink opens the New identity wizard (#1812), storing on the given scope. connector is the
-// connector it is opened on — step 1 shows only its cards, and Cancel returns to the list filtered on it;
-// type the card step 2 opens on (`<connector>/<card>`, see identity-types.mjs), or a bare connector name
-// for that connector's cards without filtering the list.
+// newIdentityLink opens the New identity wizard; see newIdentityRoute.
 export function newIdentityLink(connector?: string, scope?: Partial<Scope>, type?: string): string {
-  const parts = scopeParts(scope);
-  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
-  return routeHref("/identities/new" + (query ? `?${query}` : ""));
+  return routeHref(newIdentityRoute(connector, scope, type));
 }
 // newLoginIdentityLink opens the wizard on a connector's login (#1790, #1812), storing on the given scope.
 export function newLoginIdentityLink(connector: string, scope?: Partial<Scope>): string {

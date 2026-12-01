@@ -564,6 +564,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .network-note, .network-empty { color: var(--muted); }
 .network-empty { margin: 0; font-size: var(--font-md); }
 @media (max-width: 640px) { .network-panel .details-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; } .network-panel .details-grid dd { margin-bottom: 8px; } }
+.registry-credentials > .panel-heading { justify-content: flex-start; gap: 10px; }
+.registry-credentials > .panel-heading > button { margin-left: auto; }
 .registry-credential-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; }
 .registry-credential-form label { display: grid; gap: 4px; flex: 1 1 180px; font-size: var(--font-sm); color: var(--muted); }
 .realm-images .panel-body, .registry-credentials .panel-body { font-size: var(--font-md); }
@@ -661,7 +663,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .secret-picker .map-entry, .schema-field .map-entry { margin: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .creation-form .schema-section > .schema-check { margin: 8px 0; }
 .creation-review details > summary { cursor: pointer; font-size: var(--font-sm); }
-.list-controls > .document-action { align-self: end; }
 .scope-action-warning { padding: 10px 12px; border: 1px solid var(--status-error-line); border-radius: 7px; background: var(--status-error-bg); }
 .cell-action-dialog p.scope-action-warning { color: var(--status-error); }
 .scope-action-warning code { font-family: var(--mono); font-size: var(--font-sm); }
@@ -744,7 +745,7 @@ td .ask-majordomo { margin-left: 8px; vertical-align: middle; }
 }
 /* Connectors (#1548): identities, scope defaults and the per-Config and per-cell pickers. */
 .badge.needs-connector { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); font-weight: 600; white-space: nowrap; }
-.connectors-intro { margin: 0 0 14px; }
+.connectors-intro, .images-intro { margin: 0 0 14px; }
 .connector-methods { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .connector-status-list li { align-items: start; }
 .connector-status { display: grid; gap: 8px; min-width: 0; flex: 1 1 auto; }
@@ -792,8 +793,6 @@ a.subtle-button { display: inline-flex; align-items: center; min-height: var(--t
 .defaults-connector .connector-missing { margin-top: 12px; }
 .defaults-connector .connector-missing h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: var(--font-sm); }
 /* The pinned System defaults without an identity, folded into one line until expanded. */
-/* The Identities tab's one row of controls: the connector filter, the search box and New identity. */
-.identities-controls .new-identity { margin-left: auto; align-self: end; }
 .system-default-unset .text-button { text-align: left; color: var(--muted); }
 /* The New identity wizard's step 1 (#1812): the cards of each connector under its title. */
 .identity-types { display: grid; gap: 16px; }

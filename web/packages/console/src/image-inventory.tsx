@@ -54,6 +54,7 @@ function ImageListView({ realm, revision }: { realm: string; revision: number })
   const rows = images.filter(image => image.name.toLowerCase().includes(query.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
   const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
   return <>
+    <p className="description images-intro">Images arrive when a cell pulls them, or through <code>kuke image load</code> and <code>kuke build</code>. This list is read-only.</p>
     {list.error && <ErrorNotice error={list.error} />}
     {list.error && list.data && <p className="stale">Stale image list — refresh failed.</p>}
     <section className="panel" aria-label="Images list" aria-busy={list.loading}>

@@ -93,14 +93,13 @@ function SystemDefaultRow({ item, connector, selection, onChanged }: { item: Sys
 // identities — with the system defaults pinned first and the rest searched by name and paged. Log in and
 // bulk delete are the row actions; an identity's name opens its page, where Rotate and Delete are (#1805),
 // and creating one is a page of its own.
-function IdentitiesTable({ label, rows, pinned, connectors, error, controls, action, onChanged }: {
+function IdentitiesTable({ label, rows, pinned, connectors, error, controls, onChanged }: {
   label: string;
   rows: IdentityRow[];
   pinned: SystemDefault[];
   connectors: Connector[];
   error: string;
   controls?: ReactNode;
-  action?: ReactNode;
   onChanged: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -155,7 +154,7 @@ function IdentitiesTable({ label, rows, pinned, connectors, error, controls, act
       {error && <p className="stale">{error}</p>}
       {failures.map(failure => <div key={failure.target} className="error" role="alert"><strong>Delete failed: {failure.target}</strong><p>{failure.message}</p></div>)}
       <BulkActions rows={selectedRows} actions={bulkDelete} noun={identityNoun} selection={selection} run={item => remove(item.row, true)} />
-      <div className="list-controls identities-controls">{controls}<label className="search-field">Search<input type="search" aria-label="Search identities" value={query} placeholder="Search identities…" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label><span className="result-count">{matching.length} {matching.length === 1 ? "result" : "results"}</span>{action}</div>
+      <div className="list-controls identities-controls">{controls}<label className="search-field">Search<input type="search" aria-label="Search identities" value={query} placeholder="Search identities…" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label><span className="result-count">{matching.length} {matching.length === 1 ? "result" : "results"}</span></div>
       {rows.length || pinned.length ? <>
         <div className="table-scroll"><table aria-label={label}><thead><tr><th scope="col" className="bulk-column"><SelectAllBox selection={selection} matching={selectable} label={`Select all ${identityNoun(selectable.length)}`} /></th><th scope="col">Name</th><th scope="col">Connector</th><th scope="col">Method / type</th><th scope="col">Scope</th><th scope="col">Status</th><th scope="col">Used by</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
           {pinned.length > 0 && <tbody className="system-defaults" aria-label="System defaults">
@@ -398,8 +397,7 @@ export function IdentitiesPage({ connector: filter, section, target, action, ide
     {unknown && <div className="error" role="alert"><strong>Unknown connector</strong><p>No connector named {filter} is defined. <a href={identitiesLink()}>Show every identity</a></p></div>}
     {connector && secrets.data && logins.data && !connectorSetUp(connector, secrets.data, logins.data) && <p className="connector-not-set-up" role="note">{notSetUpText(connector)}</p>}
     {catalog.data && !unknown && <IdentitiesTable label={connector ? `${title} identities` : "Identities"} rows={filterRows(rows, connector?.name)} pinned={pinned} connectors={connectors} error={errors} onChanged={onChanged}
-      controls={<label className="schema-field"><span>Connector</span><select aria-label="Filter identities by connector" value={filter ?? ""} onChange={event => navigate(identitiesLink(event.target.value || undefined))}><option value="">All connectors</option>{connectors.map(item => <option key={item.name} value={item.name}>{item.title || item.name}</option>)}</select></label>}
-      action={<a className="document-action new-identity" href={newIdentityLink(connector?.name)}>New identity</a>} />}
+      controls={<label className="schema-field"><span>Connector</span><select aria-label="Filter identities by connector" value={filter ?? ""} onChange={event => navigate(identitiesLink(event.target.value || undefined))}><option value="">All connectors</option>{connectors.map(item => <option key={item.name} value={item.name}>{item.title || item.name}</option>)}</select></label>} />}
     {!connector && needing.length > 0 && <section className="panel connector-missing" aria-label="Connectors without a default">
       <div className="panel-heading"><h2>Needs a default</h2><span className="badge needs-connector">{needing.length} {needing.length === 1 ? "connector" : "connectors"}</span></div>
       <div className="panel-body">
