@@ -69,20 +69,28 @@ func splitLines(text string) []string {
 // diffLines aligns a and b on a longest common subsequence. Documents are a
 // few hundred lines, so the plain table is fast enough.
 func diffLines(a, b []string) []string {
-	lcs := make([][]int, len(a)+1)
+	lcs := make([][]int, len(a))
 	for i := range lcs {
-		lcs[i] = make([]int, len(b)+1)
+		lcs[i] = make([]int, len(b))
+	}
+	// common is the length of the longest common subsequence of a[i:] and
+	// b[j:], which is 0 once either side has run out.
+	common := func(i, j int) int {
+		if i >= len(a) || j >= len(b) {
+			return 0
+		}
+		return lcs[i][j]
 	}
 	for i := len(a) - 1; i >= 0; i-- {
 		for j := len(b) - 1; j >= 0; j-- {
 			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
+				lcs[i][j] = common(i+1, j+1) + 1
 			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+				lcs[i][j] = max(common(i+1, j), common(i, j+1))
 			}
 		}
 	}
-	out := make([]string, 0, len(a)+len(b))
+	var out []string
 	i, j := 0, 0
 	for i < len(a) || j < len(b) {
 		switch {
@@ -90,7 +98,7 @@ func diffLines(a, b []string) []string {
 			out = append(out, "  "+a[i])
 			i++
 			j++
-		case j == len(b) || (i < len(a) && lcs[i+1][j] >= lcs[i][j+1]):
+		case j == len(b) || (i < len(a) && common(i+1, j) >= common(i, j+1)):
 			out = append(out, "- "+a[i])
 			i++
 		default:
