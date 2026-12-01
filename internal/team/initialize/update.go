@@ -156,7 +156,7 @@ type UpdateOutcome struct {
 // PreviewUpdate returns what an update of a stored team would change. It
 // writes nothing.
 func PreviewUpdate(ctx context.Context, opts UpdateOptions) (*UpdatePreview, error) {
-	u, err := buildUpdate(ctx, opts, versions{policy: versionsCurrent})
+	u, err := buildUpdate(ctx, opts, versions{policy: versionsCurrent}, "")
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func ApplyUpdate(ctx context.Context, opts UpdateOptions, token UpdateToken) (Up
 		exact.sources = append(exact.sources, api.TeamSourceStatus(source))
 	}
 	opts.RepositoryFile = token.RepositoryFile
-	u, err := buildUpdate(ctx, opts, exact)
+	u, err := buildUpdate(ctx, opts, exact, token.Revision)
 	if err != nil {
 		return UpdateOutcome{}, err
 	}
@@ -189,8 +189,8 @@ func ApplyUpdate(ctx context.Context, opts UpdateOptions, token UpdateToken) (Up
 	if err != nil {
 		return UpdateOutcome{}, err
 	}
-	if u.stored.revision != token.Revision || !hmac.Equal([]byte(digest), []byte(token.Result)) {
-		return UpdateOutcome{}, fmt.Errorf("%w: team %q", errdefs.ErrTeamChanged, opts.Name)
+	if !hmac.Equal([]byte(digest), []byte(token.Result)) {
+		return UpdateOutcome{}, teamChanged(opts.Name)
 	}
 	out := UpdateOutcome{Outcome: Outcome{Plan: u.plan}}
 	if err = ctx.Err(); err != nil {
@@ -221,8 +221,10 @@ type update struct {
 }
 
 // buildUpdate composes the update of opts.Name at the given versions. The
-// preview and the apply share it, so they cannot differ.
-func buildUpdate(ctx context.Context, opts UpdateOptions, v versions) (*update, error) {
+// preview and the apply share it, so they cannot differ. An apply passes the
+// revision it previewed: a Team that is no longer at it, or no longer stored,
+// is errdefs.ErrTeamChanged before anything that depends on the Team can fail.
+func buildUpdate(ctx context.Context, opts UpdateOptions, v versions, revision string) (*update, error) {
 	if err := opts.check(); err != nil {
 		return nil, err
 	}
@@ -231,6 +233,9 @@ func buildUpdate(ctx context.Context, opts UpdateOptions, v versions) (*update, 
 		return nil, err
 	}
 	if stored == nil {
+		if revision != "" {
+			return nil, teamChanged(opts.Name)
+		}
 		return nil, notStored(opts.Name, config.DefaultRealm)
 	}
 	if isSystemTeam(stored.team) {
@@ -239,6 +244,9 @@ func buildUpdate(ctx context.Context, opts UpdateOptions, v versions) (*update, 
 	if stored.revision == "" {
 		// This kukeond could not check what an apply would replace.
 		return nil, fmt.Errorf("update team %s: %w", opts.Name, errdefs.ErrDaemonMethodUnsupported)
+	}
+	if revision != "" && stored.revision != revision {
+		return nil, teamChanged(opts.Name)
 	}
 	defaults, _, err := readDefaults(ctx, opts.Client, stored.team.Metadata.Realm)
 	if err != nil {
@@ -263,6 +271,10 @@ func buildUpdate(ctx context.Context, opts UpdateOptions, v versions) (*update, 
 	}
 	u.changes, err = planChanges(ctx, opts.Client, u.plan, stored.team, sources)
 	return u, err
+}
+
+func teamChanged(name string) error {
+	return fmt.Errorf("%w: team %q", errdefs.ErrTeamChanged, name)
 }
 
 // updateError keeps a failed update from telling the operator to rerun it:

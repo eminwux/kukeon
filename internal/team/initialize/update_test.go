@@ -396,6 +396,62 @@ func TestUpdateAppliesThePreviewedCommits(t *testing.T) {
 	}
 }
 
+// refusesAfter previews an update that moves the harness, makes change, and
+// expects the apply of that preview to be out of date and write nothing.
+func (g *gitTeams) refusesAfter(opts UpdateOptions, change func(*gitTeams)) {
+	g.t.Helper()
+	g.moveHarness("MOVED")
+	p := g.preview(opts)
+	change(g)
+	writes := len(g.f.writes)
+	out, err := ApplyUpdate(g.t.Context(), g.update(), p.Token)
+	if !errors.Is(err, errdefs.ErrTeamChanged) || out.Result != nil {
+		g.t.Fatalf("err = %v, want ErrTeamChanged", err)
+	}
+	if len(g.f.writes) != writes || bytes.Contains(g.f.raw, []byte("MOVED")) {
+		g.t.Fatalf("an out of date apply wrote %v", g.f.writes[writes:])
+	}
+}
+
+// config is the stored Config of name, to change in place.
+func (g *gitTeams) config(name string) *api.CellConfigDoc {
+	g.t.Helper()
+	for i := range g.f.configs {
+		if g.f.configs[i].Metadata.Name == name {
+			return &g.f.configs[i]
+		}
+	}
+	g.t.Fatalf("config %s is not stored", name)
+	return nil
+}
+
+// otherOwners are the labels of a Config that is not team acme's.
+func otherOwners() map[string]map[string]string {
+	return map[string]map[string]string{
+		"without a team":  nil,
+		"of another team": {api.LabelTeam: "beta"},
+	}
+}
+
+// TestUpdateShowsAnOverwrittenConfig: kukeond overwrites a Config by scope and
+// name, whoever owns it, so the preview shows what the update replaces.
+func TestUpdateShowsAnOverwrittenConfig(t *testing.T) {
+	for owner, labels := range otherOwners() {
+		t.Run(owner, func(t *testing.T) {
+			g := setupGitTeams(t)
+			g.addFile()
+			cfg := g.config("acme-dev-codex")
+			cfg.Metadata.Labels = labels
+			cfg.Spec.Values["IMAGE"] = "example.test/theirs:v1"
+			doc := documentOf(t, g.preview(g.update()), "CellConfig", "acme-dev-codex")
+			if doc.Action != DocumentUpdate || !strings.Contains(doc.Before, "example.test/theirs:v1") ||
+				strings.Contains(doc.After, "example.test/theirs:v1") {
+				t.Fatalf("%s\n%s\n---\n%s", doc.Action, doc.Before, doc.After)
+			}
+		})
+	}
+}
+
 // TestUpdateOutOfDatePreview: anything that changes the stored Team, the
 // result, or what it was compared with refuses the apply and writes nothing.
 func TestUpdateOutOfDatePreview(t *testing.T) {
@@ -431,17 +487,47 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g := setupGitTeams(t)
 			g.addFile()
-			g.moveHarness("MOVED")
-			p := g.preview(g.update())
-			change(g)
-			writes := len(g.f.writes)
-			out, err := ApplyUpdate(t.Context(), g.update(), p.Token)
-			if !errors.Is(err, errdefs.ErrTeamChanged) || out.Result != nil {
-				t.Fatalf("err = %v, want ErrTeamChanged", err)
-			}
-			if len(g.f.writes) != writes || bytes.Contains(g.f.raw, []byte("MOVED")) {
-				t.Fatalf("an out of date apply wrote %v", g.f.writes[writes:])
-			}
+			g.refusesAfter(g.update(), change)
+		})
+	}
+	// These leave a team that can't be composed, or none. That must not hide
+	// that the preview is out of date.
+	t.Run("a role path missing at the previewed commits", func(t *testing.T) {
+		g := setupGitTeams(t)
+		g.add()
+		g.refusesAfter(g.update(), func(g *gitTeams) {
+			editTeam(g.t, g.f, "acme", func(team *config.Team) {
+				team.Spec.Roles = []config.Role{{Name: "dev", Source: "kukeon", Path: "team/roles/absent"}}
+			})
+		})
+	})
+	t.Run("a file choice recorded elsewhere", func(t *testing.T) {
+		g := setupGitTeams(t)
+		g.addFile()
+		sources, _, _ := strings.Cut(string(g.f.statuses["acme"]), "repositoryFile:")
+		g.f.statuses["acme"] = []byte(sources)
+		yes := true
+		opts := g.update()
+		opts.RepositoryFile = &yes
+		g.refusesAfter(opts, func(g *gitTeams) {
+			g.f.statuses["acme"] = []byte(sources + "repositoryFile: {used: false}\n")
+		})
+	})
+	t.Run("a deleted team", func(t *testing.T) {
+		g := setupGitTeams(t)
+		g.addFile()
+		g.refusesAfter(g.update(), func(g *gitTeams) {
+			delete(g.f.teams, "acme")
+			delete(g.f.statuses, "acme")
+		})
+	})
+	for owner, labels := range otherOwners() {
+		t.Run("a same-named config "+owner, func(t *testing.T) {
+			g := setupGitTeams(t)
+			g.addFile()
+			cfg := g.config("acme-dev-codex")
+			cfg.Metadata.Labels = labels
+			g.refusesAfter(g.update(), func(*gitTeams) { cfg.Spec.Values["HAND_EDITED"] = "secret" })
 		})
 	}
 	t.Run("defaults the team inherits", func(t *testing.T) {

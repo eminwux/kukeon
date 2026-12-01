@@ -436,6 +436,10 @@ type configRefs struct {
 	listed []api.CellConfigDoc
 	loaded bool
 	read   map[int]*api.CellConfigBlueprintRef
+	// composed are the Configs an update is about to write for team. users
+	// counts them as the team's, whatever their stored label.
+	composed map[docKey]bool
+	team     string
 }
 
 func (c *configRefs) list(ctx context.Context) error {
@@ -500,6 +504,9 @@ func (c *configRefs) users(ctx context.Context, realm, name string, teams ...str
 	var out []configUser
 	for i, listed := range c.listed {
 		label := listed.Metadata.Labels[api.LabelTeam]
+		if c.composed[configKey(listed.Metadata)] {
+			label = c.team
+		}
 		if label != "" && slices.Contains(teams, label) {
 			continue
 		}

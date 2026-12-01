@@ -106,10 +106,16 @@ func planChanges(
 	if err := out.add("Team", docKey{realm: p.Team.Metadata.Realm, name: p.Team.Metadata.Name}, stored, p.Team); err != nil {
 		return out, err
 	}
-	if err := out.addConfigs(ctx, client, p); err != nil {
+	composed := map[docKey]bool{}
+	for _, pair := range p.composed.Pairs {
+		for _, cfg := range append([]*api.CellConfigDoc{pair.Config}, pair.Tasks...) {
+			composed[configKey(cfg.Metadata)] = true
+		}
+	}
+	if err := out.addConfigs(ctx, client, p, composed); err != nil {
 		return out, err
 	}
-	err := out.addBlueprints(ctx, client, p)
+	err := out.addBlueprints(ctx, client, p, composed)
 	return out, err
 }
 
@@ -133,33 +139,23 @@ func (c *changes) add(kind string, key docKey, before, after any) error {
 	return nil
 }
 
-func (c *changes) addConfigs(ctx context.Context, client Client, p *Plan) error {
-	team := p.Team.Metadata.Name
-	listed, err := client.ListConfigs(ctx, "", "", "")
-	if err != nil {
-		return requestError("lookup", "configs", err)
-	}
-	current := map[docKey]*api.CellConfigDoc{}
-	var order []docKey
-	for _, cfg := range listed {
-		if cfg.Metadata.Labels[api.LabelTeam] != team {
-			continue
-		}
+// addConfigs adds the changed Configs. kukeond overwrites a composed Config by
+// scope and name, whatever its label, and prunes the others by team label.
+func (c *changes) addConfigs(ctx context.Context, client Client, p *Plan, composed map[docKey]bool) error {
+	// changed compares the stored Config of md with after.
+	changed := func(md api.CellConfigMetadata, after *api.CellConfigDoc) error {
+		key := configKey(md)
 		got, getErr := client.GetConfig(ctx, api.CellConfigDoc{
-			APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellConfig, Metadata: cfg.Metadata,
+			APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellConfig,
+			Metadata: api.CellConfigMetadata{Name: md.Name, Realm: md.Realm, Space: md.Space, Stack: md.Stack},
 		})
 		if getErr != nil {
-			return requestError("lookup", "config "+cfg.Metadata.Name, getErr)
+			return requestError("lookup", "config "+md.Name, getErr)
 		}
-		if !got.MetadataExists {
-			continue
+		var before *api.CellConfigDoc
+		if got.MetadataExists {
+			before = &got.Config
 		}
-		key := configKey(cfg.Metadata)
-		doc := got.Config
-		current[key] = &doc
-		order = append(order, key)
-	}
-	changed := func(key docKey, before, after *api.CellConfigDoc) error {
 		was, now, normErr := normalizedConfigs(before, after)
 		if normErr != nil {
 			return normErr
@@ -173,21 +169,23 @@ func (c *changes) addConfigs(ctx context.Context, client Client, p *Plan) error 
 		}
 		return nil
 	}
-	composed := map[docKey]bool{}
 	for _, pair := range p.composed.Pairs {
 		for _, cfg := range append([]*api.CellConfigDoc{pair.Config}, pair.Tasks...) {
-			key := configKey(cfg.Metadata)
-			composed[key] = true
-			if err = changed(key, current[key], cfg); err != nil {
+			if err := changed(cfg.Metadata, cfg); err != nil {
 				return err
 			}
 		}
 	}
-	for _, key := range order {
-		if !composed[key] {
-			if err = changed(key, current[key], nil); err != nil {
-				return err
-			}
+	listed, err := client.ListConfigs(ctx, "", "", "")
+	if err != nil {
+		return requestError("lookup", "configs", err)
+	}
+	for _, cfg := range listed {
+		if cfg.Metadata.Labels[api.LabelTeam] != p.Team.Metadata.Name || composed[configKey(cfg.Metadata)] {
+			continue
+		}
+		if err = changed(cfg.Metadata, nil); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -240,9 +238,11 @@ func keptDisplayName(before, after map[string]string) map[string]string {
 	return out
 }
 
-func (c *changes) addBlueprints(ctx context.Context, client Client, p *Plan) error {
+func (c *changes) addBlueprints(
+	ctx context.Context, client Client, p *Plan, composedConfigs map[docKey]bool,
+) error {
 	team := p.Team.Metadata.Name
-	refs := &configRefs{client: client}
+	refs := &configRefs{client: client, team: team, composed: composedConfigs}
 	composed := map[docKey]bool{}
 	for _, bp := range p.composed.Blueprints {
 		key := blueprintDocKey(bp.Metadata)

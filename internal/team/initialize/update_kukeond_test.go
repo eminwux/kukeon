@@ -18,14 +18,17 @@ package initialize
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/client/local"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/errdefs"
 	storedmeta "github.com/eminwux/kukeon/internal/metadata"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -173,5 +176,74 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 	// The same preview cannot be applied twice.
 	if _, err = ApplyUpdate(ctx, g.update(), p.Token); err == nil {
 		t.Fatal("a used preview was applied again")
+	}
+}
+
+// TestUpdateOverwritesAgainstKukeond: the update composes a Config that is
+// stored as another team's. The preview shows it as replaced, and shows that
+// the shared blueprint only it still used goes, as kukeond then does.
+func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
+	ctx := context.Background()
+	g := setupGitTeams(t)
+	client := g.realKukeond()
+	plain := strings.Replace(rootFile, ", needs: {image: [go, root]}", "", 1)
+	g.write(g.project, map[string]string{teamFileName: plain})
+	g.add()
+	scope := api.CellConfigMetadata{Realm: "default", Space: "default", Stack: "default"}
+	own := scope
+	own.Name = "acme-dev-codex"
+	got, err := client.GetConfig(ctx, api.CellConfigDoc{Metadata: own})
+	if err != nil || !got.MetadataExists {
+		t.Fatalf("config = %+v, %v", got, err)
+	}
+	theirs := got.Config
+	theirs.Metadata.Name, theirs.Metadata.Labels = "acme-ops-codex", map[string]string{api.LabelTeam: "beta"}
+	theirs.Status = nil
+	store := func() {
+		t.Helper()
+		raw, marshalErr := yaml.Marshal(theirs)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		result, applyErr := client.ApplyDocuments(ctx, raw)
+		if applyErr != nil || result.Resources[0].Error != "" {
+			t.Fatalf("store: %+v, %v", result, applyErr)
+		}
+	}
+	store()
+
+	// Both roles need the root image, so nothing will use codex any more.
+	g.write(g.project, map[string]string{teamFileName: rootFile +
+		"    - {name: ops, source: kukeon, path: team/roles/majordomo, harness: codex, needs: {image: [go, root]}}\n"})
+	preview := func() *UpdatePreview {
+		t.Helper()
+		p, previewErr := PreviewUpdate(ctx, g.update())
+		if previewErr != nil {
+			t.Fatal(previewErr)
+		}
+		return p
+	}
+	p := preview()
+	want := []string{
+		"update Team acme", "update CellConfig acme-dev-codex", "update CellConfig acme-ops-codex",
+		"create CellBlueprint codex-root", "delete CellBlueprint codex",
+	}
+	if names := documentNames(p); !slices.Equal(names, want) || len(p.SharedBlueprint) != 0 {
+		t.Fatalf("documents = %v, want %v (%+v)", names, want, p.SharedBlueprint)
+	}
+	theirs.Metadata.Annotations = map[string]string{"example.test/edited": "yes"}
+	store()
+	if _, err = ApplyUpdate(ctx, g.update(), p.Token); !errors.Is(err, errdefs.ErrTeamChanged) {
+		t.Fatalf("err = %v, want ErrTeamChanged", err)
+	}
+	if _, err = ApplyUpdate(ctx, g.update(), preview().Token); err != nil {
+		t.Fatal(err)
+	}
+	blueprints, err := client.ListBlueprints(ctx, "", "", "")
+	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex-root" {
+		t.Fatalf("blueprints = %+v, %v", blueprints, err)
+	}
+	if p = preview(); !p.UpToDate {
+		t.Fatalf("after the update: %v", documentNames(p))
 	}
 }
