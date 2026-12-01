@@ -962,6 +962,10 @@ var (
 	// ErrSourceExists is returned by kuke create source when a Source of the
 	// name is stored already: create creates, replacing needs --force.
 	ErrSourceExists = errors.New("source already exists")
+	// ErrSourceCredentialHost is returned by an edit that keeps a Source's
+	// stored git credential but moves the Source to another host, which a
+	// clone would then offer the credential to.
+	ErrSourceCredentialHost = errors.New("source credential is for another host")
 	// ErrInvalidSource wraps a Source document that does not decode or
 	// validate.
 	ErrInvalidSource = errors.New("invalid source document")

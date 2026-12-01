@@ -1621,6 +1621,10 @@ inherit the defaults — they change only when reapplied.
   form does not show: `author`, `committer`, `credential`, `signing` and `sign`.
   If the git identity is not changed, it also keeps its scope. A newly chosen
   identity is read from realm `default`, and **Default** removes the identity.
+  A clone offers `credential` to the host in the Source's URL, so a save that
+  moves a Source with a stored `credential` to another host is refused and
+  writes nothing. Set the new URL and its credential with `kuke apply`, or
+  replace the Source and all of `spec.git` with `kuke create source --force`.
 
 - **Delete**, on the page and on the row, is `kuke delete source` after a
   confirmation that names the Source. If the page already knows that teams or

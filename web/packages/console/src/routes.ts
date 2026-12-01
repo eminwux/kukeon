@@ -1,7 +1,7 @@
 import { currentRoutePath, routeHref } from "./router";
 import { manualSeed, newOptions, type ManualSeed, type NewOption } from "./new-entry.mjs";
 import { newScopeViews, parentParam } from "./scope-route.mjs";
-import { configRoute, newSourceRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs";
+import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs";
 
 export const kinds = ["realm", "space", "stack", "cell", "container"];
 export const titles = ["Realms", "Spaces", "Stacks", "Cells"];
@@ -186,9 +186,6 @@ export function newTeamLink(): string {
 }
 export function sourcesLink(name?: string, section?: "edit"): string {
   return routeHref(sourcesRoute(name, section));
-}
-export function newSourceLink(): string {
-  return routeHref(newSourceRoute);
 }
 // configPageLink opens a Config's page from its scope and name.
 export function configPageLink(scope: string[], name: string): string {

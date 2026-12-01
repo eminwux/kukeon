@@ -120,6 +120,26 @@ func TestSameRepository(t *testing.T) {
 	}
 }
 
+func TestSameHost(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want bool
+	}{
+		{"github.com/acme/app", "https://GitHub.com/acme/other.git", true},
+		{"git@github.com:acme/app.git", "github.com/acme/app", true},
+		{"ssh://git@github.com:22/acme/app", "https://github.com/acme/app", true},
+		{"https://github.com/acme/app", "https://github.com.example.org/acme/app", false},
+		{"git@github.com:acme/app.git", "git@gitlab.com:acme/app.git", false},
+		{"github.com/acme/app", "/srv/git/app", false},
+		{"/srv/git/app", "/srv/git/app", false},
+	}
+	for _, tt := range tests {
+		if got := gitcred.SameHost(tt.a, tt.b); got != tt.want {
+			t.Errorf("SameHost(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
 func TestShortForm(t *testing.T) {
 	tests := []struct{ raw, want string }{
 		{"git@github.com:eminwux/agents", "github.com/eminwux/agents"},

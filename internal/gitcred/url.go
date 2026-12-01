@@ -230,6 +230,15 @@ func SameRepository(a, b string) bool {
 	return ra.Host == rb.Host && repositoryPath(ra.Path) == repositoryPath(rb.Path)
 }
 
+// SameHost reports whether two addresses are remotes on the same host
+// (case-insensitive), whatever the transport, user or port: where a
+// repository's own credential is offered (planRepo). An address that is not a
+// remote (a local path) has no host and is never on the same one.
+func SameHost(a, b string) bool {
+	ra, rb := ParseRemote(CloneURL(a)), ParseRemote(CloneURL(b))
+	return ra.Host != "" && ra.Host == rb.Host
+}
+
 func repositoryPath(p string) string {
 	return strings.TrimSuffix(strings.Trim(p, "/"), ".git")
 }
