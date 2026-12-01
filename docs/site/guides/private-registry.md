@@ -115,4 +115,4 @@ fully qualified `REGISTRY/REPO:TAG`.
 - [kuke create](../cli/kuke-create.md) — imperative resource creation
 - [Manifests → Realm](../manifests/realm.md) — declarative Realm schema
 - [kuke build](../cli/kuke-build.md) — build and push images
-- [Troubleshooting → pull access denied](troubleshooting.md#pull-access-denied--403-on-a-private-image)
+- [Troubleshooting → pull access denied](troubleshooting.md#pull-access-denied-403-on-a-private-image)

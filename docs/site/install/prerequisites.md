@@ -131,7 +131,7 @@ Two paths exist, depending on whether the command goes through `kukeond` or bypa
 - **Direct host writes need root.** `kuke init`, `kuke daemon reset`, `kuke image load` (in-process by design — image commands run in-process regardless of flags), `kuke doctor cgroups --probe`, and any promotable caller that runs in-process (the `--no-daemon`-accepting commands listed above, plus a promotable caller — `get *`, `purge *`, `log`, `refresh`, `restart`, `start`, `stop`, `doctor cgroups` — run with `KUKEON_NO_DAEMON=true` or an explicit `--run-path`) touch cgroups, netlink, containerd, or `/opt/kukeon` directly. Run them with `sudo`; otherwise they fail fast with a clear "must run as root" error before touching anything.
 - **Daemon-routed commands do not need root.** `kuke init` provisions a system `kukeon` group and sets the daemon socket at `/run/kukeon/kukeond.sock` to mode `0660 root:kukeon`. Adding a user to that group (`sudo usermod -aG kukeon $USER`, then re-login) is enough for `kuke get`, `kuke create`, `kuke apply`, `kuke delete`, `kuke log`, and `kuke attach` to work without `sudo`. Writes under `/opt/kukeon` still require root, but they go through the daemon.
 
-See [Getting Started → Daily use without sudo](../getting-started.md#daily-use-without-sudo) for the post-init steps.
+See [Getting Started → Daily use without sudo](../getting-started.md#6-daily-use-without-sudo) for the post-init steps.
 
 ## Disk paths kukeon touches
 
