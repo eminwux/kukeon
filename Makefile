@@ -216,6 +216,15 @@ fmt-check:
 	fi; \
 	exit 1
 
+# Repeated strings across the root module, without the lint hook's new-lines
+# filter, which can drop a finding (#1699, #1869). --tests=false leaves test
+# files out: golangci-lint reports a string at one occurrence, picked by
+# goroutine timing, and .golangci.yml drops the report when that one is in a
+# test file, so counting them would make the result depend on the host.
+.PHONY: goconst-check
+goconst-check:
+	GOWORK=off $(GOLANGCI_LINT) run --tests=false --enable-only goconst ./...
+
 # Ref the e2e suite uses for the local kukeond image. `kukebuild` writes it
 # straight into the kuke-system realm's containerd namespace before `go test`
 # runs `kuke init --kukeond-image`, so the test does not depend on a published

@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/eminwux/kukeon/cmd/config"
+	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/spf13/cobra"
 )
 
@@ -43,7 +44,7 @@ func PickLookupRealm(cmd *cobra.Command, kv *config.Var) string {
 	if v, ok := os.LookupEnv(kv.Key); ok && strings.TrimSpace(v) != "" {
 		return strings.TrimSpace(v)
 	}
-	return "default"
+	return consts.KukeonDefaultRealmName
 }
 
 // ExplicitScope returns the named space/stack coordinate for a `kuke run`

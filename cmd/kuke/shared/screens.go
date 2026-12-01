@@ -29,6 +29,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/internal/attachscreen"
+	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/termanim"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -285,10 +286,12 @@ func SessionEndOf(err error) attachscreen.SessionEnd {
 func ReattachHint(cell, realm, space, stack, container string) string {
 	var b strings.Builder
 	b.WriteString("kuke attach " + cell)
-	for _, f := range []struct{ name, value string }{
-		{"realm", realm}, {"space", space}, {"stack", stack},
+	for _, f := range []struct{ name, value, fallback string }{
+		{"realm", realm, consts.KukeonDefaultRealmName},
+		{"space", space, consts.KukeonDefaultSpaceName},
+		{"stack", stack, consts.KukeonDefaultStackName},
 	} {
-		if f.value != "" && f.value != "default" {
+		if f.value != "" && f.value != f.fallback {
 			fmt.Fprintf(&b, " --%s %s", f.name, f.value)
 		}
 	}

@@ -184,7 +184,7 @@ func registerScreenRouteWith(mux *http.ServeMux, dial Dial, poll time.Duration) 
 						Rows uint16 `json:"rows"`
 					}
 					if kind != websocket.TextMessage || json.Unmarshal(data, &msg) != nil ||
-						msg.Type != "resize" || msg.Cols == 0 || msg.Rows == 0 {
+						msg.Type != resizeMessage || msg.Cols == 0 || msg.Rows == 0 {
 						continue
 					}
 					size.set(int(msg.Cols), int(msg.Rows))
