@@ -9488,6 +9488,23 @@ test("Log in from the Identities list comes back to the list when the login ends
   expect(await page.evaluate(() => localStorage.getItem("kukeon-get-started"))).toBeNull();
 });
 
+test("Log in first from Standalone agent comes back to it when the login ends", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  await host.install(page);
+  await page.goto(`${server.url}#/new/standalone`);
+  const form = page.getByRole("region", { name: "Standalone agent" });
+  await form.getByRole("button", { name: "Next" }).click();
+  await form.getByRole("button", { name: /^Log in first: Demo identity/ }).click();
+  await expect(page).toHaveURL(/login-default-agent-demo-state$/);
+  host.endLogin("default-agent-demo-state");
+  await expect(page).toHaveURL(/#\/new\/standalone$/, { timeout: 10000 });
+  await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
+  // The login is no longer offered once it is stored.
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("button", { name: "Create" })).toBeEnabled();
+  await expect(form.getByRole("button", { name: /Demo identity/ })).toHaveCount(0);
+});
+
 test("a stored Secret identity reads Ready in the Identities table, and Incomplete without a required field", async ({ page }) => {
   const host = onboardingHost({ initialized: true });
   host.secrets.push(
