@@ -136,13 +136,16 @@ function Configure({ card, connector, target, logins, secrets, inventory, back, 
   const depth = target ? scopeLevels.indexOf(scopeLevel(target)) : 0;
   const preset = [...levels].reverse().find(level => scopeLevels.indexOf(level) <= depth) ?? levels[0];
   const [store, setStore] = useScope(inventory, target && scopeAt(target, preset));
+  // Only a scope the user picks starts the form over. The Realm useScope fills in once the inventory arrives
+  // does not: it would drop a token already pasted.
+  const [picked, setPicked] = useState("");
   const storable = !!store.realm && levels.includes(scopeLevel(store));
   if (card.kind === kindImport) return <ImportFromHost connector={connector} inventory={inventory} onChanged={onChanged} />;
   if (card.kind === kindLogin) return <LoginIdentityForm connector={connector} method={card.method ?? ""} logins={logins} scope={store} setScope={setStore} inventory={inventory} back={back} onChanged={onChanged} />;
   return <>
-    <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={setStore} />
+    <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={scope => { setStore(scope); setPicked(scopeParts(scope).join("/")); }} />
     {store.realm && !storable && <p className="field-error" role="alert">{title} identities are stored at {levels.join(" or ")} level.</p>}
-    <IdentityForm key={`new:${scopeParts(store).join("/")}`} connector={connector} scope={store} secrets={secrets} method={card.method} secretType={card.secretType} heading={false}
+    <IdentityForm key={`new:${picked}`} connector={connector} scope={store} secrets={secrets} method={card.method} secretType={card.secretType} heading={false}
       onSaved={ref => { onChanged(); navigate(identityPageLink(connector.name, "identity", ref)); }} onCancel={() => navigate(back)} />
   </>;
 }

@@ -173,6 +173,7 @@ is not complete yet.
 
 - Every entity has a page. Header actions keep one order: **Back**, **Edit**, kind-specific actions, **Delete** last.
 - **View document** stays available on every page.
+- Notifications never cover the header actions or the **New \<kind\>** button: on a page with either, they sit at the bottom.
 
 ### Update
 

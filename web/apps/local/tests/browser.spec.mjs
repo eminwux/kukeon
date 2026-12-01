@@ -3028,6 +3028,8 @@ test("a Config no team owns has Edit document first and Delete last on its page,
   await expect(page).toHaveURL(/#\/configs\/prod\/shared-name$/);
   expect(state.posts).toEqual([]);
 
+  // The URL changes before the page does, and the editor's header starts with another action.
+  await expect(headerActions(page).first()).toHaveText("Edit document");
   await headerActions(page).first().click();
   await editor.fill(state.stored.replace("worker", "runner"));
   await page.getByRole("button", { name: "Review changes" }).click();
@@ -3094,6 +3096,14 @@ for (const kind of ["blueprints", "configs"]) {
     await dialog.getByRole("button", { name: "Confirm Delete" }).click();
     await expect(content(page).getByRole("alert").filter({ hasText: "Delete failed: prod / shared-name" })).toContainText("read-only file system");
     await expect(page).toHaveURL(new RegExp(`#/${kind}/prod/shared-name$`));
+    // The error toast stays until it is dismissed, so it must leave the header actions clickable.
+    await expect(toasts(page)).toHaveClass(/error/);
+    for (const width of [1440, 1280, 390]) {
+      await page.setViewportSize({ width, height: 720 });
+      const header = await page.locator(".detail-actions").boundingBox();
+      await expect.poll(async () => (await toasts(page).boundingBox()).y).toBeGreaterThanOrEqual(header.y + header.height);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     refuse = false;
     await confirm();
     await dialog.getByRole("button", { name: "Confirm Delete" }).click();
@@ -4637,6 +4647,23 @@ test("a token for git fills its commit author from the token's account, keeping 
   await create.getByRole("button", { name: "Create identity" }).click();
   await expect(toasts(page).filter({ hasText: "Forge identity forge-token created in dev." })).toBeVisible();
   expect(world.posts("/api/connectors/forge/identities")[0].body.git).toEqual({ author: "Final Name <other@example.com>", makeDefault: true });
+});
+
+test("a token pasted before the inventory arrives stays in the new identity form", async ({ page }) => {
+  const world = await mockConnectors(page);
+  world.connectors.push(structuredClone(testTokenConnector));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(url => url.pathname === "/api/realms", async route => { await held; await route.fallback(); });
+  await page.goto(`${server.url}#/identities/forge/new-identity`);
+  const create = page.getByRole("form", { name: "New Forge identity" });
+  const token = create.getByRole("textbox", { name: /^Token/ });
+  await token.fill("f0rge-token-one");
+  const wizard = page.getByRole("region", { name: "New identity wizard" });
+  await expect(wizard).not.toContainText("Every cell in dev can be given this identity.");
+  release();
+  await expect(wizard).toContainText("Every cell in dev can be given this identity.");
+  await expect(token).toHaveValue("f0rge-token-one");
 });
 
 test("a connector page shows its title with the slug as context, and its scope pickers sit under labelled groups", async ({ page }) => {
@@ -10239,6 +10266,11 @@ const castSegments = () => ({
   3: Buffer.from(castLine({ version: 2, width: 80, height: 24, timestamp: 1700000000 }) + castLine([0.1, "o", "first run\r\n"]) + castLine([0.2, "r", "100x30"]) + castLine([0.3, "o", "wide line\r\n"])),
   4: Buffer.from(castLine({ version: 2, width: 100, height: 30, timestamp: 1700000000 }) + castLine([0.5, "o", "end of run one\r\n"]) + castLine({ version: 2, width: 90, height: 20, timestamp: 1700003600 }) + castLine([0.1, "o", "second run \x1b[32mgreen\x1b[0m\r\n"]) + castLine([0.2, "o", "$ "])),
 });
+// The position control takes no key until the recording has output, and End goes to the end of what has loaded.
+async function replayLoaded(panel) {
+  await expect(panel.getByLabel("Position")).toBeEnabled();
+  await expect(panel.getByRole("status").filter({ hasText: "Loading the recording" })).toHaveCount(0);
+}
 // Serves a recording: segments maps seq to its raw bytes (closed ones are served gzip). live is the
 // live seq. requests collects every recording request.
 async function mockRecording(page, { segments, live: liveSeq, format = "asciicast", state = "Ready", containers = [{ id: "shell", attachable: true }], requests = [], extra = () => undefined }) {
@@ -10463,6 +10495,7 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   await terminalTools(page).getByRole("button", { name: "Replay" }).click();
   const panel = replayPanel(page);
   const screen = panel.locator(".replay-screen");
+  await replayLoaded(panel);
   await panel.getByLabel("Position").focus();
   await page.keyboard.press("End");
   await expect(replayRows(page)).toContainText("second run green");
@@ -10492,6 +10525,7 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   await mockRecording(page, { segments: { 0: Buffer.from(castLine({ version: 2, width: 240, height: 90, timestamp: 1700000000 }) + castLine([0.1, "o", "large recording\r\n"])) }, live: 0, state: "Exited" });
   await page.reload();
   await terminalTools(page).getByRole("button", { name: "Replay" }).click();
+  await replayLoaded(panel);
   await panel.getByLabel("Position").focus();
   await page.keyboard.press("End");
   await expect(replayRows(page)).toContainText("large recording");
