@@ -46,6 +46,11 @@ test("document and apply URLs append their action to the path and keep the scope
   assert.equal(catalogApplyAPI("configs", ["default", "a b"]), "/catalog/configs/a%20b/apply?realm=default");
 });
 
-test("the create URL has no name and no scope", () => {
+test("the create URL of a document has no name and no scope", () => {
   assert.equal(catalogCreateAPI("blueprints"), "/catalog/blueprints");
+});
+
+test("the create URL of a form names the entity and its scope", () => {
+  assert.equal(catalogCreateAPI("volumes", ["default", "data"]), "/catalog/volumes/data?realm=default");
+  assert.deepEqual(parse(catalogCreateAPI("volumes", ["default", "team", "agents", "data"])), { path: "/catalog/volumes/data", params: { realm: "default", space: "team", stack: "agents" } });
 });

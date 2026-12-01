@@ -377,7 +377,7 @@ test("a git-delivered connector's opaque identity is author-only and importable"
   assert.deepEqual(importPayload({ makeDefault: false }), { realm: "default", makeDefault: false });
 });
 
-// #1630: New Secret and Replace value write untagged Secrets of the three types.
+// #1630: New secret and Replace value write untagged Secrets of the three types.
 test("the secret form validates and builds untagged Secret writes", () => {
   assert.equal(secretTypeOf({ spec: { type: "" } }), "opaque", "an opaque Secret reads back with an empty type");
   assert.equal(secretTypeOf({ spec: { type: "ssh-key" } }), "ssh-key");

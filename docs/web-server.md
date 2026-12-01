@@ -289,7 +289,7 @@ On a Manage page the sidebar is one flat list, the **Manage navigation**:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
 Identities, Teams, Sources, Images and Daemon. The current page's link is marked: the
 kind's link on its list and detail pages, Blueprints on New blueprint, Configs
-on New Config, Secrets on New Secret, Identities on its identity forms, Teams on New team and on a team's Edit
+on New Config, Volumes on New volume, Secrets on New secret, Identities on its identity forms, Teams on New team and on a team's Edit
 team and Export screens, Daemon on its Status, Health, Logs and Connectors tabs. No page has a horizontal
 navigation row. The breadcrumb root is **Overview** on Manage pages and
 **Workbench** on Workbench pages.
@@ -841,13 +841,13 @@ Refresh updates the current list/document and reference checks. Empty results,
 loading, retrieval failures, missing targets, and retained stale data are shown
 separately. No catalog data is read directly from daemon storage.
 
-The Blueprints and Configs lists show their total and one button in the page
-heading: **New blueprint** (`#/new-blueprint`) and **New config**
-(`#/new-config`, see [Create a Config from a
-Blueprint](#create-a-config-from-a-blueprint)). Row actions come in one order:
-view the document, create from the resource, edit, delete.
+Each of the four lists shows its total and one button in the page heading:
+**New blueprint** (`#/new-blueprint`), **New config** (`#/new-config`, see
+[Create a Config from a Blueprint](#create-a-config-from-a-blueprint)),
+**New volume** (`#/new-volume`) and **New secret** (`#/new-secret`). Row actions
+come in one order: view the document, create from the resource, edit, delete.
 
-A Blueprint or a Config is edited with **Edit document**, on its page
+A Blueprint, a Config or a Volume is edited with **Edit document**, on its page
 (`?edit=1`) or from its row. The editor holds the stored document as YAML,
 without its status. **Review changes** shows a line diff against the stored
 document, and **Apply** is offered only under the diff of the text as it is: any
@@ -856,7 +856,9 @@ does and returns to the page, which shows the stored result. The name and scope
 cannot be changed. A refusal is shown as kukeond wrote it and the edited text is
 kept. The browser does not parse the YAML, and fields kukeond does not know are
 dropped, as with `kuke apply`. Cells already created from the Blueprint or
-Config do not change; a cell's drift view shows the difference. Edits made
+Config do not change; a cell's drift view shows the difference. Applying a
+Volume keeps the data in it and sets its directory's mode and owner again; its
+editor shows the default reclaim policy as `reclaimPolicy: Delete`. Edits made
 elsewhere since the editor opened are overwritten by Apply; **Refresh** reads
 the stored document again, keeps the edited text and updates the diff.
 
@@ -872,11 +874,21 @@ decides the name and scope, and the page says so. A name already stored in that
 scope is refused and the text is kept. After **Create blueprint** the new
 Blueprint's page opens.
 
-Volumes cannot be edited in the browser. Secrets can be created and replaced
-(below). Every Blueprint, Config, Volume, and Secret row has a **Delete** row
-action matching `kuke delete blueprint|config|volume|secret`; Blueprint and
-Config pages have **Delete** too, with the same confirmation, and return to the
-list afterwards. The confirmation names the kind and full scope
+**New volume** asks where the Volume is stored — a Realm, Space or Stack from
+the inventory — then a name and a reclaim policy: `Delete`, the default, or
+`Retain`, which keeps the Volume and its data when its scope is purged. A name
+already stored in that scope is refused with 409 and nothing is written; the
+form links to the stored Volume. After **Create volume** the new Volume's page
+opens. The `--connector` and `--method` of `kuke create volume` are not offered:
+they make the Volume a login identity, which is created from the
+[Identities](#identities-page) page.
+
+A Secret has no Edit document, because its value is never returned to the
+browser, and its page says so. Secrets can be created and replaced (below).
+Every Blueprint, Config, Volume, and Secret row has a **Delete** row action
+matching `kuke delete blueprint|config|volume|secret`; their pages have
+**Delete** too, with the same confirmation, and return to the list afterwards.
+The confirmation names the kind and full scope
 and needs an acknowledgement before anything is sent. For Configs it lists the
 Cells created from the Config; for Blueprints it lists the Configs that reference
 it and their Cells; for Volumes it lists the cells mounting it and says that
@@ -887,13 +899,13 @@ is removed only when a fresh read reports the resource missing; daemon refusals,
 such as a Secret still referenced by a cell or a Volume mounted by a running
 cell, are shown verbatim and the row stays.
 
-The **Secrets** list has a **New Secret** action (`#/new-secret`): choose where
+The **Secrets** list has **New secret** (`#/new-secret`) in its heading: choose where
 the Secret is stored — a Realm, Space or Stack from the inventory — then a name,
 a type (`opaque`, `basic-auth` or `ssh-key`) and that type's material. The Secret
 is stored untagged; a connector identity is created from its connector's page. A
 name already stored in that scope is refused with 409 and nothing is written;
 the form links to the stored Secret. An untagged Secret's page — including a
-cell-scoped one — has **Replace value** (also a row action, and
+cell-scoped one — has **Replace value** in its header (also a row action, and
 `#/secrets/…?edit=1`): it keeps the name, scope and type and asks only for new
 material. Running cells keep the value they started with; a cell reads the new
 value when its containers are created again, and a restart re-reads only Secrets
@@ -1952,12 +1964,15 @@ connecting / disconnected / interrupted` text on sidebar cells.
 - `GET /api/catalog/{kind}/{name}` reads a complete daemon-exposed document.
 - `POST /api/catalog/{kind}/{name}/delete` deletes one resource through the
   daemon's `DeleteBlueprint`, `DeleteConfig`, `DeleteVolume`, or `DeleteSecret`.
-- `GET /api/catalog/{blueprints|configs}/{name}/document` reads the stored
-  document as YAML, without its status: `{ "document" }`.
-- `POST /api/catalog/{blueprints|configs}/{name}/apply` replaces the stored
-  document with `{ "document" }` through the daemon's `ApplyDocuments`.
+- `GET /api/catalog/{blueprints|configs|volumes}/{name}/document` reads the
+  stored document as YAML, without its status: `{ "document" }`. Secrets have no
+  document or apply route.
+- `POST /api/catalog/{blueprints|configs|volumes}/{name}/apply` replaces the
+  stored document with `{ "document" }` through the daemon's `ApplyDocuments`.
 - `POST /api/catalog/blueprints` creates a Blueprint from `{ "document" }`, also
   through `ApplyDocuments`.
+- `POST /api/catalog/volumes/{name}` creates a Volume from
+  `{ "reclaimPolicy"? }` through the daemon's `CreateVolume`.
 - `POST /api/catalog/secrets/{name}` creates an untagged Secret, or replaces
   the material of a stored one, through the daemon's `CreateSecret`.
 
@@ -1969,7 +1984,7 @@ query values must be URL-encoded. Missing resources return `not_found` (404).
 Secret responses never include `spec.data`.
 
 The document and apply routes take the same scope query as a detail read. The
-create route takes none: the document names its scope. Both writes require
+Blueprint create route takes none: the document names its scope. Both writes require
 `Content-Type: application/json`, a body of at most 1 MiB with exactly one valid
 document of the route's kind, and the same Host/Origin and session checks as
 every other request; otherwise nothing is written and the answer is
@@ -1981,6 +1996,18 @@ label (`team_owned`, 409). Create refuses a name already stored in that scope
 with it. A document kukeond could not apply returns `document_refused` (422)
 with kukeond's message unchanged. Success returns `name`, `scope` and kukeond's
 `action`, with its `changes` and `warnings` when there are any.
+
+The Volume create takes the detail scope query (`realm`, then optional `space`
+and `stack`) and requires `Content-Type: application/json` with exactly one JSON
+object of at most 1 KiB, and the same Host/Origin and session checks as every
+other request. `reclaimPolicy` is `Delete`, also when it is left out, or
+`Retain`; unknown fields, `connector` and `method` among them, are refused. A
+name already stored in that scope returns `already_exists` (409) and writes
+nothing; that check is made before the write, not atomically with it. A missing
+realm, a scope gap, a cell scope, an invalid name and another policy return
+`invalid_request` (400), and a scope that does not exist `not_found` (404).
+Success returns `name`, `scope`, `reclaimPolicy` and `action`: `created`, or
+`updated` when another write stored the name in between.
 
 Delete takes the same scope query as a detail read. It requires
 `Content-Type: application/json` with an empty body or `{}`, and the same

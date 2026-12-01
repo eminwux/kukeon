@@ -2901,8 +2901,9 @@ test("deleting a config confirms the full scope and known Cells, shows refusals 
 });
 
 // ---------------------------------------------------------------------------
-// Blueprints and Configs (#1855): the list heading, Edit document, Delete on the page, New blueprint.
-const documentOf = kind => `apiVersion: v1beta1\nkind: ${kind === "configs" ? "CellConfig" : "CellBlueprint"}\nmetadata:\n  name: shared-name\n  realm: prod\nspec:\n  prefix: worker\n`;
+// Blueprints and Configs (#1855), Volumes and Secrets (#1856): the list heading, Edit document, Delete on the
+// page, New blueprint, New volume.
+const documentOf = kind => `apiVersion: v1beta1\nkind: ${{ configs: "CellConfig", volumes: "Volume" }[kind] ?? "CellBlueprint"}\nmetadata:\n  name: shared-name\n  realm: prod\nspec:\n  ${kind === "volumes" ? "reclaimPolicy: Delete" : "prefix: worker"}\n`;
 // mockDocuments answers the document routes of prod / shared-name; onPost answers a write and gets its body.
 async function mockDocuments(page, kind, onPost, { labels } = {}) {
   const state = { stored: documentOf(kind), prefix: "worker", posts: [] };
@@ -2918,15 +2919,17 @@ async function mockDocuments(page, kind, onPost, { labels } = {}) {
 }
 const headerActions = page => page.locator(".detail-actions > div").locator("a, button");
 
-test("Blueprints and Configs lists have their count and one New button in the heading, and rows order their actions", async ({ page }) => {
+test("catalog lists have their count and one New button in the heading, and rows order their actions", async ({ page }) => {
   await mockCatalog(page);
-  for (const [kind, label, href, actions] of [
-    ["blueprints", "New blueprint", "#/new-blueprint", ["View document", "New config from this blueprint", "Edit document", "Delete…"]],
-    ["configs", "New config", "#/new-config", ["View document", "New cell from this config", "Edit document", "Delete…"]],
+  for (const [kind, count, label, href, actions] of [
+    ["blueprints", 4, "New blueprint", "#/new-blueprint", ["View document", "New config from this blueprint", "Edit document", "Delete…"]],
+    ["configs", 4, "New config", "#/new-config", ["View document", "New cell from this config", "Edit document", "Delete…"]],
+    ["volumes", 4, "New volume", "#/new-volume", ["View document", "Edit document", "Delete…"]],
+    ["secrets", 5, "New secret", "#/new-secret", ["View document", "Replace value…", "Delete…"]],
   ]) {
     await page.goto(`${server.url}#/${kind}`);
     const heading = page.locator("main .page-heading");
-    await expect(heading.locator(".page-heading-count")).toHaveText("4 in total");
+    await expect(heading.locator(".page-heading-count")).toHaveText(`${count} in total`);
     await expect(heading.getByRole("link")).toHaveText([label]);
     await expect(heading.getByRole("link")).toHaveAttribute("href", href);
     await expect(page.locator(".list-controls").getByRole("link")).toHaveCount(0);
@@ -3064,9 +3067,8 @@ test("a team's Config has no Edit document and links to the team's Edit; the age
   await expect(page.getByRole("link", { name: "Edit document" })).toBeVisible();
 });
 
-for (const kind of ["blueprints", "configs"]) {
+for (const [kind, noun] of [["blueprints", "blueprint"], ["configs", "config"], ["volumes", "volume"], ["secrets", "secret"]]) {
   test(`${kind} are deleted from their page with the row's confirmation, and a refusal stays on the page`, async ({ page }) => {
-    const noun = kind === "configs" ? "config" : "blueprint";
     let refuse = true;
     let deleted = false;
     let posts = 0;
@@ -3085,10 +3087,11 @@ for (const kind of ["blueprints", "configs"]) {
     const confirm = async () => {
       await page.getByRole("button", { name: "Delete", exact: true }).click();
       await expect(dialog.locator(".cell-action-target code")).toHaveText("prod / shared-name");
-      await expect(dialog.getByRole("region", { name: "Known related resources" })).toBeVisible();
+      await expect(dialog.getByRole("region", { name: "Known related resources" })).toHaveCount(kind === "secrets" ? 0 : 1);
       await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
       await dialog.getByRole("checkbox").check();
     };
+    await expect(headerActions(page).last()).toHaveText("Delete");
     await confirm();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(posts).toBe(0);
@@ -3159,6 +3162,108 @@ test("New blueprint fills in the document's metadata, keeps the text on a refusa
   await expect(page).toHaveURL(/#\/blueprints\/prod\/shared\/mine$/);
   await expect(page.locator(".page-heading h1")).toHaveText("mine");
   expect(posts[1]).toBe(posts[0].replace('"web"', "mine"));
+});
+
+test("New volume creates a Volume in the chosen scope and opens its page, and a stored name links to its Volume", async ({ page }) => {
+  const posts = [];
+  await mockCatalog(page);
+  await page.route(url => url.pathname.startsWith("/api/catalog/volumes/"), route => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fallback();
+    const url = new URL(request.url());
+    posts.push({ path: url.pathname + url.search, type: request.headers()["content-type"], body: request.postDataJSON() });
+    return route.fulfill(url.pathname.endsWith("/taken")
+      ? { status: 409, json: { error: { code: "already_exists", message: "volume already exists: prod / shared / taken" } } }
+      : { json: { name: "data", scope: ["prod", "shared", "", ""], reclaimPolicy: "Retain", action: "created" } });
+  });
+  await page.goto(`${server.url}#/volumes`);
+  await page.locator(".page-heading").getByRole("link", { name: "New volume" }).click();
+  await expect(page).toHaveURL(/#\/new-volume$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("New volume");
+  await expect(nav(page).getByRole("link", { name: "Volumes", exact: true })).toHaveAttribute("aria-current", "page");
+  const form = page.getByRole("form", { name: "New volume" });
+  const create = form.getByRole("button", { name: "Create volume" });
+  const policy = form.getByRole("combobox", { name: /^Reclaim policy/ });
+  await expect(policy).toHaveValue("Delete");
+  await expect(policy.getByRole("option")).toHaveText(["Delete", "Retain"]);
+  await expect(form).not.toContainText(/connector|method/i);
+
+  // Nothing is sent without a name and a scope.
+  await create.click();
+  await expect(form.getByRole("alert")).toContainText("Choose where the Volume is stored. Enter a name.");
+  expect(posts).toEqual([]);
+
+  await form.getByLabel("Volume scope realm").selectOption("prod");
+  await form.getByLabel("Volume scope space").selectOption("shared");
+  await form.getByRole("textbox", { name: /^Name/ }).fill("taken");
+  await policy.selectOption("Retain");
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await create.click();
+  const alert = form.getByRole("alert");
+  await expect(alert).toContainText("Volume already exists");
+  await expect(alert).toContainText("already stored in prod / shared. Nothing was written.");
+  await expect(alert.getByRole("link", { name: "Open it" })).toHaveAttribute("href", "#/volumes/prod/shared/taken");
+  await expect(policy).toHaveValue("Retain");
+
+  await form.getByRole("textbox", { name: /^Name/ }).fill("data");
+  await expect(alert).toHaveCount(0);
+  await create.click();
+  await expect(page).toHaveURL(/#\/volumes\/prod\/shared\/data$/);
+  await expect(page.locator(".page-heading h1")).toHaveText("data");
+  await expect(toasts(page).filter({ hasText: "Volume created." })).toBeVisible();
+  expect(posts).toEqual(["taken", "data"].map(name => ({ path: `/api/catalog/volumes/${name}?realm=prod&space=shared`, type: "application/json", body: { reclaimPolicy: "Retain" } })));
+});
+
+test("a Volume is edited with Edit document, and a refusal is shown verbatim and keeps the text", async ({ page }) => {
+  const refusal = 'failed to write volume: chmod volume dir: "read-only file system"';
+  const state = await mockDocuments(page, "volumes", (post, current) => {
+    if (current.posts.length === 1) return { status: 422, json: { error: { code: "document_refused", message: refusal } } };
+    current.stored = post.body.document;
+    return { json: { name: "shared-name", scope: ["prod", "", "", ""], action: "updated" } };
+  });
+  await page.goto(`${server.url}#/volumes/prod/shared-name`);
+  await expect(page.getByText("No edits — delete from list")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Mounted by" })).toBeVisible();
+  await expect(headerActions(page).first()).toHaveText("Edit document");
+  await expect(headerActions(page).last()).toHaveText("Delete");
+  await headerActions(page).first().click();
+  await expect(page).toHaveURL(/#\/volumes\/prod\/shared-name\?edit=1$/);
+  await expect(page.getByRole("region", { name: "Mounted by" })).toHaveCount(0);
+  const panel = page.getByRole("region", { name: "Edit document" });
+  await expect(panel).toContainText("The data in it is kept");
+  await expect(panel).not.toContainText("Cells already created from it");
+  const editor = page.getByRole("textbox", { name: "Volume document (YAML)" });
+  const edited = state.stored.replace("reclaimPolicy: Delete", "reclaimPolicy: Retain");
+  await editor.fill(edited);
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await expect(page.getByRole("group", { name: "Document changes" }).locator(".drift-added")).toContainText("reclaimPolicy: Retain");
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await apply.click();
+  const alert = content(page).getByRole("alert");
+  await expect(alert.locator("strong")).toHaveText("kukeond refused the document");
+  await expect(alert.locator("p")).toHaveText(refusal);
+  await expect(editor).toHaveValue(edited);
+  await apply.click();
+  await expect(page).toHaveURL(/#\/volumes\/prod\/shared-name$/);
+  await expect(toasts(page).filter({ hasText: "Volume updated." })).toBeVisible();
+  expect(state.posts).toEqual([edited, edited].map(document => ({ query: "?realm=prod", type: "application/json", body: { document } })));
+});
+
+test("a Secret's page has Replace value first and Delete last, and says why its document cannot be edited", async ({ page }) => {
+  const requests = [];
+  await mockCatalog(page, url => { requests.push(url.pathname); return undefined; });
+  await page.goto(`${server.url}#/secrets/prod/shared-name`);
+  await expect(headerActions(page).first()).toHaveText("Replace value");
+  await expect(headerActions(page).last()).toHaveText("Delete");
+  await expect(content(page).getByText("The document cannot be edited, because a Secret's value is never returned to the browser.")).toBeVisible();
+  await headerActions(page).first().click();
+  await expect(page).toHaveURL(/#\/secrets\/prod\/shared-name\?edit=1$/);
+  await expect(page.getByRole("form", { name: "Replace value of secret shared-name" })).toBeVisible();
+  await expect(headerActions(page).filter({ hasText: "Replace value" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Edit document/ })).toHaveCount(0);
+  await expect(page.locator(".document-editor")).toHaveCount(0);
+  expect(requests.filter(path => /\/(document|apply)$/.test(path))).toEqual([]);
 });
 
 test("lifecycle toasts update in place, auto-dismiss after a hover pause, and errors persist until dismissed", async ({ page }) => {
@@ -7250,17 +7355,17 @@ async function mockSecretWrites(page, writes, handler) {
     await route.fulfill({ json: { name, scope, type: body.type, action: body.replace ? "updated" : "created" } });
   });
 }
-test("New Secret creates an untagged Secret of each type in a chosen scope, refuses an existing name and keeps material write-only", async ({ page }) => {
+test("New secret creates an untagged Secret of each type in a chosen scope, refuses an existing name and keeps material write-only", async ({ page }) => {
   await mockCatalog(page);
   const writes = [];
   const value = "n3w-s3cret-value";
   await mockSecretWrites(page, writes, name => name === "taken" ? { status: 409, json: { error: { code: "already_exists", message: "secret already exists: dev / taken" } } } : undefined);
   await page.goto(`${server.url}#/secrets`);
-  await page.getByRole("link", { name: "New Secret" }).click();
+  await page.locator(".page-heading").getByRole("link", { name: "New secret" }).click();
   await expect(page).toHaveURL(/#\/new-secret$/);
-  await expect(page.locator(".page-heading h1")).toHaveText("New Secret");
+  await expect(page.locator(".page-heading h1")).toHaveText("New secret");
   await expect(nav(page).getByRole("link", { name: "Secrets" })).toHaveAttribute("aria-current", "page");
-  const form = page.getByRole("form", { name: "New Secret" });
+  const form = page.getByRole("form", { name: "New secret" });
   await expect(form.getByLabel("Type")).toHaveValue("opaque");
   await expect(form.getByRole("option")).toHaveText(["opaque", "basic-auth", "ssh-key"]);
   await form.getByLabel("Name").fill("token");
@@ -7340,7 +7445,7 @@ test("an untagged Secret, cell-scoped too, has Replace value; a connector's Secr
   expect(writes).toEqual([{ path: "/api/catalog/secrets/shared-name?realm=prod&space=shared&stack=services&cell=api", body: { type: "opaque", replace: true, value } }]);
   expect(await page.content()).not.toContain(value);
   // Cancel leaves the page unchanged.
-  await page.getByRole("region", { name: "Secret value" }).getByRole("link", { name: "Replace value" }).click();
+  await headerActions(page).filter({ hasText: "Replace value" }).click();
   await page.getByRole("form", { name: "Replace value of secret shared-name" }).getByRole("button", { name: "Cancel" }).click();
   await expect(page).toHaveURL(/shared-name$/);
   expect(writes).toHaveLength(1);
@@ -7351,7 +7456,7 @@ test("an untagged Secret, cell-scoped too, has Replace value; a connector's Secr
   await expect(overview.getByRole("link", { name: "example-token" })).toHaveAttribute("href", "#/daemon/connectors/example-token");
   const valuePanel = page.getByRole("region", { name: "Secret value" });
   await expect(valuePanel).toContainText("identity of connector example-token");
-  await expect(valuePanel.getByRole("link", { name: "Replace value" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Replace value" })).toHaveCount(0);
   await expect(page.getByRole("form")).toHaveCount(0);
 });
 
@@ -8439,7 +8544,7 @@ test("the Manage navigation marks the current kind on list, detail and form page
   await mock(page);
   await mockCatalog(page);
   await mockDaemon(page);
-  const current = { "#/resources": "Overview", "#/realms": "Realms", "#/resource/dev": "Realms", "#/resource/dev/shared": "Spaces", "#/resource/dev/shared/services": "Stacks", "#/cells": "Cells", "#/configs": "Configs", "#/new-config": "Configs", "#/new-secret": "Secrets", "#/teams": "Teams", "#/new-team": "Teams", "#/teams/web/edit": "Teams", "#/sources": "Sources", "#/images": "Images", "#/daemon": "Daemon", "#/daemon/logs": "Daemon", "#/health": "Daemon", "#/daemon/health": "Daemon" };
+  const current = { "#/resources": "Overview", "#/realms": "Realms", "#/resource/dev": "Realms", "#/resource/dev/shared": "Spaces", "#/resource/dev/shared/services": "Stacks", "#/cells": "Cells", "#/configs": "Configs", "#/new-config": "Configs", "#/new-volume": "Volumes", "#/new-secret": "Secrets", "#/teams": "Teams", "#/new-team": "Teams", "#/teams/web/edit": "Teams", "#/sources": "Sources", "#/images": "Images", "#/daemon": "Daemon", "#/daemon/logs": "Daemon", "#/health": "Daemon", "#/daemon/health": "Daemon" };
   for (const [hash, name] of Object.entries(current)) {
     await page.goto(`${server.url}${hash}`);
     await expect(nav(page).locator('[aria-current="page"]'), hash).toHaveText([name]);

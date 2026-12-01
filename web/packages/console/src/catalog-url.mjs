@@ -24,9 +24,10 @@ export function catalogApplyAPI(kind, scope) {
   return `${path}/apply?${query}`;
 }
 
-// The create route takes a document, which names itself and its scope.
-export function catalogCreateAPI(kind) {
-  return `/catalog/${kind}`;
+// The create route of a kind created from a document takes no scope: the document names itself and its scope.
+// Given a scope path, it is the create route of a kind created from a form, which takes both like a detail read.
+export function catalogCreateAPI(kind, scope) {
+  return scope ? catalogAPI(kind, scope) : `/catalog/${kind}`;
 }
 
 export function referenceScope(reference) {

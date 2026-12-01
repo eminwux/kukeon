@@ -600,18 +600,18 @@ export function clearMaterial(form) {
   return { ...form, value: "", password: "", privateKey: "", passphrase: "", publicKey: "", certificate: "", knownHosts: "" };
 }
 
-// Untagged Secrets (#1630): New Secret and Replace value write any of the
+// Untagged Secrets (#1630): New secret and Replace value write any of the
 // three Secret types without a connector. The material is the identity form's.
 export const secretTypes = [secretOpaque, secretBasicAuth, secretSSHKey];
 // secretTypeOf is a stored Secret's type: an opaque Secret reads back empty.
 export function secretTypeOf(doc) { return text(doc?.spec?.type) || secretOpaque; }
-// emptySecretForm is a blank New Secret form, or the Replace form of a stored
+// emptySecretForm is a blank New secret form, or the Replace form of a stored
 // Secret: its name and type, material blank.
 export function emptySecretForm(existing) {
   const type = existing ? secretTypeOf(existing) : secretOpaque;
   return { ...emptyIdentityForm({ secretTypes: [type] }), name: text(existing?.metadata?.name) };
 }
-// secretErrors names what keeps a New Secret or Replace form from being sent.
+// secretErrors names what keeps a New secret or Replace form from being sent.
 export function secretErrors(form, replace = false) {
   const errors = [];
   if (!replace && !trimmed(form?.name)) errors.push("Name is required.");

@@ -12,7 +12,7 @@ import { navigate, routeHref } from "./router";
 type SecretDoc = { metadata: { name: string; realm?: string; space?: string; stack?: string; cell?: string }; spec?: { type?: string } };
 type SecretResult = { name: string; scope: string[]; type: string; action: string };
 
-// SecretForm creates an untagged Secret (New Secret) or, given a stored one,
+// SecretForm creates an untagged Secret (New secret) or, given a stored one,
 // replaces its material (Replace value): same name, scope and type. Material is
 // write-only, exactly as in the identity form: held only while typed, sent in
 // the POST body, cleared before the request leaves and never rendered back.
@@ -55,7 +55,7 @@ export function SecretForm({ scope, existing, onSaved, onCancel }: {
     } finally { setPending(false); }
   }
 
-  return <form className="creation-form identity-form secret-form" aria-label={replace ? `Replace value of secret ${name}` : "New Secret"} method="post" autoComplete="off" onSubmit={submit}>
+  return <form className="creation-form identity-form secret-form" aria-label={replace ? `Replace value of secret ${name}` : "New secret"} method="post" autoComplete="off" onSubmit={submit}>
     <h3>{replace ? `Replace value of ${name}` : "Secret"}</h3>
     <p className="description">{replace
       ? <>Replaces the value stored under <code>{name}</code> in {target}. The name, scope and type stay; only the material changes.</>
@@ -84,7 +84,7 @@ export function NewSecretPage({ inventory, onChanged }: { inventory: InventoryRe
   const [scope, setScope] = useState<Scope>({ realm: "" });
   return <>
     <div className="detail-actions"><a href={routeHref("/secrets")}>← Back to secrets</a></div>
-    <section className="panel new-secret-panel" aria-label="New Secret"><div className="panel-body">
+    <section className="panel new-secret-panel" aria-label="New secret"><div className="panel-body">
       <ScopeGroup title="Stored in" description="The Realm, Space or Stack the Secret belongs to. Cells reference it there through secretRef.">
         <ScopePicker label="Secret scope" inventory={inventory} levels={scopeLevels} value={scope} onChange={setScope} />
       </ScopeGroup>

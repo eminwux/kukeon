@@ -376,7 +376,8 @@ func apiErrorStatus(err error) (int, string) {
 		status, code = http.StatusConflict, "team_owned"
 	case errors.Is(err, errdefs.ErrCellAlreadyExists),
 		errors.Is(err, errdefs.ErrBlueprintAlreadyExists),
-		errors.Is(err, errdefs.ErrSecretAlreadyExists):
+		errors.Is(err, errdefs.ErrSecretAlreadyExists),
+		errors.Is(err, errdefs.ErrVolumeAlreadyExists):
 		status, code = http.StatusConflict, "already_exists"
 	case errors.Is(err, errdefs.ErrSecretInUse),
 		errors.Is(err, errdefs.ErrVolumeInUse):
