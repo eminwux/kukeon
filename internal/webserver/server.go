@@ -370,7 +370,12 @@ func apiErrorStatus(err error) (int, string) {
 		errors.Is(err, errdefs.ErrNoSupervisor),
 		errors.Is(err, errdefs.ErrSupervisorLogUnreadable):
 		status, code = http.StatusNotFound, "log_unavailable"
+	case errors.Is(err, errDocumentRefused):
+		status, code = http.StatusUnprocessableEntity, "document_refused"
+	case errors.Is(err, errdefs.ErrConfigTeamOwned):
+		status, code = http.StatusConflict, "team_owned"
 	case errors.Is(err, errdefs.ErrCellAlreadyExists),
+		errors.Is(err, errdefs.ErrBlueprintAlreadyExists),
 		errors.Is(err, errdefs.ErrSecretAlreadyExists):
 		status, code = http.StatusConflict, "already_exists"
 	case errors.Is(err, errdefs.ErrSecretInUse),

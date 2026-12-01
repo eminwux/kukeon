@@ -288,8 +288,8 @@ and report `unsupported`: they are never marked until they are restarted.
 On a Manage page the sidebar is one flat list, the **Manage navigation**:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
 Identities, Teams, Sources, Images and Daemon. The current page's link is marked: the
-kind's link on its list and detail pages, Configs on New Config, Secrets on New
-Secret, Identities on its identity forms, Teams on New team and on a team's Edit
+kind's link on its list and detail pages, Blueprints on New blueprint, Configs
+on New Config, Secrets on New Secret, Identities on its identity forms, Teams on New team and on a team's Edit
 team and Export screens, Daemon on its Status, Health, Logs and Connectors tabs. No page has a horizontal
 navigation row. The breadcrumb root is **Overview** on Manage pages and
 **Workbench** on Workbench pages.
@@ -821,9 +821,10 @@ scheduler first visits the Config, the status rows read "—". A Config without 
 schedule shows **Schedule: None** in its overview. The **Configs** table has
 **Schedule** and **Next fire** columns with the content of `kuke get config`'s
 `SCHEDULE` and `NEXT` columns (the next fire in UTC, or `suspended`). The Health
-page renders its sweep schedules through the same component. No control edits a
-schedule: it is edited in the Config document (for a team's task Config, on the
-team's **Edit team** screen on the [Teams](#teams) page).
+page renders its sweep schedules through the same component. A schedule has no
+form: it is part of the Config document, changed with **Edit document** (for a
+team's task Config, on the team's **Edit team** screen on the [Teams](#teams)
+page).
 
 Config overviews link to their referenced Blueprint and list Cells whose stored
 provenance points to that exact scoped Config. Blueprint overviews list
@@ -840,10 +841,42 @@ Refresh updates the current list/document and reference checks. Empty results,
 loading, retrieval failures, missing targets, and retained stale data are shown
 separately. No catalog data is read directly from daemon storage.
 
-Blueprints, Configs and Volumes cannot be edited in the browser. Secrets can be
-created and replaced (below). Every Blueprint, Config, Volume, and Secret row has
-a **Delete** row action matching `kuke delete
-blueprint|config|volume|secret`. The confirmation names the kind and full scope
+The Blueprints and Configs lists show their total and one button in the page
+heading: **New blueprint** (`#/new-blueprint`) and **New config**
+(`#/new-config`, see [Create a Config from a
+Blueprint](#create-a-config-from-a-blueprint)). Row actions come in one order:
+view the document, create from the resource, edit, delete.
+
+A Blueprint or a Config is edited with **Edit document**, on its page
+(`?edit=1`) or from its row. The editor holds the stored document as YAML,
+without its status. **Review changes** shows a line diff against the stored
+document, and **Apply** is offered only under the diff of the text as it is: any
+further edit needs a new review. Apply stores the document the way `kuke apply`
+does and returns to the page, which shows the stored result. The name and scope
+cannot be changed. A refusal is shown as kukeond wrote it and the edited text is
+kept. The browser does not parse the YAML, and fields kukeond does not know are
+dropped, as with `kuke apply`. Cells already created from the Blueprint or
+Config do not change; a cell's drift view shows the difference. Edits made
+elsewhere since the editor opened are overwritten by Apply; **Refresh** reads
+the stored document again, keeps the edited text and updates the diff.
+
+A Config with the `kukeon.io/team` label has no Edit document, because the
+team's next apply would replace the edit: its page names the team and links to
+the team's **Edit team** screen. A Config's display name and connector controls
+are unchanged.
+
+**New blueprint** asks for a name and where the Blueprint is stored, and fills
+them into the metadata of a minimal document below. Changing either field
+replaces only that metadata. Once the metadata is edited by hand, the document
+decides the name and scope, and the page says so. A name already stored in that
+scope is refused and the text is kept. After **Create blueprint** the new
+Blueprint's page opens.
+
+Volumes cannot be edited in the browser. Secrets can be created and replaced
+(below). Every Blueprint, Config, Volume, and Secret row has a **Delete** row
+action matching `kuke delete blueprint|config|volume|secret`; Blueprint and
+Config pages have **Delete** too, with the same confirmation, and return to the
+list afterwards. The confirmation names the kind and full scope
 and needs an acknowledgement before anything is sent. For Configs it lists the
 Cells created from the Config; for Blueprints it lists the Configs that reference
 it and their Cells; for Volumes it lists the cells mounting it and says that
@@ -1919,6 +1952,12 @@ connecting / disconnected / interrupted` text on sidebar cells.
 - `GET /api/catalog/{kind}/{name}` reads a complete daemon-exposed document.
 - `POST /api/catalog/{kind}/{name}/delete` deletes one resource through the
   daemon's `DeleteBlueprint`, `DeleteConfig`, `DeleteVolume`, or `DeleteSecret`.
+- `GET /api/catalog/{blueprints|configs}/{name}/document` reads the stored
+  document as YAML, without its status: `{ "document" }`.
+- `POST /api/catalog/{blueprints|configs}/{name}/apply` replaces the stored
+  document with `{ "document" }` through the daemon's `ApplyDocuments`.
+- `POST /api/catalog/blueprints` creates a Blueprint from `{ "document" }`, also
+  through `ApplyDocuments`.
 - `POST /api/catalog/secrets/{name}` creates an untagged Secret, or replaces
   the material of a stored one, through the daemon's `CreateSecret`.
 
@@ -1928,6 +1967,20 @@ scope coordinates. Deeper coordinates require every shallower coordinate;
 non-secret cell scope and scope gaps return `invalid_request` (400). Names and
 query values must be URL-encoded. Missing resources return `not_found` (404).
 Secret responses never include `spec.data`.
+
+The document and apply routes take the same scope query as a detail read. The
+create route takes none: the document names its scope. Both writes require
+`Content-Type: application/json`, a body of at most 1 MiB with exactly one valid
+document of the route's kind, and the same Host/Origin and session checks as
+every other request; otherwise nothing is written and the answer is
+`invalid_request` (400), or the check's own error. Apply also refuses a document
+whose name, realm, space or stack is not the route's (400), a resource that is
+not stored (`not_found`, 404) and a stored Config with the `kukeon.io/team`
+label (`team_owned`, 409). Create refuses a name already stored in that scope
+(`already_exists`, 409). These checks are made before the write, not atomically
+with it. A document kukeond could not apply returns `document_refused` (422)
+with kukeond's message unchanged. Success returns `name`, `scope` and kukeond's
+`action`, with its `changes` and `warnings` when there are any.
 
 Delete takes the same scope query as a detail read. It requires
 `Content-Type: application/json` with an empty body or `{}`, and the same
@@ -2391,8 +2444,8 @@ when one was created, `cell` to the error body.
 
 ### Create a Config from a Blueprint
 
-Choose **New Config** on the Blueprints or Configs list, or **Create Config from
-this Blueprint** on a Blueprint, to open a form generated entirely from the
+Choose **New config** on the Configs list, **New config from this blueprint** on
+a Blueprint's row, or **Create Config from this Blueprint** on its page, to open a form generated entirely from the
 Blueprint document — the web server has no knowledge of any particular
 blueprint. A Blueprint is the form and the CellConfig is the answers (see
 [Blueprint contract](site/concepts/blueprint-contract.md)):

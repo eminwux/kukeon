@@ -12,7 +12,7 @@ export function ManageNav({ route }: { route: Route }) {
   const links = [
     { title: "Overview", href: overviewLink(), active: route.view === "dashboard" },
     scoped(0), scoped(1), scoped(2), scoped(3),
-    ...Object.entries(catalogTitles).map(([kind, title]) => ({ title, href: routeHref(`/${kind}`), active: route.view === kind || (kind === "configs" && route.view === "new-config") || (kind === "secrets" && route.view === "new-secret") })),
+    ...Object.entries(catalogTitles).map(([kind, title]) => ({ title, href: routeHref(`/${kind}`), active: route.view === kind || (kind === "blueprints" && route.view === "new-blueprint") || (kind === "configs" && route.view === "new-config") || (kind === "secrets" && route.view === "new-secret") })),
     { title: "Identities", href: identitiesLink(), active: route.view === "identities" },
     { title: "Teams", href: teamsLink(), active: route.view === "teams" || route.view === "new-team" },
     { title: "Sources", href: sourcesLink(), active: route.view === "sources" },

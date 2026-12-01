@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogAPI, catalogDeleteAPI, referenceScope } from "./catalog-url.mjs";
+import { catalogAPI, catalogApplyAPI, catalogCreateAPI, catalogDeleteAPI, catalogDocumentAPI, referenceScope } from "./catalog-url.mjs";
 
 function parse(url) {
   const parsed = new URL(url, "http://kukeon.invalid");
@@ -36,4 +36,16 @@ test("names are path-encoded", () => {
 test("delete URLs append /delete to the path and keep the scope query", () => {
   assert.deepEqual(parse(catalogDeleteAPI("secrets", ["default", "team", "agents", "cell", "token"])), { path: "/catalog/secrets/token/delete", params: { realm: "default", space: "team", stack: "agents", cell: "cell" } });
   assert.equal(catalogDeleteAPI("configs", ["default", "a b"]), "/catalog/configs/a%20b/delete?realm=default");
+});
+
+test("document and apply URLs append their action to the path and keep the scope query", () => {
+  const scope = ["default", "team", "agents", "claude"];
+  const params = { realm: "default", space: "team", stack: "agents" };
+  assert.deepEqual(parse(catalogDocumentAPI("blueprints", scope)), { path: "/catalog/blueprints/claude/document", params });
+  assert.deepEqual(parse(catalogApplyAPI("configs", scope)), { path: "/catalog/configs/claude/apply", params });
+  assert.equal(catalogApplyAPI("configs", ["default", "a b"]), "/catalog/configs/a%20b/apply?realm=default");
+});
+
+test("the create URL has no name and no scope", () => {
+  assert.equal(catalogCreateAPI("blueprints"), "/catalog/blueprints");
 });

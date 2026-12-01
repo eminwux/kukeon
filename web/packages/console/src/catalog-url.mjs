@@ -14,6 +14,21 @@ export function catalogDeleteAPI(kind, scope) {
   return `${path}/delete?${query}`;
 }
 
+// The document route reads the stored document as YAML, and the apply route replaces it with an edited one.
+export function catalogDocumentAPI(kind, scope) {
+  const [path, query] = catalogAPI(kind, scope).split("?");
+  return `${path}/document?${query}`;
+}
+export function catalogApplyAPI(kind, scope) {
+  const [path, query] = catalogAPI(kind, scope).split("?");
+  return `${path}/apply?${query}`;
+}
+
+// The create route takes a document, which names itself and its scope.
+export function catalogCreateAPI(kind) {
+  return `/catalog/${kind}`;
+}
+
 export function referenceScope(reference) {
   return [...coordinates.map(key => reference?.[key]), reference?.name].filter(value => typeof value === "string" && !!value);
 }

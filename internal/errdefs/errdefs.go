@@ -665,6 +665,9 @@ var (
 	ErrBlueprintCellRequired  = errors.New("blueprint spec.cell.containers is required and cannot be empty")
 	ErrWriteBlueprint         = errors.New("failed to write blueprint document")
 	ErrBlueprintNotFound      = errors.New("blueprint not found")
+	// ErrBlueprintAlreadyExists is a create that would overwrite a stored
+	// Blueprint: the web UI's New blueprint never replaces one (issue #1855).
+	ErrBlueprintAlreadyExists = errors.New("blueprint already exists")
 	ErrGetBlueprint           = errors.New("failed to get blueprint")
 	ErrListBlueprints         = errors.New("failed to list blueprints")
 	ErrDeleteBlueprint        = errors.New("failed to delete blueprint document")
@@ -856,6 +859,10 @@ var (
 	// of the same name already lives in the target scope — the caller
 	// (`kuke create config`) surfaces it as a hard collision.
 	ErrConfigExists = errors.New("config already exists")
+	// ErrConfigTeamOwned refuses editing the document of a Config that carries
+	// the kukeon.io/team label: the team's next apply would replace the edit
+	// (issue #1855).
+	ErrConfigTeamOwned = errors.New("config is owned by a team")
 
 	// Team / TeamDefaults kind errors (issue #1618). Both are realm-scoped
 	// documents kukeond validates and stores; kuke composes them.
