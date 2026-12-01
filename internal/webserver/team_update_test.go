@@ -94,6 +94,28 @@ func TestTeamUpdatePreviewThenApply(t *testing.T) {
 	}
 }
 
+// TestTeamUpdatePreviewListsAreNeverNull checks the JSON itself, since a
+// decoded null and [] look alike in Go: the page reads the length of every
+// list, and a null one blanks it.
+func TestTeamUpdatePreviewListsAreNeverNull(t *testing.T) {
+	c, h := teamFixture(t)
+	c.putProj(t)
+	for _, body := range []string{"{}", `{"repositoryFile": true}`} {
+		w := connectorRequest(t, h, http.MethodPost, updatePreviewPath, body)
+		if w.Code != http.StatusOK {
+			t.Fatalf("preview %s: %d %s", body, w.Code, w.Body)
+		}
+		got := decodeBody[map[string]any](t, w)
+		for _, field := range []string{
+			"sources", "documents", "sharedBlueprints", "missingSecrets", "createSecrets", "notes",
+		} {
+			if _, ok := got[field].([]any); !ok {
+				t.Errorf("preview %s: %s = %v, want a list", body, field, got[field])
+			}
+		}
+	}
+}
+
 func TestTeamUpdateRefusals(t *testing.T) {
 	c, h := teamFixture(t)
 	c.putTeam(t, config.Majordomo())
