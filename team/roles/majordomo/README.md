@@ -40,7 +40,11 @@ see
 for the rest.
 
 [`AGENTS.md`](AGENTS.md) is the canonical role policy. [`CLAUDE.md`](CLAUDE.md) is
-a relative symlink adapter for harnesses expecting that filename. The role data is
+a relative symlink to it, which Claude loads through `--add-dir`; Codex gets
+`AGENTS.md` as `developer_instructions` at launch. The role declares
+`spec.hostIdentity: true`: its skills carry the reserved `kuke-majordomo-`
+prefix and nothing it installs is written over the user's instruction files, so
+it may run on a login folder it shares with other roles. The role data is
 self-contained: skill paths in [`role.yaml`](role.yaml) are **source-checkout
 relative**, matching agents conventions; Claude's `settings` is **role-relative**.
 No common or specialized agents roles, hooks, status lines, GitHub CLI, or GitHub
@@ -118,14 +122,23 @@ make -C /path/to/kukeon opencode-openrouter ROLE=team/roles/majordomo
 The [role-local Makefile](Makefile) forwards the same targets to the shared
 installer; for example, `make -C /path/to/kukeon/roles/majordomo codex`.
 The shared installer supports additional roles via
-`ROLE=team/roles/<name>`, preserves user assets, and links native user instruction and
-skill paths. Retain the source checkout at its absolute path while the cell runs.
+`ROLE=team/roles/<name>`. It copies the five `kuke-majordomo-*` skills into the
+harness's skills folder and leaves entries without the `kuke-` prefix alone.
+With `CLEAN_SKILLS=true` (the default) it first deletes every `kuke-*` entry
+there; set `CLEAN_SKILLS=false` to keep other roles' skills in a shared folder
+(see the [materialization contract](../README.md#materialization-contract)). For
+Claude and Codex it writes no instruction file: the launch passes them. OpenCode
+still gets `AGENTS.md` linked from the source checkout, so retain the checkout
+at its absolute path while an OpenCode cell runs.
 
 After installation, a manually provisioned dedicated cell can launch with:
 
 ```sh
-claude --settings /path/to/kukeon/team/roles/majordomo/config/claude.settings.json
-codex --sandbox danger-full-access --ask-for-approval on-request
+role=/path/to/kukeon/team/roles/majordomo
+CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir "$role" \
+  --settings "$role/config/claude.settings.json"
+codex -c "developer_instructions=$(jq -Rs . "$role/AGENTS.md")" \
+  --sandbox danger-full-access --ask-for-approval on-request
 # Set OPENROUTER_MODEL to the selected provider/model; authentication is supplied separately.
 opencode
 ```

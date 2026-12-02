@@ -85,8 +85,9 @@ Inside that shell, perform your chosen supported `codex login` flow and check
 or session transcripts in test evidence. Exit and delete only the setup cell
 with `kuke --host unix:///path/to/kukeond.sock delete cell majordomo-auth-setup
 --realm default --space default --stack default`, retaining the volume. The
-check expects no existing role instruction files or conflicting
-`AGENTS.override.md` in that dedicated state.
+check expects that dedicated state to hold no `AGENTS.md` or
+`AGENTS.override.md` of its own, so the only instructions Codex loads are the
+role's, passed at launch.
 
 This login is an explicit operator setup action. See the official
 [Codex authentication guide](https://learn.chatgpt.com/docs/auth) for the chosen
@@ -131,9 +132,11 @@ The driver:
    assumption, or automatic startup in `init`.
 4. Requires a live root task and Ready `work` container, checks the work image's
    digest reference, and reads `kuke log` privately. A tool-executed Python probe
-   verifies the installed policy/skill links, source revision, image-owned hook
-   and requirements hashes, current working directory, and Codex home. It checks
-   the current thread's recorded injected instructions/skill catalog, successful
+   verifies that the skill was copied (not linked) and that no role policy link
+   was written into Codex home, the source revision, image-owned hook and
+   requirements hashes, current working directory, and Codex home. It checks
+   that the role instructions arrived as a developer message (Codex
+   `developer_instructions`), the current thread's recorded skill catalog, successful
    reads of the skill and its reference, and effective sandbox/approval context.
    It does not read authentication files. It fails closed if this Codex version
    does not expose the necessary session evidence.

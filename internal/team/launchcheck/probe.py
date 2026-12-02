@@ -63,6 +63,11 @@ def collect():
     messages = [r['payload'] for r in records if r.get('type') == 'response_item' and r['payload'].get('role') in ('user', 'developer')]
     # Restrict to injected instruction/catalog messages, excluding the check prompt.
     injected = [s for m in messages for s in text_parts(m.get('content', [])) if s.startswith(('# AGENTS.md instructions', '<skills_instructions>', '## Skills'))]
+    # Role instructions arrive as developer_instructions at launch (#1876), so
+    # only developer messages count; the check prompt is a user message.
+    developer = [s for m in messages if m.get('role') == 'developer' for s in text_parts(m.get('content', []))]
+    policy = codex / 'AGENTS.md'
+    source_skill = role / 'skills/kuke-majordomo-create-cell-config'
     tool_output = [s for r in records if r.get('type') == 'response_item' and r['payload'].get('type') in ('function_call_output', 'custom_tool_call_output') for s in text_parts(r['payload'].get('output'))]
     contexts = [r['payload'] for r in records if r.get('type') == 'turn_context']
     config_loaded = any(c.get('approval_policy') == 'never' and c.get('sandbox_policy', {}).get('type') == 'danger-full-access' for c in contexts)
@@ -70,9 +75,11 @@ def collect():
         'thread_id': session_id,
         'source_revision': subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip(),
         'codex_version': subprocess.check_output(['codex', '--version'], text=True).strip(),
-        'policy_link': (codex / 'AGENTS.md').is_symlink() and (codex / 'AGENTS.md').resolve() == role / 'AGENTS.md',
-        'skill_link': skill.is_symlink() and skill.resolve() == role / 'skills/kuke-majordomo-create-cell-config',
-        'instructions_loaded': any(policy_text in s for s in injected),
+        # The installer no longer links the role file into $CODEX_HOME.
+        'policy_not_installed': not (policy.is_symlink() and policy.resolve() == role / 'AGENTS.md'),
+        # Skills are copied, not linked into the checkout.
+        'skill_copied': skill.is_dir() and not skill.is_symlink() and skill_text == (source_skill / 'SKILL.md').read_text().strip(),
+        'instructions_loaded': any(policy_text in s for s in developer),
         'skill_discovered': discovered_skill(injected, skill / 'SKILL.md'),
         'skill_read': any(skill_text in s for s in tool_output),
         'reference_read': any(reference_text in s for s in tool_output),

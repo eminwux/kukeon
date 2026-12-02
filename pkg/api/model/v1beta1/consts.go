@@ -167,6 +167,11 @@ const (
 	// both carry it, so a role's configs are selected by label, not by parsing
 	// the config name.
 	LabelRole = "kukeon.io/role"
+	// LabelHostIdentity marks a `kuke team` CellConfig whose role declares
+	// spec.hostIdentity (issue #1876): the role may run on a host login
+	// folder. Task configs and agents made from a template keep it. Value
+	// "true"; absent otherwise.
+	LabelHostIdentity = "kukeon.io/host-identity"
 	// LabelHarness names the team harness a `kuke team` CellConfig runs on
 	// (issue #1668): the harness's name in the team declaration. Pair and
 	// task configs both carry it beside LabelRole, so a task's per-harness

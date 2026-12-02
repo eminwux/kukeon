@@ -39,24 +39,30 @@ type Role struct {
 // RoleSpec carries the role declaration.
 type RoleSpec struct {
 	// Skills lists skill directories (relative paths) the role loads.
-	Skills []string `json:"skills,omitempty"     yaml:"skills,omitempty"`
+	Skills []string `json:"skills,omitempty"       yaml:"skills,omitempty"`
 	// Harnesses maps a harness name to its per-role configuration. Keys must be
 	// known harnesses.
-	Harnesses map[string]RoleHarness `json:"harnesses,omitempty"  yaml:"harnesses,omitempty"`
+	Harnesses map[string]RoleHarness `json:"harnesses,omitempty"    yaml:"harnesses,omitempty"`
 	// Connectors lists the connector components the role's cells enable, by
 	// name (e.g. `github`: the GitHub API token as GH_TOKEN plus the `gh`
 	// capability). A connector never supplies a git credential.
-	Connectors []string `json:"connectors,omitempty" yaml:"connectors,omitempty"`
+	Connectors []string `json:"connectors,omitempty"   yaml:"connectors,omitempty"`
 	// Forges lists the forge components (issue/change trackers) the role's
 	// cells enable, by name (e.g. `github-issues`).
-	Forges []string `json:"forges,omitempty"     yaml:"forges,omitempty"`
+	Forges []string `json:"forges,omitempty"       yaml:"forges,omitempty"`
 	// Needs declares what the role depends on, split by kind so each dimension
 	// renders onto the right runtime type.
-	Needs RoleNeeds `json:"needs,omitempty"      yaml:"needs,omitempty"`
+	Needs RoleNeeds `json:"needs,omitempty"        yaml:"needs,omitempty"`
 	// Tasks are the named, argument-free unattended runs of the role. `kuke
 	// create team` renders each one a team selects as its own headless-only,
 	// self-deleting CellConfig (`<team>-<role>-<harness>-<task>`).
-	Tasks []RoleTask `json:"tasks,omitempty"      yaml:"tasks,omitempty"`
+	Tasks []RoleTask `json:"tasks,omitempty"        yaml:"tasks,omitempty"`
+	// HostIdentity declares that the role is safe to run on a host login
+	// folder it shares with other roles and with the user (issue #1876):
+	// its skills are kuke-* prefixed and its instructions travel at launch.
+	// Composition records it on each Config as the kukeon.io/host-identity
+	// label. Nothing enforces it yet.
+	HostIdentity bool `json:"hostIdentity,omitempty" yaml:"hostIdentity,omitempty"`
 }
 
 // RoleTask is one named task of a role, run headless with an optional fixed

@@ -30,8 +30,8 @@ func proofFixture() probeResult {
 		ThreadID:           "thread-1",
 		SourceRevision:     "revision",
 		CodexVersion:       "codex-cli 0.163.0",
-		PolicyLink:         true,
-		SkillLink:          true,
+		PolicyNotInstalled: true,
+		SkillCopied:        true,
 		InstructionsLoaded: true,
 		SkillDiscovered:    true,
 		SkillRead:          true,
@@ -135,7 +135,7 @@ func TestCaptureRequiresCompletedCommandAndTurn(t *testing.T) {
 }
 
 func TestProbeRequiresEveryObservation(t *testing.T) {
-	for _, field := range []string{"policy_link", "skill_link", "instructions_loaded", "skill_discovered", "skill_read", "reference_read", "config_loaded", "codex_home", "working_directory", "source_revision", "requirements_sha256", "hook_sha256", "codex_version"} {
+	for _, field := range []string{"policy_not_installed", "skill_copied", "instructions_loaded", "skill_discovered", "skill_read", "reference_read", "config_loaded", "codex_home", "working_directory", "source_revision", "requirements_sha256", "hook_sha256", "codex_version"} {
 		t.Run(field, func(t *testing.T) {
 			raw, err := json.Marshal(proofFixture())
 			if err != nil {

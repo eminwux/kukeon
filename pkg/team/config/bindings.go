@@ -117,6 +117,10 @@ func validateParameters(s *Spec) error {
 			}
 		}
 	}
+	// The role installer accepts only true or false (#1876); empty is unset.
+	if value := s.Parameters[ParamCleanSkills]; value != "" && !ValidCleanSkills(value) {
+		return fmt.Errorf("spec.parameters: %s must be true or false, got %q", ParamCleanSkills, value)
+	}
 	return nil
 }
 

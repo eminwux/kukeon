@@ -3,6 +3,8 @@ kind: Role
 metadata:
   name: agent
 spec:
+  # Safe on a host login folder shared with other roles (#1876).
+  hostIdentity: true
   harnesses:
     claude:
       settings: config/claude.settings.json

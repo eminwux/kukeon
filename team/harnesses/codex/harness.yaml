@@ -32,7 +32,12 @@ spec:
             cd "$INITIAL_PATH" || exit 1
             sandbox=$CODEX_SANDBOX
             approval=$CODEX_APPROVAL
-            set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072'
+            # Role instructions travel at launch, never through $CODEX_HOME
+            # (#1876). A JSON string is a valid TOML string, so quotes and
+            # newlines survive.
+            role_instructions=$(jq -Rs . "$ROLE_SOURCE_DIR/$ROLE_PATH/AGENTS.md")
+            set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072' \
+              -c "developer_instructions=$role_instructions"
             exec codex "$@" \
               -c 'tui.status_line=["hostname","model-with-reasoning","current-dir"]' \
               --ask-for-approval "$approval" \
@@ -58,7 +63,12 @@ spec:
             make -f /opt/kuketeams/harness/Makefile.start setup
             cd "$INITIAL_PATH" || exit 1
             sandbox=$CODEX_SANDBOX
-            set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072'
+            # Role instructions travel at launch, never through $CODEX_HOME
+            # (#1876). A JSON string is a valid TOML string, so quotes and
+            # newlines survive.
+            role_instructions=$(jq -Rs . "$ROLE_SOURCE_DIR/$ROLE_PATH/AGENTS.md")
+            set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072' \
+              -c "developer_instructions=$role_instructions"
             exec codex "$@" --ask-for-approval never exec --json --skip-git-repo-check \
               --cd "$PWD" --sandbox "$sandbox" -- "$PROMPT"
   skillPath: $HOME/.agents/skills

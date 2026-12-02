@@ -268,12 +268,12 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 		if team.Spec.Configs == config.ConfigsTemplate {
 			// An agent template (issue #1692): the Configs New agent copies.
 			// The shared blueprints stay as they are.
-			pair.Config.Metadata.Labels[api.LabelTemplate] = "true"
+			pair.Config.Metadata.Labels[api.LabelTemplate] = labelTrue
 			for _, task := range pair.Tasks {
 				if task.Metadata.Labels == nil {
 					task.Metadata.Labels = map[string]string{}
 				}
-				task.Metadata.Labels[api.LabelTemplate] = "true"
+				task.Metadata.Labels[api.LabelTemplate] = labelTrue
 			}
 		}
 		result.Pairs = append(result.Pairs, pair)
