@@ -3015,6 +3015,282 @@ test("an apply that ends after the person left the editor does not take them bac
   await expect(page).toHaveURL(/#\/volumes$/);
 });
 
+test("an apply that fails after the person left the editor shows the failure", async ({ page }) => {
+  const refusal = 'blueprint parameter does not match its type: "PORT"';
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await mockDocuments(page, "blueprints", () => ({ json: {} }));
+  await page.route(url => url.pathname === "/api/catalog/blueprints/shared-name/apply", async route => {
+    await held;
+    await route.fulfill({ status: 422, json: { error: { code: "document_refused", message: refusal } } });
+  });
+  await page.goto(`${server.url}#/blueprints/prod/shared-name?edit=1`);
+  const editor = page.getByRole("textbox", { name: "Blueprint document (YAML)" });
+  await editor.fill((await editor.inputValue()).replace("worker", "runner"));
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Applying…" })).toBeDisabled();
+  await nav(page).getByRole("link", { name: "Volumes", exact: true }).click();
+  await expect(page.locator(".page-heading h1")).toHaveText("Volumes");
+  release();
+  const toast = toasts(page).filter({ hasText: refusal });
+  await expect(toast).toHaveClass(/error/);
+  await expect(toast).toContainText("Apply failed: prod / shared-name");
+  await expect(page).toHaveURL(/#\/volumes$/);
+});
+
+// Every form that reports a save with a toast reports a late failure with one (#1866). New volume and New
+// secret stand for the forms that share useFailureReport.
+for (const { kind, plural, title } of [
+  { kind: "volume", plural: "volumes", title: "Volume not created: prod / late" },
+  { kind: "secret", plural: "secrets", title: "Secret not saved: prod / late" },
+]) {
+  for (const fails of [true, false]) {
+    test(`a New ${kind} that ${fails ? "fails" : "succeeds"} after the person left shows a toast and does not take them back`, async ({ page }) => {
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      await mockCatalog(page);
+      await page.route(url => url.pathname === `/api/catalog/${plural}/late`, async route => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await held;
+        return route.fulfill(fails
+          ? { status: 503, json: { error: { code: "unavailable", message: "connection lost" } } }
+          : { json: { name: "late", scope: ["prod", "", "", ""], action: "created" } });
+      });
+      await page.goto(`${server.url}#/new-${kind}`);
+      const label = kind[0].toUpperCase() + kind.slice(1);
+      await page.getByLabel(`${label} scope realm`).selectOption("prod");
+      const form = page.getByRole("form", { name: `New ${kind}` });
+      await form.getByRole("textbox", { name: /^Name/ }).fill("late");
+      if (kind === "secret") await form.getByLabel(/^Value/).fill("material");
+      const sent = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === `/api/catalog/${plural}/late`);
+      await form.locator("button[type=submit]").click();
+      await sent;
+      await nav(page).getByRole("link", { name: "Blueprints", exact: true }).click();
+      await expect(page.locator(".page-heading h1")).toHaveText("Blueprints");
+      release();
+      const toast = toasts(page).filter({ hasText: fails ? "connection lost" : "created" });
+      await expect(toast).toHaveClass(fails ? /error/ : /success/);
+      if (fails) await expect(toast).toContainText(title);
+      await expect(page).toHaveURL(/#\/blueprints$/);
+    });
+  }
+}
+
+// The forms below do not share one code path, so each has its own late success and failure. holdRequests keeps
+// the requests to path waiting; leaveFor opens Volumes while one waits.
+async function holdRequests(page, path, failure) {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const sent = [];
+  await page.route(url => url.pathname === path, async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent.push(path);
+    await held;
+    return failure ? route.fulfill({ status: failure.status ?? 503, json: { error: failure } }) : route.fallback();
+  });
+  return { release, waiting: () => expect.poll(() => sent.length).toBeGreaterThan(0) };
+}
+async function leaveFor(page, held) {
+  await held.waiting();
+  await page.evaluate(() => { window.location.hash = "#/volumes"; });
+  await expect(page.locator(".page-heading h1")).toHaveText("Volumes");
+}
+const connectionLost = { code: "unavailable", message: "connection lost" };
+
+// Opens Assignments' Review of a new default, which Apply writes as the defaults, then teams kuke and web.
+async function editAssignments(page) {
+  await page.goto(`${server.url}#/identities/assignments`);
+  await assignmentsCard(page, "Claude").getByRole("button", { name: "Change" }).click();
+  await editRegion(page).getByRole("combobox", { name: "Claude default for every agent" }).selectOption({ label: "default-agent-claude-state (System default) — empty" });
+  return editRegion(page).getByRole("button", { name: /^Review changes/ });
+}
+
+test("an Assignments Apply that fails after the person left says what was saved and does not take them back", async ({ page }) => {
+  for (const { path, title } of [
+    { path: "/api/team-defaults", title: "Claude assignments not applied" },
+    { path: "/api/teams/kuke/reapply", title: "Claude assignments only partly applied" },
+  ]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await signIn(page);
+    await mockAssignments(page);
+    const held = await holdRequests(page, path, connectionLost);
+    await page.goto("about:blank");
+    await (await editAssignments(page)).click();
+    await reviewRegion(page).getByRole("button", { name: "Apply" }).click();
+    await leaveFor(page, held);
+    held.release();
+    const toast = toasts(page).filter({ hasText: "connection lost" });
+    await expect(toast).toHaveClass(/error/);
+    await expect(toast).toContainText(title);
+    await expect(page).toHaveURL(/#\/volumes$/);
+  }
+});
+
+test("an Assignments Apply that succeeds after the person left shows a toast and does not take them back", async ({ page }) => {
+  await mockAssignments(page);
+  const held = await holdRequests(page, "/api/teams/kuke/reapply");
+  await (await editAssignments(page)).click();
+  await reviewRegion(page).getByRole("button", { name: "Apply" }).click();
+  await leaveFor(page, held);
+  held.release();
+  await expect(toasts(page).filter({ hasText: "Claude assignments applied" })).toHaveClass(/success/);
+  await expect(page).toHaveURL(/#\/volumes$/);
+});
+
+test("an Assignments preview or Apply that ends after the person went to another screen of the tab does not move them", async ({ page }) => {
+  await mockAssignments(page);
+  // Review's preview ends on the Overview.
+  const preview = await holdRequests(page, "/api/teams/preview");
+  await (await editAssignments(page)).click();
+  await preview.waiting();
+  await page.goBack();
+  await expect(assignmentsCard(page, "Claude")).toBeVisible();
+  const previewed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/teams/preview");
+  preview.release();
+  await previewed;
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/#\/identities\/assignments$/);
+
+  // Apply's failure is shown on Edit, which is not the screen it was sent from.
+  const apply = await holdRequests(page, "/api/team-defaults", connectionLost);
+  await (await editAssignments(page)).click();
+  await reviewRegion(page).getByRole("button", { name: "Apply" }).click();
+  await apply.waiting();
+  await page.goBack();
+  await expect(editRegion(page)).toBeVisible();
+  apply.release();
+  await expect(page.getByRole("region", { name: "Assignments", exact: true }).getByRole("alert")).toContainText("connection lost");
+  await expect(page).toHaveURL(/step=edit$/);
+});
+
+// Every form that creates a running cell. open fills the form and returns its Create button; starts are the
+// start requests the browser sends (the server starts a Standalone agent's cell itself).
+for (const { form, path, failed, created, open } of [
+  { form: "New Cell from a Config", path: "/api/cells/from-config/create", failed: "Cell not created: shared-name", created: /started\./, open: async page => {
+    const { starts } = await mockTargets(page);
+    return { starts, button: page.getByRole("button", { name: "Create Cell", exact: true }) };
+  } },
+  { form: "manual New Cell", path: "/api/cells/manual/create", failed: "Cell not created: alpine-1", created: /started\./, open: async page => {
+    const { starts } = await mockShell(page);
+    await page.goto(`${server.url}#/new/shell`);
+    await newPath(page, "Shell").getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
+    await newPath(page, "Shell").getByRole("link", { name: "Full specification" }).click();
+    await expect(page.getByLabel("Cell name *")).toHaveValue("alpine-1");
+    return { starts, button: page.getByRole("button", { name: "Create Cell", exact: true }) };
+  } },
+  { form: "Team agent", path: "/api/cells/from-config/create", failed: "Cell not created: web-pm-claude", created: /started\./, open: async page => {
+    const { starts } = await mockTeamAgents(page);
+    await page.goto(`${server.url}#/new/team`);
+    const region = newPath(page, "Team agent");
+    await region.getByRole("radio", { name: "web" }).check();
+    await next(region);
+    await region.getByRole("radio", { name: "pm" }).check();
+    await next(region);
+    await next(region);
+    return { starts, button: create(region) };
+  } },
+  { form: "Shell", path: "/api/cells/manual/create", failed: "Cell not created: alpine-1", created: /started\./, open: async page => {
+    const { starts } = await mockShell(page);
+    await page.goto(`${server.url}#/new/shell`);
+    const region = newPath(page, "Shell");
+    await region.getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
+    await next(region);
+    await next(region);
+    return { starts, button: create(region) };
+  } },
+  { form: "Standalone agent", path: "/api/agents", failed: "Agent not created: claude-1", created: /Agent claude-1 created/, open: async page => {
+    await agentWorld().install(page);
+    await page.goto(`${server.url}#/new/standalone`);
+    const region = newPath(page, "Standalone agent");
+    await next(region);
+    return { button: create(region) };
+  } },
+]) {
+  for (const fails of [true, false]) {
+    test(`a ${form} create that ${fails ? "fails" : "succeeds"} after the person left shows a toast and does not take them back`, async ({ page }) => {
+      let attaches = 0;
+      const { starts, button } = await open(page);
+      await page.route(url => url.pathname === "/api/catalog/volumes", route => route.fulfill({ json: [] }));
+      await page.routeWebSocket("**/attach", socket => { attaches++; socket.send(JSON.stringify({ type: "ready" })); });
+      const held = await holdRequests(page, path, fails ? connectionLost : undefined);
+      await button.click();
+      await leaveFor(page, held);
+      held.release();
+      const toast = toasts(page).filter({ hasText: fails ? "connection lost" : created });
+      await expect(toast).toHaveClass(fails ? /error/ : /success/);
+      if (fails) await expect(toast).toContainText(failed);
+      else {
+        // The cell still starts, as asked, but no terminal opens or attaches.
+        if (starts) expect(starts).toHaveLength(1);
+        await expect(toast).not.toContainText("terminal will attach");
+        await expect(toast.getByRole("link", { name: "View cell details" })).toBeVisible();
+      }
+      await page.waitForTimeout(300);
+      expect(attaches).toBe(0);
+      await expect(page).toHaveURL(/#\/volumes$/);
+    });
+  }
+}
+
+test("a Standalone agent whose cell does not start after the person left names the stored Config in a toast", async ({ page }) => {
+  await agentWorld().install(page);
+  await page.route(url => url.pathname === "/api/catalog/volumes", route => route.fulfill({ json: [] }));
+  const held = await holdRequests(page, "/api/agents", { ...connectionLost, step: "start-cell", config: { name: "default-agent-claude-a1b2c3", realm: "dev", space: "shared", stack: "services" } });
+  await page.goto(`${server.url}#/new/standalone`);
+  await next(newPath(page, "Standalone agent"));
+  await create(newPath(page, "Standalone agent")).click();
+  await leaveFor(page, held);
+  held.release();
+  const toast = toasts(page).filter({ hasText: "Agent stored, but not started: claude-1" });
+  await expect(toast).toContainText("Config default-agent-claude-a1b2c3 was stored; starting its first cell failed: connection lost");
+  await expect(toast.getByRole("link", { name: "View Config" })).toHaveAttribute("href", "#/configs/dev/shared/services/default-agent-claude-a1b2c3");
+});
+
+// Create and log in, and the Log in button of a stored login identity, start the same login.
+for (const { action, name, failed, open } of [
+  { action: "Create and log in", name: "another", failed: "Demo login identity not created: another", open: async page => {
+    await page.goto(`${server.url}#/identities/demo/new-login`);
+    const form = page.getByRole("form", { name: "New Demo login identity" });
+    await form.getByRole("combobox", { name: "Identity realm" }).selectOption("dev");
+    await form.getByLabel("Login identity name").fill("another");
+    return form.getByRole("button", { name: "Create and log in" });
+  } },
+  { action: "Log in", name: "demo-personal", failed: "Demo login not started: demo-personal — dev", open: async page => {
+    await page.goto(`${server.url}#/identities?connector=demo`);
+    return page.getByRole("button", { name: "Log in: Demo identity demo-personal — dev" });
+  } },
+]) {
+  for (const fails of [true, false]) {
+    test(`${action} that ${fails ? "fails" : "succeeds"} after the person left shows a toast and opens no terminal`, async ({ page }) => {
+      await mockConnectors(page);
+      await page.route(url => url.pathname === "/api/catalog/volumes", route => route.fulfill({ json: [] }));
+      const held = await holdRequests(page, "/api/connectors/demo/login", fails ? connectionLost : undefined);
+      await (await open(page)).click();
+      await leaveFor(page, held);
+      held.release();
+      const toast = toasts(page).filter({ hasText: fails ? "connection lost" : `Demo login session started for ${name} — dev.` });
+      await expect(toast).toBeVisible();
+      if (fails) await expect(toast).toContainText(failed);
+      else await expect(toast.getByRole("link", { name: "Open login session" })).toHaveAttribute("href", `#/workspace/dev/default/default/login-${name}`);
+      await expect(page).toHaveURL(/#\/volumes$/);
+    });
+  }
+}
+
+test("a team update whose Apply fails after the person left shows the failure", async ({ page }) => {
+  await mockTeams(page);
+  const held = await holdRequests(page, "/api/teams/web/update", connectionLost);
+  await openUpdate(page);
+  await updatePanel(page).getByRole("button", { name: "Apply" }).click();
+  await leaveFor(page, held);
+  held.release();
+  const toast = toasts(page).filter({ hasText: "connection lost" });
+  await expect(toast).toHaveClass(/error/);
+  await expect(toast).toContainText("Team not updated: web");
+  await expect(page).toHaveURL(/#\/volumes$/);
+});
+
 test("a Config no team owns has Edit document first and Delete last on its page, and Cancel writes nothing", async ({ page }) => {
   const state = await mockDocuments(page, "configs", (post, current) => {
     current.stored = post.body.document;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify, useShown } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { teamsLink, workspaceLink } from "./routes";
 import {
@@ -112,23 +112,34 @@ export function StatusIdentity({ status, team = "" }: { status: ConnectorStatus;
   return <span><code>{status.identity.name}</code> <span className="description">{refScope(status.identity).join(" / ")}</span>{status.origin && <> <span className="badge">{originLabel(status.origin, team)}</span></>}<HarnessState status={status} /></span>;
 }
 
-// startLogin makes sure a login identity exists and an identity cell is logging
+// useStartLogin returns startLogin, which makes sure a login identity exists and an identity cell is logging
 // in to it, then opens that cell's terminal (#1685). A session already running
 // is attached to instead of starting a second one. The identity cell mounts
 // only the identity's Volume and deletes itself when the login ends. The
 // server answers before the cell has started, so the screen opens while the
 // cell is still being created and shows its starting screen. returnTo (a
 // route href) watches the login and goes back to that page when it ends
-// (login-return.ts).
-export async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnTo?: string; title?: string } = {}): Promise<LoginIdentity | undefined> {
-  const result = await sendJSON<LoginResult>(connectorAPI(connector, "login"), loginBody(volume.name ?? "", volume, method));
-  const [identity] = loginIdentitiesFor([result.identity], connector);
-  if (identity?.session) {
-    const scope = sessionScope(identity.session);
-    if (options.returnTo) recordLogin({ scope, connector, title: options.title || connector, volume: identity.volume, returnTo: options.returnTo });
-    navigate(workspaceLink(scope));
-  }
-  return identity;
+// (login-return.ts). After the person left the component that uses the hook,
+// the terminal does not open: a toast links to it.
+export function useStartLogin() {
+  const { notify } = useNotify();
+  const shown = useShown();
+  return async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnTo?: string; title?: string } = {}): Promise<LoginIdentity | undefined> {
+    const result = await sendJSON<LoginResult>(connectorAPI(connector, "login"), loginBody(volume.name ?? "", volume, method));
+    const [identity] = loginIdentitiesFor([result.identity], connector);
+    if (identity?.session) {
+      const scope = sessionScope(identity.session);
+      const title = options.title || connector;
+      if (options.returnTo) recordLogin({ scope, connector, title, volume: identity.volume, returnTo: options.returnTo });
+      if (shown.current) navigate(workspaceLink(scope));
+      else notify({ key: loginToastKey(connector, volume), tone: "info", message: `${title} login session started for ${refLabel(identity.volume)}.`, link: { href: workspaceLink(scope), label: "Open login session" } });
+    }
+    return identity;
+  };
+}
+// loginToastKey is the key of the toasts about starting one login identity's login.
+export function loginToastKey(connector: string, volume: Partial<SecretRef>): string {
+  return `login:${connector}:${refKey(volume)}`;
 }
 
 // LoginButton logs in to one login identity: "Log in", "Log in again" once it
@@ -150,12 +161,14 @@ export function LoginButton({ connector, title, volume, state, running = false, 
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
+  const { report } = useFailureReport();
+  const startLogin = useStartLogin();
   const label = running ? "Open login session" : state === loginLoggedIn ? "Log in again" : idle;
   async function run() {
     if (pending) return;
     setPending(true); setError(undefined);
     try { await startLogin(connector, volume, method, { returnTo, title }); onStarted?.(); }
-    catch (caught) { setError(toFailure(caught)); }
+    catch (caught) { report(toFailure(caught), { key: loginToastKey(connector, volume), title: `${title} login not started: ${refLabel(volume)}` }, setError); }
     finally { setPending(false); }
   }
   return <>
@@ -419,7 +432,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   scope: Scope;
   existing?: Identity;
   secrets?: unknown[];
-  onSaved: (ref: SecretRef, action: string) => void;
+  onSaved: (ref: SecretRef, shown: boolean) => void;
   onCancel?: () => void;
   offerDefault?: boolean;
   method?: string;
@@ -439,6 +452,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   const listId = useId();
   const types = secretTypesOf(connector);
   const title = connector.title || connector.name;
@@ -484,8 +498,8 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       if (stale) parts.push(stale);
       notify({ key: `identity:${connector.name}:${refKey(ref)}`, tone: stale ? "warning" : "success", message: parts.join(" ") });
       if (!existing) setForm({ ...emptyIdentityForm(connector), ...(secretType ? { type: secretType } : {}) });
-      onSaved(ref, result.action);
-    } catch (caught) { setError(toFailure(caught)); }
+      onSaved(ref, shown.current);
+    } catch (caught) { report(toFailure(caught), { key: `identity:${connector.name}:${where}:${form.name}`, title: `${title} identity not saved: ${form.name}` }, setError); }
     finally { setPending(false); }
   }
 
@@ -544,6 +558,7 @@ function SetDefault({ status, connector, scope, identities, secrets, onChanged, 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const title = connectorTitle(status);
   const target = scopeAt(scope, level);
   const ref = secretRef(choice);
@@ -554,7 +569,7 @@ function SetDefault({ status, connector, scope, identities, secrets, onChanged, 
       await sendJSON(connectorAPI(status.connector, "defaults"), { scope: target, ...(status.method ? { method: status.method } : {}), identity: ref });
       notify({ key: `connector-default:${status.connector}`, tone: "success", message: `${title} default set to ${ref.name} at ${levelLabel(level, scope)}.` });
       onChanged(); onClose();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `connector-default:${status.connector}`, title: `${title} default not set` }, setError); }
     finally { setPending(false); }
   }
   return <div className="connector-fix" role="group" aria-label={`Set default for ${title}`}>
@@ -581,6 +596,7 @@ function PickForConfig({ status, config, identities, logins = [], onChanged, onC
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const title = connectorTitle(status);
   const ref = secretRef(choice);
   async function save(identity: SecretRef | null) {
@@ -592,7 +608,7 @@ function PickForConfig({ status, config, identities, logins = [], onChanged, onC
       const warnings = responseWarnings(saved);
       notify({ key: `connector-pick:${status.connector}:${config.name}`, tone: warnings.length ? "warning" : "success", message: [identity ? `Config ${config.name} now uses ${identity.name} for ${title}.` : `Config ${config.name} uses the ${title} default again.`, ...warnings].join(" ") });
       onChanged(); onClose();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `connector-pick:${status.connector}:${config.name}`, title: `${title} identity not changed: ${config.name}` }, setError); }
     finally { setPending(false); }
   }
   return <div className="connector-fix" role="group" aria-label={`Pick ${title} identity for this Config`}>

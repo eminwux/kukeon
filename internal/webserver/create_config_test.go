@@ -19,11 +19,13 @@ package webserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -41,6 +43,8 @@ type configFormClient struct {
 	created      []v1beta1.CellConfigDoc
 	createExists bool
 	warnings     []string
+	previewErr   error
+	createErr    error
 }
 
 func (c *configFormClient) Close() error { return nil }
@@ -54,6 +58,9 @@ func (c *configFormClient) PreviewCellFromConfig(
 	_ context.Context, req kukeonv1.CellFromConfigRequest,
 ) (kukeonv1.PreviewCellFromConfigResult, error) {
 	c.previews = append(c.previews, req)
+	if c.previewErr != nil {
+		return kukeonv1.PreviewCellFromConfigResult{}, kukeonv1.FromAPIError(kukeonv1.ToAPIError(c.previewErr))
+	}
 	digest := c.digest
 	if digest == "" {
 		digest = "sha256:render"
@@ -94,6 +101,9 @@ func (c *configFormClient) PreviewCellFromConfig(
 func (c *configFormClient) CreateConfig(
 	_ context.Context, doc v1beta1.CellConfigDoc,
 ) (kukeonv1.CreateConfigResult, error) {
+	if c.createErr != nil {
+		return kukeonv1.CreateConfigResult{}, kukeonv1.FromAPIError(kukeonv1.ToAPIError(c.createErr))
+	}
 	c.created = append(c.created, doc)
 	return kukeonv1.CreateConfigResult{Config: doc, Created: !c.createExists, Warnings: c.warnings}, nil
 }
@@ -307,6 +317,29 @@ func TestConfigFromBlueprintExistingNameRejected(t *testing.T) {
 		!strings.Contains(w.Body.String(), "already exists") {
 		t.Fatalf("lost create race: %d %s", w.Code, w.Body)
 	}
+}
+
+// TestConfigFromBlueprintMissingScope: kukeond checks the Config's scope when
+// it previews the draft and again when it saves it. Either refusal is a 404
+// (issue #1871).
+func TestConfigFromBlueprintMissingScope(t *testing.T) {
+	missing := fmt.Errorf("%w: space %q", errdefs.ErrConfigScopeNotFound, "gone")
+	handler := configFormHandler(t, &configFormClient{previewErr: missing})
+	for _, action := range []string{"preview", "create"} {
+		w := postCreate(t, handler, "/api/configs/from-blueprint/"+action, formRequest())
+		message := wantAPIError(t, w, http.StatusNotFound, "not_found")
+		if !strings.Contains(message, missing.Error()) {
+			t.Fatalf("%s message = %q, want it to contain %q", action, message, missing)
+		}
+	}
+
+	// The scope is deleted between the review and the save.
+	c := &configFormClient{createErr: missing}
+	handler = configFormHandler(t, c)
+	input := formRequest()
+	input.Preview = previewForm(t, handler, input).Preview
+	w := postCreate(t, handler, "/api/configs/from-blueprint/create", input)
+	wantAPIError(t, w, http.StatusNotFound, "not_found")
 }
 
 // TestConfigFromBlueprintRejectsUnsafeCoordinates locks that no coordinate of

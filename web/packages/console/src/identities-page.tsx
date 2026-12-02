@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { catalogDeleteAPI } from "./catalog-url.mjs";
 import { IdentityForm, IdentitySelect, LoginButton, LoginStateBadge, SecretStateBadge, ScopeGroup, ScopePicker, connectorAPI, connectorCatalogLink, defaultsLink, identitiesLink, identityPageLink, levelLabel, newIdentityLink, sendJSON, toFailure } from "./connector-ui";
@@ -189,7 +189,7 @@ function RotateIdentityPage({ connector, identity, identities, secrets, secretsL
   const title = connector.title || connector.name;
   const back = identitiesLink(connector.name);
   const leave = () => { navigate(back); };
-  const saved = () => { onChanged(); leave(); };
+  const saved = (_: SecretRef, shown: boolean) => { onChanged(); if (shown) leave(); };
   const wanted = identity ? refKey({ name: identity.at(-1) ?? "", ...scopeFromParts(identity.slice(0, -1)) }) : "";
   const existing = identities.find(item => refKey(item) === wanted);
   return <>
@@ -217,6 +217,7 @@ function DefaultTargetEditor({ connector, target, scope, row, identities, onChan
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   // Default to the deepest level the scope names: the one the picker points at.
   const picked = allowed.includes(level) ? level : allowed.at(-1) ?? "";
   const ref = secretRef(choice);
@@ -228,7 +229,7 @@ function DefaultTargetEditor({ connector, target, scope, row, identities, onChan
       notify({ key: `connector-default:${connector.name}:${target.method}`, tone: "success", message: identity ? `${name} default set to ${identity.name} at ${levelLabel(at, scope)}.` : `${name} default cleared at ${levelLabel(at, scope)}.` });
       setChoice(undefined);
       onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `connector-default:${connector.name}:${target.method}`, title: `${name} default not changed` }, setError); }
     finally { setPending(false); }
   }
   const setLevels = shown.filter(item => row?.levels?.[item]).length;

@@ -36,6 +36,10 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// resizeMessage is the type of the text message a browser terminal sends when
+// its size changes: {"type":"resize","cols":…,"rows":…}.
+const resizeMessage = "resize"
+
 func registerAttachRoute(mux *http.ServeMux, dial Dial) {
 	registerAttachRouteWith(mux, dial, attach.Run, resizeTerminal)
 }
@@ -218,7 +222,7 @@ func registerAttachRouteWith(
 						Cols uint16 `json:"cols"`
 						Rows uint16 `json:"rows"`
 					}
-					if json.Unmarshal(data, &msg) != nil || msg.Type != "resize" || msg.Cols == 0 || msg.Rows == 0 {
+					if json.Unmarshal(data, &msg) != nil || msg.Type != resizeMessage || msg.Cols == 0 || msg.Rows == 0 {
 						continue
 					}
 					_ = pty.Setsize(master, &pty.Winsize{Rows: msg.Rows, Cols: msg.Cols})

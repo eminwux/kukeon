@@ -389,7 +389,7 @@ func execTerminalHandler(dial Dial) http.HandlerFunc {
 					Cols uint16 `json:"cols"`
 					Rows uint16 `json:"rows"`
 				}
-				if json.Unmarshal(data, &msg) != nil || msg.Type != "resize" || msg.Cols == 0 || msg.Rows == 0 {
+				if json.Unmarshal(data, &msg) != nil || msg.Type != resizeMessage || msg.Cols == 0 || msg.Rows == 0 {
 					continue
 				}
 				_ = frames.Resize(msg.Cols, msg.Rows)

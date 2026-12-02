@@ -7,6 +7,7 @@ import { NewAgentPage, type AgentAnswers, type CreatedAgent } from "./new-agent"
 import type { CreatedOptions } from "./new-cell";
 import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, nextName, realmImages, resolveTeamAgent, shellContainer, shellPayload, shellPrefix, teamAgentTree, type NewOption } from "./new-entry.mjs";
 import { ChoiceCards, StepFrame } from "./new-steps";
+import { useFailureReport } from "./notifications";
 import { ErrorNotice, useResource } from "./request";
 import { manualCellLink, newCellLink, newLink, resourceLink, teamsLink } from "./routes";
 import { useSettings } from "./settings";
@@ -39,6 +40,7 @@ function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChang
   const configs = useResource<Doc[]>("/catalog/configs", revision);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<CreateFailure>();
+  const { shown, report } = useFailureReport();
   const tree = teamAgentTree(configs.data);
   const picked = resolveTeamAgent(tree, answers);
   const { config } = picked;
@@ -57,9 +59,10 @@ function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChang
         config: { name: meta.name, realm: meta.realm, space: meta.space, stack: meta.stack },
         name: answers.name.trim(), env: [], ignoreDiskPressure: false, targetSpace: target.space, targetStack: target.stack,
       });
-      onCreated(cell, { start: true, attach: true, warnings: responseWarnings(cell) });
+      onCreated(cell, { start: true, attach: true, shown: shown.current, warnings: responseWarnings(cell) });
     } catch (error) {
-      setFailure(error as CreateFailure);
+      const subject = answers.name.trim() || meta.name;
+      report(error as CreateFailure, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, setFailure);
       onChanged();
     } finally { setPending(false); }
   }
@@ -105,6 +108,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
   const stored = useResource<{ images: { name: string }[] }>(realm ? `/realms/${encodeURIComponent(realm)}/image-inventory` : null, revision);
   const inRealm = realmImages(declared.data, stored.data?.images);
   const [failure, setFailure] = useState<CreateFailure & { cell?: string[] }>();
+  const { shown, report } = useFailureReport();
   // The cell being created. kukeond pulls the image inside the create request, so the cell is read
   // meanwhile and its starting screen, which shows the pull (#1845), opens once it is Pending.
   const [creating, setCreating] = useState<Creation>();
@@ -141,7 +145,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
     const creation = { scope, request: newRequestId() };
     seen.current = false;
     setScreen(false); setFailure(undefined); setCreating(creation);
-    const finish = (cell: Doc) => onCreated(cell, { start: true, attach: true, warnings: responseWarnings(cell) });
+    const finish = (cell: Doc) => onCreated(cell, { start: true, attach: true, shown: shown.current, warnings: responseWarnings(cell) });
     try {
       const created = await postCell("/cells/manual/create", shellPayload({ image, command: command.trim(), name: cellName, ...target, request: creation.request }));
       // When two creates of one name overlap, kukeond can answer the second with the first one's cell.
@@ -157,7 +161,8 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
       const cell = failed.unconfirmed && seen.current ? await settledCell(creation) : now;
       if (cell && seen.current && cell.status?.state !== "Failed") finish(cell);
       else {
-        setFailure(cell?.status?.state === "Failed" ? { ...failed, message: cell.status.message || cell.status.reason || failed.message, cell: scope } : failed);
+        const result: CreateFailure & { cell?: string[] } = cell?.status?.state === "Failed" ? { ...failed, message: cell.status.message || cell.status.reason || failed.message, cell: scope } : failed;
+        report(result, { key: `cell-create:${scope.join("/")}`, title: `${result.cell ? "Cell creation failed" : "Cell not created"}: ${cellName}`, ...(result.cell ? { link: { href: resourceLink(result.cell), label: "View cell details" } } : {}) }, setFailure);
         // A failed creation keeps its record, so its name is taken: re-read the inventory for the next default.
         onChanged();
       }
@@ -204,7 +209,7 @@ export function NewPage({ revision, inventory, theme, option, onCellCreated, onA
   theme: Theme;
   option?: string;
   onCellCreated: OnCellCreated;
-  onAgentCreated: (agent: CreatedAgent) => void;
+  onAgentCreated: (agent: CreatedAgent, shown: boolean) => void;
   onChanged: () => void;
 }) {
   // Each path's answers live here, so stepping back, to the chooser too, keeps them.

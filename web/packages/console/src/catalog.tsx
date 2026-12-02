@@ -8,7 +8,7 @@ import { cellsForBlueprint, cellsForConfig, configsForBlueprint, configsForState
 import { DocumentRowLink, RowAction, RowActions } from "@kukeon/ui";
 import { catalogAPI, catalogApplyAPI, catalogDeleteAPI, catalogDocumentAPI } from "./catalog-url.mjs";
 import { StoredDocumentEdit } from "./document-editor";
-import { useNotify } from "./notifications";
+import { useNotify, useShown } from "./notifications";
 import { useModalDialog } from "@kukeon/ui";
 import { AskMajordomo, catalogQuestion } from "./majordomo";
 import { ConfigConnectors, LoginButton, LoginStateBadge, NeedsConnectorBadge, connectorCatalogLink, identitiesLink } from "./connector-ui";
@@ -335,7 +335,7 @@ function SecretValue({ doc, scope, edit, onChanged }: { doc: CatalogDoc; scope: 
   const plain = catalogPageLink("secrets", scope);
   if (connector) return <section className="panel secret-value" aria-label="Secret value"><div className="panel-heading"><h2>Value</h2></div><div className="panel-body"><p className="description">This Secret is an identity of connector <a className="resource-name" href={identitiesLink(connector)}><code>{connector}</code></a>. Rotate it on the Identities page, which checks it against the connector; it is not replaced here.</p></div></section>;
   return <section className="panel secret-value" aria-label="Secret value"><div className="panel-heading"><h2>Value</h2></div><div className="panel-body">
-    {edit ? <SecretForm scope={scope.slice(0, -1)} existing={doc as { metadata: Metadata; spec?: { type?: string } }} onSaved={() => { onChanged(); navigate(plain); }} onCancel={() => { navigate(plain); }} />
+    {edit ? <SecretForm scope={scope.slice(0, -1)} existing={doc as { metadata: Metadata; spec?: { type?: string } }} onSaved={(_, shown) => { onChanged(); if (shown) navigate(plain); }} onCancel={() => { navigate(plain); }} />
       : <p className="description">The value is write-only and never shown. Replace value stores new material under the same name, scope and type.</p>}
   </div></section>;
 }
@@ -381,8 +381,7 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
   const [deleting, setDeleting] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState("");
   // A delete that ends after the person left this page does not navigate.
-  const shown = useRef(false);
-  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  const shown = useShown();
   const team = doc ? owningTeam(kind, doc) : "";
   const editable = !!doc && documentKinds.has(kind) && !team;
   const editing = editable && edit && !document;

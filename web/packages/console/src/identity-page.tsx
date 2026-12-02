@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { CatalogDeleteConfirmation } from "./catalog";
 import { catalogDeleteAPI } from "./catalog-url.mjs";
@@ -64,6 +64,7 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
   const back = identitiesLink();
   if (!row) {
     if (loading) return <p role="status">Loading identity…</p>;
@@ -84,8 +85,8 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
       await sendJSON(catalogDeleteAPI(login ? "volumes" : "secrets", [...refScope(row.ref), row.ref.name]), "{}");
       notify({ key: `identity-delete:${row.key}`, tone: "success", message: `${noun} ${row.name} deleted.` });
       onChanged();
-      navigate(back);
-    } catch (caught) { setError(toFailure(caught).message); onChanged(); }
+      if (shown.current) navigate(back);
+    } catch (caught) { report(toFailure(caught), { key: `identity-delete:${row.key}`, title: `Delete failed: ${label}` }, failure => setError(failure.message)); onChanged(); }
     finally { setPending(false); }
   }
   return <>

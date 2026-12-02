@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useResource, ErrorNotice, type Resource } from "./request";
+import { useFailureReport } from "./notifications";
 import type { InventoryResource, Row, Doc, RuntimeStatus } from "./inventory";
 import { apiPath } from "./routes";
 import { StateBadge } from "@kukeon/ui";
@@ -10,7 +11,7 @@ import { useSettings } from "./settings";
 import { configForCell, sameScopedReference } from "./relationships.mjs";
 import { configLabel } from "./cells.mjs";
 import { InitializePrompt } from "./initialize";
-import { startLogin } from "./connector-ui";
+import { loginToastKey, useStartLogin } from "./connector-ui";
 import { connectorStatuses, connectorTitle, keepsLogin, loginEmpty, loginIdentitiesFor, loginLoggedIn, sameRef, type ConnectorStatus } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
 import { addToPanel, membershipKey, panelKeys, parseMembership, pruneMembership, removeFromPanel, sameMembership, type Membership } from "./panel-cells.mjs";
@@ -348,6 +349,8 @@ function MajordomoLogin({ status, asking = false, busy = false, onContinue, onCh
   }, [watching, logins.data, logins.loading]);
   const title = connectorTitle(status);
   const state = status.login?.state;
+  const { report } = useFailureReport();
+  const startLogin = useStartLogin();
   async function logIn() {
     if (pending || !status.volumeRef) return;
     setPending(true); setFailure("");
@@ -355,7 +358,10 @@ function MajordomoLogin({ status, asking = false, busy = false, onContinue, onCh
       await startLogin(status.connector, status.volumeRef, status.method);
       seen.current = false; misses.current = 0;
       setWatching(true);
-    } catch (error) { setFailure((error as { message?: string } | undefined)?.message ?? "The login could not be started."); }
+    } catch (error) {
+      const message = (error as { message?: string } | undefined)?.message ?? "The login could not be started.";
+      report({ message }, { key: loginToastKey(status.connector, status.volumeRef), title: `${title} login not started` }, () => setFailure(message));
+    }
     finally { setPending(false); }
   }
   if (state !== loginLoggedIn && state !== loginEmpty) return null;

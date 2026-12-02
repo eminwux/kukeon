@@ -4,15 +4,15 @@ Run the local equivalent of every CI gate your change triggers before pushing.
 All of them are jobs of one workflow, `.github/workflows/test.yaml`. Each job
 runs only when the files it covers changed; the rest show as skipped.
 
-| Job                 | Runs when these change                                                                                                 | Run locally                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `Lint (pre-commit)` | anything outside `docs/` and `mkdocs.yml`                                                                              | `pre-commit run --files $(git diff --name-only origin/main...HEAD)` and `make fmt-check`       |
-| `Go unit tests (…)` | Go sources, other files under `cmd/` `internal/` `pkg/` `e2e/` `team/`, `kuketeam.yaml`, `go.mod`/`go.sum`, `Makefile` | `make test` and `make test-race`                                                               |
-| `Go e2e tests (…)`  | the same, plus `Dockerfile` (root required)                                                                            | `make e2e`                                                                                     |
-| `Web UI tests`      | `web/**`, `internal/webui/**`, `internal/webserver/**`, `go.mod`/`go.sum`, `Makefile`                                  | `make web-ui-check`, `make web-ui-unit` and `make web-ui-test`                                 |
-| `Harness tests`     | `team/harnesses/**`, `pkg/team/harness/**`, `team/team.mk`, …                                                          | `make test-harnesses`                                                                          |
-| `Onboarding e2e`    | `scripts/install.sh`, `internal/team/**`, `internal/webserver/**`, `internal/webui/**`, `web/**`, `team/**`, …         | `make e2e-onboarding` (root required; see [below](#make-e2e-onboarding))                       |
-| `Installer tests`   | `scripts/install.sh`, `docs/site/install.sh`, `scripts/install-test.sh`, `Makefile`                                    | `make install.sh`, `git diff --exit-code docs/site/install.sh`, `bash scripts/install-test.sh` |
+| Job                 | Runs when these change                                                                                                 | Run locally                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Lint (pre-commit)` | anything outside `docs/` and `mkdocs.yml`                                                                              | `pre-commit run --files $(git diff --name-only origin/main...HEAD)`, `make fmt-check` and `make goconst-check` |
+| `Go unit tests (…)` | Go sources, other files under `cmd/` `internal/` `pkg/` `e2e/` `team/`, `kuketeam.yaml`, `go.mod`/`go.sum`, `Makefile` | `make test` and `make test-race`                                                                               |
+| `Go e2e tests (…)`  | the same, plus `Dockerfile` (root required)                                                                            | `make e2e`                                                                                                     |
+| `Web UI tests`      | `web/**`, `internal/webui/**`, `internal/webserver/**`, `go.mod`/`go.sum`, `Makefile`                                  | `make web-ui-check`, `make web-ui-unit` and `make web-ui-test`                                                 |
+| `Harness tests`     | `team/harnesses/**`, `pkg/team/harness/**`, `team/team.mk`, …                                                          | `make test-harnesses`                                                                                          |
+| `Onboarding e2e`    | `scripts/install.sh`, `internal/team/**`, `internal/webserver/**`, `internal/webui/**`, `web/**`, `team/**`, …         | `make e2e-onboarding` (root required; see [below](#make-e2e-onboarding))                                       |
+| `Installer tests`   | `scripts/install.sh`, `docs/site/install.sh`, `scripts/install-test.sh`, `Makefile`                                    | `make install.sh`, `git diff --exit-code docs/site/install.sh`, `bash scripts/install-test.sh`                 |
 
 On a pull request the Go unit and e2e jobs run twice, once per architecture:
 `(amd64)` on `ubuntu-latest` and `(arm64)` on `ubuntu-24.04-arm`. On `main`
@@ -31,7 +31,7 @@ push.
 
 The lint job runs the hooks from `.pre-commit-config.yaml`, the ones
 `pre-commit install` puts on your host, over the files your branch changes,
-then `make fmt-check` over the whole tree. Hooks that pass locally pass in CI,
+then `make fmt-check` and `make goconst-check` over the whole tree. Hooks that pass locally pass in CI,
 with one exception: [`goconst`](#goconst-and-the-new-lines-filter).
 
 CI runs `make web-ui-test` with four Playwright workers (it sets `CI`); a local
@@ -114,16 +114,20 @@ v2.6.2 picks that occurrence by goroutine timing, so the pick changes with the
 number of CPUs. The hook then keeps the report only when the picked line is one
 your branch changed, and drops it when the line is in a `_test.go` file.
 
-`main` is kept free of `goconst` findings, so a string your branch introduces
-is reported wherever the pick lands, as long as every use is on a line you
-changed. The case that still depends on the pick is a branch that adds a use of
-a string the package already has, in tests or below the three-use threshold.
-When you add such a use, give the string a constant. To see the findings
-without the new-lines filter:
+`make goconst-check` closes most of that gap (#1869). The lint job runs it over
+the whole root module, without the new-lines filter and without test files, so
+its result doesn't depend on the pick. It fails when non-test code alone
+repeats a string often enough to be reported, and `main` is kept free of those
+findings.
+
+The case that still depends on the pick is a string that reaches the three-use
+threshold only when its uses in tests are counted. When you add a use of such a
+string outside tests, give it a constant. To see those findings too:
 
 ```sh
 GOWORK=off golangci-lint run --enable-only goconst ./...
 ```
 
-Any finding it prints can fail the CI lint job, whichever line it names. It
-prints nothing on `main`.
+Any finding it prints can fail the CI lint job, whichever line it names. It can
+also miss one, when the pick is in a test file. Nothing checks this command in
+CI, so a finding it prints may already be on `main`.

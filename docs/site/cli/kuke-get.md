@@ -37,7 +37,7 @@ Each subcommand takes the flags that scope the query:
 | `get teamdefaults`                | `--realm` (default `default`)                                                        |
 | `get source [name]`               | `--realm` (omit to list every realm; defaults to `default` for a named source)       |
 
-All scope flags default to `default`. See the [realm default note](commands.md#convention-positional-arg--flags).
+All scope flags default to `default`. See the [realm default note](commands.md#convention-positional-arg-flags).
 
 ## Behavior
 

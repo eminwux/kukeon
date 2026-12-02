@@ -223,6 +223,13 @@ jobs:
             exit 1
           fi
 
+      # The hook's new-lines filter can hide a goconst finding, which then
+      # reaches main and fails a later branch (#1869).
+      - name: Check repeated strings across the tree
+        run: |
+          bin="$(ls "$HOME"/.cache/pre-commit/repo*/golangenv-*/bin/golangci-lint | head -n 1)"
+          make goconst-check GOLANGCI_LINT="$bin"
+
   # Every release ships linux-arm64 binaries and a linux/arm64 kukeond image,
   # so on a pull request this job and the e2e job below also run on a native
   # arm64 runner (#1239). Only on a pull request: called from edge.yaml the

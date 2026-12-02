@@ -32,7 +32,8 @@ test("packaged browser reads real daemon documents and unavailable socket", asyn
     expect(response.ok()).toBeTruthy();
     const realms = await response.json();
     expect(realms.length, "Smoke daemon must contain at least one realm").toBeGreaterThan(0);
-    await page.goto(server.url);
+    // A Manage page: until first run is over, the Workbench has no sidebar, which holds the connection (#1846).
+    await page.goto(`${server.url}#/resources`);
     await expect(page.getByLabel("Daemon connection").getByRole("status")).toHaveText("Connected");
     await expect(page.getByLabel("Daemon connection")).toContainText(endpoint);
     for (const realm of realms) {

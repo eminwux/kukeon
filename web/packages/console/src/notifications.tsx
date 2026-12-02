@@ -19,6 +19,26 @@ export function useNotify(): Notifier {
   return useContext(NotificationContext);
 }
 
+// useShown reports whether the component is still on screen when a request ends.
+export function useShown() {
+  const shown = useRef(false);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  return shown;
+}
+
+// useFailureReport reports a write that failed. While the component is on screen, show puts the failure in it.
+// After the person left, it is an error toast: a write that succeeds then shows one too. Navigation after a
+// write checks shown, so that a person who left is not taken back.
+export function useFailureReport() {
+  const { notify } = useNotify();
+  const shown = useShown();
+  const report = useCallback(<T extends { message: string }>(failure: T, toast: { key: string; title: string; link?: ToastInput["link"] }, show: (failure: T) => void) => {
+    if (shown.current) show(failure);
+    else notify({ ...toast, tone: "error", message: failure.message });
+  }, [notify, shown]);
+  return { shown, report };
+}
+
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (key: string) => void }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);

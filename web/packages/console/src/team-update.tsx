@@ -110,7 +110,9 @@ export function TeamUpdatePanel({ name, onClose, onApplied }: { name: string; on
       notify({ key: `team-update:${name}`, tone: "success", message: `Team ${name} updated.` });
       if (request.current === current) onApplied(applied);
     } catch (caught) {
-      if (request.current === current) { setError(toFailure(caught)); setPending(""); }
+      const failure = toFailure(caught);
+      if (request.current === current) { setError(failure); setPending(""); }
+      else notify({ key: `team-update:${name}`, tone: "error", title: `Team not updated: ${name}`, message: failure.message });
     }
   }
 

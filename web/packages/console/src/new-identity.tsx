@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ErrorNotice, type Failure } from "./request";
-import { useNotify } from "./notifications";
+import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
-import { IdentityForm, ScopePicker, ScopeRadio, connectorAPI, identitiesLink, identityPageLink, newIdentityLink, sendJSON, startLogin, toFailure } from "./connector-ui";
+import { IdentityForm, ScopePicker, ScopeRadio, connectorAPI, identitiesLink, identityPageLink, newIdentityLink, sendJSON, toFailure, useStartLogin } from "./connector-ui";
 import {
   connectorLevels, defaultScopeName, importPayload, loginBody, loginIdentitiesFor, loginMethods, loginNameError, refKey, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, sharedLoginNote,
 } from "./connectors.mjs";
@@ -42,6 +42,7 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
   const [error, setError] = useState<Failure>();
   const [result, setResult] = useState<ImportResult>();
   const { notify } = useNotify();
+  const { report } = useFailureReport();
   const realms = inventory.data?.rows[0] ?? [];
   const set = (next: Partial<typeof form>) => { setForm(old => ({ ...old, ...next })); setError(undefined); };
   async function submit(event: FormEvent) {
@@ -54,7 +55,7 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
       const stored = imported.secrets.find(secret => secret.name === imported.name)?.action === "updated" ? "updated" : "imported";
       notify({ key: `identity-import:${connector.name}`, tone: "success", message: `${title} identity ${imported.name} ${stored} in ${imported.realm}${imported.default ? `; it is now the ${imported.realm} default` : ""}.` });
       onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `identity-import:${connector.name}`, title: `${title} identity not imported` }, setError); }
     finally { setPending(false); }
   }
   return <form className="creation-form identity-form connector-import" aria-label={`Import ${title} identity from host`} method="post" autoComplete="off" onSubmit={submit}>
@@ -92,6 +93,8 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   const [pending, setPending] = useState("");
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
+  const { shown, report } = useFailureReport();
+  const startLogin = useStartLogin();
   const problem = loginNameError(name);
   const sent = methods.length > 1 ? method || undefined : undefined;
   const taken = loginIdentitiesFor(logins, connector.name).some(item => refKey(item.volume) === refKey({ name: name.trim(), ...scope }));
@@ -106,10 +109,10 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
       else {
         await sendJSON(connectorAPI(connector.name, "logins"), loginBody(name, scope, sent));
         notify({ key: `login-identity:${connector.name}:${name.trim()}`, tone: "success", message: `${title} login identity ${name.trim()} created in ${scopeParts(scope).join(" / ")}.` });
-        navigate(identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }));
+        if (shown.current) navigate(identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }));
       }
       onChanged();
-    } catch (caught) { setError(toFailure(caught)); }
+    } catch (caught) { report(toFailure(caught), { key: `login-identity:${connector.name}:${name.trim()}`, title: `${title} login identity not created: ${name.trim()}` }, setError); }
     finally { setPending(""); }
   }
   return <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, false)}>
@@ -146,7 +149,7 @@ function Configure({ card, connector, target, logins, secrets, inventory, back, 
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={scope => { setStore(scope); setPicked(scopeParts(scope).join("/")); }} />
     {store.realm && !storable && <p className="field-error" role="alert">{title} identities are stored at {levels.join(" or ")} level.</p>}
     <IdentityForm key={`new:${picked}`} connector={connector} scope={store} secrets={secrets} method={card.method} secretType={card.secretType} heading={false}
-      onSaved={ref => { onChanged(); navigate(identityPageLink(connector.name, "identity", ref)); }} onCancel={() => navigate(back)} />
+      onSaved={(ref, shown) => { onChanged(); if (shown) navigate(identityPageLink(connector.name, "identity", ref)); }} onCancel={() => navigate(back)} />
   </>;
 }
 
