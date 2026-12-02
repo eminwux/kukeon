@@ -58,7 +58,7 @@ jobs:
       webui: ${{ steps.areas.outputs.webui }}
       harnesses: ${{ steps.areas.outputs.harnesses }}
       installer: ${{ steps.areas.outputs.installer }}
-      onboarding: ${{ steps.areas.outputs.onboarding }}
+      onboarding: ${{ steps.release.outputs.onboarding || steps.areas.outputs.onboarding }}
     steps:
       # On a pull request the checkout is the merge of the PR into main, so its
       # first parent is main and `HEAD^1..HEAD` is exactly what the PR changes.
@@ -146,6 +146,51 @@ jobs:
           for area in lint go e2e webui harnesses installer onboarding; do
             echo "${area}=${!area}" | tee -a "$GITHUB_OUTPUT"
           done
+
+      # The onboarding e2e starts a claude agent from the image the committed
+      # catalog names. Release prep points the catalogs at the next tag before
+      # that tag exists, and release.yaml publishes the images only once the
+      # tag is pushed, so until then the pull can only fail. While the
+      # catalogs' tag is unreleased and its images are missing, the e2e is
+      # skipped with a warning. Once the tag exists, a missing image fails the
+      # e2e as before; a registry answer other than found or not found runs it.
+      - name: Hold the onboarding e2e until a pending release publishes its images
+        id: release
+        if: steps.areas.outputs.onboarding == 'true'
+        run: |
+          onboarding=true
+          images="$(sed -n 's/^ *- image: *//p' team/harnesses/claude/images.yaml)"
+          tags="$(sed 's/.*://' <<< "$images" | sort -u)"
+          if [ "$(wc -l <<< "$tags")" -eq 1 ] && [ -n "$tags" ]; then
+            tag="$tags"
+            # Exit code 2: the tag is not on the remote. Any other failure runs the e2e.
+            rc=0
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || rc=$?
+            if [ "$rc" -eq 2 ]; then
+              missing=""
+              while IFS= read -r image; do
+                case "$image" in ghcr.io/*) ;; *) missing="" && break ;; esac
+                ref="${image#ghcr.io/}"
+                name="${ref%:*}"
+                token="$(curl -fsS "https://ghcr.io/token?scope=repository:${name}:pull" | jq -r .token)" || { missing="" && break; }
+                code="$(curl -sS -o /dev/null -w '%{http_code}' -I \
+                  -H "Authorization: Bearer $token" \
+                  -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+                  "https://ghcr.io/v2/${name}/manifests/${tag}")" || code=000
+                echo "$image: HTTP $code"
+                case "$code" in
+                  200) ;;
+                  404) missing="$missing $image" ;;
+                  *) missing="" && break ;;
+                esac
+              done <<< "$images"
+              if [ -n "$missing" ]; then
+                onboarding=false
+                echo "::warning title=Onboarding e2e skipped::The harness catalogs point at $tag, which is not tagged yet, and these images are not published:$missing. The e2e runs again once the $tag release publishes them."
+              fi
+            fi
+          fi
+          echo "onboarding=$onboarding" | tee -a "$GITHUB_OUTPUT"
 
   # Runs the hooks in .pre-commit-config.yaml, the same ones `pre-commit
   # install` puts on a development host, over the files the change touches.
