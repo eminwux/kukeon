@@ -4,11 +4,11 @@ metadata:
   name: majordomo
 spec:
   skills:
-    - team/roles/majordomo/skills/create-cell-config
-    - team/roles/majordomo/skills/diagnose
-    - team/roles/majordomo/skills/file-kukeon-bug
-    - team/roles/majordomo/skills/health-sweep
-    - team/roles/majordomo/skills/observe-cell
+    - team/roles/majordomo/skills/kuke-majordomo-create-cell-config
+    - team/roles/majordomo/skills/kuke-majordomo-diagnose
+    - team/roles/majordomo/skills/kuke-majordomo-file-kukeon-bug
+    - team/roles/majordomo/skills/kuke-majordomo-health-sweep
+    - team/roles/majordomo/skills/kuke-majordomo-observe-cell
   harnesses:
     claude:
       settings: config/claude.settings.json
@@ -26,6 +26,6 @@ spec:
       - kuke-binary
   tasks:
     - name: health-sweep
-      skill: health-sweep
+      skill: kuke-majordomo-health-sweep
       schedule: "@hourly"
       suspend: true

@@ -143,7 +143,7 @@ def check_interactive(env, cwd):
             len(requests),
             transcript.decode(errors="replace")[-2000:],
         )
-        assert "/reflect" in json.dumps(requests[1]["input"])
+        assert "/kuke-common-reflect" in json.dumps(requests[1]["input"])
         # No reflection continuation may be injected into the title helper.
         helpers = [r for r in ResponsesFixture.requests if r not in requests]
         assert all("<hook_prompt" not in json.dumps(r["input"]) for r in helpers)
@@ -186,7 +186,7 @@ def main():
                 assert len(requests) == 2, (role, len(requests), result.stdout, result.stderr)
                 continuation = json.dumps(requests[1]["input"])
                 assert "Before finishing, check whether" in continuation, continuation
-                assert "/reflect" in continuation, continuation
+                assert "/kuke-common-reflect" in continuation, continuation
                 print(f"PASS: {role} exec continued exactly once and completed", flush=True)
             check_interactive(env, directory)
         finally:

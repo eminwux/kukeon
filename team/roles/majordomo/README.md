@@ -4,21 +4,21 @@ Majordomo is the kuke team member that knows kukeon. It inspects kukeon's
 runtime and configuration, diagnoses problems, and carries out explicitly
 requested operations with verified outcomes. It has five skills:
 
-- [`create-cell-config`](skills/create-cell-config/SKILL.md) inspects an
+- [`kuke-majordomo-create-cell-config`](skills/kuke-majordomo-create-cell-config/SKILL.md) inspects an
   existing blueprint, produces a CellConfig draft, and applies it when
   requested. Config creation never implicitly creates or starts a cell.
-- [`diagnose`](skills/diagnose/SKILL.md) gathers evidence about a problem,
+- [`kuke-majordomo-diagnose`](skills/kuke-majordomo-diagnose/SKILL.md) gathers evidence about a problem,
   explains the likely cause with that evidence, and proposes fixes as commands
   with their effect. It applies a fix only when the user asks.
-- [`file-kukeon-bug`](skills/file-kukeon-bug/SKILL.md) files a diagnosed
+- [`kuke-majordomo-file-kukeon-bug`](skills/kuke-majordomo-file-kukeon-bug/SKILL.md) files a diagnosed
   kukeon defect in the configured GitHub repository: it checks for an existing
   issue first (sweep-filed ones included), then comments on it or opens one.
   It needs the GitHub opt-in (see the skill) and never files workload
   problems.
-- [`health-sweep`](skills/health-sweep/SKILL.md) is the read-only unattended
+- [`kuke-majordomo-health-sweep`](skills/kuke-majordomo-health-sweep/SKILL.md) is the read-only unattended
   run: it reads kukeond's health digest and, if there are findings, stores one
   triaged report in kukeond.
-- [`observe-cell`](skills/observe-cell/SKILL.md) shows what a running cell's
+- [`kuke-majordomo-observe-cell`](skills/kuke-majordomo-observe-cell/SKILL.md) shows what a running cell's
   terminal displays right now with `kuke screenshot` (busy, idle, waiting at a
   prompt, errored), and on request types into it with `kuke write`. Every
   write needs the user's approval of its exact payload and target, and is
@@ -89,7 +89,7 @@ kuke team selection; it does not dynamically install runtime prerequisites.
   never role files. The installer neither checks nor modifies authentication.
 - `kukeon` is the initial team's name. This role requests no `root` capability,
   privileged runtime, sudo, or SSH mount, and needs no GitHub token unless the
-  install gives it the `github` connector (see `file-kukeon-bug`); its only host mounts
+  install gives it the `github` connector (see `kuke-majordomo-file-kukeon-bug`); its only host mounts
   are the three read-only ones above. The daemon connection can mutate runtime
   resources: target and operation authorization come from the user's request,
   and the `health-sweep` task is restricted to reads by its skill.

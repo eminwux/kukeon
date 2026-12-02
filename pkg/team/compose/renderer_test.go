@@ -358,7 +358,7 @@ func assertMaterializedRole(t *testing.T, home, policy, name string) {
 	if name == "claude" {
 		skills = ".claude/skills"
 	}
-	if _, err := os.Stat(filepath.Join(home, skills, "create-cell-config/SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, skills, "kuke-majordomo-create-cell-config/SKILL.md")); err != nil {
 		t.Fatal("skills missing", err)
 	}
 }

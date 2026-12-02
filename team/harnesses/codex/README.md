@@ -50,7 +50,7 @@ and `meta-reviewer`; other roles and launches without `AGENTS_ROLE` are no-ops.
 
 On the first stop, the hook requests the same reflection check as the role's
 Claude `Stop` hook (including dev's verified-project-bug check). The agent uses
-the installed `/reflect` skill only when its criteria apply. When
+the installed `/kuke-common-reflect` skill only when its criteria apply. When
 `stop_hook_active` is true, the handler allows completion without another
 reminder. This is a per-turn check, not an unconditional issue-filing command.
 It does not register `SubagentStop` or `SessionEnd` handlers.

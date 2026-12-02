@@ -529,6 +529,43 @@ documents carry the new header, and a `kuke` built after it cannot read a
 repository whose `kuketeam.yaml` or `role.yaml` still has the old one. Upgrade
 `kuke` and your role sources (such as the agents repository) together.
 
+### Prefixed skill names
+
+Each role's skills are named `kuke-<role>-<skill>`, folder and `SKILL.md`
+`name:` alike, so the skills of every role can share one skills directory in a
+cell. The kuke team's `majordomo` role has `kuke-majordomo-create-cell-config`,
+`kuke-majordomo-diagnose`, `kuke-majordomo-file-kukeon-bug`,
+`kuke-majordomo-health-sweep` and `kuke-majordomo-observe-cell`; the agents
+roles follow the same rule (`kuke-dev-issue`, `kuke-common-reflect`, …). Task
+names, Config names and labels did not change: majordomo's task is still
+`health-sweep`, rendered as `kuke-majordomo-<harness>-health-sweep`. Only its
+prompt changed, to `Use the kuke-majordomo-health-sweep skill`.
+
+After upgrading from a release with unprefixed names:
+
+1. **Re-apply every team**, so its task Configs carry the new prompts:
+   `kuke team init --upgrade` for the `kuke` team, and
+   [`kuke team update NAME`](../cli/kuke-team.md#kuke-team-update) (or a
+   re-apply) for each other team.
+2. **Restart the teams' running cells** (an update's result lists them). A
+   cell links its role's skills when it starts, so a running cell keeps the
+   old names until then.
+3. **Remove the old majordomo skill links by hand.** The installer adds a link
+   for each skill but never removes one, so the unprefixed links stay in each
+   existing state Volume, dangling. In each majordomo cell (`kuke attach`, or
+   `kuke exec <cell> -- sh -c '…'`), run:
+
+   ```bash
+   for skill in create-cell-config diagnose file-kukeon-bug health-sweep observe-cell; do
+     for dir in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" "$HOME/.agents/skills"; do
+       if [ -L "$dir/$skill" ]; then rm "$dir/$skill"; fi
+     done
+   done
+   ```
+
+   Only symbolic links are removed: a directory with one of those names, such
+   as a skill of your own, is left alone.
+
 ## Starting directory
 
 `initialPath` is accepted on role selections in the TeamDefaults and in a
@@ -634,11 +671,11 @@ can add a fixed argument string:
 ```yaml
 # role.yaml
 spec:
-  skills: [dev/skills/pick-issue, dev/skills/pick-changes]
+  skills: [dev/skills/kuke-dev-pick-issue, dev/skills/kuke-dev-pick-changes]
   tasks:
-    - { name: pick-issue, skill: pick-issue }
-    - { name: pick-bug, skill: pick-issue, args: "--label bug" }
-    - { name: pick-changes, skill: pick-changes }
+    - { name: pick-issue, skill: kuke-dev-pick-issue }
+    - { name: pick-bug, skill: kuke-dev-pick-issue, args: "--label bug" }
+    - { name: pick-changes, skill: kuke-dev-pick-changes }
 ```
 
 A team's role entry picks which of them it uses. If `tasks` is omitted, the team
@@ -664,7 +701,10 @@ and requires as the pair's config, plus:
 spec:
   modes: { enabled: [headless], default: headless }
   values:
-    { PROMPT: "Use the pick-issue skill with arguments: --label bug", ... }
+    {
+      PROMPT: "Use the kuke-dev-pick-issue skill with arguments: --label bug",
+      ...,
+    }
   autoDelete: true
 ```
 
@@ -715,13 +755,13 @@ spec:
   tasks:
     - {
         name: pick-bug,
-        skill: pick-issue,
+        skill: kuke-dev-pick-issue,
         args: "--label bug",
         schedule: "*/30 * * * *",
       }
     - {
         name: health-sweep,
-        skill: health-sweep,
+        skill: kuke-majordomo-health-sweep,
         schedule: "@hourly",
         suspend: true,
       }
@@ -1000,7 +1040,7 @@ recurring one, and never anything for `workload` or `unclear` findings. See
 the issue format and what is redacted.
 
 In the interactive cell, ask majordomo to file a defect it diagnosed. Its
-`file-kukeon-bug` skill looks for an existing issue first, sweep-filed ones
+`kuke-majordomo-file-kukeon-bug` skill looks for an existing issue first, sweep-filed ones
 included, then comments on it or opens one, and reports the URL. It renders the
 issue with [`kuke health issue`](../cli/kuke-health.md#rendering-an-issue-for-a-diagnosed-defect),
 which uses the sweep's redaction and signature marker, so the two paths dedupe

@@ -38,7 +38,7 @@ def main():
     )
     reason = (
         f"Before finishing, check whether {condition} whose fix names a specific "
-        "file and section. If so, invoke /reflect; otherwise skip — most tasks "
+        "file and section. If so, invoke /kuke-common-reflect; otherwise skip — most tasks "
         "have nothing to file. Then end the turn."
     )
     print(json.dumps({"decision": "block", "reason": reason}))

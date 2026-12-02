@@ -1,5 +1,5 @@
 ---
-name: diagnose
+name: kuke-majordomo-diagnose
 description: Diagnose a kukeon problem from evidence — a cell that will not start, a failed or errored cell, a daemon error, a failed health check — explain the likely cause, and propose fixes as commands with their effect. Use when the user reports that something in kukeon is broken or asks why it behaves as it does. Applies a fix only when the user asks for it.
 ---
 
@@ -19,15 +19,15 @@ absent: report the lookup error.
 
 Run the reads that apply. All of them are read-only.
 
-| Question                             | Command                                                                                                                                                          |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What does kukeond itself report?     | `kuke health` (add `--since 6h` to widen the window)                                                                                                             |
-| What is the resource's stored state? | `kuke get cell <name> --realm R --space S --stack K -o yaml`, likewise `get config`, `get blueprint`, `get volume`, `get secret`                                 |
-| What did the workload print?         | `kuke log <cell> --realm R --space S --stack K` (add `--container <id>` for one container)                                                                       |
-| What is the workload showing now?    | `kuke screenshot <cell> --realm R --space S --stack K`, for a running Attachable cell (add `--container <name>` for one container); see the `observe-cell` skill |
-| What did kukeond log?                | `kuke daemon logs` (add `-f` to follow); `kuke health` groups the error-level entries                                                                            |
-| What state are sibling cells in?     | `kuke get cells --realm R`                                                                                                                                       |
-| What has a sweep already found?      | `kuke get healthreports`, `kuke health report latest` (or `kuke get healthreport latest -o yaml` for the stored document)                                        |
+| Question                             | Command                                                                                                                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What does kukeond itself report?     | `kuke health` (add `--since 6h` to widen the window)                                                                                                                            |
+| What is the resource's stored state? | `kuke get cell <name> --realm R --space S --stack K -o yaml`, likewise `get config`, `get blueprint`, `get volume`, `get secret`                                                |
+| What did the workload print?         | `kuke log <cell> --realm R --space S --stack K` (add `--container <id>` for one container)                                                                                      |
+| What is the workload showing now?    | `kuke screenshot <cell> --realm R --space S --stack K`, for a running Attachable cell (add `--container <name>` for one container); see the `kuke-majordomo-observe-cell` skill |
+| What did kukeond log?                | `kuke daemon logs` (add `-f` to follow); `kuke health` groups the error-level entries                                                                                           |
+| What state are sibling cells in?     | `kuke get cells --realm R`                                                                                                                                                      |
+| What has a sweep already found?      | `kuke get healthreports`, `kuke health report latest` (or `kuke get healthreport latest -o yaml` for the stored document)                                                       |
 
 Read the fields that carry the diagnosis ([state and field reference](references/states.md)):
 
@@ -93,7 +93,7 @@ print. Refer to a secret by its name and scope.
 ## 6. Filing
 
 When the cause is a **kukeon** defect and the user asks to report it, use the
-`file-kukeon-bug` skill. It checks for an
+`kuke-majordomo-file-kukeon-bug` skill. It checks for an
 existing issue first and needs `GH_TOKEN`; without it, it says how to opt in
 (`kuke team connector enable kuke github --role majordomo`).
 Workload and configuration problems are not filed.

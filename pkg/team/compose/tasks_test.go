@@ -33,8 +33,8 @@ import (
 
 // roleTasks declares two tasks on the majordomo role: one bare, one with args.
 const roleTasks = `  tasks:
-    - { name: make-config, skill: create-cell-config }
-    - { name: make-go, skill: create-cell-config, args: "--lang go" }
+    - { name: make-config, skill: kuke-majordomo-create-cell-config }
+    - { name: make-go, skill: kuke-majordomo-create-cell-config, args: "--lang go" }
   needs:
 `
 
@@ -71,8 +71,8 @@ func TestRoleTasksRenderHeadlessConfigs(t *testing.T) {
 		t.Fatalf("interactive config changed: %+v", pair.Config)
 	}
 	prompts := []string{
-		"Use the create-cell-config skill",
-		"Use the create-cell-config skill with arguments: --lang go",
+		"Use the kuke-majordomo-create-cell-config skill",
+		"Use the kuke-majordomo-create-cell-config skill with arguments: --lang go",
 	}
 	for i, task := range pair.Tasks {
 		want := *pair.Config
@@ -206,12 +206,12 @@ func TestRoleTaskErrors(t *testing.T) {
 		},
 		{
 			name:  "duplicate name",
-			tasks: "  tasks:\n    - { name: a, skill: create-cell-config }\n    - { name: a, skill: create-cell-config }\n  needs:\n",
+			tasks: "  tasks:\n    - { name: a, skill: kuke-majordomo-create-cell-config }\n    - { name: a, skill: kuke-majordomo-create-cell-config }\n  needs:\n",
 			err:   `duplicate task name "a"`,
 		},
 		{
 			name:  "invalid name",
-			tasks: "  tasks:\n    - { name: Bad_Name, skill: create-cell-config }\n  needs:\n",
+			tasks: "  tasks:\n    - { name: Bad_Name, skill: kuke-majordomo-create-cell-config }\n  needs:\n",
 			err:   `invalid task name "Bad_Name"`,
 		},
 	} {
@@ -263,7 +263,7 @@ func TestTaskConfigMaterializesHeadlessCell(t *testing.T) {
 		t.Fatal("task cell is not AutoDelete")
 	}
 	c := workOf(t, doc)
-	if got := envOf(c)["PROMPT"]; got != "Use the create-cell-config skill with arguments: --lang go" {
+	if got := envOf(c)["PROMPT"]; got != "Use the kuke-majordomo-create-cell-config skill with arguments: --lang go" {
 		t.Fatalf("PROMPT = %q", got)
 	}
 	// The interactive config's cell keeps the blueprint's AutoDelete (unset).
@@ -276,9 +276,9 @@ func TestTaskConfigMaterializesHeadlessCell(t *testing.T) {
 // schedule, one with a default schedule, and one whose default schedule ships
 // switched off (issue #1503).
 const scheduledRoleTasks = `  tasks:
-    - { name: pick-issue, skill: create-cell-config }
-    - { name: pick-bug, skill: create-cell-config, args: "--label bug", schedule: "*/30 * * * *" }
-    - { name: health-sweep, skill: create-cell-config, schedule: "@hourly", suspend: true }
+    - { name: pick-issue, skill: kuke-majordomo-create-cell-config }
+    - { name: pick-bug, skill: kuke-majordomo-create-cell-config, args: "--label bug", schedule: "*/30 * * * *" }
+    - { name: health-sweep, skill: kuke-majordomo-create-cell-config, schedule: "@hourly", suspend: true }
   needs:
 `
 
@@ -445,7 +445,7 @@ func TestRoleTaskScheduleRejections(t *testing.T) {
 		{
 			name: "role suspend with no schedule anywhere",
 			roleTasks: `  tasks:
-    - { name: pick-issue, skill: create-cell-config, suspend: true }
+    - { name: pick-issue, skill: kuke-majordomo-create-cell-config, suspend: true }
   needs:
 `,
 			err: "tasks: pick-issue: suspend is set but the task has no schedule",
@@ -453,7 +453,7 @@ func TestRoleTaskScheduleRejections(t *testing.T) {
 		{
 			name: "role schedule does not parse",
 			roleTasks: `  tasks:
-    - { name: pick-issue, skill: create-cell-config, schedule: "@every 5m" }
+    - { name: pick-issue, skill: kuke-majordomo-create-cell-config, schedule: "@every 5m" }
   needs:
 `,
 			err: "task pick-issue: schedule:",
@@ -480,7 +480,7 @@ func twoHarnessTasks(
 	t.Helper()
 	cfg, opts := fixture(t)
 	cfg.Spec.Defaults.Harnesses = config.MajordomoHarnesses() // codex, claude
-	entry := "{ name: health-sweep, skill: create-cell-config" + roleDefault + " }"
+	entry := "{ name: health-sweep, skill: kuke-majordomo-create-cell-config" + roleDefault + " }"
 	opts.Sources["kukeon"] = taskSource(t, "  tasks:\n    - "+entry+"\n  needs:\n")
 	cfg.Spec.Defaults.Roles[0].Tasks = tasks
 	return cfg, selectedTeam(cfg), opts

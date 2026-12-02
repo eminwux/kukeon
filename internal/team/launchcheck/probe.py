@@ -27,7 +27,7 @@ def text_parts(value):
 def discovered_skill(injected, expected):
     for message in injected:
         roots = dict(re.findall(r"- `([^`]+)` = `([^`]+)`", message))
-        for declared in re.findall(r"\(file: ([^)]+/create-cell-config/SKILL\.md)\)", message):
+        for declared in re.findall(r"\(file: ([^)]+/kuke-majordomo-create-cell-config/SKILL\.md)\)", message):
             prefix, _, suffix = declared.partition('/')
             candidate = Path(roots[prefix]) / suffix if prefix in roots else Path(declared)
             if candidate.is_absolute() and candidate.resolve() == expected.resolve():
@@ -40,7 +40,7 @@ def collect():
     checkout = home / 'kukeon-src'
     role = checkout / 'team/roles/majordomo'
     codex = home / '.codex'
-    skill = home / '.agents/skills/create-cell-config'
+    skill = home / '.agents/skills/kuke-majordomo-create-cell-config'
     policy_text = (role / 'AGENTS.md').read_text().strip()
     skill_text = (skill / 'SKILL.md').read_text().strip()
     reference_text = (skill / 'references/kukeon.md').read_text().strip()
@@ -71,7 +71,7 @@ def collect():
         'source_revision': subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip(),
         'codex_version': subprocess.check_output(['codex', '--version'], text=True).strip(),
         'policy_link': (codex / 'AGENTS.md').is_symlink() and (codex / 'AGENTS.md').resolve() == role / 'AGENTS.md',
-        'skill_link': skill.is_symlink() and skill.resolve() == role / 'skills/create-cell-config',
+        'skill_link': skill.is_symlink() and skill.resolve() == role / 'skills/kuke-majordomo-create-cell-config',
         'instructions_loaded': any(policy_text in s for s in injected),
         'skill_discovered': discovered_skill(injected, skill / 'SKILL.md'),
         'skill_read': any(skill_text in s for s in tool_output),

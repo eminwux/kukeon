@@ -9,7 +9,7 @@ Build, test, and smoke-test conventions for anyone — human or agent — workin
 - **Tests colocated with source:** `foo.go` + `foo_test.go`.
 - **Vocabulary — kukeon has no pods.** Co-located containers form a **cell**; networks belong to **spaces** (one /24 each). Never write "pod": not in prose, messages, identifiers, config/env/flag names, issues or PRs. Only the retired-name checks (`internal/configrename/`, `scripts/dev-init.sh`) may spell it.
 - **Web UI entities:** a change that adds or changes a list, a create flow, an edit flow or a delete flow in `web/packages/console` follows [`docs/web-ui-design.md` § Entity CRUDL guideline](docs/web-ui-design.md#entity-crudl-guideline), and updates that section when it changes a rule.
-- **Finishing an issue:** if your agent harness provides a `/reflect` skill, run it before ending the task to file any bug or lesson the work surfaced.
+- **Finishing an issue:** if your agent harness provides a `/kuke-common-reflect` skill, run it before ending the task to file any bug or lesson the work surfaced.
 
 ## The two default realms
 

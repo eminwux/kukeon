@@ -266,7 +266,7 @@ kuke health issue -f draft.yaml
 `kuke health issue` renders a kukeon defect found outside a sweep, by an
 interactive majordomo investigation, as the title, body, comment and signature
 marker a GitHub issue for it carries. It prints JSON and files nothing: the
-majordomo `file-kukeon-bug` skill files the result with `gh`. It uses the same
+majordomo `kuke-majordomo-file-kukeon-bug` skill files the result with `gh`. It uses the same
 title format, sanitizer and `kukeon-health-signature` marker as
 `--file-issues`, so an issue filed from it and a sweep-filed issue for the same
 signature dedupe against each other. The value of `GH_TOKEN`, when set, is
