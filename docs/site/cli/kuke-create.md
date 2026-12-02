@@ -435,7 +435,7 @@ spec:
   roles:
     - { name: dev, source: agents, path: dev, needs: { image: [go, root] } }
     - { name: pm, source: agents, path: pm }
-    - { name: pr-reviewer, source: agents, path: pr-reviewer }
+    - { name: rev, source: agents, path: rev }
     - {
         name: orchestrator,
         source: agents,
@@ -504,7 +504,7 @@ stored Source, named after the path's last element without `NAME=` (see
 overrides included.
 
 ```sh
-kuke create team web --source git@github.com:acme/web --no-repo-file --role dev --role reviewer=agents:pr-reviewer --harness claude
+kuke create team web --source git@github.com:acme/web --no-repo-file --role dev --role reviewer=agents:rev --harness claude
 ```
 
 When the team ends up with no role × harness pair, the error names the empty

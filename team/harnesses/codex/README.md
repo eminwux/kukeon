@@ -45,8 +45,8 @@ The images pin Codex 0.163.0 and install a managed reflection `Stop` hook in
 `/etc/codex/requirements.toml`, with its Python handler under
 `/opt/agents/codex/hooks/`. Python is already provided by the base image.
 The Harness environment supplies `AGENTS_ROLE` for both assigned-task and interactive
-sessions. Supported roles are `dev`, `pm`, `pr-reviewer`, `meta-dev`, `meta-pm`,
-and `meta-reviewer`; other roles and launches without `AGENTS_ROLE` are no-ops.
+sessions. Supported roles are `dev`, `pm`, `rev`, `meta-dev`, `meta-pm`,
+and `meta-rev`; other roles and launches without `AGENTS_ROLE` are no-ops.
 
 On the first stop, the hook requests the same reflection check as the role's
 Claude `Stop` hook (including dev's verified-project-bug check). The agent uses

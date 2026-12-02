@@ -362,7 +362,7 @@ func TestScriptRoleNeedsNoAgentsFile(t *testing.T) {
 }
 
 // agentRoleYAML is a model role on the team's two model harnesses, standing in
-// for the agents repository's dev, pm and pr-reviewer roles.
+// for the agents repository's dev, pm and rev roles.
 const agentRoleYAML = `apiVersion: v1beta1
 kind: Role
 metadata: { name: %s }
@@ -435,7 +435,7 @@ func composeKukeonTeam(t *testing.T) *compose.Result {
 		"orchestrator/skills/dispatch/SKILL.md":    &fstest.MapFile{Data: []byte("# dispatch\n")},
 		"orchestrator/skills/status/SKILL.md":      &fstest.MapFile{Data: []byte("# status\n")},
 	}
-	for _, role := range []string{"dev", "pm", "pr-reviewer"} {
+	for _, role := range []string{"dev", "pm", "rev"} {
 		agents[role+"/role.yaml"] = &fstest.MapFile{Data: []byte(fmt.Sprintf(agentRoleYAML, role))}
 		agents[role+"/AGENTS.md"] = &fstest.MapFile{Data: []byte("# " + role + "\n")}
 		agents[role+"/config/claude.settings.json"] = &fstest.MapFile{Data: []byte("{}\n")}
@@ -468,7 +468,7 @@ func TestKukeonTeamRunsThePipeline(t *testing.T) {
 	result := composeKukeonTeam(t)
 	want := []string{
 		"dev/claude", "dev/codex", "pm/claude", "pm/codex",
-		"pr-reviewer/claude", "pr-reviewer/codex", "orchestrator/claude", "pipeline/script",
+		"rev/claude", "rev/codex", "orchestrator/claude", "pipeline/script",
 	}
 	if got := pairList(result); !slices.Equal(got, want) {
 		t.Fatalf("pairs = %v, want %v", got, want)
@@ -476,7 +476,7 @@ func TestKukeonTeamRunsThePipeline(t *testing.T) {
 	configs := configNames(result)
 	for _, absent := range []string{
 		"kukeon-pipeline-claude", "kukeon-pipeline-codex",
-		"kukeon-dev-script", "kukeon-pm-script", "kukeon-pr-reviewer-script",
+		"kukeon-dev-script", "kukeon-pm-script", "kukeon-rev-script",
 	} {
 		if slices.Contains(configs, absent) {
 			t.Fatalf("configs %v include %s", configs, absent)
