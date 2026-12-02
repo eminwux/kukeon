@@ -47,7 +47,7 @@ const (
 // masked.
 var shownValues = map[string]bool{ //nolint:gochecknoglobals // read-only membership list
 	"IMAGE": true, "ROLE_SOURCE_DIR": true, "ROLE_PATH": true, "ROLE_NAME": true, "INITIAL_PATH": true,
-	"HARNESS_SETTINGS": true, "PROJECT_DIR": true, "AGENT_NAME": true,
+	"HARNESS_SETTINGS": true, "PROJECT_DIR": true, "AGENT_NAME": true, "CLEAN_SKILLS": true,
 	"STATE_VOLUME": true, "STATE_VOLUME_REALM": true, "STATE_VOLUME_SPACE": true, "STATE_VOLUME_STACK": true,
 }
 

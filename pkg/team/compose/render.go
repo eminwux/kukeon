@@ -88,6 +88,15 @@ func checkAssets(source fs.FS, rolePath string, role *model.Role, settings model
 			return fmt.Errorf("missing role asset %s: %w", file, err)
 		}
 	}
+	// Claude loads role instructions only through --add-dir, which reads the
+	// role folder's CLAUDE.md; the installer no longer writes one into the
+	// login folder (#1876), so a role without it would start uninstructed.
+	if harness == "claude" {
+		file := path.Join(rolePath, "CLAUDE.md")
+		if _, err := fs.Stat(source, file); err != nil {
+			return fmt.Errorf("claude harness requires role instructions %s: %w", file, err)
+		}
+	}
 	if settings.Settings != "" {
 		if !fs.ValidPath(settings.Settings) || !config.SafePath("/"+settings.Settings) {
 			return errors.New("harness settings: require a safe role-relative path")
@@ -427,6 +436,16 @@ func blueprintInputs(
 	environment := []string{
 		"ROLE_SOURCE_DIR=${ROLE_SOURCE_DIR}", "ROLE_PATH=${ROLE_PATH}", "INITIAL_PATH=${INITIAL_PATH}",
 		"PROJECT_DIR=${PROJECT_DIR}", "HARNESS_SETTINGS=${HARNESS_SETTINGS}", "AGENT_NAME=${AGENT_NAME}",
+	}
+	if first.hsel.Name != scriptHarness {
+		// The role installer reads it; the script harness installs no
+		// skills. kukeond derives true when nothing sets it (#1876).
+		parameters = append(parameters, api.CellBlueprintParameter{
+			Name: config.ParamCleanSkills, Default: text(""), Group: groupRole,
+			Description: "true deletes every kuke-* skill in the login folder before installing the role's; " +
+				"false keeps other roles' kuke-* skills. Empty means true.",
+		})
+		environment = append(environment, config.ParamCleanSkills+"=${"+config.ParamCleanSkills+"}")
 	}
 	if slices.Contains(prof.Mounts, "kukeond-socket") {
 		// The socket is reached through its directory mount (issue #1483),

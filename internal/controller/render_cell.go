@@ -40,6 +40,7 @@ import (
 	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/internal/util/naming"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	teamconfig "github.com/eminwux/kukeon/pkg/team/config"
 )
 
 // noDefaultsHash is the hash a level without a spec.defaults fill records.
@@ -357,6 +358,10 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 	// A Config carries its own values; the one thing a cell may set for
 	// itself is what the mode it was created in asks for.
 	for key := range binding.Params {
+		// CLEAN_SKILLS is the one Config value a cell may also set (#1876).
+		if key == teamconfig.ParamCleanSkills && declaresParameter(flat.Doc, key) {
+			continue
+		}
 		if !slices.Contains(flat.ModeParameters, key) {
 			return configResolution{}, fmt.Errorf(
 				"%w: --param %q is not a parameter of harness mode %q (mode parameters: %s); "+
@@ -444,6 +449,9 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 			applypkg.StateVolumeScopeValues[1]: ref.Space,
 			applypkg.StateVolumeScopeValues[2]: ref.Stack,
 		})
+	}
+	if merged, values, err = cleanSkillsValue(cfgDoc.Metadata.Name, bpDoc, merged, values); err != nil {
+		return configResolution{}, err
 	}
 	values = append(values, contract...)
 	git.settle(values)
@@ -662,6 +670,52 @@ func contractValues(
 
 // applyParamOverrides layers the per-cell --param values over the merged
 // Config values and re-attributes them to the cell in the explanation.
+// declaresParameter reports whether bp declares a blueprint-level parameter.
+func declaresParameter(bp v1beta1.CellBlueprintDoc, name string) bool {
+	return slices.ContainsFunc(bp.Spec.Parameters, func(p v1beta1.CellBlueprintParameter) bool {
+		return p.Name == name
+	})
+}
+
+// cleanSkillsValue checks and settles CLEAN_SKILLS once every level has had
+// its say — scope defaults, the Config's values and the cell's --param
+// (#1876). A value other than true or false refuses the cell before it is
+// created. When the blueprint declares the parameter and nothing set it, or
+// set it empty, the cell gets true.
+func cleanSkillsValue(
+	cfgName string, bp v1beta1.CellBlueprintDoc, merged v1beta1.CellConfigDoc, values []v1beta1.RenderedValue,
+) (v1beta1.CellConfigDoc, []v1beta1.RenderedValue, error) {
+	key := teamconfig.ParamCleanSkills
+	value := merged.Spec.Values[key]
+	if value != "" {
+		if !teamconfig.ValidCleanSkills(value) {
+			return merged, values, fmt.Errorf("%w: config %q: %s must be true or false, got %q",
+				errdefs.ErrConfig, cfgName, key, value)
+		}
+		return merged, values, nil
+	}
+	if !declaresParameter(bp, key) {
+		return merged, values, nil
+	}
+	combined := maps.Clone(merged.Spec.Values)
+	if combined == nil {
+		combined = map[string]string{}
+	}
+	combined[key] = teamconfig.CleanSkillsDefault
+	merged.Spec.Values = combined
+	kept := values[:0:0]
+	for _, v := range values {
+		if v.Kind != v1beta1.RenderKindValue || v.Key != key {
+			kept = append(kept, v)
+		}
+	}
+	kept = append(kept, v1beta1.RenderedValue{
+		Kind: v1beta1.RenderKindValue, Key: key, Value: teamconfig.CleanSkillsDefault,
+		Origin: v1beta1.RenderOriginBlueprint,
+	})
+	return merged, kept, nil
+}
+
 func applyParamOverrides(
 	merged v1beta1.CellConfigDoc, values []v1beta1.RenderedValue, params map[string]string,
 ) (v1beta1.CellConfigDoc, []v1beta1.RenderedValue) {

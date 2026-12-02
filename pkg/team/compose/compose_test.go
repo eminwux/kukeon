@@ -949,6 +949,9 @@ func TestLaunchPreservesSourceRevision(t *testing.T) {
 					"PATH="+binDir+":"+os.Getenv("PATH"),
 					"OPENROUTER_MODEL=test",
 					"LAUNCH_STATE="+state,
+					// make is stubbed, so point the launch at a real role
+					// checkout: Codex reads its role file at launch.
+					"ROLE_SOURCE_DIR="+sourceDir,
 				)
 				if output, launchErr := cmd.CombinedOutput(); launchErr != nil {
 					t.Fatalf("%s launch: %v: %s", pair.Harness, launchErr, output)
@@ -1291,9 +1294,15 @@ func TestInitialPathLaunchAcrossHarnesses(t *testing.T) {
 				if readErr != nil || strings.TrimSpace(string(raw)) != target {
 					t.Fatalf("%s started at %q, expected %q: %v", pair.Harness, raw, target, readErr)
 				}
+				// Only OpenCode reads role instructions from its login folder;
+				// Claude and Codex get them at launch (#1876).
 				policy := map[string]string{"codex": ".codex/AGENTS.md", "claude": ".claude/CLAUDE.md", "opencode": ".config/opencode/AGENTS.md"}[pair.Harness]
-				if raw, readErr = os.ReadFile(filepath.Join(home, policy)); readErr != nil || len(raw) == 0 {
+				raw, readErr = os.ReadFile(filepath.Join(home, policy))
+				if pair.Harness == "opencode" && (readErr != nil || len(raw) == 0) {
 					t.Fatalf("%s missing role instructions: %v", pair.Harness, readErr)
+				}
+				if pair.Harness != "opencode" && !os.IsNotExist(readErr) {
+					t.Fatalf("%s installer wrote %s: %v", pair.Harness, policy, readErr)
 				}
 				skills := ".agents/skills"
 				if pair.Harness == "claude" {
@@ -1331,8 +1340,15 @@ func TestFreshMajordomoComposition(t *testing.T) {
 		}
 		if p.Config.Metadata.Labels[api.LabelRole] != "majordomo" ||
 			p.Config.Metadata.Labels[api.LabelTeam] != "kuke" ||
-			p.Config.Metadata.Labels[api.LabelTask] != "" {
+			p.Config.Metadata.Labels[api.LabelTask] != "" ||
+			p.Config.Metadata.Labels[api.LabelHostIdentity] != "true" {
 			t.Fatalf("%s labels = %v", p.Config.Metadata.Name, p.Config.Metadata.Labels)
+		}
+		// The role's spec.hostIdentity reaches its task configs too (#1876).
+		for _, task := range p.Tasks {
+			if task.Metadata.Labels[api.LabelHostIdentity] != "true" {
+				t.Fatalf("%s labels = %v", task.Metadata.Name, task.Metadata.Labels)
+			}
 		}
 		if len(p.Secrets) != 0 || len(p.Config.Spec.Secrets) != 0 {
 			t.Fatalf("%s requires secrets: %v", p.Config.Metadata.Name, p.Config.Spec.Secrets)
@@ -1410,6 +1426,7 @@ func TestFreshDefaultComposition(t *testing.T) {
 		}
 		want := map[string]string{
 			api.LabelTeam: "default", api.LabelRole: "agent", api.LabelHarness: harnessName, api.LabelTemplate: "true",
+			api.LabelHostIdentity: "true",
 		}
 		if !reflect.DeepEqual(p.Config.Metadata.Labels, want) {
 			t.Fatalf("%s labels = %v, want %v", p.Config.Metadata.Name, p.Config.Metadata.Labels, want)

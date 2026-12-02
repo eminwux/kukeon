@@ -361,6 +361,26 @@ func TestScriptRoleNeedsNoAgentsFile(t *testing.T) {
 	}
 }
 
+// TestClaudeRoleNeedsClaudeFile: Claude reads role instructions only from the
+// role folder's CLAUDE.md (--add-dir), so composition for the claude harness
+// fails without it and names the file; Codex reads AGENTS.md and does not
+// need it (#1876).
+func TestClaudeRoleNeedsClaudeFile(t *testing.T) {
+	const missing = "team/roles/majordomo/CLAUDE.md"
+	cfg, opts, source := scriptFixture(t, []config.Harness{claudeSelection()}, config.Majordomo().Spec.Roles[0])
+	delete(source, missing)
+	if _, err := compose.Compose(cfg, scriptTeam(cfg), opts); err == nil ||
+		!strings.Contains(err.Error(), "claude harness requires role instructions "+missing) {
+		t.Fatalf("claude harness without CLAUDE.md: err = %v", err)
+	}
+	codex := config.Harness{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"}
+	cfg, opts, source = scriptFixture(t, []config.Harness{codex}, config.Majordomo().Spec.Roles[0])
+	delete(source, missing)
+	if _, err := compose.Compose(cfg, scriptTeam(cfg), opts); err != nil {
+		t.Fatalf("codex harness without CLAUDE.md: %v", err)
+	}
+}
+
 // agentRoleYAML is a model role on the team's two model harnesses, standing in
 // for the agents repository's dev, pm and rev roles.
 const agentRoleYAML = `apiVersion: v1beta1
@@ -431,6 +451,7 @@ func composeKukeonTeam(t *testing.T) *compose.Result {
 		"pipeline/role.yaml":                       &fstest.MapFile{Data: []byte(pipelineYAML)},
 		"orchestrator/role.yaml":                   &fstest.MapFile{Data: []byte(orchestratorYAML)},
 		"orchestrator/AGENTS.md":                   &fstest.MapFile{Data: []byte("# orchestrator\n")},
+		"orchestrator/CLAUDE.md":                   &fstest.MapFile{Data: []byte("# orchestrator\n")},
 		"orchestrator/config/claude.settings.json": &fstest.MapFile{Data: []byte("{}\n")},
 		"orchestrator/skills/dispatch/SKILL.md":    &fstest.MapFile{Data: []byte("# dispatch\n")},
 		"orchestrator/skills/status/SKILL.md":      &fstest.MapFile{Data: []byte("# status\n")},
@@ -438,6 +459,7 @@ func composeKukeonTeam(t *testing.T) *compose.Result {
 	for _, role := range []string{"dev", "pm", "rev"} {
 		agents[role+"/role.yaml"] = &fstest.MapFile{Data: []byte(fmt.Sprintf(agentRoleYAML, role))}
 		agents[role+"/AGENTS.md"] = &fstest.MapFile{Data: []byte("# " + role + "\n")}
+		agents[role+"/CLAUDE.md"] = &fstest.MapFile{Data: []byte("# " + role + "\n")}
 		agents[role+"/config/claude.settings.json"] = &fstest.MapFile{Data: []byte("{}\n")}
 	}
 	opts := compose.Options{Sources: map[string]fs.FS{"agents": agents, "project": copiedSource(t)}}
@@ -472,6 +494,12 @@ func TestKukeonTeamRunsThePipeline(t *testing.T) {
 	}
 	if got := pairList(result); !slices.Equal(got, want) {
 		t.Fatalf("pairs = %v, want %v", got, want)
+	}
+	// None of these roles declares spec.hostIdentity, so none is marked.
+	for _, pair := range result.Pairs {
+		if _, marked := pair.Config.Metadata.Labels[api.LabelHostIdentity]; marked {
+			t.Fatalf("%s carries %s", pair.Config.Metadata.Name, api.LabelHostIdentity)
+		}
 	}
 	configs := configNames(result)
 	for _, absent := range []string{

@@ -317,6 +317,29 @@ func TestClone_ForwardsParamAndModeOnConfigLineage(t *testing.T) {
 	}
 }
 
+// TestClone_KeepsCleanSkills: a cell created with --param CLEAN_SKILLS=false
+// records it, and a --clone of that cell renders with the same choice
+// (#1876).
+func TestClone_KeepsCleanSkills(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	lastConfigRequest = kukeonv1.CellFromConfigRequest{}
+	src := sourceConfigCell()
+	src.Spec.Provenance.ParamOverrides = map[string]string{"CLEAN_SKILLS": "false"}
+	var got v1beta1.CellDoc
+	fc := cloneFakeClient(t, src, &got)
+	cmd, _ := newTestExecCmd(t, fc)
+	setSourceScope(t, cmd, src)
+	setFlag(t, cmd, "clone", src.Metadata.Name)
+	cmd.SetArgs([]string{"pclone"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if lastConfigRequest.Params["CLEAN_SKILLS"] != "false" {
+		t.Errorf("request Params = %v, want the source's CLEAN_SKILLS=false", lastConfigRequest.Params)
+	}
+}
+
 func TestClone_RejectsParamFileOnConfigLineage(t *testing.T) {
 	t.Cleanup(viper.Reset)
 	src := sourceConfigCell()

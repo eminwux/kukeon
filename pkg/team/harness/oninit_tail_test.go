@@ -122,6 +122,13 @@ func onInitScript(t *testing.T, h *harness.Harness, name, mode string) (string, 
 	}
 
 	bin, home := t.TempDir(), t.TempDir()
+	// Codex reads the role file at launch (#1876).
+	if err := os.MkdirAll(filepath.Join(home, "role"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "role", "AGENTS.md"), []byte("# role\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	stubs := map[string]string{name: stubHarness, "make": "#!/bin/sh\nexit 0\n"}
 	for file, body := range stubs {
 		if err := os.WriteFile(filepath.Join(bin, file), []byte(body), 0o755); err != nil {

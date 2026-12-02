@@ -48,23 +48,66 @@ spec:
     AGENTS_ROLE: "${ROLE_NAME}"
     CODEX_SANDBOX: "${SANDBOX}"
     CODEX_APPROVAL: "${APPROVAL}"
-  onInit:
-    - script: |
-        set -euo pipefail
-        make -f /opt/kuketeams/harness/Makefile.start setup
-        cd "$INITIAL_PATH" || exit 1
-        sandbox=$CODEX_SANDBOX
-        approval=$CODEX_APPROVAL
-        set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072'
-        if [ -n "${PROMPT:-}" ]; then
-          exec codex "$@" --ask-for-approval never exec --json --skip-git-repo-check \
-            --cd "$PWD" --sandbox "$sandbox" -- "$PROMPT"
-        else
-          exec codex "$@" \
-            -c 'tui.status_line=["hostname","model-with-reasoning","current-dir"]' \
-            --ask-for-approval "$approval" \
-            --cd "$PWD" --sandbox "$sandbox"
-        fi
+  # The mode is picked per cell at create time (`--mode`), so one role config
+  # serves both an attached session and a dispatched run.
+  modes:
+    interactive:
+      description: Attachable session; the login persists in the state volume.
+      onInit:
+        # Install the project's git hooks so commits run them (#1642). A
+        # project opts in with a .pre-commit-config.yaml; never fatal.
+        - script: |
+            project_dir=${PROJECT_DIR:-}
+            if [ -n "$project_dir" ] && [ -f "$project_dir/.pre-commit-config.yaml" ] &&
+              command -v pre-commit >/dev/null 2>&1; then
+              (cd "$project_dir" && pre-commit install >/dev/null) ||
+                echo "warning: pre-commit install failed in $project_dir" >&2
+            fi
+        - script: |
+            set -euo pipefail
+            make -f /opt/kuketeams/harness/Makefile.start setup
+            cd "$INITIAL_PATH" || exit 1
+            sandbox=$CODEX_SANDBOX
+            approval=$CODEX_APPROVAL
+            # Role instructions travel at launch, never through $CODEX_HOME
+            # (#1876). A JSON string is a valid TOML string, so quotes and
+            # newlines survive.
+            role_instructions=$(jq -Rs . "$ROLE_SOURCE_DIR/$ROLE_PATH/AGENTS.md")
+            set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072' \
+              -c "developer_instructions=$role_instructions"
+            exec codex "$@" \
+              -c 'tui.status_line=["hostname","model-with-reasoning","current-dir"]' \
+              --ask-for-approval "$approval" \
+              --cd "$PWD" --sandbox "$sandbox"
+    headless:
+      description: Dispatched, unattended run of one prompt.
+      parameters:
+        - name: PROMPT
+          required: true
+          description: Prompt the run starts from.
+      onInit:
+        # Install the project's git hooks so commits run them (#1642). A
+        # project opts in with a .pre-commit-config.yaml; never fatal.
+        - script: |
+            project_dir=${PROJECT_DIR:-}
+            if [ -n "$project_dir" ] && [ -f "$project_dir/.pre-commit-config.yaml" ] &&
+              command -v pre-commit >/dev/null 2>&1; then
+              (cd "$project_dir" && pre-commit install >/dev/null) ||
+                echo "warning: pre-commit install failed in $project_dir" >&2
+            fi
+        - script: |
+            set -euo pipefail
+            make -f /opt/kuketeams/harness/Makefile.start setup
+            cd "$INITIAL_PATH" || exit 1
+            sandbox=$CODEX_SANDBOX
+            # Role instructions travel at launch, never through $CODEX_HOME
+            # (#1876). A JSON string is a valid TOML string, so quotes and
+            # newlines survive.
+            role_instructions=$(jq -Rs . "$ROLE_SOURCE_DIR/$ROLE_PATH/AGENTS.md")
+            set -- -c 'project_doc_fallback_filenames=["CLAUDE.md"]' -c 'project_doc_max_bytes=131072' \
+              -c "developer_instructions=$role_instructions"
+            exec codex "$@" --ask-for-approval never exec --json --skip-git-repo-check \
+              --cd "$PWD" --sandbox "$sandbox" -- "$PROMPT"
   skillPath: $HOME/.agents/skills
   images:
     - name: codex
@@ -204,11 +247,23 @@ existing `claude`, `codex`, or `opencode-openrouter` installer target with the
 selected `ROLE`. It never requires a harness-source checkout inside the cell,
 changes source revisions, installs packages, or invokes host image builds.
 The selected role source must supply that installation interface. The packaged
-operator installer links instructions/skills in native home locations and
-preflights managed destinations, preserving credentials and unrelated files.
-External role installers retain responsibility for their own rerun/conflict
-behavior. Setup runs before agent launch even when INITIAL_PATH is outside the
-role checkout; instruction discovery is not dependent on that working directory.
+installer (`team/scripts/materialize-role.sh`) copies the role's `kuke-*` skills
+into the harness's skills folder, deleting the folder's existing `kuke-*`
+entries first when `CLEAN_SKILLS` is `true` (the default; kukeond exports it
+into every model-harness cell) and keeping them when it is `false`. It never
+changes an entry without the `kuke-` prefix, takes a lock per skills folder, and
+cleans up after an interrupted run; see the
+[materialization contract](../roles/README.md#materialization-contract).
+It writes no instruction file for Claude or Codex, so a user's own `CLAUDE.md`
+or `AGENTS.md` in the login folder never blocks setup: the launch passes the
+role's instructions instead (Claude `--add-dir` on the role directory with
+`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`; Codex
+`-c developer_instructions=` with the role's `AGENTS.md`). OpenCode keeps its
+linked `AGENTS.md` and `opencode.json`, which still refuse to replace a
+conflicting file. External role installers retain responsibility for their own
+rerun/conflict behavior. Setup runs before agent launch even when INITIAL_PATH
+is outside the role checkout; instruction loading is not dependent on that
+working directory.
 
 Each packaged mode's first onInit entry runs `pre-commit install` in
 `$PROJECT_DIR` when the project checkout has a `.pre-commit-config.yaml` and
@@ -222,7 +277,9 @@ boot**, not exactly once per cell. These scripts depend on repositories and
 mounts already being available. Keep dependent commands, variables, conditionals,
 `cd`, and launch in one multiline entry. Packaged scripts use `set -e` so setup
 failure aborts before launch. Setup must be repeatable; conflicts need explicit
-resolution, never destructive replacement of user assets. Separate lifecycle
+resolution, never destructive replacement of user assets. Skills under the
+reserved `kuke-` prefix are this project's, not the user's: setup replaces them
+(and, with `CLEAN_SKILLS=true`, removes other roles' ones). Separate lifecycle
 hooks, package installation, and resource provisioning remain outside this
 contract. Codex retains exec process semantics, Claude retains its prompt-mode
 supervisor loop, and OpenCode retains its prompt/interactive commands.

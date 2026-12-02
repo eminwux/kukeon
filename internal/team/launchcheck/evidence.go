@@ -30,8 +30,8 @@ type probeResult struct {
 	ThreadID           string `json:"thread_id"`
 	SourceRevision     string `json:"source_revision"`
 	CodexVersion       string `json:"codex_version"`
-	PolicyLink         bool   `json:"policy_link"`
-	SkillLink          bool   `json:"skill_link"`
+	PolicyNotInstalled bool   `json:"policy_not_installed"`
+	SkillCopied        bool   `json:"skill_copied"`
 	InstructionsLoaded bool   `json:"instructions_loaded"`
 	SkillDiscovered    bool   `json:"skill_discovered"`
 	SkillRead          bool   `json:"skill_read"`
@@ -107,7 +107,7 @@ func inspectCapture(raw []byte) (*probeResult, bool, error) {
 }
 
 func (p *probeResult) validate(revision, requirements, hook string) error {
-	if !p.PolicyLink || !p.SkillLink || !p.InstructionsLoaded || !p.SkillDiscovered || !p.SkillRead ||
+	if !p.PolicyNotInstalled || !p.SkillCopied || !p.InstructionsLoaded || !p.SkillDiscovered || !p.SkillRead ||
 		!p.ReferenceRead ||
 		!p.ConfigLoaded ||
 		!p.CodexHome ||

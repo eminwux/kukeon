@@ -193,7 +193,8 @@ func RegisterSourceFlags(cmd *cobra.Command) {
 			"must be declared in spec.parameters[]; it wins over the parameter's default and "+
 			"over --param-file when both set the same key. With --from-config a CellConfig "+
 			"carries its own spec.values, so only the parameters of the harness mode the cell "+
-			"is created in may be set (e.g. --mode headless --param PROMPT=...); the daemon "+
+			"is created in may be set (e.g. --mode headless --param PROMPT=...), plus "+
+			"CLEAN_SKILLS=true|false when the Config's blueprint declares it; the daemon "+
 			"refuses any other key.")
 
 	cmd.Flags().String("mode", "",
@@ -423,7 +424,7 @@ func parseCreateCellFlags(cmd *cobra.Command, args []string) (SourceFlags, error
 //   - --param-file is rejected with --from-config (a CellConfig carries its
 //     own spec.values). --param is passed through: the daemon accepts it only
 //     for the parameters of the harness mode the cell is created in (#1472)
-//     and refuses any other key;
+//     and CLEAN_SKILLS (#1876), and refuses any other key;
 //   - --mode is only valid with --from-config;
 //   - --env is rejected with --from-blueprint (its symmetric counterpart —
 //     materialise from a Config to layer env overrides).

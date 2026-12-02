@@ -134,11 +134,11 @@ deleted when the realm is purged.
 
 Definitions are read from sources, never stored:
 
-| File                   | Where        | Holds                                                                                              |
-| ---------------------- | ------------ | -------------------------------------------------------------------------------------------------- |
-| `kuketeam.yaml`        | project repo | A `Team` document: the project's selections, read by `kuke create team` from the fetched revision. |
-| `roles/<role>/`        | a source     | Role definition (`role.yaml`) and the instruction/skill assets materialized into the harness home. |
-| `harnesses/<harness>/` | a source     | Harness definition (`harness.yaml`), image catalog (`images.yaml`), and image build context.       |
+| File                   | Where        | Holds                                                                                                                     |
+| ---------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `kuketeam.yaml`        | project repo | A `Team` document: the project's selections, read by `kuke create team` from the fetched revision.                        |
+| `roles/<role>/`        | a source     | Role definition (`role.yaml`), the instructions the harness loads at launch, and the skills copied into the harness home. |
+| `harnesses/<harness>/` | a source     | Harness definition (`harness.yaml`), image catalog (`images.yaml`), and image build context.                              |
 
 Every team document — `Team`, `TeamDefaults`, and the source documents `Role`,
 `Harness`, `HarnessImageCatalog`, `Component` and `Connector` — has
@@ -548,11 +548,11 @@ After upgrading from a release with unprefixed names:
    [`kuke team update NAME`](../cli/kuke-team.md#kuke-team-update) (or a
    re-apply) for each other team.
 2. **Restart the teams' running cells** (an update's result lists them). A
-   cell links its role's skills when it starts, so a running cell keeps the
+   cell installs its role's skills when it starts, so a running cell keeps the
    old names until then.
-3. **Remove the old majordomo skill links by hand.** The installer adds a link
-   for each skill but never removes one, so the unprefixed links stay in each
-   existing state Volume, dangling. In each majordomo cell (`kuke attach`, or
+3. **Remove the old majordomo skill links by hand.** The installer manages
+   only entries named `kuke-*`, so the unprefixed links stay in each existing
+   state Volume, dangling. In each majordomo cell (`kuke attach`, or
    `kuke exec <cell> -- sh -c '…'`), run:
 
    ```bash
@@ -565,6 +565,42 @@ After upgrading from a release with unprefixed names:
 
    Only symbolic links are removed: a directory with one of those names, such
    as a skill of your own, is left alone.
+
+### Copied skills and launch-time instructions
+
+Earlier releases linked each skill into the harness's skills folder, and
+linked the role's instructions into the login folder as
+`$CLAUDE_CONFIG_DIR/CLAUDE.md` or `$CODEX_HOME/AGENTS.md`. Now a cell **copies**
+its role's `kuke-*` skills at every start and writes no instruction file:
+Claude reads the role's `CLAUDE.md` through `--add-dir`, and Codex gets the
+role's `AGENTS.md` as `developer_instructions` on its command line. A Claude
+role without a `CLAUDE.md` fails composition. With
+[`CLEAN_SKILLS=true`](#clean_skills), the default, setup first removes every
+`kuke-*` skill already in the folder, other roles' among them.
+
+After upgrading:
+
+1. **Re-apply every team**, because the shared blueprints changed (they now
+   declare `CLEAN_SKILLS`, and Codex's launch passes the instructions):
+   `kuke team init --upgrade` for the `kuke` team, and
+   [`kuke team update NAME`](../cli/kuke-team.md#kuke-team-update) for each
+   other team.
+2. **Restart the teams' running cells.** Each restart replaces the old
+   `kuke-*` skill links with copies; the files the links pointed at are left
+   alone.
+3. **Remove the old instruction links by hand.** kukeon no longer writes them
+   and does not remove them. A leftover `$CLAUDE_CONFIG_DIR/CLAUDE.md` or
+   `$CODEX_HOME/AGENTS.md` keeps loading as the user's own file, so the role's
+   instructions would load twice. In each cell of a team, run:
+
+   ```bash
+   for file in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md" "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"; do
+     if [ -L "$file" ]; then rm "$file"; fi
+   done
+   ```
+
+   Only symbolic links are removed: a file you wrote yourself is left alone.
+   OpenCode is unchanged: its `AGENTS.md` and `opencode.json` links stay.
 
 ## Starting directory
 
@@ -584,8 +620,9 @@ already exist; a failed `cd` stops startup before the harness runs.
 `initialPath` controls startup even when a role declares the `project`
 repository slot. To start in the project, set `initialPath` to the project's
 absolute in-cell clone destination. Role `path` still locates definition
-assets: materialization runs against the role source before launch and
-installs instructions and skills in the harness's native home directories.
+assets: setup runs against the role source before launch and copies the role's
+skills into the harness's native skills folder, and the launch reads the role's
+instructions from the same checkout.
 
 ## Shared blueprints
 
@@ -722,6 +759,11 @@ run time (`issue <N>`) still go through it:
 `kuke run --rm -d acme-dev-claude --mode headless --param PROMPT="work on issue 22"`.
 When a task is deselected, or the role stops declaring it, the next apply of
 the team prunes its config along with the team's other obsolete configs.
+
+A task cell mounts the pair's state Volume and copies the role's skills into
+it at every start, like the interactive cell. Where roles share a login Volume,
+a task cell with [`CLEAN_SKILLS=true`](#clean_skills) also removes the other
+roles' `kuke-*` skills from it.
 
 #### Scheduling a task
 
@@ -904,7 +946,8 @@ A sweep is read-only. It reads kukeond's health digest
 ([`kuke health`](../cli/kuke-health.md)), stops if the digest is clean, and
 otherwise triages each finding and stores one report in kukeond. It never
 restarts, deletes or changes anything; fixes appear in the report as suggested
-commands.
+commands. Each sweep cell copies the majordomo skills into the state Volume it
+shares with the interactive `kuke-majordomo-<harness>` cell when it starts.
 
 Each sweep spends model credits, and the kuke team renders one per harness.
 Turn sweeps on for one harness with one command, which edits the kuke team's
@@ -1235,12 +1278,51 @@ When a URL does not reduce to `<owner>/<repo>` (a nested group path, a local
 path), `ROLE_SOURCE_REPO` is empty, and `kuke team init` / `kuke create team` print
 a note naming the role and each parameter whose default resolved empty.
 
+### CLEAN_SKILLS
+
+Every model harness blueprint (`claude`, `codex`, `opencode`; not `script`)
+declares `CLEAN_SKILLS`, which tells the role installer what to do with the
+`kuke-*` skills already in the harness's skills folder:
+
+| Value            | At each cell start                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `true` (default) | Remove every `kuke-*` entry, then copy the role's skills: only this role's remain. |
+| `false`          | Copy the role's skills over same-named ones and keep every other `kuke-*` entry.   |
+
+The `kuke-` prefix is reserved for skills kukeon installs. Entries without it,
+such as a skill you added yourself, are never touched, and a role whose skill
+lacks the prefix fails setup.
+
+Set it, from widest to narrowest:
+
+- `TeamDefaults.spec.parameters.CLEAN_SKILLS`: every Config composed in the
+  realm carries the value. A Team has no parameters of its own, so there is no
+  per-team value.
+- A Config's `spec.values.CLEAN_SKILLS`, by editing the Config.
+- `--param CLEAN_SKILLS=true|false` on a cell made from a Config
+  ([`kuke run`](../cli/kuke-run.md), `kuke create cell --from-config`). The cell
+  keeps it across restart, recreate and `--clone`.
+
+When nothing sets it, or it is set empty, kukeond binds `true`. Any value other
+than `true` or `false` is refused before a cell is created: in TeamDefaults
+when it is stored or a team is composed from it, and by kukeond for a Config
+value or a `--param`. A blueprint that does not
+declare `CLEAN_SKILLS` refuses it as a `--param`.
+
+Use `false` where several roles share one login Volume (see
+[Sharing login volumes across roles](connectors.md#sharing-login-volumes-across-roles))
+and each should keep the others' skills.
+
 Harness-owned `onInit` scripts (`spec.onInit`, or each mode's) call the image-installed
 `/opt/kuketeams/harness/Makefile.start setup`, which runs
 `make -C "$ROLE_SOURCE_DIR" <harness> ROLE="$ROLE_PATH"` against the role's
 checkout. A repository that serves roles therefore exposes one Makefile target
 per harness — this repository's `make claude`, `make codex`, and
 `make opencode-openrouter` (all backed by `team/scripts/materialize-role.sh`).
+The installer copies the role's skills under a lock on the skills folder, so
+cells sharing a login Volume can start together, and finishes or cleans up an
+interrupted run on the next start. It writes no instruction file for Claude or
+Codex: the launch reads them from the role checkout.
 Startup then uses `INITIAL_PATH`; the harness source need not be checked out in
 the cell.
 

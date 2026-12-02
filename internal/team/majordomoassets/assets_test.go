@@ -59,8 +59,9 @@ type definition struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
 	Spec struct {
-		Skills    []string `yaml:"skills"`
-		Harnesses map[string]struct {
+		HostIdentity bool     `yaml:"hostIdentity"`
+		Skills       []string `yaml:"skills"`
+		Harnesses    map[string]struct {
 			Settings    string   `yaml:"settings"`
 			Sandbox     string   `yaml:"sandbox"`
 			Approval    string   `yaml:"approval"`
@@ -119,6 +120,9 @@ func TestDefaultRoleAssets(t *testing.T) {
 		want,
 	) {
 		t.Fatalf("mounts = %v, want %v", role.Spec.Needs.Mounts, want)
+	}
+	if !role.Spec.HostIdentity {
+		t.Fatal("majordomo must declare spec.hostIdentity")
 	}
 	if len(role.Spec.Skills) != 5 {
 		t.Fatalf("skills: %v", role.Spec.Skills)
@@ -527,13 +531,19 @@ func TestMaterialization(t *testing.T) {
 							t.Fatalf("install: %s: %v", output, err)
 						}
 					}
-					if !bytes.Equal(
-						read(t, filepath.Join(configDir, policyName)),
-						read(t, filepath.Join(roleDir, "AGENTS.md")),
-					) {
-						t.Fatal("native policy differs")
+					policy := filepath.Join(configDir, policyName)
+					if harness == "opencode-openrouter" {
+						if !bytes.Equal(read(t, policy), read(t, filepath.Join(roleDir, "AGENTS.md"))) {
+							t.Fatal("native policy differs")
+						}
+					} else if _, err := os.Lstat(policy); !os.IsNotExist(err) {
+						// Claude and Codex get role instructions at launch.
+						t.Fatalf("installer wrote %s: %v", policy, err)
 					}
 					installed := filepath.Join(skills, "kuke-majordomo-create-cell-config")
+					if info, err := os.Lstat(installed); err != nil || !info.IsDir() {
+						t.Fatalf("skill is not a copied directory: %v", err)
+					}
 					if !bytes.Equal(
 						read(t, filepath.Join(installed, "SKILL.md")),
 						read(t, filepath.Join(roleDir, "skills/kuke-majordomo-create-cell-config/SKILL.md")),
@@ -556,33 +566,51 @@ func TestMaterialization(t *testing.T) {
 	}
 }
 
+// User files in the login folder never block an install and are never
+// changed. OpenCode still links its instructions and settings, so a
+// conflicting file there still refuses before anything is installed.
 func TestConflictsPreserveHome(t *testing.T) {
 	sourceDir := repoRoot(t)
-	for _, tc := range []struct{ target, conflict, absent string }{
-		{"claude", ".claude/CLAUDE.md", ".claude/skills/kuke-majordomo-create-cell-config"},
-		{"codex", ".codex/AGENTS.md", ".agents/skills/kuke-majordomo-create-cell-config"},
-		{"codex", ".codex/AGENTS.override.md", ".agents/skills/kuke-majordomo-create-cell-config"},
-		{"codex", ".agents/skills/kuke-majordomo-create-cell-config", ".codex/AGENTS.md"},
-		{"opencode-openrouter", ".config/opencode/opencode.json", ".config/opencode/AGENTS.md"},
+	for _, tc := range []struct {
+		target, userFile, absent string
+		refuse                   bool
+	}{
+		{target: "claude", userFile: ".claude/CLAUDE.md"},
+		{target: "codex", userFile: ".codex/AGENTS.md"},
+		{target: "codex", userFile: ".codex/AGENTS.override.md"},
+		{
+			target: "opencode-openrouter", userFile: ".config/opencode/opencode.json",
+			absent: ".config/opencode/AGENTS.md", refuse: true,
+		},
+		{
+			target: "opencode-openrouter", userFile: ".config/opencode/AGENTS.md",
+			absent: ".agents/skills/kuke-majordomo-create-cell-config", refuse: true,
+		},
 	} {
-		t.Run(tc.conflict, func(t *testing.T) {
+		t.Run(tc.target+"/"+tc.userFile, func(t *testing.T) {
 			home := t.TempDir()
-			conflict := filepath.Join(home, tc.conflict)
-			if err := os.MkdirAll(filepath.Dir(conflict), 0o700); err != nil {
+			userFile := filepath.Join(home, tc.userFile)
+			if err := os.MkdirAll(filepath.Dir(userFile), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			original := []byte("user-owned content\n")
-			if err := os.WriteFile(conflict, original, 0o600); err != nil {
+			if err := os.WriteFile(userFile, original, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if output, err := runMake(t, sourceDir, home, tc.target); err == nil {
+			output, err := runMake(t, sourceDir, home, tc.target)
+			switch {
+			case tc.refuse && err == nil:
 				t.Fatalf("expected conflict, got %s", output)
+			case !tc.refuse && err != nil:
+				t.Fatalf("user file blocked the install: %s: %v", output, err)
 			}
-			if !bytes.Equal(read(t, conflict), original) {
+			if !bytes.Equal(read(t, userFile), original) {
 				t.Fatal("user asset changed")
 			}
-			if _, err := os.Lstat(filepath.Join(home, tc.absent)); !os.IsNotExist(err) {
-				t.Fatalf("partial install before conflict: %v", err)
+			if tc.absent != "" {
+				if _, statErr := os.Lstat(filepath.Join(home, tc.absent)); !os.IsNotExist(statErr) {
+					t.Fatalf("partial install before conflict: %v", statErr)
+				}
 			}
 		})
 	}
@@ -622,6 +650,22 @@ func TestHarnessContracts(t *testing.T) {
 	}
 }
 
+// visibleEntries lists a skills folder without the installer's dot-named lock.
+func visibleEntries(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), ".") {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
 func TestMultipleRoles(t *testing.T) {
 	sourceDir := copyMaterializationSource(t)
 	copyAsset(t, "testdata/inspector", filepath.Join(sourceDir, "team/roles/inspector"))
@@ -656,8 +700,12 @@ func TestMultipleRoles(t *testing.T) {
 						}
 					}
 					roleDir := filepath.Join(sourceDir, "team/roles", role)
-					if !bytes.Equal(read(t, policy), read(t, filepath.Join(roleDir, "AGENTS.md"))) {
-						t.Fatal("wrong role policy")
+					if harness == "opencode-openrouter" {
+						if !bytes.Equal(read(t, policy), read(t, filepath.Join(roleDir, "AGENTS.md"))) {
+							t.Fatal("wrong role policy")
+						}
+					} else if _, err := os.Lstat(policy); !os.IsNotExist(err) {
+						t.Fatalf("installer wrote %s: %v", policy, err)
 					}
 					entries, err := os.ReadDir(filepath.Join(roleDir, "skills"))
 					if err != nil {
@@ -672,11 +720,7 @@ func TestMultipleRoles(t *testing.T) {
 							t.Fatalf("wrong skill: %s", entry.Name())
 						}
 					}
-					installed, err := os.ReadDir(skills)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if len(installed) != len(entries)+1 {
+					if installed := visibleEntries(t, skills); len(installed) != len(entries)+1 {
 						t.Fatalf("unexpected skills: %v", installed)
 					}
 					if !bytes.Equal(read(t, other), original) {

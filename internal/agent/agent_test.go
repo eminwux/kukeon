@@ -58,6 +58,7 @@ func template(harness string) v1beta1.CellConfigDoc {
 			Labels: map[string]string{
 				v1beta1.LabelTeam: "default", v1beta1.LabelRole: "agent",
 				v1beta1.LabelHarness: harness, v1beta1.LabelTemplate: "true",
+				v1beta1.LabelHostIdentity: "true",
 			},
 		},
 		Spec: v1beta1.CellConfigSpec{
@@ -131,7 +132,10 @@ func TestCreateCopiesTheTemplate(t *testing.T) {
 	if cfg.Metadata.Realm != "default" || cfg.Metadata.Space != "default" || cfg.Metadata.Stack != "default" {
 		t.Fatalf("scope = %+v, want the template's", cfg.Metadata)
 	}
-	wantLabels := map[string]string{v1beta1.LabelRole: "agent", v1beta1.LabelHarness: "claude"}
+	// The role's spec.hostIdentity mark travels with the agent (#1876).
+	wantLabels := map[string]string{
+		v1beta1.LabelRole: "agent", v1beta1.LabelHarness: "claude", v1beta1.LabelHostIdentity: "true",
+	}
 	if !reflect.DeepEqual(cfg.Metadata.Labels, wantLabels) {
 		t.Fatalf("labels = %v, want %v", cfg.Metadata.Labels, wantLabels)
 	}

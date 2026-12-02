@@ -2,8 +2,11 @@
 
 Each `team/roles/<name>/` tree contains role data: canonical `AGENTS.md`, `role.yaml`,
 optional `config/` files, and bundled `skills/<skill>/SKILL.md` directories. A
-`CLAUDE.md` symlink to `AGENTS.md` can adapt source instruction loading. Role
-knowledge and skill references remain in the selected tree; installation code
+`CLAUDE.md` symlink to `AGENTS.md` is what Claude loads, and is required for the
+`claude` harness. A role safe to run on a login folder shared with other roles
+and with the user declares `spec.hostIdentity: true`; composition records it on
+each Config as the `kukeon.io/host-identity: "true"` label (nothing enforces it
+yet). `majordomo` and `agent` declare it. Role knowledge and skill references remain in the selected tree; installation code
 lives once in [`scripts/materialize-role.sh`](../scripts/materialize-role.sh).
 
 ```sh
@@ -38,21 +41,54 @@ source-checkout relative and are consumed by composition; the filesystem
 installer follows the role-tree layout without parsing YAML. Claude's declared
 `settings` path is role-relative and is passed by the launcher.
 
-| Harness  | Always loaded instructions                             | Skill directory           | Configuration                                                                                                                                   |
-| -------- | ------------------------------------------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude   | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md`        | same directory's `skills` | The launcher passes the selected role's settings file with `--settings`                                                                         |
-| Codex    | `${CODEX_HOME:-$HOME/.codex}/AGENTS.md`                | `$HOME/.agents/skills`    | The launcher uses the selected role's sandbox/approval settings; existing Codex config is preserved                                             |
-| OpenCode | `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md` | `$HOME/.agents/skills`    | If the role supplies `config/opencode.json`, link it at `$OPENCODE_CONFIG` or the native config directory; otherwise preserve existing settings |
+| Harness  | Role instructions                                                                                                                           | Skill directory                              | Configuration                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude   | Passed at launch: `--add-dir <role>` with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` loads the role's `CLAUDE.md`; nothing is written | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills` | The launcher passes the selected role's settings file with `--settings`                                                                         |
+| Codex    | Passed at launch: the role's `AGENTS.md` as `-c developer_instructions=…`; nothing is written                                               | `$HOME/.agents/skills`                       | The launcher uses the selected role's sandbox/approval settings; existing Codex config is preserved                                             |
+| OpenCode | Linked at `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md`                                                                            | `$HOME/.agents/skills`                       | If the role supplies `config/opencode.json`, link it at `$OPENCODE_CONFIG` or the native config directory; otherwise preserve existing settings |
 
-Instructions and skills are symlinked to the selected role, so retain its absolute
-source path while the cell runs. Use a dedicated home per role/cell. Reruns for
-the same source are idempotent. Conflicting instructions, settings, or same-name
-skills are reported before any links are installed; unrelated assets are
-preserved. A nonempty Codex `AGENTS.override.md` is rejected because it shadows
-`AGENTS.md`. Selecting another role does not authorize replacing existing policy.
-The installer does not change authentication or launch any agent or workload.
+A role run on the `claude` harness must have a `CLAUDE.md` (a symlink to
+`AGENTS.md` is enough): composition fails and names the file otherwise.
 
-These are native user instruction locations, independent of launch directory.
+### Skills are copied under the reserved `kuke-` prefix
+
+Every skill a role ships is named `kuke-<role>-<skill>`, and the `kuke-` prefix
+is reserved for this project's skills: the installer refuses a role skill
+without it and never touches an entry without it. Skills are **copied**
+(following symbolic links in the source), so a login folder does not depend on
+the role checkout staying in place. `CLEAN_SKILLS` decides what happens to the
+`kuke-*` entries already in the skills folder:
+
+| Action                                         | `CLEAN_SKILLS=false` | `CLEAN_SKILLS=true` |
+| ---------------------------------------------- | -------------------- | ------------------- |
+| Delete existing `kuke-*` entries first         | No                   | Yes                 |
+| Install or overwrite this role's `kuke-*` ones | Yes                  | Yes                 |
+| Change entries without the `kuke-` prefix      | Never                | Never               |
+
+Unset or empty means `true`; any other value stops the start with a message
+naming `CLEAN_SKILLS`. In a team cell kukeond sets it (see
+[Runtime repository and parameter bindings](../../docs/site/concepts/team.md#runtime-repository-and-parameter-bindings));
+by hand, export it before `make`. Use `false` when several roles share one
+login folder, so starting one role does not remove the others' skills.
+
+Each skill is copied to a temporary sibling and then swapped in. A destination
+that is a symbolic link (what older installers made) is unlinked, never written
+through, so its target is unchanged; a destination directory is moved aside and
+deleted after the swap. Installs into one skills folder take turns on a lock
+file there (`.kuke-install.lock`, with `flock`, or a `.kuke-install.lock.d`
+directory where `flock` is missing), and each install first removes the
+`.kuke-new.*` / `.kuke-old.*` leftovers of an interrupted run. Reruns are
+idempotent.
+
+The installer never writes `CLAUDE.md` or `AGENTS.md` into a Claude or Codex
+login folder, so a file the user already has there is unchanged and does not
+block the start; a Codex `AGENTS.override.md` no longer blocks it either,
+because the role's instructions no longer come from `AGENTS.md`. OpenCode keeps
+the old rule: a conflicting `AGENTS.md` or `opencode.json` is reported before
+anything is installed. The installer does not change authentication or launch
+any agent or workload.
+
+Both launch forms load the role's instructions whatever the launch directory.
 Copying instructions into a skills directory alone would not load role policy.
 See the official [Claude memory](https://code.claude.com/docs/en/memory),
 [Codex instructions](https://developers.openai.com/codex/guides/agents-md),
@@ -61,4 +97,6 @@ See the official [Claude memory](https://code.claude.com/docs/en/memory),
 
 `make test` exercises majordomo installation plus a second role fixture with two
 skills and no per-role executable code. Checks include role selection, native
-paths, directory overrides, reruns, conflict preservation, and bundled references.
+paths, directory overrides, reruns, both `CLEAN_SKILLS` values, replaced
+symbolic links, concurrent and interrupted installs, user instruction files,
+and bundled references.

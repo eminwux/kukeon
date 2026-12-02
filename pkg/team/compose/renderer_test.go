@@ -18,6 +18,7 @@ package compose_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -295,7 +296,9 @@ func runPackagedStartup(t *testing.T, name, prompt string, conflict bool) {
 	for range 2 {
 		cmd := startupCommand(t, c, scripts.String(), home, initial, bin, state)
 		output, launchErr := cmd.CombinedOutput()
-		if conflict {
+		// Only OpenCode still links its instructions into the login folder,
+		// so only there does a user's own file refuse the start.
+		if conflict && name == "opencode" {
 			if launchErr == nil || !bytes.Contains(output, []byte("Refusing to replace")) {
 				t.Fatalf("conflict ignored: %v %s", launchErr, output)
 			}
@@ -308,7 +311,14 @@ func runPackagedStartup(t *testing.T, name, prompt string, conflict bool) {
 			t.Fatalf("startup: %v %s", launchErr, output)
 		}
 		assertObservedLaunch(t, state, prompt, initial)
-		assertMaterializedRole(t, home, policy, name)
+		assertMaterializedRole(t, home, policy, name, conflict)
+		if name == "codex" {
+			assertCodexRoleInstructions(
+				t,
+				state,
+				filepath.Join(sourceDir, cfg.Spec.Defaults.Roles[0].Path, "AGENTS.md"),
+			)
+		}
 	}
 	if data, readErr := os.ReadFile(credential); readErr != nil || string(data) != "preserve" {
 		t.Fatal("credential modified")
@@ -349,10 +359,21 @@ func assertObservedLaunch(t *testing.T, state, prompt, initial string) {
 	}
 }
 
-func assertMaterializedRole(t *testing.T, home, policy, name string) {
+func assertMaterializedRole(t *testing.T, home, policy, name string, userPolicy bool) {
 	t.Helper()
-	if _, err := os.Stat(filepath.Join(home, policy)); err != nil {
-		t.Fatal("instructions missing", err)
+	raw, err := os.ReadFile(filepath.Join(home, policy))
+	switch {
+	case userPolicy:
+		if err != nil || string(raw) != "user policy" {
+			t.Fatalf("user instructions changed: %q %v", raw, err)
+		}
+	case name == "opencode":
+		if err != nil {
+			t.Fatal("instructions missing", err)
+		}
+	case !os.IsNotExist(err):
+		// Claude and Codex get role instructions at launch (#1876).
+		t.Fatalf("installer wrote %s: %v", policy, err)
 	}
 	skills := ".agents/skills"
 	if name == "claude" {
@@ -360,6 +381,38 @@ func assertMaterializedRole(t *testing.T, home, policy, name string) {
 	}
 	if _, err := os.Stat(filepath.Join(home, skills, "kuke-majordomo-create-cell-config/SKILL.md")); err != nil {
 		t.Fatal("skills missing", err)
+	}
+}
+
+// assertCodexRoleInstructions checks Codex received the role file, byte for
+// byte, as its developer_instructions launch option.
+func assertCodexRoleInstructions(t *testing.T, state, roleFile string) {
+	t.Helper()
+	args, err := os.ReadFile(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(roleFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found int
+	for _, arg := range strings.Split(string(args), "\x00") {
+		value, ok := strings.CutPrefix(arg, "developer_instructions=")
+		if !ok {
+			continue
+		}
+		found++
+		var got string
+		if err = json.Unmarshal([]byte(value), &got); err != nil {
+			t.Fatalf("developer_instructions is not a quoted string: %v", err)
+		}
+		if got != string(want) {
+			t.Fatal("developer_instructions differs from the role's AGENTS.md")
+		}
+	}
+	if found != 1 {
+		t.Fatalf("developer_instructions passed %d times: %q", found, args)
 	}
 }
 

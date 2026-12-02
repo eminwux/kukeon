@@ -92,6 +92,7 @@ func fixtureAgentsTree() fstest.MapFS {
 		"pipeline/role.yaml":                       &fstest.MapFile{Data: []byte(fixturePipelineYAML)},
 		"orchestrator/role.yaml":                   &fstest.MapFile{Data: []byte(fixtureOrchestratorYAML)},
 		"orchestrator/AGENTS.md":                   &fstest.MapFile{Data: []byte("# orchestrator\n")},
+		"orchestrator/CLAUDE.md":                   &fstest.MapFile{Data: []byte("# orchestrator\n")},
 		"orchestrator/config/claude.settings.json": &fstest.MapFile{Data: []byte("{}\n")},
 		"orchestrator/skills/dispatch/SKILL.md":    &fstest.MapFile{Data: []byte("# dispatch\n")},
 		"orchestrator/skills/status/SKILL.md":      &fstest.MapFile{Data: []byte("# status\n")},
@@ -99,6 +100,8 @@ func fixtureAgentsTree() fstest.MapFS {
 	for _, role := range []string{"dev", "pm", "rev", "meta-dev", "meta-rev", "meta-pm"} {
 		tree[role+"/role.yaml"] = &fstest.MapFile{Data: fmt.Appendf(nil, fixtureRoleYAML, role)}
 		tree[role+"/AGENTS.md"] = &fstest.MapFile{Data: []byte("# " + role + "\n")}
+		// Claude loads role instructions from CLAUDE.md (#1876).
+		tree[role+"/CLAUDE.md"] = &fstest.MapFile{Data: []byte("# " + role + "\n")}
 		tree[role+"/config/claude.settings.json"] = &fstest.MapFile{Data: []byte("{}\n")}
 	}
 	return tree

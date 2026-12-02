@@ -30,6 +30,10 @@ import (
 	"github.com/eminwux/kukeon/pkg/team/connector"
 )
 
+// labelTrue is the value of a boolean label, such as kukeon.io/template or
+// kukeon.io/host-identity.
+const labelTrue = "true"
+
 // planSecrets decides, for one pair, which optional components it enables and
 // which runtime secret fills each blueprint secret slot.
 //
@@ -306,6 +310,9 @@ func bind(
 			Secrets:    map[string]api.CellConfigSecretFill{},
 			Components: slices.Clone(plan.components),
 		},
+	}
+	if plan.role.Spec.HostIdentity {
+		cc.Metadata.Labels[api.LabelHostIdentity] = labelTrue
 	}
 	pair := Pair{Role: plan.selection.Name, Harness: plan.hsel.Name, Image: plan.image, Blueprint: bp, Config: cc}
 

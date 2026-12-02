@@ -1,27 +1,30 @@
 # Codex cells
 
-Role installation commands in this source contract run in the external
-[agents checkout](https://github.com/eminwux/agents/tree/a5dbb59c3942621c5d52ba321b1d81e5987a5f3a),
-not the kuketeams image-build Makefile. Hook parity tests here use recorded
-Claude hook outputs from that revision. See [packaging and builds](../README.md).
+Role installation runs from the role's source checkout: the image-owned
+`Makefile.start setup` calls `make -C "$ROLE_SOURCE_DIR" codex ROLE="$ROLE_PATH"`,
+and that repository's target installs the role. In this repository the target
+is [`team/scripts/materialize-role.sh`](../../scripts/materialize-role.sh); see
+the [materialization contract](../../roles/README.md#materialization-contract).
+Hook parity tests here use recorded Claude hook outputs from the
+[agents checkout](https://github.com/eminwux/agents/tree/a5dbb59c3942621c5d52ba321b1d81e5987a5f3a).
+See [packaging and builds](../README.md).
 
-`make codex ROLE=<role>` uses the same Makefile recipe as the other harnesses:
-copy `common/skills/`, overlay `<role>/skills/`, and copy the role's `CLAUDE.md`
-into the declared skill directory. Directory contents determine the installed
-skills; `role.yaml` remains the team-distribution declaration.
-
-Codex additionally receives the role instructions at `$CODEX_HOME/AGENTS.md`
-(default `$HOME/.codex/AGENTS.md`). The Makefile checks ownership and overrides
-before changing skills. It refuses symlinks, operator-owned instruction files,
-and nonempty `AGENTS.override.md` files. Resolve those conflicts explicitly;
-operator instructions are never silently replaced. A marker identifies generated
-instructions, and a temporary file prevents partial policy writes. Auth,
-history, and configuration are preserved. `make clean` removes skills only.
-
-Materialization is intended for cell startup, with one writer per destination.
-It is not a transaction across skills and policy: a filesystem failure during
-installation requires rerunning make. Startup stops on any failure, before
+The installer copies the role's `kuke-*` skills into `$HOME/.agents/skills`.
+With `CLEAN_SKILLS=true` (the default) it first deletes every `kuke-*` entry
+there; with `false` it keeps other roles' entries. It never changes an entry
+without the `kuke-` prefix, and never writes `$CODEX_HOME/AGENTS.md`: an
+operator's own `AGENTS.md` or `AGENTS.override.md` there is left as it is and
+does not block the start. Auth, history, and configuration are preserved.
+Installs into one skills folder take turns on a lock, and a rerun cleans up
+after an interrupted one. Startup stops on any installer failure, before
 launching Codex. Do not rematerialize during an active session.
+
+Codex gets the role's instructions at launch instead: both launch commands
+pass the role's `AGENTS.md` as `-c "developer_instructions=$(jq -Rs . …)"`. A
+JSON string is a valid TOML string, so quotes, backslashes and newlines
+survive; one argument may be up to 128 KiB on Linux. Codex keeps reading
+`AGENTS.md` files in the working directory as project docs, so an `AGENTS.md`
+there adds to the role's instructions rather than replacing them.
 
 The Harness owns its complete onInit shell script and calls the image-installed
 `Makefile.start setup` before launching Codex. See the
@@ -34,7 +37,8 @@ while assigned tasks always use `never`. These CLI settings govern Codex inside
 the cell; the cell is its outer boundary, and a separate session tool runner
 may apply its own sandbox.
 Cells start in the selected `initialPath`, defaulting to `/home/user`. Role
-instructions and skills are installed before changing to that directory.
+skills are installed and the role file is read before changing to that
+directory.
 
 Project `CLAUDE.md` is configured as a fallback after native instruction files,
 and the instruction allowance is 128 KiB. Shared references stay in the agents
@@ -64,7 +68,7 @@ The image-owned requirements enable hooks and trust this managed handler without
 an interactive `/hooks` review. Other hook sources keep their normal trust rules;
 no global hook-trust bypass is used. User auth, config, and history are untouched.
 See [Codex hooks](https://learn.chatgpt.com/docs/hooks) for the lifecycle and
-managed-policy contract. `make codex` installs skills and instructions only;
+managed-policy contract. `make codex` installs skills only;
 the managed hook is delivered by rebuilding the images.
 
 Run the hook contract and Claude-parity checks with:
