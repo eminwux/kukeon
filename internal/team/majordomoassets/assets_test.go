@@ -26,6 +26,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -125,7 +126,7 @@ func TestDefaultRoleAssets(t *testing.T) {
 	// The health sweep ships scheduled but switched off, so no install spends
 	// model credits until its user turns it on.
 	if len(role.Spec.Tasks) != 1 || role.Spec.Tasks[0].Name != "health-sweep" ||
-		role.Spec.Tasks[0].Skill != "health-sweep" || role.Spec.Tasks[0].Schedule != "@hourly" ||
+		role.Spec.Tasks[0].Skill != "kuke-majordomo-health-sweep" || role.Spec.Tasks[0].Schedule != "@hourly" ||
 		!role.Spec.Tasks[0].Suspend || role.Spec.Tasks[0].Args != "" {
 		t.Fatalf("tasks: %+v", role.Spec.Tasks)
 	}
@@ -169,6 +170,204 @@ func TestDefaultRoleAssets(t *testing.T) {
 		t.Fatal("Claude adapter differs from canonical instructions")
 	}
 	checkHarnessSettings(t, role, roleDir)
+}
+
+// skillNameProblems reports every skill under the given role directories that
+// is not named kuke-<role>-<skill> (folder and SKILL.md name alike, <role>
+// being the role's metadata.name), and every name two skills share, whether
+// in two roles or listed twice in one role's spec.skills. Installers link
+// skills of every role into one directory, so a name has to be unique across
+// roles.
+func skillNameProblems(roleDirs []string) []string {
+	var problems []string
+	seen := map[string]string{}
+	for _, roleDir := range roleDirs {
+		raw, err := os.ReadFile(filepath.Join(roleDir, "role.yaml"))
+		if err != nil {
+			problems = append(problems, err.Error())
+			continue
+		}
+		var role definition
+		if err = yaml.Unmarshal(raw, &role); err != nil || role.Metadata.Name == "" {
+			problems = append(problems, roleDir+": role.yaml has no metadata.name")
+			continue
+		}
+		prefix := "kuke-" + role.Metadata.Name + "-"
+		listed := map[string]bool{}
+		for _, path := range role.Spec.Skills {
+			name := filepath.Base(path)
+			if listed[name] {
+				problems = append(problems, roleDir+": spec.skills lists "+name+" twice")
+			}
+			listed[name] = true
+		}
+		entries, err := os.ReadDir(filepath.Join(roleDir, "skills"))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			problems = append(problems, err.Error())
+			continue
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if !strings.HasPrefix(name, prefix) || len(name) == len(prefix) {
+				problems = append(problems, roleDir+": skill "+name+" does not start with "+prefix)
+			}
+			front := skillFrontName(filepath.Join(roleDir, "skills", name, "SKILL.md"))
+			if front != name {
+				problems = append(problems, roleDir+": skill "+name+" has SKILL.md name "+strconv.Quote(front))
+			}
+			if other, dup := seen[name]; dup {
+				problems = append(problems, "skill "+name+" is in both "+other+" and "+roleDir)
+			}
+			seen[name] = roleDir
+		}
+	}
+	return problems
+}
+
+// skillFrontName returns the name in a SKILL.md frontmatter, or "" when the
+// file or its frontmatter is missing.
+func skillFrontName(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	parts := bytes.SplitN(raw, []byte("---\n"), 3)
+	if len(parts) != 3 || len(parts[0]) != 0 {
+		return ""
+	}
+	var front struct {
+		Name string `yaml:"name"`
+	}
+	if yaml.Unmarshal(parts[1], &front) != nil {
+		return ""
+	}
+	return front.Name
+}
+
+// TestSkillNamesArePrefixed checks every shipped role and the multi-role
+// fixture. team/roles/operator is a compatibility symlink to majordomo
+// (TestLegacyOperatorPathResolves), not a second role, so symlinks are
+// skipped.
+func TestSkillNamesArePrefixed(t *testing.T) {
+	rolesDir := filepath.Join(repoRoot(t), "team/roles")
+	entries, err := os.ReadDir(rolesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roleDirs []string
+	for _, entry := range entries {
+		if entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
+			roleDirs = append(roleDirs, filepath.Join(rolesDir, entry.Name()))
+		}
+	}
+	if !slices.Contains(roleDirs, filepath.Join(rolesDir, "majordomo")) {
+		t.Fatalf("majordomo missing from %v", roleDirs)
+	}
+	roleDirs = append(roleDirs, "testdata/inspector")
+	if problems := skillNameProblems(roleDirs); len(problems) != 0 {
+		t.Fatal(strings.Join(problems, "\n"))
+	}
+}
+
+func TestSkillNameProblems(t *testing.T) {
+	writeRole := func(t *testing.T, dir, name string, skills map[string]string, listed ...string) {
+		t.Helper()
+		var doc strings.Builder
+		doc.WriteString("metadata:\n  name: " + name + "\nspec:\n  skills:\n")
+		for _, skill := range listed {
+			doc.WriteString("    - team/roles/" + name + "/skills/" + skill + "\n")
+		}
+		for folder, front := range skills {
+			path := filepath.Join(dir, "skills", folder, "SKILL.md")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			body := "---\nname: " + front + "\ndescription: fixture\n---\n"
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "role.yaml"), []byte(doc.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := map[string]struct {
+		setup func(t *testing.T, base string) []string
+		want  []string
+	}{
+		"prefixed": {
+			setup: func(t *testing.T, base string) []string {
+				dir := filepath.Join(base, "a")
+				writeRole(t, dir, "a", map[string]string{"kuke-a-x": "kuke-a-x"}, "kuke-a-x")
+				return []string{dir}
+			},
+		},
+		"missing prefix": {
+			setup: func(t *testing.T, base string) []string {
+				dir := filepath.Join(base, "a")
+				writeRole(t, dir, "a", map[string]string{"x": "x"}, "x")
+				return []string{dir}
+			},
+			want: []string{"skill x does not start with kuke-a-"},
+		},
+		"another role's prefix": {
+			setup: func(t *testing.T, base string) []string {
+				dir := filepath.Join(base, "a")
+				writeRole(t, dir, "a", map[string]string{"kuke-b-x": "kuke-b-x"})
+				return []string{dir}
+			},
+			want: []string{"skill kuke-b-x does not start with kuke-a-"},
+		},
+		"bare prefix": {
+			setup: func(t *testing.T, base string) []string {
+				dir := filepath.Join(base, "a")
+				writeRole(t, dir, "a", map[string]string{"kuke-a-": "kuke-a-"})
+				return []string{dir}
+			},
+			want: []string{"skill kuke-a- does not start with kuke-a-"},
+		},
+		"name differs from folder": {
+			setup: func(t *testing.T, base string) []string {
+				dir := filepath.Join(base, "a")
+				writeRole(t, dir, "a", map[string]string{"kuke-a-x": "x"})
+				return []string{dir}
+			},
+			want: []string{`skill kuke-a-x has SKILL.md name "x"`},
+		},
+		"duplicate across roles": {
+			setup: func(t *testing.T, base string) []string {
+				one, two := filepath.Join(base, "one"), filepath.Join(base, "two")
+				writeRole(t, one, "a", map[string]string{"kuke-a-x": "kuke-a-x"})
+				writeRole(t, two, "a", map[string]string{"kuke-a-x": "kuke-a-x"})
+				return []string{one, two}
+			},
+			want: []string{"skill kuke-a-x is in both"},
+		},
+		"listed twice": {
+			setup: func(t *testing.T, base string) []string {
+				dir := filepath.Join(base, "a")
+				writeRole(t, dir, "a", map[string]string{"kuke-a-x": "kuke-a-x"}, "kuke-a-x", "kuke-a-x")
+				return []string{dir}
+			},
+			want: []string{"spec.skills lists kuke-a-x twice"},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			problems := skillNameProblems(tc.setup(t, t.TempDir()))
+			if len(problems) != len(tc.want) {
+				t.Fatalf("problems = %q, want %d matching %q", problems, len(tc.want), tc.want)
+			}
+			for i, want := range tc.want {
+				if !strings.Contains(problems[i], want) {
+					t.Fatalf("problem %d = %q, want it to contain %q", i, problems[i], want)
+				}
+			}
+		})
+	}
 }
 
 func checkHarnessSettings(t *testing.T, role definition, roleDir string) {
@@ -334,10 +533,10 @@ func TestMaterialization(t *testing.T) {
 					) {
 						t.Fatal("native policy differs")
 					}
-					installed := filepath.Join(skills, "create-cell-config")
+					installed := filepath.Join(skills, "kuke-majordomo-create-cell-config")
 					if !bytes.Equal(
 						read(t, filepath.Join(installed, "SKILL.md")),
-						read(t, filepath.Join(roleDir, "skills/create-cell-config/SKILL.md")),
+						read(t, filepath.Join(roleDir, "skills/kuke-majordomo-create-cell-config/SKILL.md")),
 					) {
 						t.Fatal("skill differs")
 					}
@@ -360,10 +559,10 @@ func TestMaterialization(t *testing.T) {
 func TestConflictsPreserveHome(t *testing.T) {
 	sourceDir := repoRoot(t)
 	for _, tc := range []struct{ target, conflict, absent string }{
-		{"claude", ".claude/CLAUDE.md", ".claude/skills/create-cell-config"},
-		{"codex", ".codex/AGENTS.md", ".agents/skills/create-cell-config"},
-		{"codex", ".codex/AGENTS.override.md", ".agents/skills/create-cell-config"},
-		{"codex", ".agents/skills/create-cell-config", ".codex/AGENTS.md"},
+		{"claude", ".claude/CLAUDE.md", ".claude/skills/kuke-majordomo-create-cell-config"},
+		{"codex", ".codex/AGENTS.md", ".agents/skills/kuke-majordomo-create-cell-config"},
+		{"codex", ".codex/AGENTS.override.md", ".agents/skills/kuke-majordomo-create-cell-config"},
+		{"codex", ".agents/skills/kuke-majordomo-create-cell-config", ".codex/AGENTS.md"},
 		{"opencode-openrouter", ".config/opencode/opencode.json", ".config/opencode/AGENTS.md"},
 	} {
 		t.Run(tc.conflict, func(t *testing.T) {
@@ -413,9 +612,9 @@ func TestHarnessContracts(t *testing.T) {
 			installed := filepath.Join(
 				home,
 				strings.TrimPrefix(harness.Spec.SkillPath, "$HOME/"),
-				"create-cell-config/SKILL.md",
+				"kuke-majordomo-create-cell-config/SKILL.md",
 			)
-			source := filepath.Join(root, "team/roles/majordomo/skills/create-cell-config/SKILL.md")
+			source := filepath.Join(root, "team/roles/majordomo/skills/kuke-majordomo-create-cell-config/SKILL.md")
 			if !bytes.Equal(read(t, installed), read(t, source)) {
 				t.Fatal("skill not installed at harness-declared path")
 			}

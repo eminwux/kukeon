@@ -1,9 +1,9 @@
 ---
-name: file-kukeon-bug
-description: File a diagnosed kukeon defect as a GitHub issue in the configured repository — check for an existing issue first (including sweep-filed ones), comment on a matching open issue or create one, and report its URL. Use when the user asks to file, report or open an issue for a kukeon bug, usually after the diagnose skill, or to look up upstream issues for a symptom while investigating. Needs GH_TOKEN; never files workload or configuration problems.
+name: kuke-majordomo-file-kukeon-bug
+description: File a diagnosed kukeon defect as a GitHub issue in the configured repository — check for an existing issue first (including sweep-filed ones), comment on a matching open issue or create one, and report its URL. Use when the user asks to file, report or open an issue for a kukeon bug, usually after the kuke-majordomo-diagnose skill, or to look up upstream issues for a symptom while investigating. Needs GH_TOKEN; never files workload or configuration problems.
 ---
 
-This skill turns a kukeon defect that the `diagnose` skill established into
+This skill turns a kukeon defect that the `kuke-majordomo-diagnose` skill established into
 one GitHub issue, or one comment on an issue that already
 tracks the defect. It uses the same issue shape, redaction and signature marker
 as health sweep filing, so an issue filed here and a sweep-filed issue for the

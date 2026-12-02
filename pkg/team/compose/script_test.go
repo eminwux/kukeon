@@ -350,7 +350,7 @@ func TestScriptRoleNeedsNoAgentsFile(t *testing.T) {
 
 	for _, missing := range []string{
 		"team/roles/majordomo/AGENTS.md",
-		"team/roles/majordomo/skills/diagnose/SKILL.md",
+		"team/roles/majordomo/skills/kuke-majordomo-diagnose/SKILL.md",
 	} {
 		cfg, opts, source = scriptFixture(t, []config.Harness{claudeSelection()}, config.Majordomo().Spec.Roles[0])
 		delete(source, missing)

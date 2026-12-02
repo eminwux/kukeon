@@ -1,5 +1,5 @@
 ---
-name: health-sweep
+name: kuke-majordomo-health-sweep
 description: Run one read-only kukeon health sweep — read kukeond's health digest, stop if it is clean, otherwise triage and classify each finding and submit one health report to kukeond. Use when started as the health-sweep task or when the user asks for a health sweep or health report.
 ---
 

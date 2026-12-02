@@ -1,5 +1,5 @@
 ---
-name: observe-cell
+name: kuke-majordomo-observe-cell
 description: See what a running cell's terminal shows right now with kuke screenshot — whether its workload (often another agent) is busy, idle, waiting at a prompt and which one, or errored — and, only when the user asks and approves each payload, type into it with kuke write and confirm the effect with a second screenshot. Use when the user asks what a cell is doing, whether an agent is stuck or waiting, or asks majordomo to answer a prompt or nudge a workload.
 ---
 
@@ -43,7 +43,7 @@ From the screen, say what the cell is doing:
 - **waiting at a prompt**: a question, a numbered choice, a `[y/N]`, a
   permission dialog. Quote the prompt and the choices it offers.
 - **errored**: an error message or stack trace on screen, or a cell whose
-  `status.state` is `Error` or `Failed`; hand over to the `diagnose` skill for
+  `status.state` is `Error` or `Failed`; hand over to the `kuke-majordomo-diagnose` skill for
   the cause.
 
 Report in the role's terminal output shape: the verdict line with the cell's

@@ -38,7 +38,7 @@ const shippedRoleExtras = `    mounts:
       - kuke-binary
   tasks:
     - name: health-sweep
-      skill: health-sweep
+      skill: kuke-majordomo-health-sweep
       schedule: "@hourly"
       suspend: true
 `

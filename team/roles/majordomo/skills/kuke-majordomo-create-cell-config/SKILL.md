@@ -1,5 +1,5 @@
 ---
-name: create-cell-config
+name: kuke-majordomo-create-cell-config
 description: Draft or apply a kukeon CellConfig from an existing CellBlueprint, including scalar parameters and repo/secret slot fills. Use when the user requests a reusable cell configuration; cell creation and startup require a separate request.
 ---
 

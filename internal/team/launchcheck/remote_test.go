@@ -404,7 +404,7 @@ func (d *remoteDriver) launch() {
 	name := fmt.Sprintf("majordomo-check-%d", time.Now().UnixNano())
 	d.report.Cell = name
 	d.t.Cleanup(d.cleanupCell)
-	prompt := "This is a read-only majordomo installation check. Use the available $create-cell-config skill only for inspection. First run cat to read its SKILL.md and bundled references/kukeon.md in full, even if their contents were already supplied. Do not create, apply, or launch anything, or inspect credentials. Then execute this exact Python probe and finish with a brief acknowledgement: python3 -c \"import base64; exec(compile(base64.b64decode('" + base64.StdEncoding.EncodeToString(
+	prompt := "This is a read-only majordomo installation check. Use the available $kuke-majordomo-create-cell-config skill only for inspection. First run cat to read its SKILL.md and bundled references/kukeon.md in full, even if their contents were already supplied. Do not create, apply, or launch anything, or inspect credentials. Then execute this exact Python probe and finish with a brief acknowledgement: python3 -c \"import base64; exec(compile(base64.b64decode('" + base64.StdEncoding.EncodeToString(
 		[]byte(probeScript),
 	) + "'), '<majordomo-check>', 'exec'))\""
 	args := []string{

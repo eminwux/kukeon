@@ -7,7 +7,9 @@ which has since removed its `harnesses/` directory (eminwux/agents#893).
 The source checkout was re-inventoried at that revision before copying; every
 tracked `harnesses/` file is included. [UPSTREAM.tsv](UPSTREAM.tsv) records the
 original paths, modes, and Git blob IDs, including the source publication
-workflow. Original license notices are retained under the repository's
+workflow. Those blob IDs are the copied revision's and stay as they are when a
+file changes here afterwards, as the Codex reflection hook and its tests have.
+Original license notices are retained under the repository's
 [Apache 2.0 license](../../LICENSE).
 
 The packaging adaptations are the `ghcr.io/eminwux/kukeon` image namespace, versioned base

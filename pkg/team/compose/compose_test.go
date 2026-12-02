@@ -1298,7 +1298,7 @@ func TestInitialPathLaunchAcrossHarnesses(t *testing.T) {
 				if pair.Harness == "claude" {
 					skills = ".claude/skills"
 				}
-				if _, statErr := os.Stat(filepath.Join(home, skills, "create-cell-config", "SKILL.md")); statErr != nil {
+				if _, statErr := os.Stat(filepath.Join(home, skills, "kuke-majordomo-create-cell-config", "SKILL.md")); statErr != nil {
 					t.Fatal(statErr)
 				}
 			}
@@ -1367,7 +1367,7 @@ func TestFreshMajordomoComposition(t *testing.T) {
 		if sweep.Metadata.Name != p.Config.Metadata.Name+"-health-sweep" ||
 			sweep.Metadata.Labels[api.LabelTask] != "health-sweep" ||
 			sweep.Metadata.Labels[api.LabelRole] != "majordomo" ||
-			sweep.Spec.Values["PROMPT"] != "Use the health-sweep skill" || !sweep.Spec.AutoDelete ||
+			sweep.Spec.Values["PROMPT"] != "Use the kuke-majordomo-health-sweep skill" || !sweep.Spec.AutoDelete ||
 			sweep.Spec.Values["STATE_VOLUME"] != p.Config.Spec.Values["STATE_VOLUME"] {
 			t.Fatalf("sweep config = %+v", sweep)
 		}
@@ -1473,7 +1473,7 @@ func TestMajordomoSweepOptIn(t *testing.T) {
 		if sweep.Spec.Schedule == nil || sweep.Spec.Schedule.Suspend || sweep.Spec.Schedule.Cron != "@hourly" {
 			t.Fatalf("schedule = %+v", sweep.Spec.Schedule)
 		}
-		if got := sweep.Spec.Values["PROMPT"]; got != "Use the health-sweep skill with arguments: --file-issues example/kukeon-ops" {
+		if got := sweep.Spec.Values["PROMPT"]; got != "Use the kuke-majordomo-health-sweep skill with arguments: --file-issues example/kukeon-ops" {
 			t.Fatalf("prompt = %q", got)
 		}
 		// The token is not chosen by the team, so neither Config fills it:
