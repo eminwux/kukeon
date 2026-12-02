@@ -970,7 +970,7 @@ func TestStateVolumeIsConfigNamePlusState(t *testing.T) {
 	opts.Scope = compose.Scope{Realm: "teams", Space: "esp", Stack: "agents"}
 	team := selectedTeam(cfg)
 	team.Metadata.Name = "esp32"
-	cfg.Spec.Defaults.Roles[0].Name = "pr-reviewer"
+	cfg.Spec.Defaults.Roles[0].Name = "rev"
 	result, err := compose.Compose(cfg, team, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -979,12 +979,12 @@ func TestStateVolumeIsConfigNamePlusState(t *testing.T) {
 		t.Fatalf("expected one pair, got %d", len(result.Pairs))
 	}
 	pair := result.Pairs[0]
-	if pair.Config.Metadata.Name != "esp32-pr-reviewer-codex" {
+	if pair.Config.Metadata.Name != "esp32-rev-codex" {
 		t.Fatalf("unexpected cell config name: %q", pair.Config.Metadata.Name)
 	}
 	// No project-dir part and no digest: the Config name plus -state, in the
 	// Config's own realm, space and stack.
-	want := api.VolumeRef{Name: "esp32-pr-reviewer-codex-state", Realm: "teams", Space: "esp", Stack: "agents"}
+	want := api.VolumeRef{Name: "esp32-rev-codex-state", Realm: "teams", Space: "esp", Stack: "agents"}
 	if pair.Config.Spec.Values["STATE_VOLUME"] != want.Name {
 		t.Fatalf("STATE_VOLUME = %q", pair.Config.Spec.Values["STATE_VOLUME"])
 	}
@@ -1014,7 +1014,7 @@ func TestStateVolumeNames(t *testing.T) {
 		{"kukeon", "pm", true, map[string]string{
 			"codex": "kukeon-pm-codex-state", "claude": "kukeon-pm-claude-state",
 		}},
-		{"esp32", "pr-reviewer", false, map[string]string{"codex": "esp32-pr-reviewer-codex-state"}},
+		{"esp32", "rev", false, map[string]string{"codex": "esp32-rev-codex-state"}},
 		{"root.a", "majordomo", false, map[string]string{"claude": "root-a-majordomo-claude-state"}},
 	} {
 		cfg, opts := fixture(t)
@@ -1103,10 +1103,11 @@ func TestReadableResourceNamesAndIsolatedState(t *testing.T) {
 				{"root", "majordomo"},
 				{"root.a", "majordomo"},
 				{"root", "a.majordomo"},
-				{"esp32", "pr-reviewer"},
-				{"esp32", "pr--reviewer"},
-				{"esp32", "pr..reviewer"},
-				{"esp32", "pr.-reviewer"},
+				{"esp32", "rev"},
+				{"esp32", "meta-rev"},
+				{"esp32", "meta--rev"},
+				{"esp32", "meta..rev"},
+				{"esp32", "meta.-rev"},
 			} {
 				team := selectedTeam(cfg)
 				team.Metadata.Name = selection.team

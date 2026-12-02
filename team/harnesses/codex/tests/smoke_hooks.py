@@ -170,7 +170,7 @@ def main():
         )
         try:
             roles = () if "--interactive-only" in sys.argv else (
-                "dev", "pm", "pr-reviewer", "meta-dev", "meta-pm", "meta-reviewer"
+                "dev", "pm", "rev", "meta-dev", "meta-pm", "meta-rev"
             )
             for role in roles:
                 env["AGENTS_ROLE"] = role

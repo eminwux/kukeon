@@ -96,7 +96,7 @@ func fixtureAgentsTree() fstest.MapFS {
 		"orchestrator/skills/dispatch/SKILL.md":    &fstest.MapFile{Data: []byte("# dispatch\n")},
 		"orchestrator/skills/status/SKILL.md":      &fstest.MapFile{Data: []byte("# status\n")},
 	}
-	for _, role := range []string{"dev", "pm", "pr-reviewer", "meta-dev", "meta-reviewer", "meta-pm"} {
+	for _, role := range []string{"dev", "pm", "rev", "meta-dev", "meta-rev", "meta-pm"} {
 		tree[role+"/role.yaml"] = &fstest.MapFile{Data: fmt.Appendf(nil, fixtureRoleYAML, role)}
 		tree[role+"/AGENTS.md"] = &fstest.MapFile{Data: []byte("# " + role + "\n")}
 		tree[role+"/config/claude.settings.json"] = &fstest.MapFile{Data: []byte("{}\n")}

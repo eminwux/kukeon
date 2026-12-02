@@ -147,7 +147,7 @@ source; `kuke apply` rejects them. This repository ships the `majordomo` and
 `agent` roles under `team/roles/` and the `claude`, `codex`, `opencode`, and `script`
 harnesses under `team/harnesses/` (`script` runs a program role, see
 [Program roles](#program-roles-the-script-harness)); other roles (dev, pm,
-pr-reviewer, …) can come from any Git source, such as the agents repository.
+rev, …) can come from any Git source, such as the agents repository.
 The kukeon renderer that turns a pair into kukeon documents is embedded in
 `kuke` (`pkg/team/compose/renderers/kukeon/bundled`); see
 [`team/harnesses/templates.md`](https://github.com/eminwux/kukeon/blob/main/team/harnesses/templates.md)
@@ -1318,9 +1318,9 @@ account for the web UI. A dry run reads none.
 
 Pairs follow role order, then harness order. Each pair's config
 is named `<team>-<role>-<harness>`, with dots and punctuation runs collapsed
-to single hyphens: team `esp32`, role `pr-reviewer`, and harness `codex`
-produce `esp32-pr-reviewer-codex`. A task config appends the task name:
-`esp32-pr-reviewer-codex-pick-review-pr`. Different selections can collide on these
+to single hyphens: team `esp32`, role `rev`, and harness `codex`
+produce `esp32-rev-codex`. A task config appends the task name:
+`kuke-majordomo-claude-health-sweep`. Different selections can collide on these
 readable names (`root-a`/`majordomo` and `root`/`a-majordomo`); choose distinct
 names in the same scope. Within one team, composition fails when two role ×
 harness pairs produce the same config name (role `a-b` and role `a.b`), and
@@ -1331,7 +1331,7 @@ Resources default to realm/space/stack `default`.
 
 A harness keeps its state (logins, sessions) on a Volume named after the
 pair's config plus `-state`: `<team>-<role>-<harness>-state`, for example
-`kuke-majordomo-claude-state` or `esp32-pr-reviewer-codex-state`. The Volume
+`kuke-majordomo-claude-state` or `esp32-rev-codex-state`. The Volume
 is mounted only at the harness's `statePath` (`$HOME/.claude` for claude,
 `$HOME/.codex` for codex). It is not the cell's home or root filesystem, and a
 harness without a `statePath` gets no state volume. The pair config, its task

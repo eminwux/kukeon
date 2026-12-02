@@ -6,7 +6,7 @@ import os
 import sys
 
 
-ROLES = {"dev", "pm", "pr-reviewer", "meta-dev", "meta-pm", "meta-reviewer"}
+ROLES = {"dev", "pm", "rev", "meta-dev", "meta-pm", "meta-rev"}
 
 
 def main():

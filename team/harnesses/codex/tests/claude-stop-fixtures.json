@@ -7,7 +7,7 @@
     "decision": "block",
     "reason": "Before finishing, check whether this task hit friction whose fix names a specific file and section. If so, invoke /kuke-common-reflect; otherwise skip — most tasks have nothing to file. Then end the turn."
   },
-  "pr-reviewer": {
+  "rev": {
     "decision": "block",
     "reason": "Before finishing, check whether this task hit friction whose fix names a specific file and section. If so, invoke /kuke-common-reflect; otherwise skip — most tasks have nothing to file. Then end the turn."
   },
@@ -19,7 +19,7 @@
     "decision": "block",
     "reason": "Before finishing, check whether this task hit friction whose fix names a specific file and section. If so, invoke /kuke-common-reflect; otherwise skip — most tasks have nothing to file. Then end the turn."
   },
-  "meta-reviewer": {
+  "meta-rev": {
     "decision": "block",
     "reason": "Before finishing, check whether this task hit friction whose fix names a specific file and section. If so, invoke /kuke-common-reflect; otherwise skip — most tasks have nothing to file. Then end the turn."
   }
