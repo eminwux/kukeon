@@ -45,6 +45,10 @@ import (
 // identity's opaque, basic-auth or ssh-key.
 const TypeLogin = "login"
 
+// TypeHostLogin is the TYPE of a host login identity (issue #1877): the
+// harness's own login folder on the host.
+const TypeHostLogin = "host-login"
+
 // harnessHome is the home directory of every harness image; a harness
 // statePath is written relative to it (`$HOME/.claude`).
 const harnessHome = "/home/user"
@@ -74,7 +78,16 @@ type Identity struct {
 	Login *v1beta1.LoginStatus
 	// UsedBy are the Configs whose status names the Volume, sorted.
 	UsedBy []ConfigRef
+	// HostPath is the host folder of a host login identity (issue #1877);
+	// empty for a standalone one. Its login is read by the client, on the
+	// daemon's host only (FillHostLogins).
+	HostPath string
+	// LoginMarker is the Volume's login file, which FillHostLogins reads.
+	LoginMarker string
 }
+
+// IsHost reports a host login identity.
+func (i Identity) IsHost() bool { return i.HostPath != "" }
 
 // ConfigRef names a CellConfig and its scope. Role is the team role the
 // Config runs, `<team>/<role>` (apply.RoleName, issue #1790); empty for a
@@ -87,8 +100,9 @@ type ConfigRef struct {
 	Role  string `json:"role,omitempty"`
 }
 
-// Status renders the login state for a table: `logged in`, `empty`, or `-`
-// when it is unknown.
+// Status renders the login state for a table: `logged in`, `empty`,
+// `unknown` for a host identity read from another host, or `-` when the
+// connector declares no marker.
 func (i Identity) Status() string {
 	if i.Login == nil || i.Login.State == "" {
 		return "-"
@@ -122,6 +136,7 @@ func Collect(volumes []v1beta1.VolumeDoc, configs []v1beta1.CellConfigDoc) []Ide
 		id := entry(ref)
 		id.Connector, id.Method = vol.Spec.Connector, vol.Spec.Method
 		id.Exists, id.Tagged, id.Login = true, true, vol.Status.Login
+		id.HostPath, id.LoginMarker = vol.Spec.HostPath, vol.Spec.LoginMarker
 	}
 	for _, cfg := range configs {
 		if cfg.Status == nil {

@@ -178,6 +178,13 @@ test("the Overview summary names the default, counts the exceptions and lists lo
   assert.deepEqual(defaultOf({ defaults: {}, connector: agent, system }).pick, pickInherit);
 });
 
+test("a login whose state is unknown is not listed as a problem", () => {
+  const teams = screenTeams();
+  const unknown = logins.map(item => item.volume.name === "default-agent-agent-state" ? { ...item, login: { state: "unknown" } } : item);
+  const shared = harnessSummary({ defaults: { agent: { method: "login", identity: system } }, teams, connector: agent, logins: unknown, system });
+  assert.deepEqual(shared.problems, []);
+});
+
 test("exceptionsOf lists only the teams and roles that choose themselves", () => {
   const teams = screenTeams();
   teams[0].form.roles.items[0].harnessConnectors = [{ name: "agent", set: true, method: "key" }];

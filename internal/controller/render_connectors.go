@@ -30,6 +30,7 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	teamconfig "github.com/eminwux/kukeon/pkg/team/config"
 )
 
 // Connector resolution (issue #1548). A connector is a kind of access a cell
@@ -633,6 +634,9 @@ type harnessState struct {
 	// self is the cell being rendered: its own pick of a login identity is
 	// not another cell's. Its name is empty before the cell is named.
 	self applypkg.CellKey
+	// cleanSkills is the cell's effective CLEAN_SKILLS: `true` on a host
+	// login identity is warned about (issue #1877).
+	cleanSkills string
 }
 
 // connectorStatuses reports how every requirement resolves against the merged
@@ -747,6 +751,20 @@ func loginVolumeStatus(
 			fail("volume %s is a login identity of connector %q, not %q", where, tag, desc.Name)
 			return
 		}
+		// A host login identity (issue #1877) needs a role that declares
+		// spec.hostIdentity, whoever picked it: the team, the Config or the
+		// cell.
+		if got.Spec.IsHost() {
+			if supportErr := connector.CheckHostIdentitySupport(hs.cfg.Name, hs.cfg.Labels); supportErr != nil {
+				fail("volume %s is a host login identity: %v", where, supportErr)
+				return
+			}
+			if hs.cleanSkills == teamconfig.CleanSkillsOn {
+				status.Warning = joinWarnings(status.Warning, fmt.Sprintf(
+					"volume %s is a host login folder and CLEAN_SKILLS is true: each start removes "+
+						"every role's kuke-* skills from %s", where, got.Spec.HostPath))
+			}
+		}
 		status.Login = loginStatusOf(r, got, desc)
 	}
 	// Roles may share a login identity at the operator's risk (issue #1789).
@@ -756,16 +774,31 @@ func loginVolumeStatus(
 		return
 	}
 	if other := applypkg.OtherRoleOnStateVolume(r, *ref, hs.cfg, hs.self); other != "" {
-		status.Warning = applypkg.SharedLoginIdentityWarning(
-			where, other, applypkg.RoleName(hs.cfg.Labels, hs.cfg.Annotations))
+		status.Warning = joinWarnings(status.Warning, applypkg.SharedLoginIdentityWarning(
+			where, other, applypkg.RoleName(hs.cfg.Labels, hs.cfg.Annotations)))
 	}
+}
+
+// joinWarnings appends warning to a connector's existing one.
+func joinWarnings(have, warning string) string {
+	if have == "" {
+		return warning
+	}
+	return have + "; " + warning
 }
 
 // loginStatusOf is the login state of a stored Volume used through desc: its
 // own, when it is already tagged with a marker; otherwise the state of the
 // marker desc declares, so a Volume that predates tagging is not reported
 // empty before its first start.
+//
+// kukeond cannot read a host Volume's login (issue #1877): it does not mount
+// the host's home directories. Its state is `unknown`, which never blocks a
+// start; a client on the same host reads the real one.
 func loginStatusOf(r runner.Runner, vol intmodel.Volume, desc v1beta1.BlueprintConnector) *v1beta1.LoginStatus {
+	if vol.Spec.IsHost() {
+		return &v1beta1.LoginStatus{State: v1beta1.LoginStateUnknown}
+	}
 	if vol.Status.Login == nil && desc.Login != nil && desc.Login.Marker != "" && vol.Spec.LoginMarker == "" {
 		probe := vol
 		probe.Spec.Connector, probe.Spec.LoginMarker = desc.Name, desc.Login.Marker

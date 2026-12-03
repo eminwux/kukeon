@@ -169,3 +169,41 @@ func TestValidateDocument_Volume_ConnectorTag(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateDocument_Volume_HostPath pins the host fields of a Volume (issue
+// #1877): a host Volume names an absolute, clean folder and its non-root
+// owner, and is a retained login identity of method manual.
+func TestValidateDocument_Volume_HostPath(t *testing.T) {
+	base := "apiVersion: v1beta1\nkind: Volume\nmetadata:\n  name: host-claude\n  realm: default\n"
+	login := "  connector: claude\n  method: manual\n  loginMarker: .credentials.json\n  reclaimPolicy: Retain\n"
+
+	doc := parseVolume(t, base+"spec:\n"+login+"  hostPath: /home/alice/.claude\n  hostUID: 1000\n")
+	if err := parser.ValidateDocument(doc); err != nil {
+		t.Fatalf("host volume should be valid, got: %v", err)
+	}
+	if spec := doc.VolumeDoc.Spec; !spec.IsHost() || spec.HostPath != "/home/alice/.claude" || spec.HostUID != 1000 {
+		t.Errorf("parsed spec = %+v, want the host folder", spec)
+	}
+
+	for name, spec := range map[string]string{
+		"relative path":    login + "  hostPath: home/alice/.claude\n  hostUID: 1000\n",
+		"unclean path":     login + "  hostPath: /home/alice/../bob/.claude\n  hostUID: 1000\n",
+		"root folder":      login + "  hostPath: /\n  hostUID: 1000\n",
+		"no owner":         login + "  hostPath: /home/alice/.claude\n",
+		"root owner":       login + "  hostPath: /home/alice/.claude\n  hostUID: 0\n",
+		"owner alone":      login + "  hostUID: 1000\n",
+		"not an identity":  "  reclaimPolicy: Retain\n  hostPath: /home/alice/.claude\n  hostUID: 1000\n",
+		"not retained":     "  connector: claude\n  method: manual\n  hostPath: /home/alice/.claude\n  hostUID: 1000\n",
+		"another method":   "  connector: claude\n  method: api-key\n  reclaimPolicy: Retain\n  hostPath: /h/.c\n  hostUID: 1000\n",
+		"negative owner":   login + "  hostPath: /home/alice/.claude\n  hostUID: -1\n",
+		"trailing slash":   login + "  hostPath: /home/alice/.claude/\n  hostUID: 1000\n",
+		"dot segment path": login + "  hostPath: /home/./alice\n  hostUID: 1000\n",
+	} {
+		bad := parseVolume(t, base+"spec:\n"+spec)
+		if err := parser.ValidateDocument(bad); err == nil {
+			t.Errorf("%s: expected a validation error", name)
+		} else {
+			requireValidationErr(t, err, errdefs.ErrVolumeHostInvalid)
+		}
+	}
+}

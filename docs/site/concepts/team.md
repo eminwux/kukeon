@@ -1303,7 +1303,11 @@ Set it, from widest to narrowest:
   ([`kuke run`](../cli/kuke-run.md), `kuke create cell --from-config`). The cell
   keeps it across restart, recreate and `--clone`.
 
-When nothing sets it, or it is set empty, kukeond binds `true`. Any value other
+When nothing sets it, or it is set empty, kukeond binds `true` — or `false`
+when the cell's state volume is a
+[host login identity](connectors.md#host-login-identities), a login folder
+shared with you and other roles; an explicit `true` there is kept and warned
+about. Any value other
 than `true` or `false` is refused before a cell is created: in TeamDefaults
 when it is stored or a team is composed from it, and by kukeond for a Config
 value or a `--param`. A blueprint that does not

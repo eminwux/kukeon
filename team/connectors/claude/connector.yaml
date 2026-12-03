@@ -27,6 +27,14 @@ spec:
         # Claude Code writes its OAuth credentials here on Linux.
         marker: .credentials.json
         command: [claude, auth, login]
+      # `kuke connector link claude` may use the login folder this host keeps
+      # in ~/.claude (issue #1877). Remove this block to keep claude standalone
+      # only.
+      host:
+        dir: .claude
+        title: a Claude subscription login
+        # An OAuth login, not a bare .claude folder.
+        requires: [claudeAiOauth.refreshToken, claudeAiOauth.accessToken]
     - name: subscription-key
       delivery: env
       description: >-

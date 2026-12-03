@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/apischeme"
+	"github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -244,4 +245,25 @@ func SharedLoginIdentityWarning(volume, other, own string) string {
 			"each role's start rewrites its role content in the harness state directory, "+
 			"and a single-use refresh token (Codex) refreshed by one role signs the other out",
 		volume, other, own)
+}
+
+// HostIdentityConfigError refuses a Config whose STATE_VOLUME* values name a
+// host Volume (issue #1877) when the Config has no role or its role does not
+// declare spec.hostIdentity. A team or role identity reaches a Config as
+// these values, and so does one set on a Config directly.
+func HostIdentityConfigError(r runner.Runner, cfgDoc ext.CellConfigDoc) error {
+	ref := StateVolumeRef(cfgDoc.Spec.Values)
+	if ref == nil {
+		return nil
+	}
+	// A Volume that does not exist yet is provisioned standalone, and a read
+	// error is reported where the Volume is mounted.
+	if vol, err := r.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
+		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
+	}}); err == nil && vol.Spec.IsHost() {
+		if supportErr := connector.CheckHostIdentitySupport(cfgDoc.Metadata.Name, cfgDoc.Metadata.Labels); supportErr != nil {
+			return fmt.Errorf("STATE_VOLUME %q is a host volume: %w", ref.Name, supportErr)
+		}
+	}
+	return nil
 }

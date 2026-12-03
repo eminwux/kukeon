@@ -27,6 +27,7 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/volumemeta"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
@@ -41,18 +42,6 @@ const volumeMetaDirMode os.FileMode = 0o700
 // volumeMetaFileMode is the mode of a single reclaim manifest (0o600, root-only).
 const volumeMetaFileMode os.FileMode = 0o600
 
-// volumeReclaimManifest is the on-disk shape of a volume's manifest: the part
-// of its spec that is not the directory itself. A volume has one when it is
-// retained or tagged as a login identity (issue #1685); a volume with neither
-// writes nothing and removes any stale manifest. Presence alone therefore does
-// not imply Retain — cascade purge reads the ReclaimPolicy field.
-type volumeReclaimManifest struct {
-	ReclaimPolicy string `json:"reclaimPolicy,omitempty"`
-	Connector     string `json:"connector,omitempty"`
-	Method        string `json:"method,omitempty"`
-	LoginMarker   string `json:"loginMarker,omitempty"`
-}
-
 // persistVolumeReclaimPolicy reconciles the on-disk reclaim manifest for a
 // volume to match its desired spec. A Retain policy writes the manifest
 // (creating the root-only volume-meta/ dir on demand); any other value
@@ -63,7 +52,8 @@ func (r *Exec) persistVolumeReclaimPolicy(volume intmodel.Volume) error {
 	md := volume.Metadata
 	metaPath := fs.VolumeMetaPath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
 
-	if volume.Spec.ReclaimPolicy != intmodel.ReclaimRetain && volume.Spec.Connector == "" {
+	if volume.Spec.ReclaimPolicy != intmodel.ReclaimRetain && volume.Spec.Connector == "" &&
+		!volume.Spec.IsHost() {
 		if err := os.Remove(metaPath); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("%w: remove stale reclaim manifest: %w", errdefs.ErrWriteVolume, err)
 		}
@@ -81,10 +71,12 @@ func (r *Exec) persistVolumeReclaimPolicy(volume intmodel.Volume) error {
 		return fmt.Errorf("%w: chmod volume-meta dir: %w", errdefs.ErrWriteVolume, err)
 	}
 
-	manifest := volumeReclaimManifest{
+	manifest := volumemeta.Manifest{
 		Connector:   volume.Spec.Connector,
 		Method:      volume.Spec.Method,
 		LoginMarker: volume.Spec.LoginMarker,
+		HostPath:    volume.Spec.HostPath,
+		HostUID:     volume.Spec.HostUID,
 	}
 	if volume.Spec.ReclaimPolicy == intmodel.ReclaimRetain {
 		manifest.ReclaimPolicy = string(intmodel.ReclaimRetain)
@@ -103,24 +95,23 @@ func (r *Exec) persistVolumeReclaimPolicy(volume intmodel.Volume) error {
 // reclaim policy and its login-identity tag. A volume without a manifest has
 // the zero spec.
 func (r *Exec) readVolumeSpec(md intmodel.VolumeMetadata) (intmodel.VolumeSpec, error) {
-	metaPath := fs.VolumeMetaPath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
-	data, err := os.ReadFile(metaPath)
+	manifest, _, err := volumemeta.Read(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return intmodel.VolumeSpec{}, nil
-		}
 		return intmodel.VolumeSpec{}, err
 	}
-	var manifest volumeReclaimManifest
-	if err = json.Unmarshal(data, &manifest); err != nil {
-		return intmodel.VolumeSpec{}, fmt.Errorf("parse reclaim manifest %q: %w", metaPath, err)
-	}
+	return specFromManifest(manifest), nil
+}
+
+// specFromManifest is the volume spec a manifest records.
+func specFromManifest(manifest volumemeta.Manifest) intmodel.VolumeSpec {
 	return intmodel.VolumeSpec{
 		ReclaimPolicy: intmodel.ReclaimPolicy(manifest.ReclaimPolicy),
 		Connector:     manifest.Connector,
 		Method:        manifest.Method,
 		LoginMarker:   manifest.LoginMarker,
-	}, nil
+		HostPath:      manifest.HostPath,
+		HostUID:       manifest.HostUID,
+	}
 }
 
 // VolumeLoginStatus reports the login state of a Volume from the tag the
@@ -134,8 +125,12 @@ func (r *Exec) VolumeLoginStatus(volume intmodel.Volume) *intmodel.LoginStatus {
 // the marker its spec names exists in the volume. It stats the marker and
 // never opens it. A volume that is not a login identity, or whose connector
 // declares no marker, has no login status.
+//
+// A host Volume (issue #1877) has no login status from the daemon: kukeond
+// does not mount the host's home directories, so the client that runs on the
+// same host reads it instead.
 func (r *Exec) volumeLoginStatus(md intmodel.VolumeMetadata, spec intmodel.VolumeSpec) *intmodel.LoginStatus {
-	if spec.Connector == "" || spec.LoginMarker == "" || !filepath.IsLocal(spec.LoginMarker) ||
+	if spec.IsHost() || spec.Connector == "" || spec.LoginMarker == "" || !filepath.IsLocal(spec.LoginMarker) ||
 		strings.Contains(spec.LoginMarker, "..") || !volumeCoordsSafe(md) {
 		return nil
 	}
@@ -171,12 +166,7 @@ func lstatIn(dir, name string) (os.FileInfo, error) {
 // volumeCoordsSafe reports whether a volume's name and scope are single path
 // segments, so its path stays in the volumes tree.
 func volumeCoordsSafe(md intmodel.VolumeMetadata) bool {
-	for _, seg := range []string{md.Name, md.Realm, md.Space, md.Stack} {
-		if seg == "." || seg == ".." || strings.ContainsAny(seg, "/\\\x00") {
-			return false
-		}
-	}
-	return md.Name != "" && md.Realm != ""
+	return volumemeta.CoordsSafe(md.Realm, md.Space, md.Stack, md.Name)
 }
 
 // removeVolumeReclaimManifest deletes a volume's reclaim manifest, ignoring a

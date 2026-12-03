@@ -20,10 +20,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	internalerrdefs "github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/volumemeta"
 )
 
 // VolumeScope is the realm/space/stack scope a container resolves a same-scope
@@ -46,6 +48,13 @@ type ResolvedVolume struct {
 	Space    string
 	Stack    string
 	Name     string
+	// Host is set for a host Volume (issue #1877): HostPath is then the
+	// volume's spec.hostPath, a directory kukeon does not own, and HostUID
+	// the user ID that owns it.
+	Host    bool
+	HostUID int
+	// Connector is a host Volume's login-identity tag.
+	Connector string
 }
 
 // ResolveVolumeMount resolves a kind: volume VolumeMount to the on-disk Volume
@@ -66,6 +75,11 @@ func ResolveVolumeMount(runPath string, scope VolumeScope, mount intmodel.Volume
 
 	if mount.VolumeRef != nil {
 		ref := mount.VolumeRef
+		if hv, ok, err := resolveHostVolume(runPath, VolumeScope{ref.Realm, ref.Space, ref.Stack}, ref.Name); err != nil {
+			return ResolvedVolume{}, err
+		} else if ok {
+			return hv, nil
+		}
 		path := fs.VolumePath(runPath, ref.Realm, ref.Space, ref.Stack, ref.Name)
 		if !volumeDirExists(path) {
 			return ResolvedVolume{}, fmt.Errorf(
@@ -85,6 +99,11 @@ func ResolveVolumeMount(runPath string, scope VolumeScope, mount intmodel.Volume
 	// Same-scope name: walk the container's scope most-specific-first.
 	name := mount.Source
 	for _, cand := range volumeScopeCandidates(scope) {
+		if hv, ok, err := resolveHostVolume(runPath, cand, name); err != nil {
+			return ResolvedVolume{}, err
+		} else if ok {
+			return hv, nil
+		}
 		path := fs.VolumePath(runPath, cand.Realm, cand.Space, cand.Stack, name)
 		if volumeDirExists(path) {
 			return ResolvedVolume{
@@ -100,6 +119,44 @@ func ResolveVolumeMount(runPath string, scope VolumeScope, mount intmodel.Volume
 		"%w: volume %q not found in scope realm=%q space=%q stack=%q (or any parent scope)",
 		internalerrdefs.ErrVolumeNotFound, name, scope.Realm, scope.Space, scope.Stack,
 	)
+}
+
+// resolveHostVolume resolves a host Volume (issue #1877) from its manifest:
+// the mount source is its spec.hostPath. kukeond does not mount the host's
+// home directories, so the path is not checked here; a missing one fails when
+// the runtime mounts it, and kukeon never creates it.
+func resolveHostVolume(runPath string, scope VolumeScope, name string) (ResolvedVolume, bool, error) {
+	if !volumeSegmentsSafe(scope, name) {
+		return ResolvedVolume{}, false, nil
+	}
+	m, ok, err := volumemeta.ReadHost(runPath, scope.Realm, scope.Space, scope.Stack, name)
+	if err != nil {
+		return ResolvedVolume{}, false, fmt.Errorf("read volume %q: %w", name, err)
+	}
+	if !ok {
+		return ResolvedVolume{}, false, nil
+	}
+	return ResolvedVolume{
+		HostPath:  m.HostPath,
+		Realm:     scope.Realm,
+		Space:     scope.Space,
+		Stack:     scope.Stack,
+		Name:      name,
+		Host:      true,
+		HostUID:   m.HostUID,
+		Connector: m.Connector,
+	}, true, nil
+}
+
+// volumeSegmentsSafe reports whether a volume name and its scope are single
+// path segments, so the manifest lookup stays in the metadata tree.
+func volumeSegmentsSafe(scope VolumeScope, name string) bool {
+	for _, seg := range []string{name, scope.Realm, scope.Space, scope.Stack} {
+		if seg == "." || seg == ".." || strings.ContainsAny(seg, "/\\\x00") {
+			return false
+		}
+	}
+	return name != "" && scope.Realm != ""
 }
 
 // volumeScopeCandidates returns the scope coordinates to probe for a same-scope

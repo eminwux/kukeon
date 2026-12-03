@@ -1,8 +1,8 @@
 # kuke connector
 
 List connectors and their identities, import your git identity from this host,
-set the default identity a Realm gives its cells, and create and log in to a
-login identity.
+set the default identity a Realm gives its cells, create and log in to a
+login identity, and link this host's own harness login folder as one.
 
 ```
 kuke connector list
@@ -16,6 +16,7 @@ kuke connector default <connector> [<identity>[@realm[/space[/stack]]]]
                        [--realm REALM] [--method METHOD] [--clear]
 kuke connector login <connector> [<name>] [--realm REALM] [--space SPACE] [--stack STACK]
                      [--method METHOD] [--image IMAGE]
+kuke connector link <connector> [<name>] [--path DIR] [--yes] [--realm REALM] [--space SPACE] [--stack STACK]
 ```
 
 A [connector](../concepts/connectors.md) is a kind of access a cell needs — a
@@ -37,6 +38,7 @@ subcommand prints secret material or the content of a login.
 | `kuke connector import github` | Store a GitHub token for `gh` and, with `--git`, for git on github.com |
 | `kuke connector default`       | Set or clear a Realm's default identity for a connector                |
 | `kuke connector login`         | Create a login identity and log in to it from an identity cell         |
+| `kuke connector link`          | Use this host's own harness login folder as a login identity           |
 
 ## kuke connector list
 
@@ -46,22 +48,30 @@ kuke connector list
 
 Prints two tables. `IDENTITIES` has one row per identity of a connector: each
 Secret tagged with it (`TYPE` `opaque`, `basic-auth` or `ssh-key`) and each
-login identity — a Volume holding a harness login (`TYPE` `login`). A connector
+login identity — a Volume holding a harness login (`TYPE` `login`), or a
+[host login identity](../concepts/connectors.md#host-login-identities) pointing
+at a harness's own login folder on the host (`TYPE` `host-login`). A connector
 with no identity gets a row of dashes. `REALM DEFAULTS` has one row per Realm
-default, the identity written `name@realm[/space[/stack]]`. The command reads
-Secret and Volume metadata only, never secret material or a login file.
+default, the identity written `name@realm[/space[/stack]]`. When a host login
+identity is listed, a `HOST LOGIN FOLDERS` table names each one's folder. The
+command reads Secret and Volume metadata, never secret material; of a host
+login folder's login file it reads only what tells the login type apart.
 
-| Column      | Meaning                                                                              |
-| ----------- | ------------------------------------------------------------------------------------ |
-| `CONNECTOR` | The connector                                                                        |
-| `IDENTITY`  | The Secret's or the Volume's name                                                    |
-| `SCOPE`     | `realm[/space[/stack]]` it is stored at                                              |
-| `TYPE`      | The Secret type, or `login` for a login identity                                     |
-| `STATUS`    | Login identities: `logged in` or `empty`; `-` for a Secret or an unknown state       |
-| `USED BY`   | Login identities: a Config whose status names the Volume, and how many more (`(+4)`) |
+| Column      | Meaning                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| `CONNECTOR` | The connector                                                                                            |
+| `IDENTITY`  | The Secret's or the Volume's name                                                                        |
+| `SCOPE`     | `realm[/space[/stack]]` it is stored at                                                                  |
+| `TYPE`      | The Secret type, `login` for a login identity, `host-login` for a host login identity                    |
+| `STATUS`    | Login identities: `logged in` or `empty`; a host login identity also `unknown` (below); `-` for a Secret |
+| `USED BY`   | Login identities: a Config whose status names the Volume, and how many more (`(+4)`)                     |
 
 A team's state volume a Config logs in through is listed even before a cell
 start has tagged it.
+
+kukeond does not read a host login folder: `kuke connector list` reads it
+itself when it runs on the daemon's host, and reports `unknown` otherwise (for
+example over a forwarded socket). `unknown` never blocks a cell.
 
 ```console
 $ kuke connector list
@@ -341,6 +351,77 @@ Created login identity personal-max@default (connector claude).
 …the harness login runs in your terminal…
 Login identity personal-max@default: logged in
 ```
+
+## kuke connector link
+
+```
+kuke connector link <connector> [<name>] [--path DIR] [--yes] [--realm REALM] [--space SPACE] [--stack STACK]
+```
+
+Turns the login folder a harness keeps on this host into a
+[host login identity](../concepts/connectors.md#host-login-identities): a
+Volume whose `spec.hostPath` points at that folder instead of a directory
+kukeon owns. Nothing is copied, and the identity is assigned to nothing —
+select it with `connectors.<name>.identity` on a team or role, with
+`STATE_VOLUME` on a Config, or with `--connector` on a cell. The command:
+
+1. resolves the folder: `--path`, or the folder the connector's definition
+   names in the invoking user's home (`~/.claude` for `claude`, `~/.codex` for
+   `codex`). Under `sudo` that is the home of the user who ran sudo, never
+   root's; when kuke cannot tell whose home it is (root without sudo, or
+   `SUDO_USER` and `SUDO_UID` disagreeing) it asks for `--path` instead of
+   guessing. `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are not read;
+2. checks the folder holds a login of the kind the connector needs — a Claude
+   subscription login in `.credentials.json`, a Codex ChatGPT login in
+   `auth.json` — and refuses an empty folder, an invalid file, a Codex API-key
+   login and a login kept in the system keyring. Only what tells the login type
+   apart is read; no credential appears in any output;
+3. refuses a folder owned by root, and a kuke that does not run on the
+   daemon's host (kukeond proves it with a token only a client on its host can
+   read);
+4. prints the folder, the login it found and the access warning, and asks for
+   `yes`. Without a terminal it needs `--yes`;
+5. creates the Volume `<name>` (default `host-<connector>`) with
+   `reclaimPolicy: Retain`, `spec.hostPath` and `spec.hostUID` (the folder's
+   owner).
+
+kukeon never creates, chmods, chowns or deletes the folder — not here, not
+when a cell starts, and not on `kuke delete volume`, a purge, `kuke daemon reset
+--purge-system` or `kuke uninstall`, which remove the Volume's manifest only.
+Linking the same folder under the same name again changes nothing; another
+folder needs another name.
+
+| Argument / flag     | Meaning                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `<connector>`       | A connector whose login method allows a host folder (`host:` in its definition)          |
+| `<name>`            | The identity's — the Volume's — name. Default: `host-<connector>`                        |
+| `--path`            | The folder to link. Default: the harness's folder in the invoking user's home            |
+| `--yes`, `-y`       | Accept the access warning without a prompt; required when the input is not a terminal    |
+| `--realm`           | Realm of the identity. Default `default`                                                 |
+| `--space`,`--stack` | Scope the identity to a Space or Stack. Default: realm-scoped. `--stack` needs `--space` |
+
+### Examples
+
+```bash
+# Link ~/.claude of the user running sudo
+sudo kuke connector link claude
+
+# A second Codex folder, under its own name, without a prompt
+sudo kuke connector link codex codex-work --path /home/me/.codex-work --yes
+```
+
+```console
+$ sudo kuke connector link claude
+Found a Claude subscription login in /home/me/.claude (user ID 1000).
+
+Agents that use this login can read and change this folder, including its history, settings and hooks. Hooks they add may run on this host as you.
+
+Link /home/me/.claude as login identity host-claude@default? (yes/no) yes
+Linked /home/me/.claude as login identity host-claude@default (connector claude).
+```
+
+`kuke connector login` on a host login identity warns that it changes the
+host's own login, which every cell using the identity shares.
 
 ## Related
 

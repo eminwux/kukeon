@@ -33,8 +33,11 @@ export const teamLabel = "kukeon.io/team";
 // An open Config coordinate lands in the scope of this name.
 export const defaultScopeName = "default";
 // Login states of a login identity (#1685): whether its Volume holds a login.
+// A host login identity's state is unknown when nothing here can read its
+// folder (#1877): not a missing login.
 export const loginLoggedIn = "logged in";
 export const loginEmpty = "empty";
+export const loginUnknown = "unknown";
 // Where a harness keeps its state: in the state volume, or nowhere that
 // outlives the cell.
 export const harnessPersistent = "persistent";
@@ -252,6 +255,8 @@ export function loginIdentitiesFor(logins, connector) {
     // Why the last login the web UI started for the identity failed to start.
     const startError = text(item.startError);
     if (startError) out.startError = startError;
+    // A host login identity is the harness's own login folder on the host (#1877).
+    if (item.host === true && text(item.hostPath)) { out.host = true; out.hostPath = text(item.hostPath); }
     const session = item.session;
     if (text(session?.cell) && text(session.realm) && text(session.space) && text(session.stack)) out.session = { realm: session.realm, space: session.space, stack: session.stack, cell: session.cell, container: text(session.container) };
     return out;

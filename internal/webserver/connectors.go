@@ -831,7 +831,7 @@ func (a connectorAPI) pickForConfig(ctx context.Context, c kukeonv1.Client, r *h
 		if conn, known := a.catalog.Find(status.Connector); known {
 			method, _ := conn.Method(status.Method)
 			if status.Delivery == v1beta1.ConnectorDeliveryStateVolume {
-				err = checkLoginIdentity(ctx, c, conn.Metadata.Name, *identity)
+				err = checkLoginIdentity(ctx, c, conn.Metadata.Name, *identity, cfg.Metadata)
 			} else {
 				err = scopedefaults.CheckIdentity(ctx, c, conn.Descriptor(method), *identity)
 			}
@@ -861,9 +861,12 @@ func (a connectorAPI) pickForConfig(ctx context.Context, c kukeonv1.Client, r *h
 
 // checkLoginIdentity checks that a Volume picked as the login identity of a
 // Config exists and is not another connector's. The daemon checks the same
-// when it renders a cell, and warns when another role uses the Volume.
+// when it renders a cell, and warns when another role uses the Volume. A host
+// login identity (issue #1877) also needs a Config whose role declares
+// spec.hostIdentity.
 func checkLoginIdentity(
 	ctx context.Context, c kukeonv1.Client, connectorName string, ref v1beta1.ContainerSecretRef,
+	cfg v1beta1.CellConfigMetadata,
 ) error {
 	if ref.Cell != "" {
 		return fmt.Errorf("%w: a login identity is a Volume, never cell-scoped", errdefs.ErrVolumeIdentity)
@@ -880,6 +883,11 @@ func checkLoginIdentity(
 	if tag := got.Volume.Spec.Connector; tag != "" && tag != connectorName {
 		return fmt.Errorf("%w: volume %q is a login identity of connector %q, not %q",
 			errdefs.ErrVolumeIdentity, ref.Name, tag, connectorName)
+	}
+	if got.Volume.Spec.IsHost() {
+		if err = intconnector.CheckHostIdentitySupport(cfg.Name, cfg.Labels); err != nil {
+			return fmt.Errorf("%w: volume %q is a host login identity: %w", errdefs.ErrVolumeIdentity, ref.Name, err)
+		}
 	}
 	return nil
 }

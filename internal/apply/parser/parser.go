@@ -866,6 +866,11 @@ func validateVolume(doc *Document) *ValidationError {
 	); tagErr != nil {
 		return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: vol.Metadata.Name, Err: tagErr}
 	}
+	if hostErr := connector.ValidateVolumeHost(
+		vol.Spec.HostPath, vol.Spec.HostUID, vol.Spec.Connector, vol.Spec.Method, string(vol.Spec.ReclaimPolicy),
+	); hostErr != nil {
+		return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: vol.Metadata.Name, Err: hostErr}
+	}
 	return nil
 }
 

@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/compose"
@@ -543,5 +544,57 @@ func TestSubscriptionDefaultServesEveryRole(t *testing.T) {
 	// The login stays per role: the token, not a shared volume, is what both use.
 	if len(volumes) != 2 {
 		t.Fatalf("state volumes = %v, want one per role", volumes)
+	}
+}
+
+// A host login identity (issue #1877) is refused at composition for a role
+// that does not declare spec.hostIdentity, and accepted for one that does. A
+// standalone identity is never checked against the role.
+func TestTeamHostLoginIdentity(t *testing.T) {
+	const auth = "claude"
+	for _, tc := range []struct {
+		name         string
+		identity     string
+		hostIdentity bool
+		wantErr      bool
+	}{
+		{name: "host identity, role declares it", identity: "host-claude", hostIdentity: true},
+		{name: "host identity, role does not", identity: "host-claude", wantErr: true},
+		{name: "standalone identity, role does not", identity: "personal-max"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, opts := fixture(t)
+			allHarnesses(cfg)
+			cfg.Spec.Defaults.Harnesses = cfg.Spec.Defaults.Harnesses[:2]
+			cfg.Spec.Defaults.Connectors = map[string]config.ConnectorChoice{auth: {Identity: tc.identity}}
+			if !tc.hostIdentity {
+				source := copiedSource(t)
+				opts.Sources["kukeon"] = source
+				path := "team/roles/majordomo/role.yaml"
+				role := strings.Replace(string(source[path].Data), "  hostIdentity: true\n", "", 1)
+				source[path] = &fstest.MapFile{Data: []byte(role)}
+			}
+			var asked []api.VolumeRef
+			opts.HostVolume = func(ref api.VolumeRef) (bool, error) {
+				asked = append(asked, ref)
+				return ref.Name == "host-claude", nil
+			}
+			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "spec.hostIdentity") {
+					t.Fatalf("err = %v, want the role refusal", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := pairOf(t, result, "claude").Config.Spec.Values["STATE_VOLUME"]; got != tc.identity {
+				t.Fatalf("STATE_VOLUME = %q, want %q", got, tc.identity)
+			}
+			if tc.hostIdentity && len(asked) != 0 {
+				t.Errorf("a role declaring spec.hostIdentity was checked: %v", asked)
+			}
+		})
 	}
 }

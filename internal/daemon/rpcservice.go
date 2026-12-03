@@ -33,6 +33,10 @@ type KukeonV1Service struct {
 	ctx    context.Context
 	logger *slog.Logger
 	core   kukeonv1.Client
+	// hostCheckDir is the directory of the daemon's socket, where the
+	// same-host check writes its challenges (issue #1877). Empty disables
+	// the check.
+	hostCheckDir string
 }
 
 // NewKukeonV1Service constructs a service bound to the given kukeon Client.

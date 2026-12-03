@@ -450,6 +450,7 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 			applypkg.StateVolumeScopeValues[2]: ref.Stack,
 		})
 	}
+	merged, values = hostCleanSkills(r, bpDoc, merged, values, volumes)
 	if merged, values, err = cleanSkillsValue(cfgDoc.Metadata.Name, bpDoc, merged, values); err != nil {
 		return configResolution{}, err
 	}
@@ -470,7 +471,8 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 		binding:     binding,
 		connectors: connectorStatuses(r, requirements, merged, values, git, harnessState{
 			state: state, cfg: cfgDoc.Metadata, cellVolume: cellVolume,
-			self: applypkg.CellKey{Realm: realmName, Space: spaceName, Stack: stackName, Name: binding.Name},
+			cleanSkills: merged.Spec.Values[teamconfig.ParamCleanSkills],
+			self:        applypkg.CellKey{Realm: realmName, Space: spaceName, Stack: stackName, Name: binding.Name},
 		}),
 		git:          git,
 		requirements: requirements,
@@ -675,6 +677,61 @@ func declaresParameter(bp v1beta1.CellBlueprintDoc, name string) bool {
 	return slices.ContainsFunc(bp.Spec.Parameters, func(p v1beta1.CellBlueprintParameter) bool {
 		return p.Name == name
 	})
+}
+
+// hostCleanSkills makes CLEAN_SKILLS default to false for a cell whose state
+// volume, after every override, is a host Volume (issue #1877): deleting every
+// kuke-* skill in a folder other roles and the user share would remove theirs.
+// An explicit value wins, except that a cell moved to a host Volume by its own
+// --connector pick ignores a value from the Config or a scope default: only
+// its own --param counts. Without a host Volume nothing changes.
+func hostCleanSkills(
+	r runner.Runner, bp v1beta1.CellBlueprintDoc, merged v1beta1.CellConfigDoc,
+	values []v1beta1.RenderedValue, picked map[string]v1beta1.VolumeRef,
+) (v1beta1.CellConfigDoc, []v1beta1.RenderedValue) {
+	key := teamconfig.ParamCleanSkills
+	if !declaresParameter(bp, key) {
+		return merged, values
+	}
+	ref := applypkg.StateVolumeRef(merged.Spec.Values)
+	if ref == nil {
+		return merged, values
+	}
+	vol, err := r.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
+		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
+	}})
+	if err != nil || !vol.Spec.IsHost() {
+		return merged, values
+	}
+	cellPicked := false
+	for _, p := range picked {
+		if p == *ref {
+			cellPicked = true
+		}
+	}
+	origin := ""
+	for _, v := range values {
+		if v.Kind == v1beta1.RenderKindValue && v.Key == key {
+			origin = v.Origin
+		}
+	}
+	if merged.Spec.Values[key] != "" && (!cellPicked || origin == v1beta1.RenderOriginCell) {
+		return merged, values
+	}
+	combined := maps.Clone(merged.Spec.Values)
+	combined[key] = teamconfig.CleanSkillsHostDefault
+	merged.Spec.Values = combined
+	kept := values[:0:0]
+	for _, v := range values {
+		if v.Kind != v1beta1.RenderKindValue || v.Key != key {
+			kept = append(kept, v)
+		}
+	}
+	kept = append(kept, v1beta1.RenderedValue{
+		Kind: v1beta1.RenderKindValue, Key: key, Value: teamconfig.CleanSkillsHostDefault,
+		Origin: v1beta1.RenderOriginBlueprint,
+	})
+	return merged, kept
 }
 
 // cleanSkillsValue checks and settles CLEAN_SKILLS once every level has had

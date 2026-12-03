@@ -127,6 +127,8 @@ export function useStartLogin() {
   return async function startLogin(connector: string, volume: Partial<SecretRef>, method?: string, options: { returnTo?: string; title?: string } = {}): Promise<LoginIdentity | undefined> {
     const result = await sendJSON<LoginResult>(connectorAPI(connector, "login"), loginBody(volume.name ?? "", volume, method));
     const [identity] = loginIdentitiesFor([result.identity], connector);
+    // Logging in through a host login identity changes the host's own login (#1877).
+    if (result.warning) notify({ key: `${loginToastKey(connector, volume)}:warning`, tone: "warning", message: result.warning });
     if (identity?.session) {
       const scope = sessionScope(identity.session);
       const title = options.title || connector;

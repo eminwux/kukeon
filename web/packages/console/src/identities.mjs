@@ -122,6 +122,7 @@ export function identityRows({ connectors, secrets, logins, configs, scopes }) {
         method: login.method || loginMethodOf(connector), type: kindLogin, fields: {}, status: login.state, since: login.since, exists: login.exists, session: login.session,
         usedBy, roles: uniqueSorted(usedBy.map(user => user.role)), defaults: [],
         unused: !usedBy.length,
+        ...(login.host ? { host: true, hostPath: login.hostPath } : {}),
       });
     }
   }

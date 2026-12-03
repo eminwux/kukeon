@@ -351,6 +351,84 @@ warning, and its connector reports `resolved` with the Volume's login state.
 What sharing risks is in
 [Sharing login volumes across roles](#sharing-login-volumes-across-roles).
 
+#### Host login identities
+
+A **host login identity** is a login identity whose Volume points at a
+harness's own login folder on the daemon's host — `~/.claude` or `~/.codex` —
+instead of a directory kukeon owns. Cells that select it mount that folder, so
+they use, and refresh, the login you already have on the host.
+
+```yaml
+apiVersion: v1beta1
+kind: Volume
+metadata:
+  name: host-claude
+  realm: default
+spec:
+  reclaimPolicy: Retain
+  connector: claude
+  method: manual
+  loginMarker: .credentials.json
+  hostPath: /home/me/.claude
+  hostUID: 1000
+```
+
+[`kuke connector link`](../cli/kuke-connector.md#kuke-connector-link) creates
+one after checking the folder holds a login of the connector's kind, that a
+non-root user owns it and that kuke runs on the daemon's host, and after you
+accept this warning:
+
+> Agents that use this login can read and change this folder, including its
+> history, settings and hooks. Hooks they add may run on this host as you.
+
+A Volume manifest may also set `spec.hostPath` directly. Either way:
+
+- `spec.hostPath` is an absolute, clean path that is not `/` and does not
+  overlap kukeon's run path; `spec.hostUID` is the non-root user ID that owns
+  it. A host Volume is retained (`reclaimPolicy: Retain`) and is a login
+  identity of method `manual`.
+- `spec.hostPath` and `spec.hostUID` never change. A create or apply naming
+  another folder, or turning a standalone Volume into a host one or back, is
+  refused; another folder needs another Volume.
+- kukeon never creates, chmods, chowns or deletes the folder: not when the
+  Volume is created, not when a cell starts, and not on delete, purge at any
+  level, `kuke daemon reset --purge-system` or `kuke uninstall`, which remove
+  the Volume's manifest only. A folder that is gone makes a cell's start fail;
+  kukeon does not create it.
+- Only a role that declares `spec.hostIdentity: true` (its Configs carry
+  `kukeon.io/host-identity: "true"`) may use one, because its installer leaves
+  a shared folder's personal files alone. The rule holds however the identity
+  is selected — a team or role choice, a Config's `STATE_VOLUME*` values, a
+  cell's `--connector` or a mount written by hand — and a Config without a
+  role is refused. The identity cell `kuke connector login` starts is the only
+  other cell that may mount it.
+- A cell that mounts it must run as the folder's owner (`spec.hostUID`), and
+  never as root. kukeon has no user ID mapping, so files a cell running as
+  another user wrote would be unusable on the host. A harness image that runs
+  as root — the dev images do — cannot use a host login identity; its cell is
+  refused when it is created.
+- [`CLEAN_SKILLS`](team.md#clean_skills) defaults to `false` on a host login
+  identity, so a start never removes other roles' or your own `kuke-*` skills
+  from the folder. An explicit `true` is honoured with a warning. A cell moved
+  to a host login identity by its own `--connector` ignores a Config or scope
+  value: only its own `--param CLEAN_SKILLS` counts.
+- kukeond does not read the folder, so the identity's `STATUS` is read by the
+  client: `kuke connector list` and `kuke serve` show `logged in` or `empty`
+  when they run on the daemon's host and can read the folder, and `unknown`
+  otherwise (another host, or another user's folder). `unknown` never blocks a
+  cell. `kuke connector login` on a host login identity logs the host
+  in again, with a warning.
+
+The connector's definition decides whether its login folder may be linked:
+the `host:` block of its `manual` method names the folder in the user's home
+and what a login looks like. Removing the block keeps that connector
+standalone only.
+
+This is an explicit, per-identity choice. kukeon no longer mounts host
+folders such as `~/.ssh` into cells on its own
+([#1472](https://github.com/eminwux/kukeon/issues/1472)); a host login identity
+mounts exactly the one folder you linked, into the cells that select it.
+
 ### Harness state: persistent or ephemeral
 
 A harness cell keeps a state directory whatever its auth method. With a `manual`
@@ -733,22 +811,23 @@ With that file the connector appears in `kuke create secret --connector`, team
 `connectors`, `kuke create cell --connector`, the web UI's connector catalog
 (the Daemon page's Connectors tab), its Identities page and its pickers.
 
-| Field                     | Meaning                                                                                                                                                  |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`, `description`    | Display name and what the access is for                                                                                                                  |
-| `identity.secretTypes`    | Secret types accepted: `opaque`, `basic-auth`, `ssh-key`                                                                                                 |
-| `identity.fields[]`       | Readable identity fields: `name`, `type` (`string`, `list`, `person`, `secret`), `required`, `enum`, `secretTypes`, `help`                               |
-| `scopes`                  | Where a default may be set: `realm`, `space`, `stack` (empty allows all)                                                                                 |
-| `harness`                 | The harness this connector authenticates; `kuke team` enables exactly one method on each of its Configs                                                  |
-| `group`                   | Exclusion group of the method components (defaults to the connector's name)                                                                              |
-| `optional`                | A cell may start without an identity                                                                                                                     |
-| `methods[]`               | The ways to deliver the connector; exactly one is `default: true`                                                                                        |
-| `methods[].component`     | Blueprint component name; `<connector>-<method>` when empty                                                                                              |
-| `methods[].delivery`      | `env`, `file` or `stateVolume`                                                                                                                           |
-| `methods[].requires`      | Image capabilities the method needs                                                                                                                      |
-| `methods[].secret`        | The slot: `name`, and `envName` (`env`) or an absolute `mountPath` (`file`); `secretName` and `aliases` for older roles                                  |
-| `methods[].login`         | `stateVolume` only. `marker`: path relative to the state directory whose presence means "logged in"; `command`: the argv an identity cell runs to log in |
-| `delivery` (no `methods`) | `git` or `registry`: a connector delivered by a handler                                                                                                  |
+| Field                     | Meaning                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`, `description`    | Display name and what the access is for                                                                                                                                                                                                                                                                                                    |
+| `identity.secretTypes`    | Secret types accepted: `opaque`, `basic-auth`, `ssh-key`                                                                                                                                                                                                                                                                                   |
+| `identity.fields[]`       | Readable identity fields: `name`, `type` (`string`, `list`, `person`, `secret`), `required`, `enum`, `secretTypes`, `help`                                                                                                                                                                                                                 |
+| `scopes`                  | Where a default may be set: `realm`, `space`, `stack` (empty allows all)                                                                                                                                                                                                                                                                   |
+| `harness`                 | The harness this connector authenticates; `kuke team` enables exactly one method on each of its Configs                                                                                                                                                                                                                                    |
+| `group`                   | Exclusion group of the method components (defaults to the connector's name)                                                                                                                                                                                                                                                                |
+| `optional`                | A cell may start without an identity                                                                                                                                                                                                                                                                                                       |
+| `methods[]`               | The ways to deliver the connector; exactly one is `default: true`                                                                                                                                                                                                                                                                          |
+| `methods[].component`     | Blueprint component name; `<connector>-<method>` when empty                                                                                                                                                                                                                                                                                |
+| `methods[].delivery`      | `env`, `file` or `stateVolume`                                                                                                                                                                                                                                                                                                             |
+| `methods[].requires`      | Image capabilities the method needs                                                                                                                                                                                                                                                                                                        |
+| `methods[].secret`        | The slot: `name`, and `envName` (`env`) or an absolute `mountPath` (`file`); `secretName` and `aliases` for older roles                                                                                                                                                                                                                    |
+| `methods[].login`         | `stateVolume` only. `marker`: path relative to the state directory whose presence means "logged in"; `command`: the argv an identity cell runs to log in                                                                                                                                                                                   |
+| `methods[].host`          | `manual` only: the host login folder `kuke connector link` may link. `dir`, `title`, `requires` (JSON dot paths, any one set means a login), `unless` (`path=value`: another credential), `keyring` (`file`, `key`, `values` that keep the login in the system keyring; `exclusive`, among them, under which the login file is never used) |
+| `delivery` (no `methods`) | `git` or `registry`: a connector delivered by a handler                                                                                                                                                                                                                                                                                    |
 
 Component names and slot names are unique across the catalog.
 

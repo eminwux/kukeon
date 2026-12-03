@@ -1135,6 +1135,29 @@ type PingReply struct {
 	Err     *APIError
 }
 
+// HostCheckArgs is one step of the same-host check (issue #1877). With an
+// empty Token it asks kukeond for a challenge: kukeond writes a fresh token
+// to HostCheckFile(ID) in its socket directory and returns ID. With a Token
+// it asks kukeond to compare the token read from that file; the file is
+// removed either way.
+type HostCheckArgs struct {
+	ID    string
+	Token string
+}
+
+// HostCheckReply is the wire reply for HostCheck.
+type HostCheckReply struct {
+	// ID names the challenge file of a new challenge.
+	ID string
+	// Verified reports that the token matched.
+	Verified bool
+	Err      *APIError
+}
+
+// HostCheckFile is the name of the challenge file id in kukeond's socket
+// directory.
+func HostCheckFile(id string) string { return ".host-check-" + id }
+
 // ---- Apply ----
 
 // ApplyDocumentsArgs carries a raw multi-document YAML blob. The server

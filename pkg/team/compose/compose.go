@@ -66,6 +66,11 @@ type Options struct {
 	// Connectors overrides the bundled connector catalog. Nil selects the
 	// catalog shipped with kuke.
 	Connectors fs.FS
+	// HostVolume reports whether a login identity the team or a role names
+	// is a host Volume (issue #1877), so composition refuses it for a role
+	// that does not declare spec.hostIdentity. Nil skips the check; kukeond
+	// still refuses such a Config when it is stored.
+	HostVolume func(ref api.VolumeRef) (bool, error)
 }
 
 const defaultScope = "default"
@@ -428,6 +433,8 @@ type pairPlan struct {
 	realm string
 	// choices are the team's spec.connectors; the role entry's override them.
 	choices map[string]config.ConnectorChoice
+	// hostVolume is Options.HostVolume.
+	hostVolume func(ref api.VolumeRef) (bool, error)
 	// git is the Config's git block: the git identity the team chose.
 	git *api.ContainerGit
 	// harnessConnector is the connector that authenticates the pair's
@@ -585,7 +592,7 @@ func planPair(
 		team: team, selection: selection, hsel: hsel, role: &role, settings: settings,
 		definition: definition, catalog: catalog, image: image, needs: needs, roleSource: repo,
 		profile: profile{Root: slices.Contains(needs, "root")}, tasks: tasks,
-		realm: opts.Scope.Realm, choices: effective.Connectors,
+		realm: opts.Scope.Realm, choices: effective.Connectors, hostVolume: opts.HostVolume,
 	}
 	for _, mount := range role.Spec.Needs.Mounts {
 		if slices.Contains(hostMounts, mount) && !slices.Contains(plan.profile.Mounts, mount) {

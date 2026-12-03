@@ -4,7 +4,7 @@
 // TeamDefaults.spec.defaults.connectors.<name>, Team.spec.connectors.<name> or
 // Team.spec.roles[].connectors.<name>. No DOM, no network — unit-tested with node --test.
 
-import { deliveryStateVolume, loginIdentitiesFor, loginLoggedIn, loginMethods, refKey, secretRef } from "./connectors.mjs";
+import { deliveryStateVolume, loginIdentitiesFor, loginLoggedIn, loginMethods, loginUnknown, refKey, secretRef } from "./connectors.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value.trim() : "";
@@ -336,13 +336,13 @@ export function targetLabels(targets) {
 
 // harnessSummary is the Overview card of a connector: the default every agent uses, how many teams and
 // roles choose otherwise, and the problems — login identities roles use that hold no login, each with the
-// roles using it.
+// roles using it. A login whose state is unknown (a host login folder nothing here can read) is no problem.
 export function harnessSummary({ defaults, teams, connector, logins, system }) {
   const targets = roleTargets({ defaults, teams, connector, logins, system });
   const labels = targetLabels(targets.map(item => item.target));
   const problems = new Map();
   for (const item of targets) {
-    if (item.target.kind !== "login" || item.target.state === loginLoggedIn) continue;
+    if (item.target.kind !== "login" || item.target.state === loginLoggedIn || item.target.state === loginUnknown) continue;
     const entry = problems.get(item.target.id) ?? { id: item.target.id, name: item.target.name, label: labels.get(item.target.id), state: item.target.state, found: item.target.found, volume: item.target.volume, method: item.target.method, session: item.target.session, roles: [] };
     entry.roles.push(`${item.team}/${item.role}`);
     problems.set(item.target.id, entry);

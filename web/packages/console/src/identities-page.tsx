@@ -54,6 +54,7 @@ function IdentityCells({ row }: { row: IdentityRow }) {
 function IdentityName({ row }: { row: IdentityRow }) {
   return <><a className="resource-name" href={identityPageLink(row.connector, pageKind(row), row.ref)}>{row.name}</a>
     {row.kind === kindLogin && !row.exists && <> <span className="badge">Not created yet</span></>}
+    {row.host && <> <span className="badge" title={`The harness's own login folder on the host: ${row.hostPath}`}>Host folder</span></>}
     {row.session && <> <span className="badge">Login running</span></>}</>;
 }
 

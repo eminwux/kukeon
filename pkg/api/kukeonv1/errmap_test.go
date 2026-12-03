@@ -212,3 +212,18 @@ func TestAgentErrorKinds(t *testing.T) {
 		}
 	}
 }
+
+// TestHostVolumeErrorsRoundTrip: the refusals of a host login identity
+// (issue #1877) keep their sentinel across the wire.
+func TestHostVolumeErrorsRoundTrip(t *testing.T) {
+	for _, sentinel := range []error{
+		errdefs.ErrVolumeHostInvalid, errdefs.ErrVolumeHostImmutable, errdefs.ErrVolumeHostMissing,
+		errdefs.ErrVolumeHostUID, errdefs.ErrHostIdentityUnsupported,
+		errdefs.ErrHostCheckUnavailable, errdefs.ErrHostCheckInvalid,
+	} {
+		got := kukeonv1.FromAPIError(kukeonv1.ToAPIError(fmt.Errorf("%w: host-claude", sentinel)))
+		if !errors.Is(got, sentinel) {
+			t.Errorf("%v lost its sentinel: %v", sentinel, got)
+		}
+	}
+}

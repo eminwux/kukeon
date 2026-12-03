@@ -96,10 +96,12 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
         {pinned.length > 0 && <span className="badge system-default-badge">System default</span>}
         {row.unused && <span className="badge identity-unused" title="No Config and no default uses it: it can be deleted.">Unused</span>}
         {login && !row.exists && <span className="badge">Not created yet</span>}
+        {row.host && <span className="badge">Host folder</span>}
         {row.session && <span className="badge">Login running</span>}
       </div>
       <div className="panel-body">
-        <p className="description">{login ? "A login identity: the Volume the harness keeps its login in. Only whether a login is present is shown — never the login itself." : "A Secret tagged with a connector. Only its name, scope, type and readable fields are shown — never its value."}</p>
+        <p className="description">{row.host ? "A host login identity: the harness's own login folder on the daemon's host, shared with you and every cell that uses it. Agents that use it can read and change the folder. Its login is read only when this console runs on the daemon's host — never the login itself."
+          : login ? "A login identity: the Volume the harness keeps its login in. Only whether a login is present is shown — never the login itself." : "A Secret tagged with a connector. Only its name, scope, type and readable fields are shown — never its value."}</p>
         <div className="connector-actions identity-actions">
           {login ? <LoginButton connector={row.connector} title={row.title} volume={row.ref} state={row.status} running={!!row.session} method={row.method || undefined} returnTo={hereLink()} onStarted={onChanged} />
             : <a className="subtle-button" href={rotateIdentityLink(row.connector, row.ref)} aria-label={`Rotate ${label}`}>Rotate</a>}
@@ -114,7 +116,7 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
           <dt>Scope</dt><dd className="scope-cell">{scopeLabel(row)}</dd>
           {!login && row.secret && <><dt>Status</dt><dd><SecretStateBadge status={row.secret} />{row.secret.missing.length > 0 && <span className="description"> — set {row.secret.missing.join(", ")} with Rotate</span>}</dd></>}
           {login && <><dt>Login</dt><dd><LoginStateBadge state={row.status} />{row.since && <span className="description"> since {new Date(row.since).toLocaleString()}</span>}</dd></>}
-          <dt>Stored in</dt><dd>{login ? row.exists ? <a href={volumeLink(row.ref)}>Volume <code>{row.ref.name}</code></a> : <span className="description">Not created yet: Log in, or the first cell start of a Config using it, creates the Volume <code>{row.ref.name}</code>.</span>
+          <dt>Stored in</dt><dd>{row.host ? <>Host folder <code>{row.hostPath}</code> (Volume <a href={volumeLink(row.ref)}><code>{row.ref.name}</code></a>)</> : login ? row.exists ? <a href={volumeLink(row.ref)}>Volume <code>{row.ref.name}</code></a> : <span className="description">Not created yet: Log in, or the first cell start of a Config using it, creates the Volume <code>{row.ref.name}</code>.</span>
             : <a href={catalogPageLink("secrets", [...refScope(row.ref), row.ref.name])}>Secret <code>{row.ref.name}</code></a>}</dd>
         </dl>
       </div>

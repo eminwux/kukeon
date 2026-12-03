@@ -421,3 +421,61 @@ func ValidateVolumeTag(connector, method, marker string) error {
 	}
 	return nil
 }
+
+// ValidateVolumeHost checks the host fields of a Volume (issue #1877): a
+// host Volume names an absolute, clean directory, records the user ID that
+// owns it, is a login identity with method `manual`, and is retained. A
+// Volume without spec.hostPath must not carry spec.hostUID.
+func ValidateVolumeHost(hostPath string, hostUID int, connector, method, reclaimPolicy string) error {
+	hostPath = strings.TrimSpace(hostPath)
+	if hostPath == "" {
+		if hostUID != 0 {
+			return fmt.Errorf("%w: spec.hostUID requires spec.hostPath", errdefs.ErrVolumeHostInvalid)
+		}
+		return nil
+	}
+	if !filepath.IsAbs(hostPath) || filepath.Clean(hostPath) != hostPath || strings.ContainsRune(hostPath, 0) {
+		return fmt.Errorf("%w: spec.hostPath %q must be an absolute, clean path",
+			errdefs.ErrVolumeHostInvalid, hostPath)
+	}
+	if hostPath == "/" {
+		return fmt.Errorf("%w: spec.hostPath cannot be /", errdefs.ErrVolumeHostInvalid)
+	}
+	if hostUID <= 0 {
+		return fmt.Errorf("%w: spec.hostUID must be the directory owner's user ID, and not root",
+			errdefs.ErrVolumeHostInvalid)
+	}
+	if strings.TrimSpace(connector) == "" || strings.TrimSpace(method) != MethodManual {
+		return fmt.Errorf("%w: a host volume is a login identity with spec.connector set and spec.method %q",
+			errdefs.ErrVolumeHostInvalid, MethodManual)
+	}
+	if strings.TrimSpace(reclaimPolicy) != reclaimRetain {
+		return fmt.Errorf("%w: a host volume needs spec.reclaimPolicy %q", errdefs.ErrVolumeHostInvalid, reclaimRetain)
+	}
+	return nil
+}
+
+// MethodManual is the connector method whose login lives in the harness
+// state volume. It is the only method a host Volume can carry (issue #1877).
+const MethodManual = "manual"
+
+// reclaimRetain is the reclaim policy every host Volume carries.
+const reclaimRetain = string(v1beta1.ReclaimRetain)
+
+// CheckHostIdentitySupport refuses a host login identity (issue #1877) for a
+// Config that has no role, or whose role does not declare spec.hostIdentity:
+// composition records that declaration as the kukeon.io/host-identity label
+// (issue #1876). The role's promise is that its installer leaves a shared
+// login folder's personal files alone; kukeon cannot check it.
+func CheckHostIdentitySupport(configName string, labels map[string]string) error {
+	role := strings.TrimSpace(labels[v1beta1.LabelRole])
+	if role == "" {
+		return fmt.Errorf("%w: Config %q has no role, and only a role that declares spec.hostIdentity can use one",
+			errdefs.ErrHostIdentityUnsupported, configName)
+	}
+	if strings.TrimSpace(labels[v1beta1.LabelHostIdentity]) != "true" {
+		return fmt.Errorf("%w: role %q (Config %q) does not declare spec.hostIdentity",
+			errdefs.ErrHostIdentityUnsupported, role, configName)
+	}
+	return nil
+}

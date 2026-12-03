@@ -55,6 +55,9 @@ type Client interface {
 	// A login identity is a Volume, and logging in runs an identity cell.
 	loginidentity.Client
 	KillCell(context.Context, v1beta1.CellDoc) (kukeonv1.KillCellResult, error)
+	// SameHost confirms kuke runs on kukeond's host before a host login
+	// folder is linked or read (issue #1877).
+	SameHost(context.Context) (bool, error)
 }
 
 var _ Client = kukeonv1.Client(nil)
@@ -83,7 +86,8 @@ func NewConnectorCmdWithCatalog(catalog *connector.Catalog) *cobra.Command {
 			"  kuke connector import github --token-stdin [--git] [--default]\n" +
 			"                                              store a GitHub token for gh and, with --git, git\n" +
 			"  kuke connector default git <name[@realm]>   set a realm's default git identity\n" +
-			"  kuke connector login <connector> [name]     create a login identity and log in",
+			"  kuke connector login <connector> [name]     create a login identity and log in\n" +
+			"  kuke connector link <connector> [name]      use this host's login folder as an identity",
 		Run: func(cmd *cobra.Command, _ []string) {
 			_ = cmd.Help()
 		},
@@ -92,6 +96,7 @@ func NewConnectorCmdWithCatalog(catalog *connector.Catalog) *cobra.Command {
 	cmd.AddCommand(newImportCmd(catalog))
 	cmd.AddCommand(newDefaultCmd(catalog))
 	cmd.AddCommand(newLoginCmd(catalog))
+	cmd.AddCommand(newLinkCmd(catalog))
 	return cmd
 }
 

@@ -42,6 +42,16 @@ type volumeFakeRunner struct {
 	writeErr     error
 	writeCalled  bool
 	wrote        intmodel.Volume
+
+	// stored is the Volume GetVolume returns; nil reads as not found.
+	stored *intmodel.Volume
+}
+
+func (f *volumeFakeRunner) GetVolume(intmodel.Volume) (intmodel.Volume, error) {
+	if f.stored == nil {
+		return intmodel.Volume{}, errdefs.ErrVolumeNotFound
+	}
+	return *f.stored, nil
 }
 
 func (f *volumeFakeRunner) GetRealm(realm intmodel.Realm) (intmodel.Realm, error) {
@@ -111,5 +121,50 @@ func TestReconcileVolume_MissingScopeRejected(t *testing.T) {
 	}
 	if f.writeCalled {
 		t.Errorf("WriteVolume must not be called when the scope is missing")
+	}
+}
+
+// TestReconcileVolume_HostPathImmutable pins issue #1877: re-applying a host
+// Volume with the same folder is an update, while changing its folder or
+// owner, turning a standalone Volume into a host one, or a host one into a
+// standalone one is refused before anything is written.
+func TestReconcileVolume_HostPathImmutable(t *testing.T) {
+	md := intmodel.VolumeMetadata{Name: "host-agent", Realm: "r1"}
+	host := func(path string, uid int) intmodel.Volume {
+		return intmodel.Volume{Metadata: md, Spec: intmodel.VolumeSpec{
+			ReclaimPolicy: intmodel.ReclaimRetain, Connector: "agent", Method: "manual",
+			HostPath: path, HostUID: uid,
+		}}
+	}
+	standalone := intmodel.Volume{Metadata: md}
+
+	same := host("/home/a/.agent", 1000)
+	f := &volumeFakeRunner{stored: &same}
+	if _, err := apply.ReconcileVolume(f, host("/home/a/.agent", 1000)); err != nil || !f.writeCalled {
+		t.Errorf("same host Volume: err = %v, written = %v", err, f.writeCalled)
+	}
+
+	cases := []struct {
+		name    string
+		stored  intmodel.Volume
+		desired intmodel.Volume
+	}{
+		{name: "another folder", stored: same, desired: host("/home/b/.agent", 1000)},
+		{name: "another owner", stored: same, desired: host("/home/a/.agent", 1001)},
+		{name: "standalone to host", stored: standalone, desired: host("/home/a/.agent", 1000)},
+		{name: "host to standalone", stored: same, desired: standalone},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := tc.stored
+			fr := &volumeFakeRunner{stored: &stored}
+			_, err := apply.ReconcileVolume(fr, tc.desired)
+			if !errors.Is(err, errdefs.ErrVolumeHostImmutable) {
+				t.Errorf("err = %v, want ErrVolumeHostImmutable", err)
+			}
+			if fr.writeCalled {
+				t.Errorf("a refused change wrote the volume")
+			}
+		})
 	}
 }

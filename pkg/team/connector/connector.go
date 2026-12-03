@@ -35,6 +35,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 
 	rules "github.com/eminwux/kukeon/internal/connector"
 	model "github.com/eminwux/kukeon/pkg/api/model/kuketeams"
@@ -111,6 +112,48 @@ type Method struct {
 	// Login says how the login of a stateVolume method is detected (marker)
 	// and started (command). stateVolume delivery only.
 	Login *api.ConnectorLogin `json:"login,omitempty"       yaml:"login,omitempty"`
+	// Host allows `kuke connector link` to turn the harness's own login
+	// folder on the host into a login identity of this method (issue
+	// #1877). Absent, the harness stays standalone only: removing it is how
+	// a harness that fails a live check is switched off. stateVolume
+	// delivery with a login marker only.
+	Host *MethodHost `json:"host,omitempty"        yaml:"host,omitempty"`
+}
+
+// MethodHost describes the host login folder of a harness and how to tell
+// that the folder holds a login of this method (issue #1877). The rules read
+// the login file (login.marker) as JSON and look only at the fields named
+// here; no value is ever shown.
+type MethodHost struct {
+	// Dir is the folder, relative to the user's home, the harness keeps its
+	// login in on the host.
+	Dir string `json:"dir"                yaml:"dir"`
+	// Title names the login, in messages ("a ChatGPT login").
+	Title string `json:"title,omitempty"    yaml:"title,omitempty"`
+	// Requires lists fields of the login file, as dot paths: the folder
+	// holds a login when any of them is set. Empty, the file being present
+	// is enough.
+	Requires []string `json:"requires,omitempty" yaml:"requires,omitempty"`
+	// Unless lists `path=value` fields that mark the file as another kind
+	// of credential, such as an API key: when one matches, it is no login.
+	Unless []string `json:"unless,omitempty"   yaml:"unless,omitempty"`
+	// Keyring names the setting that keeps the login outside the folder, so
+	// a missing login file is explained instead of reported as empty.
+	Keyring *HostKeyring `json:"keyring,omitempty"  yaml:"keyring,omitempty"`
+}
+
+// HostKeyring is a setting, in a TOML file of the login folder, that keeps
+// the login in the system keyring.
+type HostKeyring struct {
+	// File is the settings file, relative to the folder.
+	File string `json:"file"                yaml:"file"`
+	// Key is the setting's name and Values the values that mean the keyring:
+	// they explain a missing login file.
+	Key    string   `json:"key"                 yaml:"key"`
+	Values []string `json:"values"              yaml:"values"`
+	// Exclusive are the values, among Values, under which the harness never
+	// uses the login file, so a login file left in the folder is no login.
+	Exclusive []string `json:"exclusive,omitempty" yaml:"exclusive,omitempty"`
 }
 
 // MethodSecret is the secret slot of an env or file method.
@@ -270,6 +313,17 @@ func validateMethod(field string, method Method) error {
 				return fmt.Errorf("%s.login.command: empty argument", field)
 			}
 		}
+		if host := method.Host; host != nil {
+			if method.Login == nil || method.Login.Marker == "" {
+				return fmt.Errorf("%s.host: a host login folder needs login.marker", field)
+			}
+			if host.Dir == "" || !filepath.IsLocal(host.Dir) {
+				return fmt.Errorf("%s.host.dir: must be a path inside the user's home", field)
+			}
+			if err := validateHostRules(field, host); err != nil {
+				return err
+			}
+		}
 		return nil
 	case api.ConnectorDeliveryEnv:
 		if secret == nil || !envPattern.MatchString(secret.EnvName) || secret.MountPath != "" {
@@ -285,6 +339,9 @@ func validateMethod(field string, method Method) error {
 	if method.Login != nil {
 		return fmt.Errorf("%s.login: only a stateVolume method keeps a login", field)
 	}
+	if method.Host != nil {
+		return fmt.Errorf("%s.host: only a stateVolume method keeps a login", field)
+	}
 	if !namePattern.MatchString(secret.Name) {
 		return fmt.Errorf("%s.secret.name: invalid name", field)
 	}
@@ -296,6 +353,36 @@ func validateMethod(field string, method Method) error {
 	}
 	return nil
 }
+
+// validateHostRules checks the login rules of a host block.
+func validateHostRules(field string, host *MethodHost) error {
+	for _, path := range host.Requires {
+		if !hostPathPattern.MatchString(path) {
+			return fmt.Errorf("%s.host.requires: %q is not a dot path", field, path)
+		}
+	}
+	for _, cond := range host.Unless {
+		path, value, ok := strings.Cut(cond, "=")
+		if !ok || value == "" || !hostPathPattern.MatchString(path) {
+			return fmt.Errorf("%s.host.unless: %q is not path=value", field, cond)
+		}
+	}
+	if k := host.Keyring; k != nil {
+		if k.File == "" || !filepath.IsLocal(k.File) || !hostPathPattern.MatchString(k.Key) || len(k.Values) == 0 {
+			return fmt.Errorf("%s.host.keyring: needs a file inside the folder, a key and values", field)
+		}
+		if slices.ContainsFunc(k.Values, func(v string) bool { return !hostPathPattern.MatchString(v) }) {
+			return fmt.Errorf("%s.host.keyring.values: plain words only", field)
+		}
+		if slices.ContainsFunc(k.Exclusive, func(v string) bool { return !slices.Contains(k.Values, v) }) {
+			return fmt.Errorf("%s.host.keyring.exclusive: every value must also be in values", field)
+		}
+	}
+	return nil
+}
+
+// hostPathPattern is a dot path of JSON field names, or a plain setting name.
+var hostPathPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$`)
 
 // Group is the mutual-exclusion group of the connector's method components.
 func (c *Connector) Group() string {

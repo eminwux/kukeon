@@ -264,6 +264,7 @@ status:
 | `origin`    | string | The level the identity comes from: `config`, `stack`, `space` or `realm` (`cell` in a create preview). |
 | `volume`    | string | The state volume holding the login of a `stateVolume` connector.                                       |
 | `volumeRef` | object | That volume with its scope, when the Config sets `STATE_VOLUME_REALM` (and `_SPACE` / `_STACK`).       |
+| `login`     | object | `state` of the login in that volume: `logged in`, `empty`, or `unknown` for a host login identity.     |
 | `message`   | string | Why the connector is unresolved, or what is wrong with the identity it names.                          |
 
 ## Slot fills

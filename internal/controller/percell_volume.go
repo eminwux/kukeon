@@ -52,6 +52,15 @@ func (b *Exec) ensurePerCellVolumes(cell intmodel.Cell) error {
 				continue
 			}
 			vol := volumeForEnsureMount(cell, m)
+			// A host Volume is never provisioned (issue #1877): a bare-source
+			// mount that resolves to one in any scope uses it as it is, and
+			// an ensure never creates a directory in its place.
+			if hv, isHost := b.resolveHostMount(cell, m); isHost {
+				if err := checkHostEnsureTag(cell, hv, b.ensureTag(cell, &tags, &resolved, hv)); err != nil {
+					return err
+				}
+				continue
+			}
 			if !resolved {
 				tags, resolved = b.loginVolumeTags(cell), true
 			}
@@ -90,7 +99,7 @@ func (b *Exec) ensurePerCellVolumes(cell intmodel.Cell) error {
 			}
 		}
 	}
-	return nil
+	return b.checkCellHostVolumes(cell)
 }
 
 // loginVolumeTags returns, for a cell created from a Config, the tag of each

@@ -835,6 +835,9 @@ func ReconcileVolume(r runner.Runner, desired intmodel.Volume) (ReconcileResult,
 	if err := ensureVolumeScopeExists(r, desired.Metadata); err != nil {
 		return result, err
 	}
+	if err := checkVolumeHostImmutable(r, desired); err != nil {
+		return result, err
+	}
 
 	created, writeErr := r.WriteVolume(desired)
 	if writeErr != nil {
@@ -846,6 +849,36 @@ func ReconcileVolume(r runner.Runner, desired intmodel.Volume) (ReconcileResult,
 		result.Action = actionUpdated
 	}
 	return result, nil
+}
+
+// checkVolumeHostImmutable refuses a write that would change a stored
+// Volume's spec.hostPath or spec.hostUID (issue #1877), including turning a
+// standalone Volume into a host one or back. The path a host Volume points at
+// is what a user agreed to share when it was created; another path needs
+// another Volume.
+func checkVolumeHostImmutable(r runner.Runner, desired intmodel.Volume) error {
+	stored, err := r.GetVolume(desired)
+	if err != nil {
+		if errors.Is(err, errdefs.ErrVolumeNotFound) {
+			return nil
+		}
+		return err
+	}
+	have, want := stored.Spec, desired.Spec
+	if have.HostPath == want.HostPath && have.HostUID == want.HostUID {
+		return nil
+	}
+	switch {
+	case !have.IsHost():
+		return fmt.Errorf("%w: volume %q is a standalone volume; create a new volume for %q",
+			errdefs.ErrVolumeHostImmutable, desired.Metadata.Name, want.HostPath)
+	case !want.IsHost():
+		return fmt.Errorf("%w: volume %q points at %q and cannot become a standalone volume",
+			errdefs.ErrVolumeHostImmutable, desired.Metadata.Name, have.HostPath)
+	default:
+		return fmt.Errorf("%w: volume %q points at %q (user ID %d)",
+			errdefs.ErrVolumeHostImmutable, desired.Metadata.Name, have.HostPath, have.HostUID)
+	}
 }
 
 // ensureVolumeScopeExists verifies every scope coordinate the volume names is
@@ -942,6 +975,9 @@ func ReconcileConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileRes
 		return result, slotErr
 	}
 
+	if hostErr := HostIdentityConfigError(r, cfgDoc); hostErr != nil {
+		return result, hostErr
+	}
 	if warning := LoginIdentityRoleWarning(r, cfgDoc, bpDoc); warning != "" {
 		result.Warnings = append(result.Warnings, warning)
 	}
@@ -1035,6 +1071,9 @@ func CreateConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileResult
 		return result, slotErr
 	}
 
+	if hostErr := HostIdentityConfigError(r, cfgDoc); hostErr != nil {
+		return result, hostErr
+	}
 	if warning := LoginIdentityRoleWarning(r, cfgDoc, bpDoc); warning != "" {
 		result.Warnings = append(result.Warnings, warning)
 	}
