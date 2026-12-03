@@ -439,11 +439,13 @@ func blueprintInputs(
 	}
 	if first.hsel.Name != scriptHarness {
 		// The role installer reads it; the script harness installs no
-		// skills. kukeond derives true when nothing sets it (#1876).
+		// skills. kukeond derives true when nothing sets it (#1876), and
+		// false on a host login identity's state volume (#1877).
 		parameters = append(parameters, api.CellBlueprintParameter{
 			Name: config.ParamCleanSkills, Default: text(""), Group: groupRole,
 			Description: "true deletes every kuke-* skill in the login folder before installing the role's; " +
-				"false keeps other roles' kuke-* skills. Empty means true.",
+				"false keeps other roles' kuke-* skills. Empty means true, or false when the login is a " +
+				"host login folder.",
 		})
 		environment = append(environment, config.ParamCleanSkills+"=${"+config.ParamCleanSkills+"}")
 	}

@@ -498,6 +498,20 @@ func TestCreateVolume_HostVolume(t *testing.T) {
 		}
 	})
 
+	t.Run("a create that keeps the host path cannot change its method or policy", func(t *testing.T) {
+		for name, spec := range map[string]intmodel.VolumeSpec{
+			"another method":  {Connector: "claude", Method: "api-key"},
+			"delete policy":   {ReclaimPolicy: intmodel.ReclaimDelete},
+			"delete + method": {ReclaimPolicy: intmodel.ReclaimDelete, Connector: "claude", Method: "login"},
+		} {
+			var wrote []intmodel.Volume
+			_, err := newCtrl(&stored, &wrote).CreateVolume(intmodel.Volume{Metadata: md, Spec: spec})
+			if !errors.Is(err, errdefs.ErrVolumeHostInvalid) || len(wrote) != 0 {
+				t.Errorf("%s: error = %v, wrote = %+v; want ErrVolumeHostInvalid and no write", name, err, wrote)
+			}
+		}
+	})
+
 	t.Run("a malformed host spec is refused", func(t *testing.T) {
 		for name, spec := range map[string]intmodel.VolumeSpec{
 			"relative path": {

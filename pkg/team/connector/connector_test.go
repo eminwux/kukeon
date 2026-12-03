@@ -297,17 +297,18 @@ func TestHostLoginBlock(t *testing.T) {
 			"      login: {marker: auth.json, command: [a, login]}\n"+host)}
 	}
 	if _, err = connector.Load(login("      host: {dir: .a, title: an A login, requires: [tokens.refresh],\n" +
-		"        unless: [mode=apikey], keyring: {file: config.toml, key: store, values: [keyring]}}\n")); err != nil {
+		"        unless: [mode=apikey], keyring: {file: config.toml, key: store, values: [keyring, auto], exclusive: [keyring]}}\n")); err != nil {
 		t.Fatalf("a valid host block was refused: %v", err)
 	}
 	for name, host := range map[string]string{
-		"dir outside the home": "      host: {dir: ../etc}\n",
-		"absolute dir":         "      host: {dir: /etc}\n",
-		"no dir":               "      host: {title: x}\n",
-		"requires not a path":  "      host: {dir: .a, requires: [\"a b\"]}\n",
-		"unless without value": "      host: {dir: .a, unless: [mode]}\n",
-		"keyring outside":      "      host: {dir: .a, keyring: {file: ../x, key: k, values: [v]}}\n",
-		"keyring no values":    "      host: {dir: .a, keyring: {file: c.toml, key: k}}\n",
+		"dir outside the home":  "      host: {dir: ../etc}\n",
+		"absolute dir":          "      host: {dir: /etc}\n",
+		"no dir":                "      host: {title: x}\n",
+		"requires not a path":   "      host: {dir: .a, requires: [\"a b\"]}\n",
+		"unless without value":  "      host: {dir: .a, unless: [mode]}\n",
+		"keyring outside":       "      host: {dir: .a, keyring: {file: ../x, key: k, values: [v]}}\n",
+		"keyring no values":     "      host: {dir: .a, keyring: {file: c.toml, key: k}}\n",
+		"exclusive not a value": "      host: {dir: .a, keyring: {file: c.toml, key: k, values: [v], exclusive: [w]}}\n",
 	} {
 		if _, loadErr := connector.Load(login(host)); loadErr == nil || !strings.Contains(loadErr.Error(), "host") {
 			t.Errorf("%s: err = %v, want a host refusal", name, loadErr)

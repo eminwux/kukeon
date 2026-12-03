@@ -17,6 +17,7 @@ export const teamLabel: string;
 export const defaultScopeName: string;
 export const loginLoggedIn: string;
 export const loginEmpty: string;
+export const loginUnknown: string;
 export const harnessPersistent: string;
 export const harnessEphemeral: string;
 export const harnessStates: string[];

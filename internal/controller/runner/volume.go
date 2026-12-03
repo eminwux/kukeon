@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/gitcred"
@@ -169,6 +170,14 @@ func (r *Exec) WriteVolume(volume intmodel.Volume) (bool, error) {
 // turns into a host one.
 func (r *Exec) writeHostVolume(volume intmodel.Volume) (bool, error) {
 	md := volume.Metadata
+	// Every write of a host Volume lands here, whichever entry point merged
+	// its spec: a host Volume is always a manual login identity and Retain.
+	if err := connector.ValidateVolumeHost(
+		volume.Spec.HostPath, volume.Spec.HostUID,
+		volume.Spec.Connector, volume.Spec.Method, string(volume.Spec.ReclaimPolicy),
+	); err != nil {
+		return false, err
+	}
 	if err := r.checkHostPathOutsideRunPath(volume.Spec.HostPath); err != nil {
 		return false, err
 	}

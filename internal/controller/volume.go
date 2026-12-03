@@ -85,6 +85,15 @@ func (b *Exec) CreateVolume(volume intmodel.Volume) (CreateVolumeResult, error) 
 	case !errors.Is(getErr, errdefs.ErrVolumeNotFound):
 		return res, getErr
 	}
+	// The merge above can turn the request into a host Volume (a create that
+	// names a connector method or reclaim policy on an existing host
+	// Volume), so the host rules are checked again on what will be stored.
+	if err := connector.ValidateVolumeHost(
+		volume.Spec.HostPath, volume.Spec.HostUID,
+		volume.Spec.Connector, volume.Spec.Method, string(volume.Spec.ReclaimPolicy),
+	); err != nil {
+		return res, err
+	}
 
 	reconcile, err := applypkg.ReconcileVolume(b.runner, volume)
 	if err != nil {

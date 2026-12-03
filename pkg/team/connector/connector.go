@@ -146,10 +146,14 @@ type MethodHost struct {
 // the login in the system keyring.
 type HostKeyring struct {
 	// File is the settings file, relative to the folder.
-	File string `json:"file"   yaml:"file"`
-	// Key is the setting's name and Values the values that mean the keyring.
-	Key    string   `json:"key"    yaml:"key"`
-	Values []string `json:"values" yaml:"values"`
+	File string `json:"file"                yaml:"file"`
+	// Key is the setting's name and Values the values that mean the keyring:
+	// they explain a missing login file.
+	Key    string   `json:"key"                 yaml:"key"`
+	Values []string `json:"values"              yaml:"values"`
+	// Exclusive are the values, among Values, under which the harness never
+	// uses the login file, so a login file left in the folder is no login.
+	Exclusive []string `json:"exclusive,omitempty" yaml:"exclusive,omitempty"`
 }
 
 // MethodSecret is the secret slot of an env or file method.
@@ -369,6 +373,9 @@ func validateHostRules(field string, host *MethodHost) error {
 		}
 		if slices.ContainsFunc(k.Values, func(v string) bool { return !hostPathPattern.MatchString(v) }) {
 			return fmt.Errorf("%s.host.keyring.values: plain words only", field)
+		}
+		if slices.ContainsFunc(k.Exclusive, func(v string) bool { return !slices.Contains(k.Values, v) }) {
+			return fmt.Errorf("%s.host.keyring.exclusive: every value must also be in values", field)
 		}
 	}
 	return nil

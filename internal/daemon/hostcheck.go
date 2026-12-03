@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
 
@@ -39,13 +40,17 @@ const hostCheckTTL = time.Minute
 // itself is the gate.
 const hostCheckFileMode os.FileMode = 0o644
 
+// maxHostChecks caps the challenges outstanding at once, so clients that ask
+// and never answer cannot fill the socket directory within hostCheckTTL.
+const maxHostChecks = 64
+
 // HostCheck is the net/rpc method for KukeonV1.HostCheck (issue #1877): the
 // daemon side of the same-host check. A request without a token creates a
 // challenge in the socket directory; a request with one compares it and
 // removes the challenge. The answer never carries the token.
 func (s *KukeonV1Service) HostCheck(args *kukeonv1.HostCheckArgs, reply *kukeonv1.HostCheckReply) error {
 	if s.hostCheckDir == "" {
-		reply.Err = kukeonv1.ToAPIError(errors.New("same-host check is not available on this daemon"))
+		reply.Err = kukeonv1.ToAPIError(fmt.Errorf("%w on this daemon", errdefs.ErrHostCheckUnavailable))
 		return nil
 	}
 	if args.Token == "" {
@@ -63,7 +68,9 @@ func (s *KukeonV1Service) HostCheck(args *kukeonv1.HostCheckArgs, reply *kukeonv
 // newHostCheck writes a fresh challenge into dir and returns its ID. Stale
 // challenges left by clients that never answered are removed first.
 func newHostCheck(dir string, now time.Time) (string, error) {
-	pruneHostChecks(dir, now)
+	if outstanding := pruneHostChecks(dir, now); outstanding >= maxHostChecks {
+		return "", fmt.Errorf("%w: %d challenges are outstanding", errdefs.ErrHostCheckUnavailable, outstanding)
+	}
 	idBytes := make([]byte, 16)    //nolint:mnd // 128-bit challenge ID
 	tokenBytes := make([]byte, 32) //nolint:mnd // 256-bit token
 	if _, err := rand.Read(idBytes); err != nil {
@@ -96,7 +103,7 @@ func newHostCheck(dir string, now time.Time) (string, error) {
 // challenge. An unknown ID is not verified.
 func verifyHostCheck(dir, id, token string) (bool, error) {
 	if !kukeonv1.ValidHostCheckID(id) {
-		return false, errors.New("host check: invalid challenge ID")
+		return false, errdefs.ErrHostCheckInvalid
 	}
 	path := filepath.Join(dir, kukeonv1.HostCheckFile(id))
 	want, err := os.ReadFile(path)
@@ -111,20 +118,25 @@ func verifyHostCheck(dir, id, token string) (bool, error) {
 	return subtle.ConstantTimeCompare([]byte(strings.TrimSpace(string(want))), []byte(got)) == 1, nil
 }
 
-// pruneHostChecks removes challenge files older than hostCheckTTL.
-func pruneHostChecks(dir string, now time.Time) {
+// pruneHostChecks removes challenge files older than hostCheckTTL and returns
+// how many remain.
+func pruneHostChecks(dir string, now time.Time) int {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return
+		return 0
 	}
+	outstanding := 0
 	prefix := kukeonv1.HostCheckFile("")
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
 			continue
 		}
 		info, infoErr := entry.Info()
-		if infoErr == nil && now.Sub(info.ModTime()) > hostCheckTTL {
-			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		if infoErr == nil && now.Sub(info.ModTime()) > hostCheckTTL &&
+			os.Remove(filepath.Join(dir, entry.Name())) == nil {
+			continue
 		}
+		outstanding++
 	}
+	return outstanding
 }

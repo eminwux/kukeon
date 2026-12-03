@@ -18,9 +18,9 @@ package controller
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/eminwux/kukeon/internal/connector"
+	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -68,7 +68,7 @@ func (b *Exec) resolveHostMount(cell intmodel.Cell, m intmodel.VolumeMount) (ctr
 func (b *Exec) hostVolumeAllowedForCell(cell intmodel.Cell, hv ctr.ResolvedVolume) error {
 	// The login cell mounts the Volume and runs only the connector's login
 	// command: no role installer runs in it.
-	if strings.TrimSpace(cell.Metadata.Labels[v1beta1.LabelIdentityCell]) != "" {
+	if isIdentityCellOf(cell, hv) {
 		return nil
 	}
 	ref, ok := provenanceConfigRef(cell)
@@ -85,6 +85,22 @@ func (b *Exec) hostVolumeAllowedForCell(cell intmodel.Cell, hv ctr.ResolvedVolum
 		return fmt.Errorf("cell %q mounts host volume %q: %w", cell.Metadata.Name, hv.Name, err)
 	}
 	return nil
+}
+
+// isIdentityCellOf reports whether cell is the identity cell of the host
+// Volume hv, exactly as loginidentity.CellDoc builds it: its identity-cell
+// label names hv (not just any Volume), and its name and scope are the ones
+// that Volume's identity cell gets. A cell labeled as the identity cell of
+// another Volume, or carrying the label under another name or scope, gets no
+// exemption.
+func isIdentityCellOf(cell intmodel.Cell, hv ctr.ResolvedVolume) bool {
+	ref := v1beta1.VolumeRef{Name: hv.Name, Realm: hv.Realm, Space: hv.Space, Stack: hv.Stack}
+	if cell.Metadata.Labels[v1beta1.LabelIdentityCell] != loginidentity.IdentityKey(ref) ||
+		cell.Metadata.Name != loginidentity.CellName(ref) {
+		return false
+	}
+	realm, space, stack := loginidentity.CellScope(ref)
+	return cell.Spec.RealmName == realm && cell.Spec.SpaceName == space && cell.Spec.StackName == stack
 }
 
 // ensureTag returns the login tag the cell's Config expects on the Volume

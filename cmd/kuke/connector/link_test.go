@@ -35,9 +35,12 @@ import (
 
 const hostSecret = "sk-HOST-SECRET-value"
 
-// hostHome makes a home whose .claude folder holds a subscription login and
-// belongs to user ID 1000, and the Env of a sudo user owning it.
-func hostHome(t *testing.T) (string, hostlogin.Env) {
+// hostHome makes a home whose .claude folder holds a subscription login, and
+// the Env of a sudo user owning it. It returns the folder, its owner's user
+// ID and the Env. The folder belongs to the user running the test, or to user
+// ID 1000 when the test runs as root, since a root-owned folder is refused:
+// the tests run either way.
+func hostHome(t *testing.T) (string, int, hostlogin.Env) {
 	t.Helper()
 	home := t.TempDir()
 	dir := filepath.Join(home, ".claude")
@@ -46,11 +49,15 @@ func hostHome(t *testing.T) (string, hostlogin.Env) {
 	}
 	writeFile(t, filepath.Join(dir, ".credentials.json"),
 		`{"claudeAiOauth":{"accessToken":"`+hostSecret+`","refreshToken":"`+hostSecret+`"}}`)
-	if err := os.Chown(dir, 1000, 1000); err != nil {
-		t.Skipf("cannot chown the fixture folder: %v", err)
+	owner := os.Getuid()
+	if owner == 0 {
+		owner = 1000
+		if err := os.Chown(dir, owner, owner); err != nil {
+			t.Fatalf("chown the fixture folder: %v", err)
+		}
 	}
 	u := user.User{Uid: "1000", Username: "u", HomeDir: home}
-	return dir, hostlogin.Env{
+	return dir, owner, hostlogin.Env{
 		Getenv:     func(k string) string { return map[string]string{"SUDO_UID": "1000", "SUDO_USER": "u"}[k] },
 		Getuid:     func() int { return 0 },
 		LookupUID:  func(string) (*user.User, error) { return &u, nil },
@@ -82,7 +89,7 @@ func runLink(
 // needs --yes when the input is no terminal — and creates a host Volume
 // pointing at the folder. It never prints the credential.
 func TestConnectorLink(t *testing.T) {
-	dir, env := hostHome(t)
+	dir, owner, env := hostHome(t)
 
 	t.Run("--yes links without a prompt", func(t *testing.T) {
 		daemon := newFakeDaemon()
@@ -94,7 +101,7 @@ func TestConnectorLink(t *testing.T) {
 		if !ok {
 			t.Fatalf("no host-claude volume created: %v\n%s", daemon.volumes, out)
 		}
-		if vol.Spec.HostPath != dir || vol.Spec.HostUID != 1000 || vol.Spec.Connector != "claude" ||
+		if vol.Spec.HostPath != dir || vol.Spec.HostUID != owner || vol.Spec.Connector != "claude" ||
 			vol.Spec.Method != "manual" || vol.Spec.ReclaimPolicy != v1beta1.ReclaimRetain {
 			t.Errorf("volume spec = %+v", vol.Spec)
 		}
@@ -170,14 +177,14 @@ func TestConnectorLink(t *testing.T) {
 // with its folder; its status is read from the folder on the daemon's host
 // and is unknown elsewhere.
 func TestConnectorListHostLogin(t *testing.T) {
-	dir, _ := hostHome(t)
+	dir, owner, _ := hostHome(t)
 	daemon := newFakeDaemon()
 	daemon.volumes = map[string]v1beta1.VolumeDoc{
 		"default///host-claude": {
 			Metadata: v1beta1.VolumeMetadata{Name: "host-claude", Realm: "default"},
 			Spec: v1beta1.VolumeSpec{
 				Connector: "claude", Method: "manual", LoginMarker: ".credentials.json",
-				ReclaimPolicy: v1beta1.ReclaimRetain, HostPath: dir, HostUID: 1000,
+				ReclaimPolicy: v1beta1.ReclaimRetain, HostPath: dir, HostUID: owner,
 			},
 		},
 	}

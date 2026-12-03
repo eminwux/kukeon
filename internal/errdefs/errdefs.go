@@ -809,6 +809,13 @@ var (
 	// ErrNotSameHost is a host login identity linked from a client that does
 	// not run on kukeond's host (issue #1877).
 	ErrNotSameHost = errors.New("kuke does not run on kukeond's host")
+	// ErrHostCheckUnavailable is a same-host check kukeond cannot run: it
+	// has no socket directory to write the challenge in, or too many
+	// challenges are outstanding (issue #1877).
+	ErrHostCheckUnavailable = errors.New("same-host check is not available")
+	// ErrHostCheckInvalid is a same-host check answer whose challenge ID is
+	// malformed (issue #1877).
+	ErrHostCheckInvalid = errors.New("invalid same-host challenge ID")
 	// ErrHostLinkNotAllowed is a link of a harness whose connector does not
 	// allow host login folders (issue #1877).
 	ErrHostLinkNotAllowed = errors.New("connector does not allow a host login folder")

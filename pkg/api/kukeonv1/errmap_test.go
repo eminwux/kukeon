@@ -219,6 +219,7 @@ func TestHostVolumeErrorsRoundTrip(t *testing.T) {
 	for _, sentinel := range []error{
 		errdefs.ErrVolumeHostInvalid, errdefs.ErrVolumeHostImmutable, errdefs.ErrVolumeHostMissing,
 		errdefs.ErrVolumeHostUID, errdefs.ErrHostIdentityUnsupported,
+		errdefs.ErrHostCheckUnavailable, errdefs.ErrHostCheckInvalid,
 	} {
 		got := kukeonv1.FromAPIError(kukeonv1.ToAPIError(fmt.Errorf("%w: host-claude", sentinel)))
 		if !errors.Is(got, sentinel) {

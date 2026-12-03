@@ -179,6 +179,7 @@ func HostRule(method connector.Method) hostlogin.Rule {
 	rule := hostlogin.Rule{Title: host.Title, Requires: host.Requires, Unless: host.Unless}
 	if k := host.Keyring; k != nil {
 		rule.KeyringFile, rule.KeyringKey, rule.KeyringValues = k.File, k.Key, k.Values
+		rule.KeyringExclusive = k.Exclusive
 	}
 	return rule
 }
@@ -199,8 +200,10 @@ func hostRuleOf(catalog *connector.Catalog, connectorName, methodName string) ho
 }
 
 // HostLoginStatus reads a host Volume's login from this host (issue #1877):
-// `logged in` or `empty` when the client runs on kukeond's host, `unknown`
-// otherwise. sameHost is the result of the client's same-host check.
+// `logged in` or `empty` when the client runs on kukeond's host and can read
+// the folder, `unknown` otherwise (another host, or a folder this process
+// cannot read, such as another user's). sameHost is the result of the
+// client's same-host check.
 func HostLoginStatus(catalog *connector.Catalog, vol v1beta1.VolumeDoc, sameHost bool) *v1beta1.LoginStatus {
 	if !vol.Spec.IsHost() {
 		return vol.Status.Login
@@ -208,12 +211,16 @@ func HostLoginStatus(catalog *connector.Catalog, vol v1beta1.VolumeDoc, sameHost
 	if !sameHost {
 		return &v1beta1.LoginStatus{State: v1beta1.LoginStateUnknown}
 	}
-	found, _ := hostlogin.Inspect(vol.Spec.HostPath, vol.Spec.LoginMarker,
+	state, _ := hostlogin.Check(vol.Spec.HostPath, vol.Spec.LoginMarker,
 		hostRuleOf(catalog, vol.Spec.Connector, vol.Spec.Method))
-	if !found {
-		return &v1beta1.LoginStatus{State: v1beta1.LoginStateEmpty}
+	switch state {
+	case hostlogin.LoggedIn:
+		return &v1beta1.LoginStatus{State: v1beta1.LoginStateLoggedIn}
+	case hostlogin.Unreadable:
+		return &v1beta1.LoginStatus{State: v1beta1.LoginStateUnknown}
+	case hostlogin.NoLogin:
 	}
-	return &v1beta1.LoginStatus{State: v1beta1.LoginStateLoggedIn}
+	return &v1beta1.LoginStatus{State: v1beta1.LoginStateEmpty}
 }
 
 // FillHostLogins sets the login state of every host identity among ids, read

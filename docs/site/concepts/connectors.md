@@ -414,8 +414,9 @@ A Volume manifest may also set `spec.hostPath` directly. Either way:
   value: only its own `--param CLEAN_SKILLS` counts.
 - kukeond does not read the folder, so the identity's `STATUS` is read by the
   client: `kuke connector list` and `kuke serve` show `logged in` or `empty`
-  when they run on the daemon's host and `unknown` otherwise. `unknown` never
-  blocks a cell. `kuke connector login` on a host login identity logs the host
+  when they run on the daemon's host and can read the folder, and `unknown`
+  otherwise (another host, or another user's folder). `unknown` never blocks a
+  cell. `kuke connector login` on a host login identity logs the host
   in again, with a warning.
 
 The connector's definition decides whether its login folder may be linked:
@@ -810,22 +811,23 @@ With that file the connector appears in `kuke create secret --connector`, team
 `connectors`, `kuke create cell --connector`, the web UI's connector catalog
 (the Daemon page's Connectors tab), its Identities page and its pickers.
 
-| Field                     | Meaning                                                                                                                                                  |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`, `description`    | Display name and what the access is for                                                                                                                  |
-| `identity.secretTypes`    | Secret types accepted: `opaque`, `basic-auth`, `ssh-key`                                                                                                 |
-| `identity.fields[]`       | Readable identity fields: `name`, `type` (`string`, `list`, `person`, `secret`), `required`, `enum`, `secretTypes`, `help`                               |
-| `scopes`                  | Where a default may be set: `realm`, `space`, `stack` (empty allows all)                                                                                 |
-| `harness`                 | The harness this connector authenticates; `kuke team` enables exactly one method on each of its Configs                                                  |
-| `group`                   | Exclusion group of the method components (defaults to the connector's name)                                                                              |
-| `optional`                | A cell may start without an identity                                                                                                                     |
-| `methods[]`               | The ways to deliver the connector; exactly one is `default: true`                                                                                        |
-| `methods[].component`     | Blueprint component name; `<connector>-<method>` when empty                                                                                              |
-| `methods[].delivery`      | `env`, `file` or `stateVolume`                                                                                                                           |
-| `methods[].requires`      | Image capabilities the method needs                                                                                                                      |
-| `methods[].secret`        | The slot: `name`, and `envName` (`env`) or an absolute `mountPath` (`file`); `secretName` and `aliases` for older roles                                  |
-| `methods[].login`         | `stateVolume` only. `marker`: path relative to the state directory whose presence means "logged in"; `command`: the argv an identity cell runs to log in |
-| `delivery` (no `methods`) | `git` or `registry`: a connector delivered by a handler                                                                                                  |
+| Field                     | Meaning                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`, `description`    | Display name and what the access is for                                                                                                                                                                                                                                                                                                    |
+| `identity.secretTypes`    | Secret types accepted: `opaque`, `basic-auth`, `ssh-key`                                                                                                                                                                                                                                                                                   |
+| `identity.fields[]`       | Readable identity fields: `name`, `type` (`string`, `list`, `person`, `secret`), `required`, `enum`, `secretTypes`, `help`                                                                                                                                                                                                                 |
+| `scopes`                  | Where a default may be set: `realm`, `space`, `stack` (empty allows all)                                                                                                                                                                                                                                                                   |
+| `harness`                 | The harness this connector authenticates; `kuke team` enables exactly one method on each of its Configs                                                                                                                                                                                                                                    |
+| `group`                   | Exclusion group of the method components (defaults to the connector's name)                                                                                                                                                                                                                                                                |
+| `optional`                | A cell may start without an identity                                                                                                                                                                                                                                                                                                       |
+| `methods[]`               | The ways to deliver the connector; exactly one is `default: true`                                                                                                                                                                                                                                                                          |
+| `methods[].component`     | Blueprint component name; `<connector>-<method>` when empty                                                                                                                                                                                                                                                                                |
+| `methods[].delivery`      | `env`, `file` or `stateVolume`                                                                                                                                                                                                                                                                                                             |
+| `methods[].requires`      | Image capabilities the method needs                                                                                                                                                                                                                                                                                                        |
+| `methods[].secret`        | The slot: `name`, and `envName` (`env`) or an absolute `mountPath` (`file`); `secretName` and `aliases` for older roles                                                                                                                                                                                                                    |
+| `methods[].login`         | `stateVolume` only. `marker`: path relative to the state directory whose presence means "logged in"; `command`: the argv an identity cell runs to log in                                                                                                                                                                                   |
+| `methods[].host`          | `manual` only: the host login folder `kuke connector link` may link. `dir`, `title`, `requires` (JSON dot paths, any one set means a login), `unless` (`path=value`: another credential), `keyring` (`file`, `key`, `values` that keep the login in the system keyring; `exclusive`, among them, under which the login file is never used) |
+| `delivery` (no `methods`) | `git` or `registry`: a connector delivered by a handler                                                                                                                                                                                                                                                                                    |
 
 Component names and slot names are unique across the catalog.
 

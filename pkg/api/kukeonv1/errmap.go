@@ -103,6 +103,8 @@ var kindToSentinel = map[string]error{
 	"VolumeHostMissing":         errdefs.ErrVolumeHostMissing,
 	"VolumeHostUID":             errdefs.ErrVolumeHostUID,
 	"HostIdentityUnsupported":   errdefs.ErrHostIdentityUnsupported,
+	"HostCheckUnavailable":      errdefs.ErrHostCheckUnavailable,
+	"HostCheckInvalid":          errdefs.ErrHostCheckInvalid,
 	"TeamNotFound":              errdefs.ErrTeamNotFound,
 	"TeamDefaultsNotFound":      errdefs.ErrTeamDefaultsNotFound,
 	"TeamApplyOnly":             errdefs.ErrTeamApplyOnly,

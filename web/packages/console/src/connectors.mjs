@@ -33,8 +33,11 @@ export const teamLabel = "kukeon.io/team";
 // An open Config coordinate lands in the scope of this name.
 export const defaultScopeName = "default";
 // Login states of a login identity (#1685): whether its Volume holds a login.
+// A host login identity's state is unknown when nothing here can read its
+// folder (#1877): not a missing login.
 export const loginLoggedIn = "logged in";
 export const loginEmpty = "empty";
+export const loginUnknown = "unknown";
 // Where a harness keeps its state: in the state volume, or nowhere that
 // outlives the cell.
 export const harnessPersistent = "persistent";

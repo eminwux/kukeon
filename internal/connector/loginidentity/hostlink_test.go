@@ -133,13 +133,19 @@ func loginFolder(t *testing.T, login string) (string, hostlogin.Env) {
 	return dir, env
 }
 
-// chownTo gives dir to a non-root user, as a real login folder is; the test
-// skips when it cannot.
-func chownTo(t *testing.T, dir string, uid int) {
+// ownFolder gives dir the owner a real login folder has and returns it: the
+// user running the test, or user ID 1000 when the test runs as root, since a
+// root-owned folder is refused. The tests run either way, with or without
+// root.
+func ownFolder(t *testing.T, dir string) int {
 	t.Helper()
-	if err := os.Chown(dir, uid, uid); err != nil {
-		t.Skipf("cannot chown the fixture folder: %v", err)
+	if uid := os.Getuid(); uid != 0 {
+		return uid
 	}
+	if err := os.Chown(dir, 1000, 1000); err != nil {
+		t.Fatalf("chown the fixture folder: %v", err)
+	}
+	return 1000
 }
 
 const agentLogin = `{"tokens":{"refresh":"sk-SECRET-value"}}`
@@ -150,7 +156,7 @@ func TestPlanLink(t *testing.T) {
 
 	t.Run("links the folder of a non-root user", func(t *testing.T) {
 		dir, env := loginFolder(t, agentLogin)
-		chownTo(t, dir, 1000)
+		owner := ownFolder(t, dir)
 		client := &hostClient{}
 		plan, err := loginidentity.PlanLink(
 			ctx,
@@ -165,7 +171,7 @@ func TestPlanLink(t *testing.T) {
 		if plan.Volume.Metadata.Name != "host-agent" || plan.Volume.Metadata.Realm != "default" {
 			t.Errorf("metadata = %+v, want host-agent in default", plan.Volume.Metadata)
 		}
-		if spec.HostPath != dir || spec.HostUID != 1000 || spec.Connector != "agent" || spec.Method != "manual" ||
+		if spec.HostPath != dir || spec.HostUID != owner || spec.Connector != "agent" || spec.Method != "manual" ||
 			spec.ReclaimPolicy != v1beta1.ReclaimRetain || spec.LoginMarker != "auth.json" {
 			t.Errorf("spec = %+v", spec)
 		}
@@ -180,7 +186,7 @@ func TestPlanLink(t *testing.T) {
 
 	t.Run("linking the same folder again changes nothing", func(t *testing.T) {
 		dir, env := loginFolder(t, agentLogin)
-		chownTo(t, dir, 1000)
+		ownFolder(t, dir)
 		client := &hostClient{}
 		plan, err := loginidentity.PlanLink(
 			ctx,
@@ -209,7 +215,7 @@ func TestPlanLink(t *testing.T) {
 
 	t.Run("a name taken by another volume is refused", func(t *testing.T) {
 		dir, env := loginFolder(t, agentLogin)
-		chownTo(t, dir, 1000)
+		ownFolder(t, dir)
 		client := &hostClient{stored: &v1beta1.VolumeDoc{
 			Metadata: v1beta1.VolumeMetadata{Name: "host-agent", Realm: "default"},
 			Spec:     v1beta1.VolumeSpec{Connector: "agent", Method: "manual"},
@@ -222,7 +228,7 @@ func TestPlanLink(t *testing.T) {
 
 	t.Run("explicit name, path and scope", func(t *testing.T) {
 		dir, _ := loginFolder(t, agentLogin)
-		chownTo(t, dir, 1000)
+		ownFolder(t, dir)
 		plan, err := loginidentity.PlanLink(ctx, &hostClient{}, catalog, loginidentity.LinkRequest{
 			Connector: "agent", Path: dir, Env: hostlogin.Env{Getuid: func() int { return 0 }},
 			Volume: v1beta1.VolumeRef{Name: "mine", Realm: "r", Space: "s"},
@@ -242,51 +248,57 @@ func TestPlanLink_Refusals(t *testing.T) {
 	catalog := hostCatalog(t)
 	ctx := context.Background()
 	refusals := []struct {
-		name  string
-		conn  string
-		login string
-		chown int
-		path  func(dir string) string
-		cli   *hostClient
-		want  error
+		name      string
+		conn      string
+		login     string
+		rootOwned bool
+		path      func(dir string) string
+		cli       *hostClient
+		want      error
 	}{
 		{
-			name: "unknown connector", conn: "nope", login: agentLogin, chown: 1000, cli: &hostClient{},
+			name: "unknown connector", conn: "nope", login: agentLogin, cli: &hostClient{},
 			want: errdefs.ErrConnectorUnknown,
 		},
 		{
-			name: "connector without host block", conn: "plain", login: agentLogin, chown: 1000, cli: &hostClient{},
+			name: "connector without host block", conn: "plain", login: agentLogin, cli: &hostClient{},
 			want: errdefs.ErrHostLinkNotAllowed,
 		},
 		{
-			name: "folder without login", conn: "agent", chown: 1000, cli: &hostClient{},
+			name: "folder without login", conn: "agent", cli: &hostClient{},
 			want: errdefs.ErrHostLoginNotFound,
 		},
 		{
-			name: "folder with another credential", conn: "agent", login: `{"api_key":"sk-SECRET-value"}`, chown: 1000,
+			name: "folder with another credential", conn: "agent", login: `{"api_key":"sk-SECRET-value"}`,
 			cli: &hostClient{}, want: errdefs.ErrHostLoginNotFound,
 		},
 		{
-			name: "root-owned folder", conn: "agent", login: agentLogin, chown: 0, cli: &hostClient{},
+			name: "root-owned folder", conn: "agent", login: agentLogin, rootOwned: true, cli: &hostClient{},
 			want: errdefs.ErrVolumeHostUID,
 		},
 		{
-			name: "another host", conn: "agent", login: agentLogin, chown: 1000, cli: &hostClient{notSame: true},
+			name: "another host", conn: "agent", login: agentLogin, cli: &hostClient{notSame: true},
 			want: errdefs.ErrNotSameHost,
 		},
 		{
-			name: "host check fails", conn: "agent", login: agentLogin, chown: 1000,
+			name: "host check fails", conn: "agent", login: agentLogin,
 			cli: &hostClient{sameErr: errors.New("boom")}, want: errdefs.ErrNotSameHost,
 		},
 		{
-			name: "missing path", conn: "agent", login: agentLogin, chown: 1000, cli: &hostClient{},
+			name: "missing path", conn: "agent", login: agentLogin, cli: &hostClient{},
 			path: func(dir string) string { return dir + "-missing" }, want: errdefs.ErrHostLoginFolder,
 		},
 	}
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, env := loginFolder(t, tc.login)
-			chownTo(t, dir, tc.chown)
+			if !tc.rootOwned {
+				ownFolder(t, dir)
+			} else if os.Getuid() != 0 {
+				// A folder made by the test is root-owned only when the
+				// test runs as root.
+				t.Skip("only root can make a root-owned folder")
+			}
 			req := loginidentity.LinkRequest{Connector: tc.conn, Env: env}
 			if tc.path != nil {
 				req.Path = tc.path(dir)
@@ -313,6 +325,18 @@ func TestHostLoginStatus(t *testing.T) {
 	catalog := hostCatalog(t)
 	dir, _ := loginFolder(t, agentLogin)
 	empty, _ := loginFolder(t, "")
+	// A folder this process cannot read (another user's, as when `kuke
+	// serve` runs as another user) is unknown, not empty. Root reads any
+	// folder, so as root the case reads the login.
+	unreadable, _ := loginFolder(t, agentLogin)
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o700) })
+	unreadableWant := v1beta1.LoginStateUnknown
+	if os.Getuid() == 0 {
+		unreadableWant = v1beta1.LoginStateLoggedIn
+	}
 	host := func(path string) v1beta1.VolumeDoc {
 		return v1beta1.VolumeDoc{
 			Metadata: v1beta1.VolumeMetadata{Name: "host-agent", Realm: "default"},
@@ -331,6 +355,7 @@ func TestHostLoginStatus(t *testing.T) {
 		{name: "logged in", vol: host(dir), same: true, want: v1beta1.LoginStateLoggedIn},
 		{name: "empty", vol: host(empty), same: true, want: v1beta1.LoginStateEmpty},
 		{name: "another host", vol: host(dir), same: false, want: v1beta1.LoginStateUnknown},
+		{name: "folder this process cannot read", vol: host(unreadable), same: true, want: unreadableWant},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

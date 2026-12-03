@@ -38,11 +38,14 @@ spec:
         requires: [tokens.refresh_token, tokens.access_token]
         unless: [auth_mode=apikey]
         # With the login in the system keyring auth.json is absent, and the
-        # folder cannot be shared with a cell.
+        # folder cannot be shared with a cell. Under `keyring` Codex never
+        # reads auth.json, so one left in the folder is no login; under
+        # `auto` it falls back to auth.json when no keyring is available.
         keyring:
           file: config.toml
           key: cli_auth_credentials_store
           values: [keyring, auto]
+          exclusive: [keyring]
     - name: api-key
       delivery: env
       description: An OpenAI API key, billed per token.

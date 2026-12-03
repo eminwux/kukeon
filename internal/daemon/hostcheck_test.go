@@ -18,11 +18,13 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
 
@@ -59,8 +61,8 @@ func TestHostCheckChallenge(t *testing.T) {
 	}
 
 	for _, bad := range []string{"", "../etc/passwd", "ABCDEF", "0123456789abcdef0123456789abcdeg"} {
-		if ok, verr := verifyHostCheck(dir, bad, "x"); ok || verr == nil {
-			t.Errorf("id %q: %v, %v; want refused", bad, ok, verr)
+		if ok, verr := verifyHostCheck(dir, bad, "x"); ok || !errors.Is(verr, errdefs.ErrHostCheckInvalid) {
+			t.Errorf("id %q: %v, %v; want ErrHostCheckInvalid", bad, ok, verr)
 		}
 	}
 }
@@ -90,5 +92,24 @@ func TestPruneHostChecks(t *testing.T) {
 	}
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("an unrelated file was removed: %v", err)
+	}
+}
+
+// TestHostCheckCap: at most maxHostChecks challenges are outstanding at once,
+// so clients that never answer cannot fill the socket directory; once they
+// go stale the next challenge prunes them and succeeds.
+func TestHostCheckCap(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for i := range maxHostChecks {
+		if _, err := newHostCheck(dir, now); err != nil {
+			t.Fatalf("challenge %d: %v", i, err)
+		}
+	}
+	if _, err := newHostCheck(dir, now); !errors.Is(err, errdefs.ErrHostCheckUnavailable) {
+		t.Fatalf("challenge over the cap: err = %v, want ErrHostCheckUnavailable", err)
+	}
+	if _, err := newHostCheck(dir, now.Add(2*hostCheckTTL)); err != nil {
+		t.Errorf("challenge after the others went stale: %v", err)
 	}
 }

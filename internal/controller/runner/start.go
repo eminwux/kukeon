@@ -1216,6 +1216,12 @@ func (r *Exec) startCellLocked(cell intmodel.Cell) (_ intmodel.Cell, retErr erro
 			)
 		}
 		if volErr := r.volumePostCreateChown(namespace, containerSpec); volErr != nil {
+			// A container this start just created and the host Volume
+			// refuses (wrong owner uid, issue #1877) is removed, as on the
+			// create path; a reused one is left as it was.
+			if !reuseExistingChild {
+				r.removeRefusedHostContainer(namespace, ctrContainerID, volErr)
+			}
 			return intmodel.Cell{}, fmt.Errorf(
 				"failed to chown volume dir for %s: %w", ctrContainerID, volErr,
 			)
@@ -1557,6 +1563,11 @@ func (r *Exec) StartContainer(cell intmodel.Cell, containerID string) (_ intmode
 		)
 	}
 	if volErr := r.volumePostCreateChown(namespace, *foundContainerSpec); volErr != nil {
+		// As in StartCell: a container recreated here and refused by a host
+		// Volume (issue #1877) is removed.
+		if !reuseExistingChild {
+			r.removeRefusedHostContainer(namespace, containerdID, volErr)
+		}
 		return intmodel.Cell{}, fmt.Errorf(
 			"failed to chown volume dir for %s: %w", containerdID, volErr,
 		)

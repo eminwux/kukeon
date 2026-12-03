@@ -61,9 +61,12 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 		name      string
 		labels    map[string]string
 		cellLabel map[string]string
-		noConfig  bool
-		connector string
-		want      error
+		// identityCell names and scopes the cell as the Volume's identity
+		// cell (login-dev-state in default/teams/kukeon).
+		identityCell bool
+		noConfig     bool
+		connector    string
+		want         error
 	}{
 		{name: "role declares hostIdentity", labels: supported, connector: "agent"},
 		{
@@ -76,8 +79,25 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 			want: errdefs.ErrHostIdentityUnsupported,
 		},
 		{
-			name: "login cell", noConfig: true, connector: "agent",
+			name: "login cell", noConfig: true, connector: "agent", identityCell: true,
+			cellLabel: map[string]string{v1beta1.LabelIdentityCell: "dev-state@default/teams/kukeon"},
+		},
+		{
+			name: "identity-cell label naming another volume", noConfig: true, connector: "agent",
+			identityCell: true,
+			cellLabel:    map[string]string{v1beta1.LabelIdentityCell: "other@default/teams/kukeon"},
+			want:         errdefs.ErrHostIdentityUnsupported,
+		},
+		{
+			name: "identity-cell label on a cell that is not the identity cell", noConfig: true,
+			connector: "agent",
+			cellLabel: map[string]string{v1beta1.LabelIdentityCell: "dev-state@default/teams/kukeon"},
+			want:      errdefs.ErrHostIdentityUnsupported,
+		},
+		{
+			name: "any identity-cell label", noConfig: true, connector: "agent", identityCell: true,
 			cellLabel: map[string]string{v1beta1.LabelIdentityCell: "agent"},
+			want:      errdefs.ErrHostIdentityUnsupported,
 		},
 		{
 			name: "another connector's login", labels: supported, connector: "other",
@@ -94,6 +114,10 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 				cell.Spec.Provenance = nil
 			}
 			cell.Metadata.Labels = tc.cellLabel
+			if tc.identityCell {
+				cell.Metadata.Name = "login-dev-state"
+				cell.Spec.RealmName, cell.Spec.SpaceName, cell.Spec.StackName = "default", "teams", "kukeon"
+			}
 			b := &Exec{runner: stub}
 			b.opts.RunPath = runPath
 

@@ -215,6 +215,24 @@ func TestHostVolume_Refusals(t *testing.T) {
 	if _, err := os.Lstat(metafs.VolumePath(runPath, "default", "", "", "h")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("refused write made a directory: %v", err)
 	}
+
+	// A host Volume is always a manual login identity and Retain, whichever
+	// caller built the spec.
+	for name, mutate := range map[string]func(*intmodel.Volume){
+		"another method": func(v *intmodel.Volume) { v.Spec.Method = "api-key" },
+		"delete policy":  func(v *intmodel.Volume) { v.Spec.ReclaimPolicy = intmodel.ReclaimDelete },
+		"no connector":   func(v *intmodel.Volume) { v.Spec.Connector = "" },
+	} {
+		v := hostVolume(hostMD, host.dir)
+		mutate(&v)
+		if _, err := r.WriteVolume(v); !errors.Is(err, errdefs.ErrVolumeHostInvalid) {
+			t.Errorf("%s: err = %v, want ErrVolumeHostInvalid", name, err)
+		}
+	}
+	if got, err := r.GetVolume(intmodel.Volume{Metadata: hostMD}); err != nil ||
+		got.Spec.Method != "manual" || got.Spec.ReclaimPolicy != intmodel.ReclaimRetain {
+		t.Errorf("stored host Volume after refused writes = %+v, %v", got.Spec, err)
+	}
 	host.assertUntouched(t)
 }
 

@@ -86,11 +86,28 @@ type Rule struct {
 	// Unless are `path=value` conditions that mean another credential.
 	Unless []string
 	// KeyringFile, KeyringKey and KeyringValues name the TOML setting that
-	// keeps the login in the system keyring instead.
-	KeyringFile   string
-	KeyringKey    string
-	KeyringValues []string
+	// keeps the login in the system keyring instead. KeyringValues explain a
+	// missing login file; KeyringExclusive are the values under which the
+	// login file is never used, so one left in the folder is no login.
+	KeyringFile      string
+	KeyringKey       string
+	KeyringValues    []string
+	KeyringExclusive []string
 }
+
+// State is what Check found in a folder.
+type State int
+
+const (
+	// NoLogin means the folder holds no login of the kind the connector needs.
+	NoLogin State = iota
+	// LoggedIn means the folder holds one.
+	LoggedIn
+	// Unreadable means the folder or its login file cannot be read by this
+	// process (another user's folder, say), so whether it holds a login is
+	// not known.
+	Unreadable
+)
 
 // Result is what detection found.
 type Result struct {
@@ -128,28 +145,53 @@ func Detect(req Request, env Env) (Result, error) {
 	return res, nil
 }
 
-// Inspect reports whether dir holds a login, and why or why not. It reads
-// the login file at marker (relative to dir) and, to explain a missing one,
-// the rule's keyring setting; nothing else.
+// Inspect reports whether dir holds a login, and why or why not. A folder
+// that cannot be read holds no login as far as Inspect can tell; Check tells
+// the two apart.
 func Inspect(dir, marker string, rule Rule) (bool, string) {
+	state, reason := Check(dir, marker, rule)
+	return state == LoggedIn, reason
+}
+
+// Check reports what dir holds, and why. It reads the login file at marker
+// (relative to dir) and the rule's keyring setting; nothing else. A keyring
+// setting under which the login file is never used wins over a login file
+// left in the folder.
+func Check(dir, marker string, rule Rule) (State, string) {
 	if marker == "" || !filepath.IsLocal(marker) {
-		return false, "the connector declares no login file"
+		return NoLogin, "the connector declares no login file"
 	}
 	title := rule.Title
 	if title == "" {
 		title = "a login"
 	}
+	if usesKeyring(dir, rule, rule.KeyringExclusive) {
+		return NoLogin, keyringReason
+	}
 	data, err := readLoginFile(dir, marker)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		if usesKeyring(dir, rule) {
-			return false, "the login is kept in the system keyring, which a cell cannot use; " +
-				"log in separately with `kuke connector login`"
+		if usesKeyring(dir, rule, rule.KeyringValues) {
+			return NoLogin, keyringReason
 		}
-		return false, marker + " is missing: the folder holds no login"
+		return NoLogin, marker + " is missing: the folder holds no login"
 	case err != nil:
-		return false, marker + " cannot be read: " + safeErr(err)
+		return Unreadable, marker + " cannot be read: " + safeErr(err)
 	}
+	found, reason := matchLogin(data, marker, title, rule)
+	if found {
+		return LoggedIn, reason
+	}
+	return NoLogin, reason
+}
+
+// keyringReason explains a login kept in the system keyring.
+const keyringReason = "the login is kept in the system keyring, which a cell cannot use; " +
+	"log in separately with `kuke connector login`"
+
+// matchLogin applies the rule's requires and unless conditions to the login
+// file's contents.
+func matchLogin(data []byte, marker, title string, rule Rule) (bool, string) {
 	if len(rule.Requires) == 0 && len(rule.Unless) == 0 {
 		return true, title
 	}
@@ -216,18 +258,18 @@ func stringValue(raw json.RawMessage) string {
 	return strings.TrimSpace(string(raw))
 }
 
-// usesKeyring reports whether the rule's TOML setting keeps the login in the
-// system keyring.
-func usesKeyring(dir string, rule Rule) bool {
-	if rule.KeyringFile == "" || rule.KeyringKey == "" || len(rule.KeyringValues) == 0 {
+// usesKeyring reports whether the rule's TOML setting holds one of keyringValues:
+// values that keep the login in the system keyring.
+func usesKeyring(dir string, rule Rule, keyringValues []string) bool {
+	if rule.KeyringFile == "" || rule.KeyringKey == "" || len(keyringValues) == 0 {
 		return false
 	}
 	data, err := readLoginFile(dir, rule.KeyringFile)
 	if err != nil {
 		return false
 	}
-	values := make([]string, len(rule.KeyringValues))
-	for i, v := range rule.KeyringValues {
+	values := make([]string, len(keyringValues))
+	for i, v := range keyringValues {
 		values[i] = regexp.QuoteMeta(v)
 	}
 	re, err := regexp.Compile(`(?m)^\s*` + regexp.QuoteMeta(rule.KeyringKey) +
@@ -314,7 +356,11 @@ func resolveDir(req Request, env Env) (string, error) {
 func InvokingHome(env Env) (string, error) {
 	if env.Getuid() != 0 {
 		u, err := env.LookupUID(strconv.Itoa(env.Getuid()))
-		if err != nil || u.HomeDir == "" {
+		if err != nil {
+			return "", fmt.Errorf("%w: the home of user ID %d is unknown: %w",
+				errdefs.ErrHostHomeUnclear, env.Getuid(), err)
+		}
+		if u.HomeDir == "" {
 			return "", fmt.Errorf("%w: the home of user ID %d is unknown", errdefs.ErrHostHomeUnclear, env.Getuid())
 		}
 		return u.HomeDir, nil
@@ -327,11 +373,17 @@ func InvokingHome(env Env) (string, error) {
 		return "", fmt.Errorf("%w: sudo was run by root", errdefs.ErrHostHomeUnclear)
 	}
 	byID, err := env.LookupUID(sudoUID)
-	if err != nil || byID.HomeDir == "" {
+	if err != nil {
+		return "", fmt.Errorf("%w: the home of SUDO_UID %s is unknown: %w", errdefs.ErrHostHomeUnclear, sudoUID, err)
+	}
+	if byID.HomeDir == "" {
 		return "", fmt.Errorf("%w: the home of SUDO_UID %s is unknown", errdefs.ErrHostHomeUnclear, sudoUID)
 	}
 	byName, err := env.LookupName(sudoUser)
-	if err != nil || byName.Uid != byID.Uid || byName.HomeDir != byID.HomeDir {
+	if err != nil {
+		return "", fmt.Errorf("%w: SUDO_USER %s is unknown: %w", errdefs.ErrHostHomeUnclear, sudoUser, err)
+	}
+	if byName.Uid != byID.Uid || byName.HomeDir != byID.HomeDir {
 		return "", fmt.Errorf("%w: SUDO_USER and SUDO_UID name different users", errdefs.ErrHostHomeUnclear)
 	}
 	return byID.HomeDir, nil

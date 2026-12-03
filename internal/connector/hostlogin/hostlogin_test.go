@@ -50,6 +50,9 @@ func codexRule() hostlogin.Rule {
 		KeyringFile:   "config.toml",
 		KeyringKey:    "cli_auth_credentials_store",
 		KeyringValues: []string{"keyring", "auto"},
+		// Codex never reads auth.json under `keyring`; under `auto` it falls
+		// back to it.
+		KeyringExclusive: []string{"keyring"},
 	}
 }
 
@@ -69,6 +72,8 @@ func TestInspect(t *testing.T) {
 		found   bool
 		reason  string
 		symlink bool
+		// unreadable: Check reports Unreadable rather than NoLogin.
+		unreadable bool
 	}{
 		{
 			name:   "empty folder",
@@ -131,6 +136,36 @@ func TestInspect(t *testing.T) {
 			reason: "system keyring",
 		},
 		{
+			name:   "keyring store with a leftover login file is no login",
+			marker: "auth.json",
+			rule:   codexRule(),
+			files: map[string]string{
+				"config.toml": "cli_auth_credentials_store = \"keyring\"\n",
+				"auth.json": `{"auth_mode":"chatgpt","tokens":{"access_token":"` + secret +
+					`","refresh_token":"` + secret + `"}}`,
+			},
+			reason: "system keyring",
+		},
+		{
+			name:   "auto store with a login file is a login",
+			marker: "auth.json",
+			rule:   codexRule(),
+			files: map[string]string{
+				"config.toml": "cli_auth_credentials_store = \"auto\"\n",
+				"auth.json": `{"auth_mode":"chatgpt","tokens":{"access_token":"` + secret +
+					`","refresh_token":"` + secret + `"}}`,
+			},
+			found:  true,
+			reason: "a ChatGPT login",
+		},
+		{
+			name:   "auto store without a login file",
+			marker: "auth.json",
+			rule:   codexRule(),
+			files:  map[string]string{"config.toml": "cli_auth_credentials_store = \"auto\"\n"},
+			reason: "system keyring",
+		},
+		{
 			name:   "file store is not a keyring",
 			marker: "auth.json",
 			rule:   codexRule(),
@@ -145,11 +180,12 @@ func TestInspect(t *testing.T) {
 			reason: "a login",
 		},
 		{
-			name:    "symlink out of the folder is not followed",
-			marker:  ".credentials.json",
-			rule:    claudeRule(),
-			symlink: true,
-			reason:  "cannot be read",
+			name:       "symlink out of the folder is not followed",
+			marker:     ".credentials.json",
+			rule:       claudeRule(),
+			symlink:    true,
+			reason:     "cannot be read",
+			unreadable: true,
 		},
 	}
 	for _, tc := range cases {
@@ -169,6 +205,16 @@ func TestInspect(t *testing.T) {
 			if found != tc.found {
 				t.Errorf("found = %v, want %v (reason %q)", found, tc.found, reason)
 			}
+			want := hostlogin.NoLogin
+			switch {
+			case tc.found:
+				want = hostlogin.LoggedIn
+			case tc.unreadable:
+				want = hostlogin.Unreadable
+			}
+			if state, _ := hostlogin.Check(dir, tc.marker, tc.rule); state != want {
+				t.Errorf("Check state = %v, want %v", state, want)
+			}
 			if !strings.Contains(reason, tc.reason) {
 				t.Errorf("reason = %q, want it to mention %q", reason, tc.reason)
 			}
@@ -176,6 +222,29 @@ func TestInspect(t *testing.T) {
 				t.Errorf("reason %q leaks the credential", reason)
 			}
 		})
+	}
+}
+
+// TestCheck_UnreadableFolder: a folder this process cannot read (another
+// user's, say) is Unreadable, not NoLogin: whether it holds a login is not
+// known. Root reads any folder, so the case needs a non-root test user, as
+// CI runs.
+func TestCheck_UnreadableFolder(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads any folder")
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "auth.json", `{"tokens":{"access_token":"`+secret+`"}}`)
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	state, reason := hostlogin.Check(dir, "auth.json", codexRule())
+	if state != hostlogin.Unreadable || !strings.Contains(reason, "cannot be read") {
+		t.Errorf("Check = %v, %q; want Unreadable", state, reason)
+	}
+	if strings.Contains(reason, secret) {
+		t.Errorf("reason %q leaks the credential", reason)
 	}
 }
 
