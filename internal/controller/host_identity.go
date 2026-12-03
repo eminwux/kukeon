@@ -19,6 +19,7 @@ package controller
 import (
 	"fmt"
 
+	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/ctr"
@@ -81,7 +82,14 @@ func (b *Exec) hostVolumeAllowedForCell(cell intmodel.Cell, hv ctr.ResolvedVolum
 		return fmt.Errorf("%w: cell %q mounts host volume %q and its Config %q cannot be read: %w",
 			errdefs.ErrHostIdentityUnsupported, cell.Metadata.Name, hv.Name, ref.Name, err)
 	}
-	if err = connector.CheckHostIdentitySupport(ref.Name, cfg.Metadata.Labels); err != nil {
+	// The role labels live in the stored document: GetConfig returns the
+	// requested key as Metadata, with no Labels (#1890).
+	doc, err := apischeme.ConvertCellConfigToExternal(cfg)
+	if err != nil {
+		return fmt.Errorf("%w: cell %q mounts host volume %q and its Config %q cannot be decoded: %w",
+			errdefs.ErrHostIdentityUnsupported, cell.Metadata.Name, hv.Name, ref.Name, err)
+	}
+	if err = connector.CheckHostIdentitySupport(ref.Name, doc.Metadata.Labels); err != nil {
 		return fmt.Errorf("cell %q mounts host volume %q: %w", cell.Metadata.Name, hv.Name, err)
 	}
 	return nil
