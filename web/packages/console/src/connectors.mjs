@@ -549,8 +549,9 @@ export function scopeAtLevel(scope, level, spaces, stacks) {
 // Each is { on, current, makeDefault }: whether it shows ticked, the default
 // that resolves now, and what the request says. A box starts ticked — also
 // while the scope's defaults load — unless a default already resolves (one
-// naming a missing Secret does not), until the user sets it (chosen). An untouched box sends true when it shows ticked
-// over loaded defaults, and nothing otherwise: the server then sets the default
+// naming a missing Secret does not), until the user sets it (chosen). An
+// untouched box sends true when it shows ticked over loaded defaults, and
+// nothing otherwise: the server then sets the default
 // only where none resolves, so a box ticked before the defaults loaded never
 // replaces one. method is the one the connector's default is of. A rotation
 // names it only when it asks something of that default: unasked, the server

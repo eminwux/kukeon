@@ -215,6 +215,9 @@ test("a connector slot is required only when neither a pick nor a scope default 
   answers.connectors = { "demo-key": { name: "demo", realm: "dev" } };
   assert.deepEqual(connectorsWithoutIdentity(form, answers, defaults), []);
   assert.deepEqual(connectorsWithoutIdentity(form, { ...answers, connectors: {} }, []), ["Demo", "Example"]);
+  // A default naming a Secret that is not stored (missing) fills nothing (#1894).
+  const dangling = defaults.map(row => row.connector === "example-token" ? { ...row, missing: true } : row);
+  assert.deepEqual(connectorsWithoutIdentity(form, answers, dangling), ["Example"]);
 });
 
 test("the missing-identity check is per component when two components bind one connector", () => {

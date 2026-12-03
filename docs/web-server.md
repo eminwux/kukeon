@@ -1296,9 +1296,10 @@ select only when there is more than one — then the identity fields from the
 connector's descriptor (a token, a username and password, or an SSH key with its
 optional parts) and **Make this the default**, checked unless a default
 already resolves at that scope (the form names it), also while the scope's
-defaults load. A default naming a Secret that is not stored does not resolve. The method picked in step 1 is the one it applies to, and the
-Secret type picked in step 1 is the one stored; a **Secret type** choice is
-shown only for a method whose connector accepts several. On a connector that
+defaults load. A default naming a Secret that is not stored does not resolve.
+The method picked in step 1 is the one it applies to, and the Secret type
+picked in step 1 is the one stored; a **Secret type** choice is shown only for
+a method whose connector accepts several. On a connector that
 advertises `tokenForGit` (GitHub) the form also has **Also use this token for
 git on github.com**, on by default, with a **Commit author** that fills itself
 from the token's account (`POST /api/connectors/{connector}/account`, half a

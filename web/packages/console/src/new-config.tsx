@@ -278,8 +278,9 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
           const title = connector.title || connector.name;
           const row = defaultRow(defaults.data, { connector: connector.name, component });
           const picked = identityRef(answers.connectors[component]);
-          const none = !!defaults.data && !row?.effective;
-          const emptyLabel = !defaults.data ? "Default (inherited from the Realm, Space or Stack)" : row?.effective ? `Default: ${refLabel(row.effective)} (${originLabel(row.origin)})` : connector.optional ? "No default" : "No default — required";
+          // A default naming a Secret that is not stored resolves to nothing (#1894).
+          const none = !!defaults.data && (!row?.effective || !!row.missing);
+          const emptyLabel = !defaults.data ? "Default (inherited from the Realm, Space or Stack)" : row?.effective ? `Default: ${refLabel(row.effective)} (${originLabel(row.origin)})${row.missing ? " — Secret missing" : ""}` : connector.optional ? "No default" : "No default — required";
           const envName = section.secrets[0]?.envName;
           return <IdentitySelect key={`connector:${component}`} id={fieldId("identity", component)} invalid={flagged(fieldId("identity", component))} label={`${title} identity`} identities={identitiesFor(secrets.data, connector.name)} value={answers.connectors[component]} emptyLabel={emptyLabel} disabled={pending} required={!connector.optional} realm={realm} onChange={ref => { const next = { ...answers.connectors }; if (ref) next[component] = ref; else delete next[component]; change({ connectors: next }); }}
             help={<>{envName && <>Delivered as {envName}. </>}Choosing the default saves no fill: the Config keeps inheriting it from {scopeParts(target).join(" / ")}.{none && !picked && !connector.optional && <span className="field-error"> Nothing resolves yet — pick an identity or <a href={defaultsLink(connector.name, target)}>set a default</a>.</span>}</>} />;
