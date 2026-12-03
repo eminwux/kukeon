@@ -172,8 +172,11 @@ func (r *Exec) writeHostVolume(volume intmodel.Volume) (bool, error) {
 	if err := r.checkHostPathOutsideRunPath(volume.Spec.HostPath); err != nil {
 		return false, err
 	}
+	if !volumeCoordsSafe(md) {
+		return false, fmt.Errorf("%w: %w: volume %q", errdefs.ErrWriteVolume, errdefs.ErrPathEscapesScope, md.Name)
+	}
 	path := fs.VolumePath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
-	if _, statErr := os.Lstat(path); statErr == nil {
+	if _, statErr := fs.LstatIn(fs.MetadataRoot(r.opts.RunPath), path); statErr == nil {
 		return false, fmt.Errorf("%w: volume %q is a standalone volume", errdefs.ErrVolumeHostImmutable, md.Name)
 	} else if !errors.Is(statErr, os.ErrNotExist) {
 		return false, fmt.Errorf("%w: stat volume: %w", errdefs.ErrWriteVolume, statErr)

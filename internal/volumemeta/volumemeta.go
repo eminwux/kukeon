@@ -27,7 +27,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
 
@@ -56,10 +58,31 @@ func Decode(data []byte) (Manifest, error) {
 	return m, nil
 }
 
-// ReadFile reads the manifest at path. A missing file returns the zero
-// manifest and found=false.
-func ReadFile(path string) (Manifest, bool, error) {
-	data, err := os.ReadFile(path)
+// CoordsSafe reports whether a volume's name and scope coordinates are each a
+// single path segment, so the paths built from them stay in that scope's
+// tree. Space and stack may be empty (a realm- or space-scoped volume); realm
+// and name may not.
+func CoordsSafe(realm, space, stack, name string) bool {
+	for _, seg := range []string{realm, space, stack, name} {
+		if seg == "." || seg == ".." || strings.ContainsAny(seg, "/\\\x00") {
+			return false
+		}
+	}
+	return name != "" && realm != ""
+}
+
+// Read reads the manifest of the volume name in the given scope under
+// runPath. A missing manifest returns the zero manifest and found=false.
+// Coordinates that are not single path segments fail with
+// errdefs.ErrPathEscapesScope, and the read itself cannot leave runPath's
+// data root.
+func Read(runPath, realm, space, stack, name string) (Manifest, bool, error) {
+	if !CoordsSafe(realm, space, stack, name) {
+		return Manifest{}, false, fmt.Errorf("%w: volume %q in realm %q, space %q, stack %q",
+			errdefs.ErrPathEscapesScope, name, realm, space, stack)
+	}
+	path := fs.VolumeMetaPath(runPath, realm, space, stack, name)
+	data, err := fs.ReadFileIn(fs.MetadataRoot(runPath), path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Manifest{}, false, nil
@@ -71,12 +94,6 @@ func ReadFile(path string) (Manifest, bool, error) {
 		return Manifest{}, false, fmt.Errorf("parse volume manifest %q: %w", path, err)
 	}
 	return m, true, nil
-}
-
-// Read reads the manifest of the volume name in the given scope under
-// runPath.
-func Read(runPath, realm, space, stack, name string) (Manifest, bool, error) {
-	return ReadFile(fs.VolumeMetaPath(runPath, realm, space, stack, name))
 }
 
 // ReadHost returns the manifest of a host Volume, or found=false when the

@@ -18,6 +18,7 @@ package fs
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -54,4 +55,47 @@ func EnsureContained(parent, target string, depth int) error {
 			errdefs.ErrPathEscapesScope, target, depth, parent)
 	}
 	return nil
+}
+
+// ReadFileIn reads target, a path that must lie inside dir, through an
+// os.Root opened on dir: neither a ".." in target nor a symlink on any of
+// its components can make the read leave dir. A target outside dir fails
+// with errdefs.ErrPathEscapesScope; a missing dir or target fails with an
+// error that matches os.ErrNotExist.
+func ReadFileIn(dir, target string) ([]byte, error) {
+	rel, err := relIn(dir, target)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(rel)
+}
+
+// LstatIn is ReadFileIn's Lstat: it stats target, a path that must lie inside
+// dir, without following target itself and without leaving dir.
+func LstatIn(dir, target string) (os.FileInfo, error) {
+	rel, err := relIn(dir, target)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Lstat(rel)
+}
+
+// relIn returns target relative to dir, refusing a target that is not below
+// dir.
+func relIn(dir, target string) (string, error) {
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(target))
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("%w: %q is not inside %q", errdefs.ErrPathEscapesScope, target, dir)
+	}
+	return rel, nil
 }

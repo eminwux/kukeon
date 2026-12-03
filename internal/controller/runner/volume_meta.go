@@ -95,8 +95,7 @@ func (r *Exec) persistVolumeReclaimPolicy(volume intmodel.Volume) error {
 // reclaim policy and its login-identity tag. A volume without a manifest has
 // the zero spec.
 func (r *Exec) readVolumeSpec(md intmodel.VolumeMetadata) (intmodel.VolumeSpec, error) {
-	metaPath := fs.VolumeMetaPath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
-	manifest, _, err := volumemeta.ReadFile(metaPath)
+	manifest, _, err := volumemeta.Read(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
 	if err != nil {
 		return intmodel.VolumeSpec{}, err
 	}
@@ -167,12 +166,7 @@ func lstatIn(dir, name string) (os.FileInfo, error) {
 // volumeCoordsSafe reports whether a volume's name and scope are single path
 // segments, so its path stays in the volumes tree.
 func volumeCoordsSafe(md intmodel.VolumeMetadata) bool {
-	for _, seg := range []string{md.Name, md.Realm, md.Space, md.Stack} {
-		if seg == "." || seg == ".." || strings.ContainsAny(seg, "/\\\x00") {
-			return false
-		}
-	}
-	return md.Name != "" && md.Realm != ""
+	return volumemeta.CoordsSafe(md.Realm, md.Space, md.Stack, md.Name)
 }
 
 // removeVolumeReclaimManifest deletes a volume's reclaim manifest, ignoring a
