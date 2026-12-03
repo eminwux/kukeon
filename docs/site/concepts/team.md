@@ -4,9 +4,10 @@ A **team** is a set of agent cells composed from **roles** (what an agent is
 told to do) and **harnesses** (which agent CLI runs it, in which image). For
 every selected role × harness pair, `kuke team` renders one `CellConfig` — the
 pair's answers — against a **shared** `CellBlueprint` and applies them to
-kukeond, which stores the team's declaration with them. Composing a team never
-creates or starts cells: launch them explicitly, for example with
-`kuke run --from-config <team>-<role>-<harness>`.
+kukeond, which stores the team's declaration with them. Composing a team
+creates only the cells its roles declare (see [Declared cells](#declared-cells))
+and starts only those marked `start: true`; launch any other cell explicitly,
+for example with `kuke run --from-config <team>-<role>-<harness>`.
 
 The commands that drive it:
 
@@ -357,6 +358,69 @@ you apply it.
 
 The system teams (`kuke` and `default`) have no update. They move with
 [`kuke team init --upgrade`](../cli/kuke-team-init.md#upgrading-the-kuke-team).
+
+## Declared cells
+
+A role entry of a team may list the cells a team apply creates from its
+Configs (issue #1888), so a team that always runs the same cells says so in its
+`kuketeam.yaml`:
+
+```yaml
+spec:
+  roles:
+    - name: dev
+      source: agents
+      path: dev
+      cells:
+        - { name: kukeon-dev-0, harness: claude }
+        - { name: kukeon-dev-1, harness: claude }
+        - { name: kukeon-dev-2, harness: codex, start: true }
+    - name: rev
+      source: agents
+      path: rev
+      harness: claude # one Config, so cells need no harness
+      cells:
+        - { name: kukeon-rev-1 }
+        - { name: kukeon-rev-2 }
+```
+
+| Field     | Meaning                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| `name`    | Required. The cell's exact name: unique in the team, lowercase letters, digits and hyphens.                     |
+| `harness` | The Config the cell is created from, `<team>-<role>-<harness>`. Optional only when the role renders one Config. |
+| `start`   | `true` starts the cell right after the apply creates it. Default `false`.                                       |
+
+Every team apply — `kuke create team`, `kuke team apply`, `kuke team update`,
+`kuke apply -f`, and the `kuke team connector` and `kuke team task` edits —
+creates each declared cell that does not exist, once the team's Configs and
+the Team are stored and only when that apply succeeded. The cell is the one
+`kuke create cell --from-config <team>-<role>-<harness> --name <name>` creates,
+in the scope that command uses for the team's Configs (`<realm>/default/default`).
+
+- A declared cell that exists is never recreated, restarted or stopped, whether
+  it is running, stopped or `OutOfSync` because an update changed its Config.
+  The apply lists it as existing and leaves it alone, so re-applying an
+  unchanged team creates nothing.
+- A name a cell of another Config (or of a blueprint) holds is skipped with a
+  warning naming what that cell was created from; the apply does not fail.
+- Removing an entry deletes no cell, and `kuke delete team` leaves cells as
+  before. Re-creating a deleted team whose cells were kept skips them.
+- When a cell cannot be created or started, the team stays applied: the result
+  names the cell and why, the command exits non-zero, and the next apply
+  creates the cells that are still missing. A cell that was created but did
+  not start exists, so the next apply leaves it stopped; start it with
+  `kuke start`.
+
+Validation names the field (`spec.roles[i].cells[j]`) and rejects an invalid
+or duplicate cell name, a missing `harness` when the role renders more than one
+Config, a `harness` the role does not render, `cells` on a `TeamDefaults` role
+(`spec.defaults.roles`, as every inheriting team would claim the same names),
+and `cells` on a template team (`configs: template`). A kuke or kukeond older
+than this field rejects a document that uses it.
+
+The plan (`--dry-run`) and the `kuke team update` preview list the cells the
+apply would create; the result lists the cells it created and the ones it
+skipped because they exist.
 
 ## Selections and inheritance
 

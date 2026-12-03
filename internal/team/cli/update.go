@@ -42,7 +42,8 @@ func newUpdateCommand(deps Deps) *cobra.Command {
 			"A team that does not record whether it uses the file does not use it unless --repo-file is " +
 			"given; --repo-file=false records that it does not. A team that does record it keeps that.\n" +
 			"kuke team apply NAME recomposes a team without moving its versions. The system teams (kuke and " +
-			"default) move with kuke team init --upgrade. No cells are changed: the ones to restart or recreate " +
+			"default) move with kuke team init --upgrade. The declared cells (spec.roles[].cells) that do not exist " +
+			"are created; no existing cell is changed: the ones to restart or recreate " +
 			"are listed.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -69,7 +70,10 @@ func newUpdateCommand(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printUpdated(cmd.OutOrStdout(), out)
+			if err = printUpdated(cmd.OutOrStdout(), out); err != nil {
+				return err
+			}
+			return out.CellsErr()
 		},
 	}
 	conn.register(cmd)
@@ -134,16 +138,29 @@ func printUpdatePreview(w io.Writer, preview *initialize.UpdatePreview) error {
 	}
 	p.list("Secrets to create from their declared source:", preview.CreateSecrets)
 	p.list("Missing secrets (cells will not start until they exist):", preview.MissingSecrets)
+	p.cellsPlanned(preview.Cells)
 	p.list("Notes:", preview.Notes)
 	switch {
 	case preview.UpToDate:
 		p.linef("Up to date.")
+	case len(preview.Documents) == 0 && !preview.CommitsChanged && creatingCells(preview):
+		p.linef("No document changes: applying creates the declared cells that are missing.")
 	case len(preview.Documents) == 0 && preview.CommitsChanged:
 		p.linef("No document changes: applying records the new commits.")
 	case len(preview.Documents) == 0:
 		p.linef("No document changes: applying records whether the team uses kuketeam.yaml.")
 	}
 	return p.err
+}
+
+// creatingCells reports whether the update creates a declared cell.
+func creatingCells(preview *initialize.UpdatePreview) bool {
+	for _, cell := range preview.Cells {
+		if cell.Action == initialize.DeclaredCreate {
+			return true
+		}
+	}
+	return false
 }
 
 func versionText(v *initialize.UpdateVersion) string {

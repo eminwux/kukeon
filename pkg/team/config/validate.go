@@ -67,6 +67,9 @@ func Validate(cfg *TeamDefaults) error {
 	if err := validateBindings(&cfg.Spec); err != nil {
 		return err
 	}
+	if err := noDefaultCells(&cfg.Spec.Defaults); err != nil {
+		return err
+	}
 	return validateDefaults(&cfg.Spec.Defaults)
 }
 
@@ -99,6 +102,9 @@ func ValidateStoredDefaults(cfg *TeamDefaults) error {
 		return errors.New("metadata.realm: require a valid realm name")
 	}
 	if err := validateBindings(&cfg.Spec); err != nil {
+		return err
+	}
+	if err := noDefaultCells(&cfg.Spec.Defaults); err != nil {
 		return err
 	}
 	return checkSelections(&cfg.Spec.Defaults, nil)

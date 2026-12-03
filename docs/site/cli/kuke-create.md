@@ -348,7 +348,9 @@ OVERRIDES: [--role R]... [--harness H]... [-f FILE | --no-repo-file]
 
 Create a project [team](../concepts/team.md): compose it and apply its
 blueprints and configs to kukeond, which stores the `Team` with them. It
-creates no cells and starts nothing. Run [`kuke team init`](kuke-team-init.md)
+creates only the cells the team's roles declare
+([`cells`](../concepts/team.md#declared-cells)), and starts only those marked
+`start: true`. Run [`kuke team init`](kuke-team-init.md)
 first. To recompose a team that is already stored, use
 [`kuke team apply NAME`](kuke-team.md#kuke-team-apply).
 
@@ -596,7 +598,8 @@ Omitted fields are not frozen into the Team, so a later
 `kuke team apply NAME` inherits the current defaults.
 
 `create team` selects published images from each harness's image catalog. It
-does not build images or create or start cells. Existing runtime secrets are
+does not build images, and creates or starts no cell but the declared ones.
+Existing runtime secrets are
 reused; missing ones use an explicit env/file creation source or report a kuke
 provisioning command.
 

@@ -239,6 +239,25 @@ type Role struct {
 	// a task name, or `{ name, schedule?, suspend? }` to set the task's
 	// cadence for this team (issue #1503).
 	Tasks *[]TaskSelection `yaml:"tasks,omitempty"`
+	// Cells are the cells a team apply creates from this role's Configs
+	// (issue #1888): each one that does not exist yet is created, as kuke
+	// create cell --from-config creates it. A cell that exists is never
+	// recreated, restarted or stopped, and removing an entry deletes no
+	// cell. Only a team's own role entry may declare cells: not a
+	// TeamDefaults role, and not a role of a template team.
+	Cells []RoleCell `yaml:"cells,omitempty"`
+}
+
+// RoleCell is one cell a role entry declares (issue #1888).
+type RoleCell struct {
+	// Name is the cell's exact name.
+	Name string `yaml:"name"`
+	// Harness picks the role's Config, <team>-<role>-<harness>. It may be
+	// left out only when the role renders exactly one Config.
+	Harness string `yaml:"harness,omitempty"`
+	// Start starts the cell right after the apply creates it. A cell that
+	// already exists keeps its state.
+	Start bool `yaml:"start,omitempty"`
 }
 
 // TaskSelection selects one of a role's declared tasks and, optionally, sets

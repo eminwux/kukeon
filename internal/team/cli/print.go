@@ -56,7 +56,7 @@ func printOutcome(w io.Writer, out initialize.Outcome) error {
 	if len(r.Pruned) > 0 {
 		p.linef("Pruned configs: %s", strings.Join(r.Pruned, ", "))
 	}
-	p.linef("No cells created or started.")
+	p.cellsApplied(r.Cells)
 	p.list("Missing secrets (cells will not start until they exist):", r.MissingSecrets)
 	p.list("Notes:", r.Notes)
 	p.list("Warnings (applied at the operator's risk):", r.Warnings)
@@ -157,7 +157,80 @@ func (p *printer) plan(plan *initialize.Plan) {
 	p.configs("Configs to prune:", plan.Prune)
 	p.list("Secrets to create from their declared source:", plan.CreateSecrets)
 	p.list("Missing secrets (cells will not start until they exist):", plan.MissingSecrets)
+	p.cellsPlanned(plan.Cells)
 	p.list("Notes:", plan.Notes)
+}
+
+// cellsPlanned prints what an application would do with the cells the
+// team's roles declare (issue #1888).
+func (p *printer) cellsPlanned(cells []initialize.DeclaredCell) {
+	if len(cells) == 0 {
+		return
+	}
+	var create, exist []string
+	for _, cell := range cells {
+		switch cell.Action {
+		case initialize.DeclaredCreate:
+			create = append(create, cellText(cell, cell.Start, "start"))
+		case initialize.DeclaredExists:
+			exist = append(exist, cell.Name)
+		}
+	}
+	p.configs("Cells to create:", create)
+	if len(exist) > 0 {
+		p.linef("Declared cells that exist (left as they are): %s", strings.Join(exist, ", "))
+	}
+	p.cellsTaken(cells)
+}
+
+// cellsApplied prints what an application did with the cells the team's
+// roles declare (issue #1888).
+func (p *printer) cellsApplied(cells []initialize.DeclaredCell) {
+	if len(cells) == 0 {
+		p.linef("No cells created or started.")
+		return
+	}
+	var created, exist []string
+	for _, cell := range cells {
+		switch cell.Action {
+		case initialize.DeclaredCreated:
+			created = append(created, cellText(cell, cell.Started, "started"))
+		case initialize.DeclaredExists:
+			exist = append(exist, cell.Name)
+		}
+	}
+	p.configs("Cells created:", created)
+	if len(exist) > 0 {
+		p.linef("Declared cells that exist (left as they are): %s", strings.Join(exist, ", "))
+	}
+	p.cellsTaken(cells)
+	for _, cell := range cells {
+		if cell.Action == initialize.DeclaredFailed {
+			p.linef("Cell %s (config %s) failed: %s", cell.Name, cell.Config, cell.Detail)
+		}
+	}
+}
+
+// cellsTaken warns about each declared name a cell of another Config holds.
+func (p *printer) cellsTaken(cells []initialize.DeclaredCell) {
+	for _, cell := range cells {
+		if cell.Action == initialize.DeclaredTaken {
+			p.linef(
+				"Warning: cell %s is not created from config %s: a cell of that name exists, %s; it is left as it is",
+				cell.Name,
+				cell.Config,
+				cell.Detail,
+			)
+		}
+	}
+}
+
+// cellText is `name (config X)`, with `, start` or `, started` when flag is set.
+func cellText(cell initialize.DeclaredCell, flag bool, word string) string {
+	if flag {
+		return fmt.Sprintf("%s (config %s, %s)", cell.Name, cell.Config, word)
+	}
+	return fmt.Sprintf("%s (config %s)", cell.Name, cell.Config)
 }
 
 func (p *printer) configs(title string, names []string) {

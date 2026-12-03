@@ -105,6 +105,25 @@ Pruned configs: web-old-claude
 No cells created or started.
 ```
 
+A team whose roles declare [`cells`](../concepts/team.md#declared-cells) gets
+the ones that do not exist yet, created from their Configs, and started when
+their entry says `start: true`. A declared cell that exists is left as it is.
+The plan lists the cells to create, and the result replaces
+`No cells created or started.` with what was done:
+
+```
+Applied 9 resources; stored team web.
+Cells created: web-dev-1 (config web-dev-claude), web-dev-2 (config web-dev-codex, started)
+Declared cells that exist (left as they are): web-dev-0
+Warning: cell web-rev-1 is not created from config web-rev-claude: a cell of that name exists, created from Config other-rev-claude; it is left as it is
+```
+
+A declared name that a cell of another Config holds is skipped with that
+warning. When a cell cannot be created or started, the result names it and
+why (`Cell web-dev-1 (config web-dev-claude) failed: …`) and the command exits
+non-zero; the team stays applied, and the next apply creates the cells that are
+still missing.
+
 ## kuke team update
 
 ```
@@ -154,9 +173,14 @@ written`. Run it again for a new preview.
   error names the `kuke create team … --force` that changes it.
 - The `kuke` and `default` system teams are refused: they move with
   `kuke team init --upgrade`.
-- No cells are changed. The result lists each running cell that does not have
-  the update yet, with what it needs: a restart, or a recreate (which its
-  restart does), or nothing more when its Config was removed.
+- No existing cell is changed. The result lists each running cell that does
+  not have the update yet, with what it needs: a restart, or a recreate (which
+  its restart does), or nothing more when its Config was removed.
+- The preview lists the [declared cells](../concepts/team.md#declared-cells)
+  that do not exist (`Cells to create:`), and the apply creates them. A missing
+  declared cell is something to apply: with no document change, the preview
+  says `No document changes: applying creates the declared cells that are
+missing.` instead of `Up to date.`
 - It needs a kukeond that is as new as `kuke`. An older one is refused
   before anything is written.
 

@@ -81,7 +81,10 @@ func newTaskSetCommand(deps Deps, enable bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printTaskChange(cmd.OutOrStdout(), change, out)
+			if err = printTaskChange(cmd.OutOrStdout(), change, out); err != nil {
+				return err
+			}
+			return out.CellsErr()
 		},
 	}
 	conn.register(cmd)

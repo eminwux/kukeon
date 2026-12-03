@@ -1000,6 +1000,11 @@ var (
 	// ErrInvalidTeam wraps a Team or TeamDefaults document that does not
 	// decode or validate.
 	ErrInvalidTeam = errors.New("invalid team document")
+	// ErrTeamCells is returned after a team apply that stored the team but
+	// could not create or start one of the cells its roles declare (issue
+	// #1888). The team stays applied; the next apply creates the cells that
+	// are still missing.
+	ErrTeamCells = errors.New("declared cells failed")
 
 	// Source kind errors (issue #1643). A Source is realm-scoped like a Team.
 
