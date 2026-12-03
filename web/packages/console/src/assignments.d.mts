@@ -13,7 +13,7 @@ export type CellState = { own?: Choice; resolved: Resolved; pick: string };
 export const groupShared: string;
 export const groupSystem: string;
 export const groupOwn: string;
-export type IdentityOption = { value: string; label: string; state: string; group: string };
+export type IdentityOption = { value: string; label: string; state: string; group: string; host?: boolean };
 export type PickerGroup = { key: string; label: string; items: IdentityOption[] };
 export type RoleLogin = Partial<LoginIdentity> & { name: string; state: string; exists: boolean; found: boolean; own: boolean };
 
@@ -45,12 +45,12 @@ export function ownLoginNames(teams: TeamView[] | undefined, connector: Connecto
 export function ruleText(pick: string, choice: Choice | undefined, connector: Connector | undefined, system: string, kind: GridRow["kind"]): string;
 export type Draft = { pick: string; choice: Choice | undefined };
 export type Drafts = { defaults?: Draft; rows: Record<string, Draft> };
-export type Target = { kind: "login" | "token"; id: string; name: string; notation?: string; own?: boolean; state: string; found?: boolean; volume?: SecretRef; method?: string; session?: LoginIdentity["session"] };
+export type Target = { kind: "login" | "token"; id: string; name: string; notation?: string; own?: boolean; state: string; found?: boolean; volume?: SecretRef; method?: string; session?: LoginIdentity["session"]; host?: boolean; hostPath?: string };
 export type RoleTarget = { key: string; team: string; role: string; target: Target };
 export type Exception = { key: string; kind: "team" | "role"; team: string; role: string; pick: string; choice: Choice; text: string };
 export type Problem = { id: string; name: string; label: string; state: string; found?: boolean; volume?: SecretRef; method?: string; session?: LoginIdentity["session"]; roles: string[] };
 export type Change = { key: string; team: string; role: string; from?: Target; to: Target };
-export type ChoiceOption = { value: string; label: string; group: string };
+export type ChoiceOption = { value: string; label: string; group: string; disabled?: boolean };
 export function applyDrafts(input: { defaults: Record<string, FormConnector> | undefined; teams: TeamView[] | undefined; connector: Connector; drafts: Drafts | undefined; inheritedRoles: FormRole[] | undefined }): { defaults: Record<string, FormConnector>; defaultsChanged: boolean; forms: Map<string, TeamForm> };
 export function teamsAfter(teams: TeamView[] | undefined, forms: Map<string, TeamForm> | undefined): TeamView[];
 export function targetOf(resolved: Resolved | undefined, connector: Connector | undefined, team: string, role: string, logins: unknown[] | undefined, realm?: string): Target;
@@ -61,4 +61,5 @@ export function harnessSummary(input: { defaults: Record<string, FormConnector> 
 export function draftChanges(before: RoleTarget[], after: RoleTarget[]): Change[];
 export function sharedAfter(after: RoleTarget[], changes: Change[], logins?: unknown[]): Array<{ id: string; name: string; roles: string[] }>;
 export function targetLabels(targets: Array<Target | undefined>): Map<string, string>;
-export function choiceOptions(logins: unknown[] | undefined, connector: Connector | undefined, system: string, options?: { kind: "defaults" | "team" | "role"; team?: string; role?: string; ownNames?: string[] }): ChoiceOption[];
+export function choiceOptions(logins: unknown[] | undefined, connector: Connector | undefined, system: string, options?: { kind: "defaults" | "team" | "role"; team?: string; role?: string; ownNames?: string[]; hostRefusal?: string }): ChoiceOption[];
+export function hostRefusalOf(teams: unknown[] | undefined, team: string, role: string, connector: Connector | undefined): string;

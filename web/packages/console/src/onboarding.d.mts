@@ -17,6 +17,7 @@ export type ChecklistInput = {
   connectors?: Connector[];
   secrets?: unknown[];
   logins?: unknown[];
+  templates?: AgentTemplateRef[];
   cells?: unknown[];
   configs?: unknown[];
   majordomoCells?: number;
@@ -30,10 +31,21 @@ export function connectorSetUp(connector: Connector | undefined, secrets: unknow
 export function recommendedFor(description: string | undefined): string;
 export function notSetUpText(connector: { description?: string } | undefined): string;
 export function harnessLoggedIn(connector: Connector | undefined, secrets: unknown[] | undefined, logins: unknown[] | undefined): boolean;
-export function harnessState(connector: Connector | undefined, secrets: unknown[] | undefined, logins: unknown[] | undefined, login?: LoginIdentity): "logged-in" | "token" | "none";
+export type HarnessState = "logged-in" | "token" | "unknown" | "none";
+export function harnessState(connector: Connector | undefined, secrets: unknown[] | undefined, login?: LoginIdentity, template?: AgentTemplateRef): HarnessState;
+export type TemplateLogin = { connector: Connector; template?: AgentTemplateRef; login?: LoginIdentity };
+export function templateReady(entry: TemplateLogin | undefined, secrets: unknown[] | undefined): boolean;
+// A login found in this host's home (GET /api/connectors/host-logins, #1878).
+export type HostLogin = { connector: string; harness: string; title?: string; identity: string; found: boolean; path?: string; login?: string; reason?: string };
+export type HostLoginTeam = { team: string; role: string; config: string; state: "changed" | "unchanged" | "skipped" | "failed"; detail?: string };
+export type HostLoginResult = { connector: string; mode: string; identity: string; path?: string; linked: boolean; teams: HostLoginTeam[]; error?: string };
+export function hostLoginFor(hostLogins: HostLogin[] | undefined, connector: { name: string } | undefined): HostLogin | undefined;
+export function usesHostLogin(entry: TemplateLogin | undefined): boolean;
+export function hostChoiceOffered(entry: TemplateLogin | undefined, hostLogins: HostLogin[] | undefined): boolean;
+export function hostChoiceSummary(result: Partial<HostLoginResult> | undefined): { lines: string[]; failed: boolean; changed: boolean };
 export function configLogin(logins: unknown[] | undefined, connector: { name: string } | undefined, config: { name: string; realm?: string } | undefined): LoginIdentity | undefined;
 export function harnessConnector(connectors: Connector[] | undefined, harness: string | undefined): Connector | undefined;
-export function templateLogins(connectors: Connector[] | undefined, logins: unknown[] | undefined, templates: AgentTemplateRef[] | undefined): Array<{ connector: Connector; login?: LoginIdentity }>;
+export function templateLogins(connectors: Connector[] | undefined, logins: unknown[] | undefined, templates: AgentTemplateRef[] | undefined): TemplateLogin[];
 export function hasAgentCell(rows: unknown[] | undefined, configs: unknown[] | undefined): boolean;
 export function checklist(input?: ChecklistInput): Step[];
 export function requiredOpen(items: Step[] | undefined): Step[];

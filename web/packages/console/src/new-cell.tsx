@@ -10,7 +10,7 @@ import { groupGitValues } from "./config-form.mjs";
 import { Disclosure } from "@kukeon/ui";
 import { catalogAPI, referenceScope } from "./catalog-url.mjs";
 import { ConnectorFixes, ConnectorStateBadge, ConnectorWarning, IdentitySelect, LoginIdentitySelect, StatusIdentity } from "./connector-ui";
-import { blocksCells, changedMethods, changedPicks, connectorStatuses, connectorTitle, harnessEphemeral, harnessPersistent, harnessStates, identitiesFor, keepsLogin, loginIdentitiesFor, methodChoices, methodStatuses, responseWarnings, sharedLoginNote, stateResolved, statusIdentity, takesIdentity, teamOf, unresolvedConnectors } from "./connectors.mjs";
+import { blocksCells, changedMethods, changedPicks, connectorStatuses, connectorTitle, harnessEphemeral, harnessPersistent, harnessStates, cleanSkillsDefault, cleanSkillsParam, cleanSkillsWarning, hostSupport, identitiesFor, keepsLogin, loginIdentitiesFor, refKey, methodChoices, methodStatuses, responseWarnings, sharedLoginNote, stateResolved, statusIdentity, takesIdentity, teamOf, unresolvedConnectors } from "./connectors.mjs";
 import type { Connector, ConnectorStatus, SecretRef } from "./connectors.mjs";
 import { repositoryFromSource, sourcesAPI } from "./teams.mjs";
 import type { StoredSource } from "./teams.mjs";
@@ -193,11 +193,24 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
   const state = offersState && stateChoice !== configState ? stateChoice : "";
   const overrides = changedPicks(statuses, picks);
   const unresolved = unresolvedConnectors(statuses, picks);
+  // CLEAN_SKILLS for this cell only (#1876, #1878), offered when the Config's blueprint declares it: empty
+  // keeps the default, which follows the Config's value and else the login identity the cell uses.
+  const [cleanSkills, setCleanSkills] = useState("");
+  const loginStatus = statuses.find(keepsLogin);
+  const loginRef = loginStatus ? picks[loginStatus.connector] ?? statusIdentity(loginStatus) : undefined;
+  const loginItem = loginStatus && loginRef ? loginIdentitiesFor(logins.data, loginStatus.connector).find(item => refKey(item.volume) === refKey(loginRef)) : undefined;
+  const hostLogin = loginItem?.host === true;
+  const configValues = (detail.data?.spec?.values ?? {}) as Record<string, unknown>;
+  // A cell moved to a host login by its own pick ignores the Config's value, as kukeond does.
+  const ownHostPick = hostLogin && !!loginStatus && !!overrides[loginStatus.connector];
+  const configCleanSkills = typeof configValues[cleanSkillsParam] === "string" && !ownHostPick ? configValues[cleanSkillsParam] as string : "";
+  const derivedCleanSkills = cleanSkillsDefault({ configValue: configCleanSkills, host: hostLogin });
   const team = teamOf(detail.data);
   const blueprintRef = detail.data?.spec?.blueprint as FormValue | undefined;
   const blueprintValid = !!blueprintRef && typeof blueprintRef.name === "string" && !!blueprintRef.name && typeof blueprintRef.realm === "string" && !!blueprintRef.realm && !(blueprintRef.stack && !blueprintRef.space);
   const blueprintPath = blueprintValid && blueprintRef ? blueprintAPI(blueprintRef) : null;
   const blueprint = useResource<CatalogDoc>(blueprintPath, revision);
+  const offersCleanSkills = ((blueprint.data?.spec?.parameters ?? []) as Array<{ name?: unknown }>).some(parameter => parameter?.name === cleanSkillsParam);
   const blueprintScope = referenceScope(blueprintRef);
   const [name, setName] = useState("");
   const [env, setEnv] = useState("");
@@ -243,7 +256,7 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
     try {
       // Only the picks that differ from the Config's own identity are sent, as per-cell overrides. A create
       // after a preview sends its token and name, so what was reviewed is what gets created.
-      const body = { config: { name: config.doc.metadata.name, realm: config.doc.metadata.realm, space: config.doc.metadata.space, stack: config.doc.metadata.stack }, name: name.trim(), ...(create && preview ? { resolvedName: preview.document.metadata.name, preview: preview.preview } : {}), env: env.split("\n").filter(Boolean), ignoreDiskPressure, targetSpace, targetStack, ...(Object.keys(overrides).length ? { connectors: overrides } : {}), ...(Object.keys(methods).length ? { methods } : {}), ...(state ? { state } : {}) };
+      const body = { config: { name: config.doc.metadata.name, realm: config.doc.metadata.realm, space: config.doc.metadata.space, stack: config.doc.metadata.stack }, name: name.trim(), ...(create && preview ? { resolvedName: preview.document.metadata.name, preview: preview.preview } : {}), env: env.split("\n").filter(Boolean), ignoreDiskPressure, targetSpace, targetStack, ...(Object.keys(overrides).length ? { connectors: overrides } : {}), ...(Object.keys(methods).length ? { methods } : {}), ...(state ? { state } : {}), ...(offersCleanSkills && cleanSkills ? { cleanSkills } : {}) };
       const response = await apiFetch(`/cells/from-config/${create ? "create" : "preview"}`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
       if (!response.ok) {
@@ -285,7 +298,7 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
       return <li key={`${status.connector}:${status.component}`} aria-label={`${title} connector`}><div className="connector-status">
         <div><strong>{title}</strong> <span className="badge">{status.connector}</span>{status.method && <> <span className="badge">{status.method}</span></>} {picked || methodPicked ? <span className="badge">Picked for this cell</span> : <ConnectorStateBadge status={status} />}</div>
         {choices.length > 0 && <label className="schema-field">Method<select aria-label={`${title} method`} value={methodPicked ?? configStatus.method} disabled={pending} onChange={event => { const next = event.target.value; setMethodPicks(old => ({ ...old, [status.connector]: next === configStatus.method ? undefined : next })); setPicks(old => ({ ...old, [status.connector]: undefined })); changed(); }}>{choices.map(method => <option key={method.name} value={method.name}>{method.name}{method.name === configStatus.method ? " (the Config's)" : ""}</option>)}</select><small>{methodPicked ? `${choices.find(method => method.name === methodPicked)?.description ?? ""} Used for this cell only; the Config uses ${configStatus.method}.` : choices.find(method => method.name === configStatus.method)?.description}</small></label>}
-        {takesIdentity(status.delivery) ? <IdentitySelect label={`${title} identity`} identities={identitiesFor(secrets.data, status.connector)} value={picks[status.connector] ?? status.identity} extra={[status.identity]} emptyLabel={methodPicked ? "Use the default identity for this method" : status.identity ? "Use the Config's identity" : status.required ? "No identity — required" : "No identity"} disabled={pending} required={status.required} realm={config.doc.metadata.realm} onChange={ref => { setPicks(old => ({ ...old, [status.connector]: ref })); changed(); }} help={methodPicked ? <>The {methodPicked} method resolves its identity from the Realm, Space or Stack defaults unless one is picked here; the preview shows which.</> : <>The Config resolves to: <StatusIdentity status={status} team={team} /></>} /> : keepsLogin(status) ? <LoginIdentitySelect label={`${title} login identity`} identities={loginIdentitiesFor(logins.data, status.connector)} value={picks[status.connector] ?? statusIdentity(status)} extra={[statusIdentity(status)]} emptyLabel="Use the Config's login identity" disabled={pending} onChange={ref => { setPicks(old => ({ ...old, [status.connector]: ref })); changed(); }} help={<>The Config resolves to: <StatusIdentity status={status} team={team} />. A login identity picked here becomes this cell's state volume. {sharedLoginNote}</>} /> : <p className="description"><StatusIdentity status={status} team={team} /></p>}
+        {takesIdentity(status.delivery) ? <IdentitySelect label={`${title} identity`} identities={identitiesFor(secrets.data, status.connector)} value={picks[status.connector] ?? status.identity} extra={[status.identity]} emptyLabel={methodPicked ? "Use the default identity for this method" : status.identity ? "Use the Config's identity" : status.required ? "No identity — required" : "No identity"} disabled={pending} required={status.required} realm={config.doc.metadata.realm} onChange={ref => { setPicks(old => ({ ...old, [status.connector]: ref })); changed(); }} help={methodPicked ? <>The {methodPicked} method resolves its identity from the Realm, Space or Stack defaults unless one is picked here; the preview shows which.</> : <>The Config resolves to: <StatusIdentity status={status} team={team} /></>} /> : keepsLogin(status) ? <LoginIdentitySelect label={`${title} login identity`} identities={loginIdentitiesFor(logins.data, status.connector)} value={picks[status.connector] ?? statusIdentity(status)} extra={[statusIdentity(status)]} emptyLabel="Use the Config's login identity" disabled={pending} host={hostSupport(config.doc.metadata.labels)} onChange={ref => { setPicks(old => ({ ...old, [status.connector]: ref })); changed(); }} help={<>The Config resolves to: <StatusIdentity status={status} team={team} />. A login identity picked here becomes this cell's state volume. {sharedLoginNote}</>} /> : <p className="description"><StatusIdentity status={status} team={team} /></p>}
         <ConnectorWarning warning={previewStatus(status)?.warning} />
         {flagged && <p className="field-error" role="alert">{title} has no usable identity{status.message ? `: ${status.message}` : ""}. Pick one for this cell above, set a default, or pick one for the Config.</p>}
         {!methodPicked && status.state !== stateResolved && <ConnectorFixes status={status} connector={connectors.data?.find(item => item.name === status.connector)} config={detail.data!.metadata} identities={identitiesFor(secrets.data, status.connector)} logins={loginIdentitiesFor(logins.data, status.connector)} secrets={secrets.data} onChanged={() => { setSaved(value => value + 1); changed(); }} />}
@@ -300,7 +313,7 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
       {showChooser ? <>
         {configs.loading && <p role="status">Loading CellConfigs…</p>}{configs.error && <div className="error" role="alert"><strong>CellConfigs unavailable</strong><p>{configs.error.message}</p></div>}{configs.error && configs.data && <p className="stale">Showing stale CellConfigs.</p>}
         <label>Search CellConfigs<input type="search" value={query} placeholder="Name or full scope" onChange={event => setQuery(event.target.value)} /></label>
-        <label>CellConfig<select value={selected} onChange={event => { setSelected(event.target.value); setPicks({}); setMethodPicks({}); setStateChoice(""); setPickedSpace(undefined); setPickedStack(undefined); setPreview(undefined); setError(""); }}><option value="">Select a CellConfig…</option>{filtered.map(row => <option key={JSON.stringify(row.scope)} value={JSON.stringify(row.scope)}>{row.doc.metadata.name} — {scopeLabel(row.scope.slice(0, -1))}</option>)}</select></label>
+        <label>CellConfig<select value={selected} onChange={event => { setSelected(event.target.value); setPicks({}); setMethodPicks({}); setStateChoice(""); setCleanSkills(""); setPickedSpace(undefined); setPickedStack(undefined); setPreview(undefined); setError(""); }}><option value="">Select a CellConfig…</option>{filtered.map(row => <option key={JSON.stringify(row.scope)} value={JSON.stringify(row.scope)}>{row.doc.metadata.name} — {scopeLabel(row.scope.slice(0, -1))}</option>)}</select></label>
         {!configs.loading && !configs.error && !configRows.length && <p className="description">No CellConfigs are available.</p>}
       </> : !config ? <p role="status">Loading CellConfigs…</p> : null}
       {config && <>
@@ -324,8 +337,14 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
       <Disclosure title="Environment overrides" level={3} summary={envCount ? `${envCount} set` : "None"} open={envOpen} onToggle={setEnvOpen}><div className="panel-body creation-form">
         <label>Environment overrides<textarea value={env} disabled={pending} placeholder="KEY=VALUE, one per line" onChange={event => { setEnv(event.target.value); changed(); }} /><small>Values are redacted in the preview.</small></label>
       </div></Disclosure>
-      <Disclosure title="Advanced" level={3} summary={ignoreDiskPressure ? "Ignoring disk pressure" : "Defaults"} open={advancedOpen} onToggle={setAdvancedOpen}><div className="panel-body creation-form">
+      <Disclosure title="Advanced" level={3} summary={[ignoreDiskPressure ? "Ignoring disk pressure" : "", offersCleanSkills && cleanSkills ? `CLEAN_SKILLS=${cleanSkills}` : ""].filter(Boolean).join(" · ") || "Defaults"} open={advancedOpen} onToggle={setAdvancedOpen}><div className="panel-body creation-form">
         <label className="schema-check"><input type="checkbox" checked={ignoreDiskPressure} disabled={pending} onChange={event => { setIgnoreDiskPressure(event.target.checked); changed(); }} /> Ignore disk pressure for this creation</label>
+        {offersCleanSkills && <label className="schema-field">Clean kuke-* skills (CLEAN_SKILLS)<select aria-label="CLEAN_SKILLS" value={cleanSkills} disabled={pending} onChange={event => { setCleanSkills(event.target.value); changed(); }}>
+          <option value="">Default ({derivedCleanSkills})</option>
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select><small>true deletes every kuke-* skill in the login folder before installing the role's; false keeps other roles' kuke-* skills. The default follows the Config, else the login identity: false on this host's login, true on a standalone one.</small>
+          {cleanSkillsWarning(cleanSkills || derivedCleanSkills, hostLogin, loginItem?.hostPath) && <small className="field-warning" role="note">{cleanSkillsWarning(cleanSkills || derivedCleanSkills, hostLogin, loginItem?.hostPath)}</small>}</label>}
       </div></Disclosure>
       {error && <p className="error" role="alert">{error}</p>}{pending && <p role="status">{stage === "create" ? "Creating Cell…" : "Preparing preview…"}</p>}
       {preview && <PreviewPanel review={review} onHide={() => setPreview(undefined)}>

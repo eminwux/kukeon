@@ -29,6 +29,7 @@ import (
 	"net/rpc"
 	"strings"
 
+	"github.com/eminwux/kukeon/internal/connector/hostlogin"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/team/initialize"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -69,6 +70,9 @@ const (
 type teamAPI struct {
 	sources map[string]fs.FS
 	catalog *connector.Catalog
+	// hostEnv is the account whose home host login detection reads (issue
+	// #1878); the zero Env is this process (tests inject one).
+	hostEnv hostlogin.Env
 }
 
 func registerTeamRoutes(mux *http.ServeMux, dial Dial, catalog *connector.Catalog) {
@@ -102,6 +106,16 @@ func (a *teamAPI) register(mux *http.ServeMux, dial Dial) {
 		return a.applyTeam(ctx, c, r, false)
 	}))
 	mux.HandleFunc("POST /api/teams/init", emptyJSONRequest(timedRoute(dial, lifecycleTimeout, a.initTeams)))
+	mux.HandleFunc("GET /api/connectors/host-logins", a.hostLogins)
+	mux.HandleFunc("POST /api/connectors/{connector}/host-link", read(a.linkHostLogin))
+	mux.HandleFunc("POST /api/teams/host-login", timedRoute(dial, lifecycleTimeout,
+		func(ctx context.Context, c kukeonv1.Client, r *http.Request) (any, error) {
+			result, err := a.setHostLogin(ctx, c, r)
+			if err != nil {
+				return nil, teamError(err)
+			}
+			return result, nil
+		}))
 	mux.HandleFunc("POST /api/teams/{name}/reapply", emptyJSONRequest(op(a.reapplyTeam)))
 	mux.HandleFunc("POST /api/teams/{name}/update/preview", op(a.previewUpdate))
 	mux.HandleFunc("POST /api/teams/{name}/update", op(a.applyUpdate))

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useResource } from "./request";
 import type { InventoryResource } from "./inventory";
-import type { Connector, LoginIdentity } from "./connectors.mjs";
+import type { Connector } from "./connectors.mjs";
 import type { TeamSummary } from "./teams.mjs";
-import { checklist, firstRun, gitIdentityConnector, templateLogins, type AgentTemplateRef, type Step } from "./onboarding.mjs";
+import { checklist, firstRun, gitIdentityConnector, templateLogins, type AgentTemplateRef, type HostLogin, type Step, type TemplateLogin } from "./onboarding.mjs";
 
 // The onboarding state of the host (#1694), read once by the app: the Get
 // started card shows it, and the shell hides the sidebar and majordomo while
@@ -22,7 +22,11 @@ export type Onboarding = {
   // error never hides the sidebar.
   firstRun: boolean;
   teamsLoaded: boolean;
-  harnesses: Array<{ connector: Connector; login?: LoginIdentity }>;
+  harnesses: TemplateLogin[];
+  // hostLogins: the logins found in this host's home (#1878), and the access
+  // warning to accept before one is used. A failed read offers none.
+  hostLogins: HostLogin[] | undefined;
+  hostWarning: string;
   git: Connector | undefined;
   logins: unknown[] | undefined;
   secrets: unknown[] | undefined;
@@ -42,6 +46,7 @@ export function useOnboarding(revision: number, inventory: InventoryResource, co
   const catalog = useResource<Connector[]>("/connectors", revision);
   const secrets = useResource<unknown[]>("/catalog/secrets", revision);
   const templates = useResource<{ templates: AgentTemplateRef[] }>("/agents/templates", revision);
+  const hostLogins = useResource<{ logins: HostLogin[]; warning: string }>("/connectors/host-logins", revision);
   // While a login session runs the login identities are re-read, so the Log in
   // step completes in place when the identity cell ends.
   const [tick, setTick] = useState(0);
@@ -54,11 +59,11 @@ export function useOnboarding(revision: number, inventory: InventoryResource, co
     return () => window.clearInterval(timer);
   }, [loginRunning]);
   const cells = inventory.data?.rows[3];
-  const items = useMemo(() => checklist({ teams: teams.data?.teams, connectors: catalog.data, secrets: secrets.data, logins: logins.data, cells, configs, majordomoCells }),
-    [teams.data, catalog.data, secrets.data, logins.data, cells, configs, majordomoCells]);
+  const items = useMemo(() => checklist({ teams: teams.data?.teams, connectors: catalog.data, secrets: secrets.data, logins: logins.data, templates: templates.data?.templates, cells, configs, majordomoCells }),
+    [teams.data, catalog.data, secrets.data, logins.data, templates.data, cells, configs, majordomoCells]);
   const ready = [teams, catalog, secrets, templates, logins].every(resource => !!resource.data || !!resource.error) && !!inventory.data && !!configs;
-  // firstRun reads only what decides it: the teams and the logins (a token included).
-  const deciding = [teams, catalog, secrets, logins];
+  // firstRun reads only what decides it: the teams, the logins (a token included) and the templates that use them.
+  const deciding = [teams, catalog, secrets, logins, templates];
   const known = deciding.every(resource => !!resource.data);
   const failed = deciding.some(resource => !resource.data && !!resource.error);
   const [cached] = useState(storedFirstRun);
@@ -71,6 +76,7 @@ export function useOnboarding(revision: number, inventory: InventoryResource, co
   return {
     items, ready, loading: [teams, catalog, secrets, templates, logins].some(resource => resource.loading), firstRun: setup, teamsLoaded: !!teams.data,
     harnesses, git: gitIdentityConnector(catalog.data), logins: logins.data, secrets: secrets.data,
+    hostLogins: hostLogins.data?.logins, hostWarning: hostLogins.data?.warning ?? "",
     relogin,
   };
 }

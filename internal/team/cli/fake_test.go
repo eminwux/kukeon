@@ -24,9 +24,11 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/user"
 	"slices"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/connector/hostlogin"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/team/cli"
 	"github.com/eminwux/kukeon/internal/team/initialize"
@@ -53,10 +55,32 @@ type store struct {
 	applied []byte
 	team    string
 	closed  bool
+	// volumes are the stored Volumes, by name: the host login identities
+	// --identity CONNECTOR=host links (issue #1878).
+	volumes map[string]api.VolumeDoc
 }
 
 func newStore() *store {
-	return &store{teams: map[string][]byte{}, statuses: map[string][]byte{}, sources: map[string][]byte{}}
+	return &store{
+		teams: map[string][]byte{}, statuses: map[string][]byte{}, sources: map[string][]byte{},
+		volumes: map[string]api.VolumeDoc{},
+	}
+}
+
+func (s *store) SameHost(context.Context) (bool, error) { return true, nil }
+
+func (s *store) GetVolume(_ context.Context, doc api.VolumeDoc) (kukeonv1.GetVolumeResult, error) {
+	got, ok := s.volumes[doc.Metadata.Name]
+	if !ok {
+		return kukeonv1.GetVolumeResult{}, errdefs.ErrVolumeNotFound
+	}
+	return kukeonv1.GetVolumeResult{Volume: got, MetadataExists: true}, nil
+}
+
+func (s *store) CreateVolume(_ context.Context, doc api.VolumeDoc) (kukeonv1.CreateVolumeResult, error) {
+	s.writes++
+	s.volumes[doc.Metadata.Name] = doc
+	return kukeonv1.CreateVolumeResult{Volume: doc}, nil
 }
 
 // storeSource stores a Source document as kukeond would.
@@ -287,10 +311,24 @@ type harness struct {
 	sources map[string]fs.FS
 	connect []initialize.ConnectOptions
 	homeErr error
+	// hostEnv is the invoking user init looks for a host login in: by
+	// default one whose home holds none, so no test reads the real home.
+	hostEnv hostlogin.Env
 }
 
 func newHarness(t *testing.T) *harness {
-	return &harness{home: t.TempDir(), store: newStore(), sources: kukeonTree()}
+	return &harness{home: t.TempDir(), store: newStore(), sources: kukeonTree(), hostEnv: userEnv(t.TempDir())}
+}
+
+// userEnv is a user, ID 1000, running kuke without sudo, whose home is home.
+func userEnv(home string) hostlogin.Env {
+	u := user.User{Uid: "1000", Username: "me", HomeDir: home}
+	return hostlogin.Env{
+		Getenv:     func(string) string { return "" },
+		Getuid:     func() int { return 1000 },
+		LookupUID:  func(string) (*user.User, error) { return &u, nil },
+		LookupName: func(string) (*user.User, error) { return &u, nil },
+	}
 }
 
 func (h *harness) deps() cli.Deps {
@@ -301,6 +339,7 @@ func (h *harness) deps() cli.Deps {
 			return h.store, nil
 		},
 		Sources: h.sources,
+		HostEnv: h.hostEnv,
 	}
 }
 

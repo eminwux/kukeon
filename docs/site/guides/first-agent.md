@@ -144,6 +144,23 @@ outside that volume is the cell's own and does not survive the cell being
 recreated. The agent has no project checkout and no access to the host; clone
 what you need in its terminal.
 
+### Using this host's login instead
+
+If you already use Claude Code or Codex on this host, the template can use
+that login instead of one of its own: **Use this host's login** in Get
+started, or `sudo kuke team init --identity claude=host --yes` (or
+`codex=host`). The default agent template and majordomo then mount your
+`~/.claude` (or `~/.codex`), the host login identity `host-claude`, and new
+agents start without another login. Agents that use it can read and change
+that folder, including its history, settings and hooks.
+
+Agents created before the choice keep the login they were created with,
+because each agent's Config is a copy of the template. To move one, open its
+Config and use **Pick for this Config** on its Claude connector to pick
+`host-claude`. `--identity claude=standalone` (or **Log in separately**)
+points the template and majordomo back at their own logins. See
+[`kuke team init` → Using this host's login](../cli/kuke-team-init.md#using-this-hosts-login).
+
 ## Related
 
 - [Teams → The default team](../concepts/team.md#the-default-team)

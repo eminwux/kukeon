@@ -193,7 +193,7 @@ export const groupOwn = "own";
 export function identityOptions(logins, connector, system, { ownNames = [], exclude = "" } = {}) {
   const own = new Set(list(ownNames));
   return list(logins).filter(item => item?.connector === connector?.name && secretRef(item.volume))
-    .map(item => ({ value: identityNotation(item.volume), label: item.volume.name, state: text(item.login?.state), group: own.has(item.volume.name) ? groupOwn : groupShared }))
+    .map(item => ({ value: identityNotation(item.volume), label: item.volume.name, state: text(item.login?.state), group: own.has(item.volume.name) ? groupOwn : groupShared, ...(item.host === true ? { host: true } : {}) }))
     .filter(item => item.value !== system && (!exclude || (item.value !== exclude && item.label !== exclude)))
     .sort((a, b) => a.value.localeCompare(b.value));
 }
@@ -280,7 +280,7 @@ export function targetOf(resolved, connector, team, role, logins, realm = "defau
   const ref = choice.identity ? parseNotation(choice.identity, realm) : undefined;
   const name = ref?.name ?? ownVolumeName(team, role, connector);
   const item = ref ? items.find(entry => refKey(entry.volume) === refKey(ref)) : items.find(entry => entry.volume.name === name);
-  return { kind: "login", id: refKey(item?.volume ?? ref) || name, name, notation: identityNotation(item?.volume ?? ref), own: !ref, state: item?.state ?? "", found: !!item, volume: item?.volume, method: item?.method ?? "", session: item?.session };
+  return { kind: "login", id: refKey(item?.volume ?? ref) || name, name, notation: identityNotation(item?.volume ?? ref), own: !ref, state: item?.state ?? "", found: !!item, volume: item?.volume, method: item?.method ?? "", session: item?.session, ...(item?.host ? { host: true, hostPath: item.hostPath } : {}) };
 }
 
 // roleTargets are the roles that run a connector's harness, each with what it resolves to.
@@ -377,12 +377,35 @@ export function sharedAfter(after, changes, logins) {
 // choiceOptions are the choices of one select of the Edit screen, for the All teams default, a team or
 // a role: following the level above or each role its own, the login identities (the System default
 // first), and the token methods. Each is { value: a pick, label, group }.
-export function choiceOptions(logins, connector, system, { kind, team = "", role = "", ownNames = [] } = {}) {
+// Each login identity says whether it is this host's login folder or a standalone login (#1878); with
+// hostRefusal (hostRefusalOf) a host one is listed disabled, since the team or role cannot use it.
+export function choiceOptions(logins, connector, system, { kind, team = "", role = "", ownNames = [], hostRefusal = "" } = {}) {
   const own = kind === "role" ? ownVolumeName(team, role, connector) : "";
   const first = kind === "defaults" ? [{ value: pickInherit, label: "Each role its own login", group: "" }]
     : kind === "team" ? [{ value: pickOwn, label: "Each role its own login", group: "" }]
       : [{ value: pickOwn, label: `Its own login (${own})`, group: "" }];
-  const identities = loginMethods(connector).length ? pickerGroups(logins, connector, system, { ownNames, exclude: own }).flatMap(group => group.items.map(item => ({ value: item.value, label: `${item.label}${item.state ? ` — ${item.state}` : ""}`, group: group.label }))) : [];
+  const hosts = new Set(loginIdentitiesFor(logins, connector?.name).filter(item => item.host).map(item => refKey(item.volume)));
+  // The System default item names its identity by the system notation.
+  const isHost = item => item.host === true || (item.value === pickSystem && hosts.has(refKey(parseNotation(system) ?? {})));
+  const identities = loginMethods(connector).length ? pickerGroups(logins, connector, system, { ownNames, exclude: own }).flatMap(group => group.items.map(item => {
+    const host = isHost(item);
+    const refused = host && !!text(hostRefusal);
+    return { value: item.value, label: `${item.label}${host ? " (host)" : ""}${item.state ? ` — ${item.state}` : ""}${refused ? " — not for this role" : ""}`, group: group.label, ...(refused ? { disabled: true } : {}) };
+  })) : [];
   const tokens = list(connector?.methods).filter(method => !keepsLoginMethod(connector, method?.name)).map(method => ({ value: `${pickMethod}${method.name}`, label: `Token: ${method.name}`, group: "Tokens" }));
   return [...(loginMethods(connector).length ? first : []), ...identities, ...tokens];
+}
+
+// hostRefusalOf says why a team, or one of its roles, cannot use a host login identity (#1878): a role
+// that runs the connector's harness and does not declare spec.hostIdentity (the team view's
+// roles[].hostIdentity). Empty when it can, and for the All teams default, which kukeon checks per team when
+// it is applied.
+export function hostRefusalOf(teams, team, role, connector) {
+  const view = list(teams).find(item => item?.summary?.name === team);
+  if (!view) return "";
+  const roles = list(view?.view?.roles?.items).filter(item => (!role || item?.name === role) && roleRuns(item, view?.view?.harnesses?.items, connector));
+  const refused = roles.filter(item => item?.hostIdentity !== true).map(item => item.name);
+  if (!refused.length) return "";
+  return refused.length === 1 ? `Role ${refused[0]} does not declare spec.hostIdentity, so it cannot use a host login identity.`
+    : `Roles ${refused.join(", ")} do not declare spec.hostIdentity, so they cannot use a host login identity.`;
 }

@@ -265,6 +265,39 @@ export function loginIdentitiesFor(logins, connector) {
 // loginStateText words a login state for a row: Logged in, Empty, or Unknown
 // when the connector declares no marker to look for.
 export function loginStateText(state) { return state === loginLoggedIn ? "Logged in" : state === loginEmpty ? "Empty" : "Unknown"; }
+// hostAccessWarning is the access warning of a host login identity, as
+// `kuke connector link` shows it (loginidentity.HostAccessWarning, #1877).
+export const hostAccessWarning = "Agents that use this login can read and change this folder, including its history, settings and hooks. Hooks they add may run on this host as you.";
+// CLEAN_SKILLS for one cell (#1876, #1878): cleanSkillsParam is the
+// parameter; cleanSkillsDefault the value a cell gets when it sets none — the
+// Config's, else false on a host login identity (a folder other roles and the
+// user share) and true on a standalone one; cleanSkillsWarning the risk of
+// true on a host login folder, empty otherwise.
+export const cleanSkillsParam = "CLEAN_SKILLS";
+export function cleanSkillsDefault({ configValue = "", host = false } = {}) {
+  const value = text(configValue).trim();
+  if (value === "true" || value === "false") return value;
+  return host ? "false" : "true";
+}
+export function cleanSkillsWarning(value, host, path = "") {
+  return host && value === "true" ? `This cell logs in through this host's login folder${path ? ` ${path}` : ""}: true removes every role's kuke-* skills from it at each start, the host's own included.` : "";
+}
+// identityMode words what a login identity is (#1878): "host" for the login
+// folder this host keeps for the harness, "standalone" for a login kukeon
+// keeps itself.
+export function identityMode(identity) { return identity?.host === true ? "host" : "standalone"; }
+// hostIdentityLabel marks a Config whose role declares spec.hostIdentity
+// (#1876): only such a Config may use a host login identity.
+export const hostIdentityLabel = "kukeon.io/host-identity";
+const roleLabel = "kukeon.io/role";
+// hostSupport tells whether a Config, by its labels, may use a host login
+// identity, and why not: the reason kukeond would give.
+export function hostSupport(labels) {
+  const role = text(labels?.[roleLabel]).trim();
+  if (!role) return { allowed: false, reason: "This Config has no team role, and only a role that declares spec.hostIdentity can use a host login identity." };
+  if (text(labels?.[hostIdentityLabel]).trim() !== "true") return { allowed: false, reason: `Role ${role} does not declare spec.hostIdentity, so it cannot use a host login identity.` };
+  return { allowed: true, reason: "" };
+}
 // loginTone is the badge tone of a login state.
 export function loginTone(state) { return state === loginLoggedIn ? "ok" : state === loginEmpty ? "stopped" : "unknown"; }
 // sessionScope is the cell scope of a running login session: where its

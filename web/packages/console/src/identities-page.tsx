@@ -45,7 +45,7 @@ function IdentityCells({ row }: { row: IdentityRow }) {
     <td><a href={identitiesLink(row.connector)}>{row.title}</a></td>
     <td><code>{row.kind === kindLogin ? row.method : row.type}</code></td>
     <td className="scope-cell">{scopeLabel(row)}</td>
-    <td>{row.kind === kindLogin ? <LoginStateBadge state={row.status} /> : row.secret ? <SecretStateBadge status={row.secret} /> : <span className="description">—</span>}</td>
+    <td>{row.kind === kindLogin ? <LoginStateBadge state={row.status} identity={row} /> : row.secret ? <SecretStateBadge status={row.secret} /> : <span className="description">—</span>}</td>
     <td><UsedBy row={row} /></td>
   </>;
 }
@@ -54,7 +54,6 @@ function IdentityCells({ row }: { row: IdentityRow }) {
 function IdentityName({ row }: { row: IdentityRow }) {
   return <><a className="resource-name" href={identityPageLink(row.connector, pageKind(row), row.ref)}>{row.name}</a>
     {row.kind === kindLogin && !row.exists && <> <span className="badge">Not created yet</span></>}
-    {row.host && <> <span className="badge" title={`The harness's own login folder on the host: ${row.hostPath}`}>Host folder</span></>}
     {row.session && <> <span className="badge">Login running</span></>}</>;
 }
 

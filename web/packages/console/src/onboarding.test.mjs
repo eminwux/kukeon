@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  checklist, configLogin, firstRun, harnessState, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell,
+  checklist, configLogin, firstRun, harnessState, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell, hostChoiceOffered, hostChoiceSummary, hostLoginFor, templateReady, usesHostLogin,
   kindOptional, kindRecommended, kindRequired, notSetUpText, progress, recommendedFor, requiredOpen, stepAgent, stepGit, stepInitialize, stepLogin, stepMajordomo, stepState, teamsInitialized, templateLogins,
 } from "./onboarding.mjs";
 
@@ -28,6 +28,9 @@ const login = (connector, name, state, { exists = true, usedBy = [], session } =
   ...(state ? { login: { state } } : {}), usedBy, ...(session ? { session } : {}),
 });
 const systemTeams = [{ name: "kuke" }, { name: "default" }];
+// The agent templates of demo and other, and the login identity each uses.
+const templates = [{ harness: "demo", name: "default-agent-demo", realm: "default", exists: true }, { harness: "other", name: "default-agent-other", realm: "default", exists: true }];
+const templateLogin = (connector, state, extra = {}) => login(connector, `default-agent-${connector}`, state, { usedBy: [{ name: `default-agent-${connector}`, realm: "default" }], ...extra });
 const config = (name, annotations) => ({ metadata: { name, realm: "default", space: "default", stack: "default", ...(annotations ? { annotations } : {}) } });
 const cell = (name, { provenance, label, realm = "default" } = {}) => ({
   scope: [realm, "default", "default", name],
@@ -58,18 +61,28 @@ test("Initialize is done only with both system teams", () => {
   assert.equal(step(checklist({ teams: systemTeams }), stepInitialize).done, true);
 });
 
-test("Log in is done by a logged-in login identity or a stored token of a harness connector", () => {
-  const done = input => step(checklist({ connectors, ...input }), stepLogin).done;
-  assert.equal(done({ secrets: [], logins: [login("demo", "agent-demo", "empty")] }), false);
-  assert.equal(done({ secrets: [], logins: [login("demo", "agent-demo", "logged in")] }), true);
-  assert.equal(done({ secrets: [], logins: [login("other", "agent-other", "logged in")] }), true);
+test("Log in is done only when an agent template can use a confirmed login or token", () => {
+  const done = input => step(checklist({ connectors, templates, ...input }), stepLogin).done;
+  assert.equal(done({ secrets: [], logins: [templateLogin("demo", "empty")] }), false);
+  assert.equal(done({ secrets: [], logins: [templateLogin("demo", "logged in")] }), true);
+  assert.equal(done({ secrets: [], logins: [templateLogin("other", "logged in")] }), true);
+  // A login identity no template uses does not count (#1878).
+  assert.equal(done({ secrets: [], logins: [templateLogin("demo", "empty"), login("demo", "spare", "logged in")] }), false);
+  // A token counts only for a template that uses a token method, which has no login identity.
+  assert.equal(done({ secrets: [secret("demo-key", "demo")], logins: [templateLogin("demo", "empty")] }), false);
   assert.equal(done({ secrets: [secret("demo-key", "demo")], logins: [] }), true);
+  // Unknown is not logged in.
+  assert.equal(done({ secrets: [], logins: [templateLogin("demo", "unknown")] }), false);
+  // Without a template, or before the login identities load, nothing counts.
+  assert.equal(done({ templates: [], secrets: [secret("demo-key", "demo")], logins: [login("demo", "x", "logged in")] }), false);
+  assert.equal(done({ secrets: [secret("demo-key", "demo")], logins: undefined }), false);
   // A login or a token of a connector no harness uses does not count.
   assert.equal(done({ secrets: [secret("plain-token", "plain")], logins: [login("plain", "x", "logged in")] }), false);
   assert.deepEqual(harnessConnectors(connectors).map(item => item.name), ["demo", "other"]);
   assert.equal(harnessConnector(connectors, "other"), other);
   assert.equal(harnessConnector(connectors, ""), undefined);
   assert.equal(harnessLoggedIn(undefined, [], []), false);
+  assert.equal(templateReady(undefined, []), false);
 });
 
 test("git is done by an identity of the git connector or of a connector whose token serves git", () => {
@@ -103,7 +116,7 @@ test("the first agent is a cell of a Config copied from an agent template", () =
 });
 
 test("recommended and optional steps never keep the checklist open", () => {
-  const input = { teams: systemTeams, connectors, secrets: [], logins: [login("demo", "agent-demo", "logged in")], configs: [config("agent-1", { "kukeon.io/agent-template": "default-agent-demo" })], cells: [cell("a", { label: "agent-1" })] };
+  const input = { teams: systemTeams, connectors, templates, secrets: [], logins: [templateLogin("demo", "logged in")], configs: [config("agent-1", { "kukeon.io/agent-template": "default-agent-demo" })], cells: [cell("a", { label: "agent-1" })] };
   const items = checklist(input);
   assert.deepEqual(requiredOpen(items), []);
   assert.deepEqual(progress(items), { done: 3, total: 3 });
@@ -148,28 +161,28 @@ test("a Config's login identity is the one that names it", () => {
   assert.equal(configLogin(logins, demo, undefined), undefined);
   const templates = [{ harness: "demo", name: "default-agent-demo", realm: "default", exists: true }, { harness: "other", name: "default-agent-other", realm: "default", exists: false }];
   const pairs = templateLogins([demo, other, repo], logins, templates);
-  assert.deepEqual(pairs.map(pair => [pair.connector.name, pair.login?.volume.name, pair.login?.state]), [["demo", "default-agent-demo", "logged in"], ["other", undefined, undefined]]);
+  assert.deepEqual(pairs.map(pair => [pair.connector.name, pair.login?.volume.name, pair.login?.state, pair.template?.name]), [["demo", "default-agent-demo", "logged in", "default-agent-demo"], ["other", undefined, undefined, undefined]]);
   // Before Initialize there is no template, so no login to reach.
   assert.deepEqual(templateLogins([demo], [], []).map(pair => pair.login), [undefined]);
 });
 
 test("firstRun holds until Initialize and the harness login are done", () => {
-  const items = done => checklist({ teams: done.init ? systemTeams : [], connectors, secrets: [], logins: done.login ? [login("demo", "demo", "logged in")] : [] });
+  const items = done => checklist({ teams: done.init ? systemTeams : [], connectors, templates, secrets: [], logins: done.login ? [templateLogin("demo", "logged in")] : [] });
   assert.equal(firstRun(items({})), true);
   assert.equal(firstRun(items({ init: true })), true);
   assert.equal(firstRun(items({ login: true })), true);
   assert.equal(firstRun(items({ init: true, login: true })), false);
   // A token is a login too.
-  assert.equal(firstRun(checklist({ teams: systemTeams, connectors, secrets: [secret("demo-key", "demo")], logins: [] })), false);
+  assert.equal(firstRun(checklist({ teams: systemTeams, connectors, templates, secrets: [secret("demo-key", "demo")], logins: [] })), false);
   assert.equal(firstRun(undefined), true);
 });
 
 test("nextStep is the first open required or recommended step", () => {
   assert.equal(nextStep(checklist({ teams: [], connectors })), stepInitialize);
   assert.equal(nextStep(checklist({ teams: systemTeams, connectors, secrets: [], logins: [] })), stepLogin);
-  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, secrets: [], logins: [login("demo", "demo", "logged in")] })), stepGit);
+  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, templates, secrets: [], logins: [templateLogin("demo", "logged in")] })), stepGit);
   // The optional majordomo step is skipped: the agent step is next once git is set up.
-  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, secrets: [secret("repo-key", "repo")], logins: [login("demo", "demo", "logged in")] })), stepAgent);
+  assert.equal(nextStep(checklist({ teams: systemTeams, connectors, templates, secrets: [secret("repo-key", "repo")], logins: [templateLogin("demo", "logged in")] })), stepAgent);
   assert.equal(nextStep([]), "");
 });
 
@@ -192,11 +205,40 @@ test("loginOutcome reads the identity a login session left", () => {
   assert.deepEqual(loginOutcome(undefined, "demo", volume), { kind: "empty", message: "" });
 });
 
-test("harnessState tells each harness of the Log in step apart", () => {
-  assert.equal(harnessState(demo, [], [login("demo", "demo", "logged in")]), "logged-in");
-  assert.equal(harnessState(demo, [], [], { state: "logged in" }), "logged-in");
-  assert.equal(harnessState(demo, [secret("demo-key", "demo")], []), "token");
-  assert.equal(harnessState(other, [secret("demo-key", "demo")], [login("demo", "demo", "logged in")]), "none");
-  assert.equal(harnessState(demo, [], [login("demo", "demo", "empty")]), "none");
-  assert.equal(harnessState(undefined, [], []), "none");
+test("harnessState tells each harness of the Log in step apart by what its template uses", () => {
+  const template = templates[0];
+  assert.equal(harnessState(demo, [], { state: "logged in", exists: true }, template), "logged-in");
+  assert.equal(harnessState(demo, [], { state: "empty", exists: true }, template), "none");
+  assert.equal(harnessState(demo, [], { state: "unknown", exists: true }, template), "unknown");
+  assert.equal(harnessState(demo, [], { state: "", exists: false }, template), "none");
+  // A token counts for a template with no login identity: one that uses a token method.
+  assert.equal(harnessState(demo, [secret("demo-key", "demo")], undefined, template), "token");
+  assert.equal(harnessState(demo, [secret("demo-key", "demo")], { state: "empty", exists: true }, template), "none");
+  assert.equal(harnessState(demo, [secret("demo-key", "demo")], undefined, undefined), "none");
+  assert.equal(harnessState(other, [secret("demo-key", "demo")], undefined, templates[1]), "none");
+  assert.equal(harnessState(undefined, [], undefined, template), "none");
+});
+
+test("a host login is offered beside a separate login until the template uses one (#1878)", () => {
+  const found = { connector: "demo", harness: "demo", identity: "host-demo", found: true, path: "/home/me/.demo", login: "a demo login" };
+  const hostLogins = [found, { connector: "other", harness: "other", identity: "host-other", found: false, reason: "missing" }];
+  assert.equal(hostLoginFor(hostLogins, demo), found);
+  assert.equal(hostLoginFor(hostLogins, other), undefined);
+  assert.equal(hostLoginFor(undefined, demo), undefined);
+  const entry = (state, host = false) => ({ connector: demo, template: templates[0], login: { ...templateLogin("demo", state), ...(host ? { host: true, hostPath: found.path } : {}) } });
+  assert.equal(hostChoiceOffered(entry("empty"), hostLogins), true);
+  // Offered whatever the separate login holds: neither choice is made for the user.
+  assert.equal(hostChoiceOffered(entry("logged in"), hostLogins), true);
+  assert.equal(hostChoiceOffered(entry("logged in", true), hostLogins), false);
+  assert.equal(usesHostLogin(entry("logged in", true)), true);
+  assert.equal(hostChoiceOffered({ connector: other, template: templates[1] }, hostLogins), false);
+  assert.equal(hostChoiceOffered({ connector: demo, template: undefined }, hostLogins), false);
+});
+
+test("hostChoiceSummary words what a choice did to each team", () => {
+  const partly = hostChoiceSummary({ teams: [{ team: "default", config: "default-agent-demo", state: "changed" }, { team: "kuke", config: "kuke-majordomo-demo", state: "failed", detail: "apply failed" }], error: "host login choice not applied" });
+  assert.deepEqual(partly, { lines: ["default-agent-demo: changed", "kuke-majordomo-demo: not changed — apply failed"], failed: true, changed: true });
+  const again = hostChoiceSummary({ teams: [{ team: "default", config: "default-agent-demo", state: "unchanged" }, { team: "kuke", config: "kuke-majordomo-demo", state: "skipped", detail: "not stored" }] });
+  assert.deepEqual(again, { lines: ["default-agent-demo: already set", "kuke-majordomo-demo: skipped — not stored"], failed: false, changed: false });
+  assert.deepEqual(hostChoiceSummary(undefined), { lines: [], failed: false, changed: false });
 });

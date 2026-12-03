@@ -12,7 +12,7 @@ import type { FormConnector, Sources, TeamForm, TeamOutcome, TeamSummary, TeamVi
 import { harnessStates, loginLoggedIn, sharedLoginNote } from "./connectors.mjs";
 import type { Connector } from "./connectors.mjs";
 import {
-  applyDrafts, choiceOf, choiceOptions, defaultOf, defaultsBody, draftChanges, exceptionsOf, harnessConnectors, harnessSummary, inheritingTeams, ownLoginNames,
+  applyDrafts, choiceOf, choiceOptions, defaultOf, defaultsBody, draftChanges, exceptionsOf, harnessConnectors, harnessSummary, hostRefusalOf, inheritingTeams, ownLoginNames,
   pickInherit, pickMethod, roleRuns, roleTargets, sharedAfter, systemNotation, targetLabels, teamsAfter,
 } from "./assignments.mjs";
 import type { Draft, Drafts, Exception, Problem, RoleTarget, Target } from "./assignments.mjs";
@@ -102,7 +102,7 @@ function HowAssignmentsWork() {
 function TargetText({ target, labels }: { target: Target | undefined; labels: Map<string, string> }) {
   if (!target) return <span className="description">—</span>;
   if (target.kind === "token") return <span>{target.name}</span>;
-  return <span><code>{labels.get(target.id) ?? target.name}</code> {target.found ? <LoginStateBadge state={target.state} /> : <span className="badge">Not created yet</span>}</span>;
+  return <span><code>{labels.get(target.id) ?? target.name}</code> {target.found ? <LoginStateBadge state={target.state} identity={target} /> : <span className="badge">Not created yet</span>}</span>;
 }
 
 function LogIn({ connector, item, onStarted }: { connector: Connector; item: Problem | Target; onStarted: () => void }) {
@@ -112,16 +112,18 @@ function LogIn({ connector, item, onStarted }: { connector: Connector; item: Pro
 
 // ChoiceSelect is one choice of the Edit screen: the options of choiceOptions, grouped, and for a token
 // its harness state under Advanced.
-function ChoiceSelect({ label, connector, system, options, draft, onChange, disabled }: { label: string; connector: Connector; system: string; options: ReturnType<typeof choiceOptions>; draft: Draft; onChange: (draft: Draft) => void; disabled?: boolean }) {
+// refusal says why the host login identities listed disabled cannot be picked (#1878).
+function ChoiceSelect({ label, connector, system, options, draft, onChange, disabled, refusal = "" }: { label: string; connector: Connector; system: string; options: ReturnType<typeof choiceOptions>; draft: Draft; onChange: (draft: Draft) => void; disabled?: boolean; refusal?: string }) {
   const groups = [...new Set(options.map(item => item.group))];
   const state = draft.pick.startsWith(pickMethod) ? draft.choice?.state ?? "" : "";
   const pick = (value: string, harness = "") => onChange({ pick: value, choice: value === pickInherit ? undefined : choiceOf(value, connector, system, harness) });
   return <div className="assignment-choice-row">
     <select aria-label={label} value={draft.pick} disabled={disabled} onChange={event => pick(event.target.value)}>
-      {groups.map(group => group ? <optgroup key={group} label={group}>{options.filter(item => item.group === group).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</optgroup>
-        : options.filter(item => !item.group).map(item => <option key={item.value} value={item.value}>{item.label}</option>))}
+      {groups.map(group => group ? <optgroup key={group} label={group}>{options.filter(item => item.group === group).map(item => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>)}</optgroup>
+        : options.filter(item => !item.group).map(item => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>))}
       {!options.some(item => item.value === draft.pick) && <option value={draft.pick}>{draft.pick}</option>}
     </select>
+    {refusal && options.some(item => item.disabled) && <small className="description assignment-host-refusal">{refusal}</small>}
     {draft.pick.startsWith(pickMethod) && <details className="assignment-advanced"><summary>Advanced</summary>
       <label className="assignment-state">Harness state <select aria-label={`${label} harness state`} value={state} disabled={disabled} onChange={event => pick(draft.pick, event.target.value)}>
         {harnessStates.map(item => <option key={item} value={item === harnessStates[0] ? "" : item}>{item}</option>)}
@@ -315,7 +317,10 @@ function EditScreen({ connector, teams, defaults, logins, system, drafts, after,
         const draft = item.draft ?? { pick: item.pick, choice: item.choice };
         return <li key={item.key} aria-label={label}>
           <strong>{label}</strong>
-          <ChoiceSelect label={`${label} ${title(connector)}`} connector={connector} system={system} options={choiceOptions(logins, connector, system, { kind: item.kind, team: item.team, role: item.role, ownNames })} draft={draft} onChange={next => setRow(item.key, next)} disabled={!!pending} />
+          {(() => {
+            const refusal = hostRefusalOf(teams, item.team, item.role, connector);
+            return <ChoiceSelect label={`${label} ${title(connector)}`} connector={connector} system={system} options={choiceOptions(logins, connector, system, { kind: item.kind, team: item.team, role: item.role, ownNames, hostRefusal: refusal })} draft={draft} onChange={next => setRow(item.key, next)} disabled={!!pending} refusal={refusal} />;
+          })()}
           {item.draft && <span className="badge assignment-pending">{storedExceptions.some(stored => stored.key === item.key) ? "Changed" : "New"}</span>}
           <button type="button" className="subtle-button" aria-label={`Remove ${label}`} disabled={!!pending} onClick={() => setRow(item.key, storedExceptions.some(stored => stored.key === item.key) ? { pick: pickInherit, choice: undefined } : undefined)}>Remove</button>
         </li>;
@@ -346,7 +351,8 @@ function AddException({ connector, teams, logins, system, ownNames, taken, disab
   const teamView = teams.find(item => item.summary.name === team);
   const roles = (teamView?.view?.roles.items ?? []).filter(item => roleRuns(item, teamView?.view?.harnesses.items, connector)).map(item => item.name);
   const key = role ? `role:${team}/${role}` : `team:${team}`;
-  const options = team ? choiceOptions(logins, connector, system, { kind: role ? "role" : "team", team, role, ownNames }) : [];
+  const refusal = team ? hostRefusalOf(teams, team, role, connector) : "";
+  const options = team ? choiceOptions(logins, connector, system, { kind: role ? "role" : "team", team, role, ownNames, hostRefusal: refusal }) : [];
   const value = draft ?? (options[0] ? { pick: options[0].value, choice: choiceOf(options[0].value, connector, system) } : undefined);
   if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)}>Add exception</button>;
   return <fieldset className="assignment-add" aria-label="Add exception" disabled={disabled}>
@@ -359,7 +365,7 @@ function AddException({ connector, teams, logins, system, ownNames, taken, disab
       <option value="">All roles of the team</option>
       {roles.map(name => <option key={name} value={name}>{name}</option>)}
     </select></label>}
-    {team && value && <ChoiceSelect label="Exception identity" connector={connector} system={system} options={options} draft={value} onChange={setDraft} />}
+    {team && value && <ChoiceSelect label="Exception identity" connector={connector} system={system} options={options} draft={value} onChange={setDraft} refusal={refusal} />}
     {team && taken.has(key) && <p className="description">{rowLabel(key)} already has an exception: change it above.</p>}
     <div className="connector-actions">
       <button type="button" disabled={!team || !value || taken.has(key)} onClick={() => { onAdd(key, value!); setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Add</button>

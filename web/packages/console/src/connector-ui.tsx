@@ -7,9 +7,9 @@ import {
   allowedLevels, blockingConnectors, blocksCells, clearMaterial, connectorStatuses, connectorTitle, defaultTargets, emptyGitForm, emptyIdentityForm, fieldList, fieldPerson, fieldSecret,
   accountNote, fillAuthor, formatSecretReference, harnessEphemeral, identitiesFor, identityDefaults, identityErrors, identityFields, identityPayload, keepsLogin, linkedGitIdentity, loginBody, newIdentityRoute, loginIdentitiesFor, loginLoggedIn, loginStateText, loginTone, originLabel, refKey, refLabel, refScope, sameRef, scopeAt, scopeAtLevel, scopeChoices, scopeLevel, scopeLevels, scopeParts, scopeQuery,
   secretBasicAuth, secretOpaque, secretRef, secretSSHKey, secretTypeChoices, secretTypesOf, sessionScope, staleGitNotice, stateResolved, stateText, statusIdentity, storesNoValue, takesIdentity, targetScope, teamOf, tokenForGit, tokenGitErrors, tokenGitPayload,
-  joinPerson, responseWarnings, sharedLoginNote, splitPerson,
+  joinPerson, responseWarnings, sharedLoginNote, splitPerson, hostSupport, identityMode,
 } from "./connectors.mjs";
-import type { ConfigMetadata, Connector, ConnectorStatus, DefaultBox, FormField, Identity, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, TokenAccount, VolumeRef } from "./connectors.mjs";
+import type { ConfigMetadata, Connector, ConnectorStatus, DefaultBox, FormField, Identity, HostSupport, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, TokenAccount, VolumeRef } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
 import { navigate, routeHref } from "./router";
 import { recordLogin } from "./login-return";
@@ -84,9 +84,19 @@ function StateVolume({ status }: { status: ConnectorStatus }) {
   if (status.volumeRef) return <a className="resource-name" href={volumeLink(status.volumeRef)}><code>{status.volumeRef.name}</code></a>;
   return status.volume ? <code>{status.volume}</code> : <>of the harness</>;
 }
-// LoginStateBadge says whether a login identity holds a login.
-export function LoginStateBadge({ state }: { state: string | undefined }) {
-  return <span className={`state-badge tone-${loginTone(state)}`}><span className="state-dot" aria-hidden="true" />{loginStateText(state)}</span>;
+// LoginStateBadge says whether a login identity holds a login: Logged in, Empty, or Unknown when it
+// cannot be read (a host login folder another account owns), which is neither. With identity it also
+// says what the identity is: this host's login folder, or a standalone login kukeon keeps (#1878).
+export function LoginStateBadge({ state, identity }: { state: string | undefined; identity?: { host?: boolean; hostPath?: string } }) {
+  return <>
+    <span className={`state-badge tone-${loginTone(state)}`}><span className="state-dot" aria-hidden="true" />{loginStateText(state)}</span>
+    {identity && <> <IdentityModeBadge identity={identity} /></>}
+  </>;
+}
+// IdentityModeBadge labels a login identity host or standalone (#1878).
+export function IdentityModeBadge({ identity }: { identity: { host?: boolean; hostPath?: string } }) {
+  const mode = identityMode(identity);
+  return <span className={`badge identity-mode is-${mode}`} title={mode === "host" ? `This host's login folder${identity.hostPath ? ` ${identity.hostPath}` : ""}` : "A login kukeon keeps for kukeon's cells"}>{mode === "host" ? "Host" : "Standalone"}</span>;
 }
 // SecretStateBadge is the status of a Secret identity (identities.mjs secretStatus): Ready, with the
 // account its value was checked against, or Incomplete with the required fields it lacks.
@@ -182,7 +192,9 @@ export function LoginButton({ connector, title, volume, state, running = false, 
 // LoginIdentitySelect picks a login identity of one connector: the Volumes
 // tagged with it, plus the one already in use. The empty choice is the
 // caller's "use the Config's".
-export function LoginIdentitySelect({ label, identities, value, onChange, emptyLabel, extra = [], disabled = false, help }: {
+// Each option says whether it is a host or a standalone login (#1878). With host (the Config's
+// hostSupport), a host login identity the Config's role cannot use is listed disabled, with the reason.
+export function LoginIdentitySelect({ label, identities, value, onChange, emptyLabel, extra = [], disabled = false, help, host }: {
   label: string;
   identities: LoginIdentity[];
   value: Partial<SecretRef> | undefined;
@@ -191,17 +203,20 @@ export function LoginIdentitySelect({ label, identities, value, onChange, emptyL
   extra?: Array<SecretRef | undefined>;
   disabled?: boolean;
   help?: ReactNode;
+  host?: HostSupport;
 }) {
   const id = useId();
-  const options = identities.map(identity => ({ ref: identity.volume, text: `${refLabel(identity.volume)} — ${loginStateText(identity.state)}${identity.usedBy.length ? `, used by ${identity.usedBy[0].name}${identity.usedBy.length > 1 ? ` (+${identity.usedBy.length - 1})` : ""}` : ""}` }));
-  for (const ref of extra) if (ref && !options.some(option => sameRef(option.ref, ref))) options.push({ ref, text: refLabel(ref) });
+  const refused = (identity: LoginIdentity) => identity.host === true && !!host && !host.allowed;
+  const options = identities.map(identity => ({ ref: identity.volume, disabled: refused(identity), text: `${refLabel(identity.volume)} — ${identityMode(identity)}, ${loginStateText(identity.state)}${identity.usedBy.length ? `, used by ${identity.usedBy[0].name}${identity.usedBy.length > 1 ? ` (+${identity.usedBy.length - 1})` : ""}` : ""}${refused(identity) ? " (not for this role)" : ""}` }));
+  for (const ref of extra) if (ref && !options.some(option => sameRef(option.ref, ref))) options.push({ ref, disabled: false, text: refLabel(ref) });
   const current = refKey(value);
+  const hostRefused = identities.some(refused);
   return <div className="schema-field secret-picker"><label htmlFor={id}><span>{label}</span></label>
     <select id={id} value={options.some(option => refKey(option.ref) === current) ? current : ""} disabled={disabled} onChange={event => onChange(options.find(option => refKey(option.ref) === event.target.value)?.ref)}>
       <option value="">{emptyLabel}</option>
-      {options.map(option => <option key={refKey(option.ref)} value={refKey(option.ref)}>{option.text}</option>)}
+      {options.map(option => <option key={refKey(option.ref)} value={refKey(option.ref)} disabled={option.disabled}>{option.text}</option>)}
     </select>
-    {help && <small>{help}</small>}
+    {(help || hostRefused) && <small>{help}{help && hostRefused ? " " : ""}{hostRefused && host?.reason}</small>}
   </div>;
 }
 
@@ -616,7 +631,7 @@ function PickForConfig({ status, config, identities, logins = [], onChanged, onC
   return <div className="connector-fix" role="group" aria-label={`Pick ${title} identity for this Config`}>
     <p className="description">{login ? <>Saved in the Config as its state volume: every cell of this Config keeps its {title} login — and the rest of its harness state — there. {sharedLoginNote}</> : <>Saved in the Config itself: it wins over the Realm, Space and Stack defaults for this Config only.</>}</p>
     <div className="schema-fields">{login
-      ? <LoginIdentitySelect label={`${title} login identity for this Config`} identities={logins} value={choice} extra={[statusIdentity(status)]} emptyLabel="Select a login identity…" disabled={pending} onChange={setChoice} />
+      ? <LoginIdentitySelect label={`${title} login identity for this Config`} identities={logins} value={choice} extra={[statusIdentity(status)]} emptyLabel="Select a login identity…" disabled={pending} onChange={setChoice} host={hostSupport(config.labels)} />
       : <IdentitySelect label={`${title} identity for this Config`} identities={identities} value={choice} extra={[status.identity]} emptyLabel="Select an identity…" disabled={pending} realm={config.realm} onChange={setChoice} />}</div>
     <div className="connector-actions">
       <button type="button" disabled={!ref || pending || (login && sameRef(ref, statusIdentity(status)))} onClick={() => void save(ref ?? null)}>{pending ? "Saving…" : "Save for this Config"}</button>

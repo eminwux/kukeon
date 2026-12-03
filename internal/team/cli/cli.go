@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/eminwux/kukeon/internal/connector/hostlogin"
 	"github.com/eminwux/kukeon/internal/team/initialize"
 	"github.com/spf13/cobra"
 )
@@ -40,6 +41,9 @@ type Deps struct {
 	// Sources, when set, replaces fetching: each source name maps to its
 	// definition tree (tests).
 	Sources map[string]fs.FS
+	// HostEnv is the invoking user `kuke team init` looks for a host login
+	// in (issue #1878); the zero Env reads this process (tests inject one).
+	HostEnv hostlogin.Env
 }
 
 func defaultDeps() Deps {

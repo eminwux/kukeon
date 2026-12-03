@@ -79,6 +79,11 @@ type viewRole struct {
 	// Selected lists the selections.
 	AllTasks bool                `json:"allTasks"`
 	Selected []viewTaskSelection `json:"selected"`
+	// HostIdentity reports that the role declares spec.hostIdentity, read
+	// from its Configs' kukeon.io/host-identity label: only such a role can
+	// use a host login identity (issue #1878). False when no Config of the
+	// role is stored.
+	HostIdentity bool `json:"hostIdentity"`
 }
 
 type viewTaskSelection struct {
@@ -188,7 +193,7 @@ func teamViewOf(r *initialize.ResolvedTeam, catalog *connector.Catalog) teamDeta
 		item := viewRole{
 			Name: role.Name, Source: role.Source, Path: role.Path, Harness: role.Harness,
 			InitialPath: role.InitialPath, Image: []string{}, Secrets: []string{}, AllTasks: role.Tasks == nil,
-			Selected: []viewTaskSelection{},
+			Selected: []viewTaskSelection{}, HostIdentity: roleHostIdentity(r.Configs, stored.Metadata.Name, role.Name),
 		}
 		if role.Needs != nil {
 			item.Image = append(item.Image, role.Needs.Image...)
@@ -312,4 +317,21 @@ func orDefault(value string) string {
 		return config.DefaultRealm
 	}
 	return value
+}
+
+// labelTrue is the value of a boolean label such as kukeon.io/host-identity.
+const labelTrue = "true"
+
+// roleHostIdentity reports whether a Config of the team's role carries the
+// kukeon.io/host-identity label: the role declares spec.hostIdentity (issue
+// #1876).
+func roleHostIdentity(configs []v1beta1.CellConfigDoc, team, role string) bool {
+	for _, doc := range configs {
+		labels := doc.Metadata.Labels
+		if labels[v1beta1.LabelTeam] == team && labels[v1beta1.LabelRole] == role &&
+			labels[v1beta1.LabelHostIdentity] == labelTrue {
+			return true
+		}
+	}
+	return false
 }

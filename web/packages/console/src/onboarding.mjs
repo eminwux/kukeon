@@ -72,22 +72,37 @@ export function notSetUpText(connector) {
 }
 
 // harnessLoggedIn reports a harness connector a cell can authenticate with:
-// one of its login identities holds a login, or a token is stored for it.
+// one of its login identities holds a login, or a token is stored for it. It
+// says nothing of whether an agent template uses that credential; the Log in
+// step reads templateReady instead (#1878).
 export function harnessLoggedIn(connector, secrets, logins) {
   const name = text(connector?.name);
   if (!name) return false;
   return loginIdentitiesFor(logins, name).some(login => login.state === loginLoggedIn) || identitiesFor(secrets, name).length > 0;
 }
 
-// harnessState is what one harness is set up with, for its row of the Log in
-// step: "logged-in" when the login identity its agent template uses (login),
-// or another of its login identities, holds a login; "token" when a token is
-// stored for it; "none" otherwise.
-export function harnessState(connector, secrets, logins, login) {
+// harnessState is what the agent template of one harness can use, for its
+// row of the Log in step (#1878): "logged-in" when the login identity the
+// template uses (login) holds a login; "unknown" when that login cannot be
+// read, such as a host login folder another account owns; "token" when the
+// template uses a token method (it has no login identity) and a token is
+// stored; "none" otherwise. A login identity or a token no template uses does
+// not count, and unknown is never logged in nor empty.
+export function harnessState(connector, secrets, login, template) {
   const name = text(connector?.name);
   if (!name) return "none";
-  if (login?.state === loginLoggedIn || loginIdentitiesFor(logins, name).some(item => item.state === loginLoggedIn)) return "logged-in";
-  return identitiesFor(secrets, name).length > 0 ? "token" : "none";
+  if (login) return login.state === loginLoggedIn ? "logged-in" : login.state === loginEmpty || !login.exists ? "none" : "unknown";
+  return template?.exists === true && identitiesFor(secrets, name).length > 0 ? "token" : "none";
+}
+
+// templateReady reports an agent template that can start without another
+// login (#1878): it exists and uses a login identity that holds a login, or
+// it uses a token method and a token is stored. entry is one templateLogins
+// pair.
+export function templateReady(entry, secrets) {
+  if (entry?.template?.exists !== true) return false;
+  const state = harnessState(entry.connector, secrets, entry.login, entry.template);
+  return state === "logged-in" || state === "token";
 }
 
 // configLogin is the login identity a Config logs in through for a connector:
@@ -108,11 +123,43 @@ export function harnessConnector(connectors, harness) {
 // templateLogins pairs each harness connector with the login identity its
 // agent template logs in through (templates: GET /api/agents/templates), so
 // the checklist's Log in reaches the identity New agent uses.
+// A pair's template is undefined before Initialize, and while the login
+// identities are not loaded its login is undefined too.
 export function templateLogins(connectors, logins, templates) {
   return harnessConnectors(connectors).map(connector => {
     const template = list(templates).find(item => item?.harness === connector.harness && item.exists === true);
-    return { connector, login: template ? configLogin(logins, connector, template) : undefined };
+    return { connector, template, login: template ? configLogin(logins, connector, template) : undefined };
   });
+}
+
+// hostLoginFor is the usable login detection found on this host for a
+// connector (GET /api/connectors/host-logins, #1878), or undefined.
+export function hostLoginFor(hostLogins, connector) {
+  const name = text(connector?.name);
+  return name ? list(hostLogins).find(item => item?.connector === name && item.found === true && text(item.path)) : undefined;
+}
+
+// usesHostLogin reports an agent template that logs in through a host login
+// identity (#1877).
+export function usesHostLogin(entry) { return entry?.login?.host === true; }
+
+// hostChoiceOffered reports a harness row that offers "Use this host's
+// login" and "Log in separately" (#1878): a login was found on this host and
+// the template does not use a host login identity yet.
+export function hostChoiceOffered(entry, hostLogins) {
+  return entry?.template?.exists === true && !usesHostLogin(entry) && !!hostLoginFor(hostLogins, entry.connector);
+}
+
+// hostChoiceSummary words what a host login choice did to each team
+// (POST /api/teams/host-login): one line per team, and whether any failed.
+export function hostChoiceSummary(result) {
+  const teams = list(result?.teams);
+  const what = state => state === "changed" ? "changed" : state === "unchanged" ? "already set" : state === "skipped" ? "skipped" : "not changed";
+  return {
+    lines: teams.map(team => `${text(team?.config) || text(team?.team)}: ${what(team?.state)}${text(team?.detail) ? ` — ${text(team.detail)}` : ""}`),
+    failed: teams.some(team => team?.state === "failed") || !!text(result?.error),
+    changed: teams.some(team => team?.state === "changed"),
+  };
 }
 
 // hasAgentCell reports a cell of an agent: a Config copied from an agent
@@ -134,14 +181,17 @@ const joined = (titles, word) => titles.length > 1 ? `${titles.slice(0, -1).join
 
 // checklist builds the Get started items from what the page read. An input
 // that is not loaded yet reads as not done.
-export function checklist({ teams, connectors, secrets, logins, cells, configs, majordomoCells = 0 } = {}) {
+export function checklist({ teams, connectors, secrets, logins, templates, cells, configs, majordomoCells = 0 } = {}) {
   const harnesses = harnessConnectors(connectors);
+  // Log in is done when an agent template can use a confirmed login or token
+  // (#1878); until the login identities load, a template's login is not known.
+  const loginDone = Array.isArray(logins) && templateLogins(connectors, logins, templates).some(entry => templateReady(entry, secrets));
   const git = gitConnectors(connectors);
   return [
     { id: stepInitialize, kind: kindRequired, title: "Initialize", done: teamsInitialized(teams),
       description: "Store the kuke team (majordomo) and the default team (the agent templates)." },
-    { id: stepLogin, kind: kindRequired, title: harnesses.length ? `Log in to ${joined(harnesses.map(titleOf), "or")}` : "Log in to a harness", done: harnesses.some(connector => harnessLoggedIn(connector, secrets, logins)),
-      description: "An agent needs a login, or a token, for its harness." },
+    { id: stepLogin, kind: kindRequired, title: harnesses.length ? `Log in to ${joined(harnesses.map(titleOf), "or")}` : "Log in to a harness", done: loginDone,
+      description: "An agent needs a login, or a token, its agent template uses." },
     { id: stepGit, kind: kindRecommended, title: git.length ? `Set up ${joined(git.map(titleOf), "and")}` : "Set up git", done: git.some(connector => identitiesFor(secrets, connector.name).length > 0),
       description: "Give cells an identity to clone, push and sign with." },
     { id: stepMajordomo, kind: kindOptional, title: "Enable majordomo", done: majordomoCells > 0,

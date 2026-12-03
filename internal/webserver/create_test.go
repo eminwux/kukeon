@@ -504,3 +504,37 @@ func TestConfigCreationTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigCreationCleanSkills is CLEAN_SKILLS for one cell from the web UI
+// (issue #1878): true or false reaches kukeond as the cell's parameter; empty
+// sends none, and any other value is refused before the render.
+func TestConfigCreationCleanSkills(t *testing.T) {
+	c := &creationClient{materializeCreated: true}
+	handler := testCreateHandler(t, c)
+	config := v1beta1.CellConfigMetadata{Name: "cfg", Realm: "r"}
+	for _, value := range []string{"true", "false"} {
+		w := postCreate(
+			t,
+			handler,
+			"/api/cells/from-config/preview",
+			createConfigRequest{Config: config, CleanSkills: value},
+		)
+		if w.Code != http.StatusOK || c.lastRequest.Params["CLEAN_SKILLS"] != value || len(c.lastRequest.Params) != 1 {
+			t.Fatalf("cleanSkills %s: %d %s, params %v", value, w.Code, w.Body.String(), c.lastRequest.Params)
+		}
+	}
+	if w := postCreate(t, handler, "/api/cells/from-config/preview", createConfigRequest{Config: config}); w.Code != http.StatusOK ||
+		c.lastRequest.Params != nil {
+		t.Fatalf("no cleanSkills: %d, params %v", w.Code, c.lastRequest.Params)
+	}
+	previews := c.previewCalls
+	w := postCreate(
+		t,
+		handler,
+		"/api/cells/from-config/preview",
+		createConfigRequest{Config: config, CleanSkills: "yes"},
+	)
+	if w.Code != http.StatusBadRequest || c.previewCalls != previews {
+		t.Fatalf("cleanSkills yes: %d %s", w.Code, w.Body.String())
+	}
+}
