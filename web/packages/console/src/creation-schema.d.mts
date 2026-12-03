@@ -13,3 +13,4 @@ export type Field = {
 };
 export const containerFields: Field[];
 export const cellAdvanced: Field[];
+export function setSummary(fields: Field[], value: Record<string, unknown> | undefined): string;

@@ -200,9 +200,13 @@ button:disabled { cursor: default; opacity: .4; }
 /* Disclosure panels (#1568): the heading row is the summary and carries a one-line digest of the content. */
 .disclosure > details > summary { gap: 10px; cursor: pointer; list-style: none; }
 .disclosure > details > summary::-webkit-details-marker { display: none; }
-.disclosure > details > summary::before { content: "▸"; flex: 0 0 auto; width: 1em; color: var(--muted); }
-.disclosure > details[open] > summary::before { content: "▾"; }
-.disclosure > details:not([open]) > summary { border-bottom-color: transparent; }
+/* One disclosure look (#1900): a full-contrast chevron that rotates when open, and the row keeps its border
+   while closed, so a collapsed panel reads as something to open rather than a heading. */
+.disclosure > details > summary::before { content: "▸"; flex: 0 0 auto; width: 1em; color: var(--text); text-align: center; transition: transform .15s; }
+.disclosure > details[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .disclosure > details > summary::before { transition: none; } }
+/* The Manual New Cell form's advanced fields (#1900) sit in a disclosure inside the form panel. */
+.advanced-disclosure { margin-top: 14px; }
 .disclosure > details > summary:hover { background: var(--hover); }
 .disclosure > details > summary:focus-visible { outline-offset: -2px; }
 .disclosure > details > summary > h2, .disclosure > details > summary > h3 { flex: 0 0 auto; }
