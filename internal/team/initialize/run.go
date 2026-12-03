@@ -16,7 +16,9 @@
 
 // Package initialize composes kuke teams and applies them to kukeond (issue
 // #1618): kukeond stores the Team and TeamDefaults documents, this package
-// fetches sources, composes and applies, without managing cells. The CLI
+// fetches sources, composes and applies. The only cells it touches are the
+// ones a team's roles declare that do not exist yet, which it creates after
+// the apply (issue #1888); it never stops, restarts or deletes one. The CLI
 // (internal/team/cli), `kuke apply` and the web server all call it, with a
 // client they own.
 package initialize

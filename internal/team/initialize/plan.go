@@ -104,6 +104,9 @@ type Plan struct {
 	// declared source.
 	CreateSecrets []string `json:"createSecrets"`
 	Notes         []string `json:"notes"`
+	// Cells are the cells the team's roles declare and what the
+	// application would do with each (issue #1888).
+	Cells []DeclaredCell `json:"cells"`
 
 	// Status is recorded beside the Team: the commit of every source read,
 	// and whether the team uses the repository's kuketeam.yaml (#1849).
@@ -149,6 +152,9 @@ type Result struct {
 	// Warnings are the risks kukeond reported for resources it still applied,
 	// such as a login identity another role's Config uses (issue #1789).
 	Warnings []string
+	// Cells are the cells the team's roles declare and what the
+	// application did with each (issue #1888).
+	Cells []DeclaredCell
 	// Plan is the plan that was committed.
 	Plan *Plan
 }
@@ -324,6 +330,9 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 	}
 	describePairs(out)
 	if err = diffConfigs(ctx, client, out); err != nil {
+		return nil, err
+	}
+	if err = planCells(ctx, client, out); err != nil {
 		return nil, err
 	}
 	return out, nil

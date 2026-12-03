@@ -36,11 +36,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Client deliberately has no cell lifecycle methods. A team command can only
-// read scope, the stored teams and defaults, apply documents (blueprints,
-// configs, the Team itself, the team realm's secret defaults and the
-// TeamDefaults) with explicitly sourced secrets, and stage the git identity
-// a source fetch on the host uses (#1643).
+// Client is what a team command uses: it reads scope, the stored teams and
+// defaults, applies documents (blueprints, configs, the Team itself, the team
+// realm's secret defaults and the TeamDefaults) with explicitly sourced
+// secrets, and stages the git identity a source fetch on the host uses
+// (#1643). Its only cell lifecycle methods create and start the cells a
+// team's roles declare that do not exist yet (issue #1888); a team command
+// never stops, restarts, recreates or deletes a cell.
 type Client interface {
 	Close() error
 	Ping(context.Context) error
@@ -48,6 +50,8 @@ type Client interface {
 	ListSpaces(context.Context, string) ([]api.SpaceDoc, error)
 	ListStacks(context.Context, string, string) ([]api.StackDoc, error)
 	ListCells(context.Context, string, string, string) ([]api.CellDoc, error)
+	CreateCellFromConfig(context.Context, kukeonv1.CellFromConfigRequest) (kukeonv1.CreateCellFromConfigResult, error)
+	StartCell(context.Context, api.CellDoc) (kukeonv1.StartCellResult, error)
 	GetSecret(context.Context, api.SecretDoc) (kukeonv1.GetSecretResult, error)
 	GetBlueprint(context.Context, api.CellBlueprintDoc) (kukeonv1.GetBlueprintResult, error)
 	ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error)
@@ -216,6 +220,9 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 		}
 		result.Warnings = append(result.Warnings, r.Warnings...)
 	}
+	// The declared cells are created only now that the team's Configs and
+	// the Team are stored (issue #1888).
+	result.Cells = applyCells(ctx, client, plan.Cells)
 	return result, nil
 }
 

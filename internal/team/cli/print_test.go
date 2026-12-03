@@ -118,3 +118,64 @@ func TestPrintOutcomeNotesOnly(t *testing.T) {
 		t.Fatalf("output = %q, want %q", got, want)
 	}
 }
+
+// TestPrintOutcomeDeclaredCells: the result names the declared cells it
+// created, the ones that exist, a name another Config's cell holds and a
+// failure (issue #1888); the plan names the cells to create.
+func TestPrintOutcomeDeclaredCells(t *testing.T) {
+	var out bytes.Buffer
+	err := cli.PrintOutcome(&out, initialize.Outcome{Result: &initialize.Result{
+		Team: "web", Resources: 9, Cells: []initialize.DeclaredCell{
+			{Name: "web-dev-0", Config: "web-dev-claude", Action: initialize.DeclaredExists},
+			{Name: "web-dev-1", Config: "web-dev-claude", Action: initialize.DeclaredCreated},
+			{
+				Name:    "web-dev-2",
+				Config:  "web-dev-codex",
+				Action:  initialize.DeclaredCreated,
+				Start:   true,
+				Started: true,
+			},
+			{
+				Name: "web-rev-1", Config: "web-rev-claude", Action: initialize.DeclaredTaken,
+				Detail: "created from Config other-rev-claude",
+			},
+			{Name: "web-rev-2", Config: "web-rev-claude", Action: initialize.DeclaredFailed, Detail: "create: boom"},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Applied 9 resources; stored team web.\n" +
+		"Cells created: web-dev-1 (config web-dev-claude), web-dev-2 (config web-dev-codex, started)\n" +
+		"Declared cells that exist (left as they are): web-dev-0\n" +
+		"Warning: cell web-rev-1 is not created from config web-rev-claude: a cell of that name exists, " +
+		"created from Config other-rev-claude; it is left as it is\n" +
+		"Cell web-rev-2 (config web-rev-claude) failed: create: boom\n"
+	if out.String() != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	out.Reset()
+	err = cli.PrintOutcome(&out, initialize.Outcome{Plan: &initialize.Plan{
+		Team: &config.Team{
+			APIVersion: config.APIVersion,
+			Kind:       config.KindTeam,
+			Metadata:   config.Metadata{Name: "web"},
+		},
+		Cells: []initialize.DeclaredCell{
+			{Name: "web-dev-0", Config: "web-dev-claude", Action: initialize.DeclaredExists},
+			{Name: "web-dev-2", Config: "web-dev-codex", Action: initialize.DeclaredCreate, Start: true},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"Cells to create: web-dev-2 (config web-dev-codex, start)\n",
+		"Declared cells that exist (left as they are): web-dev-0\n",
+	} {
+		if !strings.Contains(out.String(), line) {
+			t.Fatalf("plan lacks %q:\n%s", line, out.String())
+		}
+	}
+}

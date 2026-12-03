@@ -196,10 +196,16 @@ func runApplyFile(cmd *cobra.Command, client kukeonv1.Client, flags applyFlags) 
 			cmd.Printf("%s %q: failed\n", v1beta1.KindTeam, name)
 			continue
 		}
+		// A declared cell that failed leaves the Team applied (issue #1888):
+		// it is reported, and fails the command, with the rest.
+		cellsErr := out.CellsErr()
+		if cellsErr != nil {
+			teamErrs = append(teamErrs, fmt.Errorf("%s %q: %w", v1beta1.KindTeam, out.Result.Team, cellsErr))
+		}
 		if structured {
 			result.Resources = append(result.Resources, kukeonv1.ApplyResourceResult{
 				Kind: string(v1beta1.KindTeam), Name: out.Result.Team, Action: "applied",
-				Warnings: out.Result.Warnings,
+				Warnings: append(out.Result.Warnings, cellWarnings(out.Result.Cells)...),
 			})
 			continue
 		}
@@ -227,6 +233,23 @@ func failedResults(result kukeonv1.ApplyDocumentsResult) bool {
 		}
 	}
 	return false
+}
+
+// cellWarnings are the structured output's lines for the declared cells a
+// Team apply did not create (issue #1888): a name another Config's cell
+// holds, and a cell that failed.
+func cellWarnings(cells []initialize.DeclaredCell) []string {
+	var out []string
+	for _, cell := range cells {
+		switch cell.Action {
+		case initialize.DeclaredTaken:
+			out = append(out, fmt.Sprintf("cell %s is not created from config %s: a cell of that name exists, %s",
+				cell.Name, cell.Config, cell.Detail))
+		case initialize.DeclaredFailed:
+			out = append(out, fmt.Sprintf("cell %s (config %s) failed: %s", cell.Name, cell.Config, cell.Detail))
+		}
+	}
+	return out
 }
 
 // teamName reads a Team document's metadata.name for a message.

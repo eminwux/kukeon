@@ -139,10 +139,13 @@ type UpdatePreview struct {
 	CommitsChanged bool `json:"commitsChanged"`
 	// UpToDate reports that there is nothing to apply: no document, version
 	// or newly made file choice.
-	UpToDate       bool     `json:"upToDate"`
-	MissingSecrets []string `json:"missingSecrets"`
-	CreateSecrets  []string `json:"createSecrets"`
-	Notes          []string `json:"notes"`
+	UpToDate bool `json:"upToDate"`
+	// Cells are the cells the team's roles declare and what the update
+	// would do with each: create the missing ones (issue #1888).
+	Cells          []DeclaredCell `json:"cells"`
+	MissingSecrets []string       `json:"missingSecrets"`
+	CreateSecrets  []string       `json:"createSecrets"`
+	Notes          []string       `json:"notes"`
 }
 
 // UpdateOutcome is an applied update.
@@ -480,6 +483,7 @@ func (u *update) preview() (*UpdatePreview, error) {
 		MissingSecrets: append([]string{}, u.plan.MissingSecrets...),
 		CreateSecrets:  append([]string{}, u.plan.CreateSecrets...),
 		Notes:          append(append([]string{}, u.notes...), u.plan.Notes...),
+		Cells:          append([]DeclaredCell{}, u.plan.Cells...),
 	}
 	for _, source := range after {
 		out.Token.Sources = append(out.Token.Sources, kukeonv1.TeamSourceVersion(source))
@@ -495,7 +499,10 @@ func (u *update) preview() (*UpdatePreview, error) {
 		out.SharedBlueprint = append(out.SharedBlueprint, blueprintUses(use)...)
 	}
 	choosing := u.choice != nil && !u.file.Recorded
-	out.UpToDate = len(out.Documents) == 0 && !out.CommitsChanged && !choosing
+	// A declared cell that is missing — one an earlier apply could not
+	// create — is something to apply too.
+	creating := slices.ContainsFunc(out.Cells, func(c DeclaredCell) bool { return c.Action == DeclaredCreate })
+	out.UpToDate = len(out.Documents) == 0 && !out.CommitsChanged && !choosing && !creating
 	return out, nil
 }
 

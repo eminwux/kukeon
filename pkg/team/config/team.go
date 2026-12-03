@@ -245,7 +245,54 @@ func validateTeamBody(team *Team) error {
 	if err := validateTaskOverrides(team.Spec.Roles); err != nil {
 		return err
 	}
+	if err := validateRoleCells(team); err != nil {
+		return err
+	}
 	return ValidateSecrets("spec.secrets", team.Spec.Secrets)
+}
+
+// validateRoleCells checks the cells a team's role entries declare (issue
+// #1888) as the document is decoded: a valid cell name, unique within the
+// team, and a valid harness name when one is given. A template team declares
+// none: its Configs are agent templates, not cells to run. Whether a role
+// renders the named harness — or exactly one Config, when none is named — is
+// checked when the team composes.
+func validateRoleCells(team *Team) error {
+	names := map[string]string{}
+	for i, role := range team.Spec.Roles {
+		for j, cell := range role.Cells {
+			field := fmt.Sprintf("spec.roles[%d].cells[%d]", i, j)
+			if team.Spec.Configs == ConfigsTemplate {
+				return fmt.Errorf("%s: a template team (spec.configs: %s) declares no cells", field, ConfigsTemplate)
+			}
+			if !ValidScopeName(cell.Name) {
+				return fmt.Errorf("%s.name: invalid cell name %q "+
+					"(lowercase letters, digits and hyphens, starting and ending with a letter or digit)",
+					field, cell.Name)
+			}
+			if other, taken := names[cell.Name]; taken {
+				return fmt.Errorf("%s.name: duplicate cell name %q (also %s)", field, cell.Name, other)
+			}
+			names[cell.Name] = field
+			if cell.Harness != "" && !ValidName(cell.Harness) {
+				return fmt.Errorf("%s.harness: invalid harness name %q", field, cell.Harness)
+			}
+		}
+	}
+	return nil
+}
+
+// noDefaultCells rejects cells on a TeamDefaults role (issue #1888): every
+// team that inherits the role would claim the same cell names.
+func noDefaultCells(d *Defaults) error {
+	for i, role := range d.Roles {
+		if len(role.Cells) > 0 {
+			return fmt.Errorf("spec.defaults.roles[%d].cells: a TeamDefaults role declares no cells, "+
+				"as every team that inherits it would claim the same names; declare them in the team's spec.roles",
+				i)
+		}
+	}
+	return nil
 }
 
 // validateTaskOverrides checks the shape of every task entry's per-harness
@@ -329,6 +376,7 @@ func cloneSelections(d Defaults) Defaults {
 	d.Roles = slices.Clone(d.Roles)
 	for i := range d.Roles {
 		d.Roles[i].Connectors = maps.Clone(d.Roles[i].Connectors)
+		d.Roles[i].Cells = slices.Clone(d.Roles[i].Cells)
 		if d.Roles[i].Needs != nil {
 			needs := *d.Roles[i].Needs
 			needs.Image = slices.Clone(needs.Image)

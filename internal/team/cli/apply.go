@@ -40,7 +40,9 @@ func newApplyCommand(deps Deps) *cobra.Command {
 			"new. FILE is what kuke get team NAME -o yaml prints and what a repository's kuketeam.yaml is; when it " +
 			"has no spec.projectSource, the stored one is kept. A status in FILE is ignored, and only sources that " +
 			"are new or whose repository or ref changed move from their recorded commits.\n" +
-			"--dry-run prints what would be applied and writes nothing. No cells are created or started.",
+			"--dry-run prints what would be applied and writes nothing. The only cells created are the ones the " +
+			"team's roles declare (spec.roles[].cells) that do not exist yet, started only with start: true; a " +
+			"declared cell that exists is left as it is.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if (len(args) == 1) == (file != "") {
@@ -68,7 +70,10 @@ func newApplyCommand(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return PrintOutcome(cmd.OutOrStdout(), out)
+			if err = PrintOutcome(cmd.OutOrStdout(), out); err != nil {
+				return err
+			}
+			return out.CellsErr()
 		},
 	}
 	conn.register(cmd)

@@ -52,7 +52,9 @@ func NewCreateTeamCommandWith(deps Deps) *cobra.Command {
 			"the whole declaration and --no-repo-file ignores the repository's file.\n" +
 			"create fails when the team is stored; use kuke team apply NAME to recompose it " +
 			"or --force to replace its declaration (the recorded secret bindings are kept).\n" +
-			"--dry-run prints what would be applied and writes nothing. No cells are created or started.",
+			"--dry-run prints what would be applied and writes nothing. The only cells created are the ones the " +
+			"team's roles declare (spec.roles[].cells) that do not exist yet, started only with start: true; a " +
+			"declared cell that exists is left as it is.",
 		SilenceUsage: true,
 		Args:         cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -112,7 +114,10 @@ func NewCreateTeamCommandWith(deps Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return PrintOutcome(cmd.OutOrStdout(), out)
+			if err = PrintOutcome(cmd.OutOrStdout(), out); err != nil {
+				return err
+			}
+			return out.CellsErr()
 		},
 	}
 	conn.register(cmd)

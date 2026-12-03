@@ -84,7 +84,10 @@ func newConnectorSetCommand(deps Deps, enable bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printConnectorChange(cmd.OutOrStdout(), change, out)
+			if err = printConnectorChange(cmd.OutOrStdout(), change, out); err != nil {
+				return err
+			}
+			return out.CellsErr()
 		},
 	}
 	conn.register(cmd)
