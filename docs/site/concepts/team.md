@@ -987,15 +987,14 @@ spec:
   attachable session.
 
 kukeon's own `kuketeam.yaml` runs the agents repository's `pipeline` role this
-way: pinned to `script`, with `tasks: [{ name: tick, suspend: true }]`, so the
-five-minute tick stays off, as the role ships it. To start the reactor, set
-`suspend: false` on that entry in the stored team and run
-`kuke team apply -f kukeon.yaml`, starting from
-`kuke get team kukeon -o yaml > kukeon.yaml`. To stop it again:
+way: pinned to `script`, with `tasks: [{ name: tick, suspend: false }]`
+switching on the five-minute tick the role ships suspended. To stop the
+reactor:
 
 - **Durably:** set `tasks: [{ name: tick, suspend: true }]` on the role entry
   in the stored team (or remove the role entry) and run
-  `kuke team apply -f kukeon.yaml` the same way.
+  `kuke team apply -f kukeon.yaml`, starting from
+  `kuke get team kukeon -o yaml > kukeon.yaml`.
 - **Immediately:** `kuke delete config kukeon-pipeline-script-tick`. No new
   tick fires, and worker cells that are already running are left alone. The
   next apply of the team renders the config again.

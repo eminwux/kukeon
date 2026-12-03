@@ -485,8 +485,7 @@ func configNames(result *compose.Result) []string {
 
 // TestKukeonTeamRunsThePipeline composes this repository's own kuketeam.yaml
 // (issue #1542): the agent roles pair with claude and codex only, and the
-// pipeline role, pinned to script, renders its tick switched off by default:
-// the team file keeps it suspended until an operator turns it on.
+// pipeline role, pinned to script, renders its tick switched on.
 func TestKukeonTeamRunsThePipeline(t *testing.T) {
 	result := composeKukeonTeam(t)
 	want := []string{
@@ -523,8 +522,8 @@ func TestKukeonTeamRunsThePipeline(t *testing.T) {
 	if got, want := tick.Metadata.Name, "kukeon-pipeline-script-tick"; got != want {
 		t.Fatalf("tick config = %q, want %q", got, want)
 	}
-	if tick.Spec.Schedule == nil || tick.Spec.Schedule.Cron != "*/5 * * * *" || !tick.Spec.Schedule.Suspend {
-		t.Fatalf("tick schedule = %+v, want the role's cadence, suspended", tick.Spec.Schedule)
+	if tick.Spec.Schedule == nil || tick.Spec.Schedule.Cron != "*/5 * * * *" || tick.Spec.Schedule.Suspend {
+		t.Fatalf("tick schedule = %+v, want the role's cadence, unsuspended", tick.Spec.Schedule)
 	}
 }
 
