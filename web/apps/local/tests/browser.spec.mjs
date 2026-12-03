@@ -7633,7 +7633,7 @@ test("Update reviews every change in a panel on the team page and writes only on
   await apply.focus();
   await page.keyboard.press("Enter");
   const applied = page.getByRole("status", { name: "Update applied" });
-  await expect(applied).toContainText("Team web updated: 5 resources; pruned web-old-claude. No cells were changed.");
+  await expect(applied).toContainText("Team web updated: 5 resources; pruned web-old-claude. No running cell was changed.");
   await expect(applied).toContainText("default/web/default/web-dev-claude-1: recreate");
   await expect(applied).toContainText("default/web/default/api-1: restart");
   await expect(panel).toHaveCount(0);
@@ -7707,6 +7707,35 @@ test("Update asks whether a team with nothing recorded uses kuketeam.yaml, off b
   await panel.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("status", { name: "Update applied" })).toBeVisible();
   expect(lastPost(world, "/api/teams/web/update").token).toMatchObject({ result: "with-file", repositoryFile: true });
+});
+
+test("Update lists the declared cells, and says which ones the apply could not create (#1897)", async ({ page }) => {
+  const world = await mockTeams(page);
+  const declared = action => [
+    { name: "web-dev-0", role: "dev", harness: "claude", config: "web-dev-claude", action: "exists" },
+    { name: "web-dev-1", role: "dev", harness: "claude", config: "web-dev-claude", start: true, action },
+  ];
+  world.updatePreview = () => ({ json: teamUpdate({ documents: [], commitsChanged: false, notes: [], cells: declared("create") }) });
+  world.updateApply = () => ({ json: {
+    result: {
+      team: "web", resources: 5, pruned: [], missingSecrets: [], notes: [],
+      cells: [...declared("failed").slice(0, 1), { ...declared("failed")[1], detail: "connector github: secret gh-token does not exist" }],
+      cellsError: "team cells failed: web-dev-1; the team is applied, and rerunning kuke team update creates the cells that are still missing",
+    },
+    cells: [],
+  } });
+  await openUpdate(page);
+  const panel = updatePanel(page);
+  await expect(panel.getByRole("status")).toContainText("Apply creates the declared cells that are missing.");
+  const planned = panel.getByRole("table", { name: "Declared cells" });
+  await expect(planned.locator("tbody tr")).toHaveText([/web-dev-0\s*web-dev-claude\s*exists \(left as it is\)/, /web-dev-1\s*web-dev-claude\s*create, start/]);
+
+  await panel.getByRole("button", { name: "Apply" }).click();
+  const failure = page.getByRole("alert").filter({ hasText: "Some declared cells were not created" });
+  await expect(failure).toContainText("rerunning kuke team update creates the cells that are still missing");
+  await expect(failure).toContainText("web-dev-1 (Config web-dev-claude): connector github: secret gh-token does not exist");
+  const applied = page.getByRole("status", { name: "Update applied" });
+  await expect(applied.getByRole("table", { name: "Declared cells" }).locator("tbody tr")).toHaveText([/web-dev-0.*exists/, /web-dev-1.*failed/]);
 });
 
 test("Update shows a failed fetch, and an out-of-date preview is never applied or replaced on its own", async ({ page }) => {

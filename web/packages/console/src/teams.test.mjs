@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  blueprintUseLabel, cellUpdateLabel, documentLabel, projectRefChanged, updateHeadings, updateState,
+  blueprintUseLabel, cellUpdateLabel, declaredCellLabel, declaredCellsFailed, documentLabel, projectRefChanged, updateHeadings, updateState,
   configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
   newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults,
   repositoryFromSource, sourceErrors, sourceItems, sourcePayload, sourceTeams, sourcesAPI, sourcesRoute, taskLabel, teamConfigs, teamsAPI, teamsRoute, toggledDefaults, usesLabel, validName,
@@ -188,6 +188,9 @@ test("an update preview asks to apply only when there is something to record", (
   assert.equal(updateState(updatePreview({ upToDate: true })), "up-to-date");
   assert.equal(updateState(updatePreview({ commitsChanged: true })), "commits");
   assert.equal(updateState(updatePreview()), "choice");
+  // Missing declared cells are something to apply (#1888, #1897).
+  assert.equal(updateState(updatePreview({ cells: [{ name: "web-dev-1", action: "create" }] })), "cells");
+  assert.equal(updateState(updatePreview({ cells: [{ name: "web-dev-0", action: "exists" }] })), "choice");
   // The same commits with an edited team still show the differences.
   assert.equal(updateState(updatePreview({ documents: [{ kind: "Team" }] })), "changes");
 });
@@ -225,4 +228,16 @@ test("only an edit that moves a project team's ref offers an update", () => {
   assert.equal(projectRefChanged({ ...team, summary: { system: true } }, outcome("branch release")), false);
   assert.equal(projectRefChanged({ summary: {} }, outcome("branch release")), false);
   assert.equal(projectRefChanged(team, { plan: { sources: null } }), false);
+});
+
+test("declared cells read as the CLI prints them, and the failed ones are picked out (#1897)", () => {
+  assert.equal(declaredCellLabel({ action: "create", start: true }), "create, start");
+  assert.equal(declaredCellLabel({ action: "create" }), "create");
+  assert.equal(declaredCellLabel({ action: "created", started: true }), "created, started");
+  assert.equal(declaredCellLabel({ action: "exists" }), "exists (left as it is)");
+  assert.equal(declaredCellLabel({ action: "taken" }), "taken by another cell (left as it is)");
+  assert.equal(declaredCellLabel({ action: "failed" }), "failed");
+  const cells = [{ name: "a", action: "created" }, { name: "b", action: "failed", detail: "connector github" }];
+  assert.deepEqual(declaredCellsFailed(cells).map(cell => cell.name), ["b"]);
+  assert.deepEqual(declaredCellsFailed(undefined), []);
 });

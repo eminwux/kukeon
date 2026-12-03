@@ -156,7 +156,13 @@ func (s *KukeonV1Service) CreateCellFromConfig(
 	reply.Result = result
 	reply.Err = kukeonv1.ToAPIError(err)
 	if err != nil {
-		s.logger.DebugContext(s.ctx, "CreateCellFromConfig returned error", "error", err)
+		// A refused create is logged at warn with the cell and the Config, so
+		// a team apply whose declared cells all fail leaves a trace in the
+		// daemon log (issue #1897).
+		cfg := args.Request.Config
+		s.logger.WarnContext(s.ctx, "CreateCellFromConfig refused",
+			"cell", args.Request.Name, "config", cfg.Name, "realm", cfg.Realm, "space", cfg.Space,
+			"stack", cfg.Stack, "error", err)
 	}
 	return nil
 }

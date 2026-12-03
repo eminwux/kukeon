@@ -68,11 +68,7 @@ func (a *teamAPI) applyUpdate(ctx context.Context, client kukeonv1.Client, r *ht
 		return nil, err
 	}
 	return updateResultView{
-		Result: teamResultView{
-			Team: out.Result.Team, Resources: out.Result.Resources, Pruned: nonNil(out.Result.Pruned),
-			MissingSecrets: nonNil(out.Result.MissingSecrets), Notes: nonNil(out.Result.Notes),
-			Warnings: out.Result.Warnings,
-		},
-		Cells: append([]initialize.CellUpdate{}, out.Cells...),
+		Result: newTeamResultView(out.Outcome),
+		Cells:  append([]initialize.CellUpdate{}, out.Cells...),
 	}, nil
 }

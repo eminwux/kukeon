@@ -291,12 +291,14 @@ export function repositoryFromSource(source) {
 
 // Update (#1849).
 
-// updateState is what a preview asks of the user: "up-to-date" (nothing to apply), "commits" or "choice" (no
-// document changes, but the new commits or the kuketeam.yaml choice can be recorded), or "changes".
+// updateState is what a preview asks of the user: "up-to-date" (nothing to apply), "commits", "cells" or
+// "choice" (no document changes, but the new commits can be recorded, declared cells that are missing can be
+// created, or the kuketeam.yaml choice can be recorded), or "changes".
 export function updateState(preview) {
   if (!preview || preview.upToDate) return "up-to-date";
   if (list(preview.documents).length) return "changes";
-  return preview.commitsChanged ? "commits" : "choice";
+  if (preview.commitsChanged) return "commits";
+  return list(preview.cells).some(cell => cell?.action === "create") ? "cells" : "choice";
 }
 
 // updateHeadings are the two column headings of a preview's diffs: each with the commit of every source the
@@ -328,6 +330,25 @@ export function documentLabel(doc) {
 export function blueprintUseLabel(use) {
   const owner = trimmed(use?.team) ? `team ${use.team}` : "no team";
   return `${text(use?.blueprint)}: ${list(use?.configs).join(", ")} (${owner})`;
+}
+
+// declaredCellLabel says what an apply would do, or did, with a cell a team's role declares (#1888, #1897),
+// in the words the CLI prints.
+export function declaredCellLabel(cell) {
+  const started = cell?.start ? ", start" : "";
+  switch (cell?.action) {
+    case "create": return `create${started}`;
+    case "created": return cell?.started ? "created, started" : "created";
+    case "exists": return "exists (left as it is)";
+    case "taken": return "taken by another cell (left as it is)";
+    case "failed": return "failed";
+    default: return text(cell?.action);
+  }
+}
+
+// declaredCellsFailed lists the declared cells an apply could not create or start.
+export function declaredCellsFailed(cells) {
+  return list(cells).filter(cell => cell?.action === "failed");
 }
 
 // cellUpdateLabel says what a running cell needs to get the update.

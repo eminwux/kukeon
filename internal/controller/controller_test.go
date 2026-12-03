@@ -341,11 +341,18 @@ func (f *fakeRunner) GetSecret(secret intmodel.Secret) (intmodel.Secret, error) 
 	return intmodel.Secret{}, errors.New("unexpected call to GetSecret")
 }
 
+// ReadSecret falls back to GetSecretFn, as the real runner reads a secret
+// GetSecret found, and then to a readable opaque secret: the preview of a
+// stored Config reads every secret its cell references (issue #1897), and a
+// test that does not stub secrets renders cells whose secrets all exist.
 func (f *fakeRunner) ReadSecret(secret intmodel.Secret) (intmodel.Secret, error) {
 	if f.ReadSecretFn != nil {
 		return f.ReadSecretFn(secret)
 	}
-	return intmodel.Secret{}, errors.New("unexpected call to ReadSecret")
+	if f.GetSecretFn != nil {
+		return f.GetSecretFn(secret)
+	}
+	return intmodel.Secret{Metadata: secret.Metadata, Spec: intmodel.SecretSpec{Type: intmodel.SecretTypeOpaque}}, nil
 }
 
 func (f *fakeRunner) ListSecrets(realmName, spaceName, stackName, cellName string) ([]intmodel.Secret, error) {

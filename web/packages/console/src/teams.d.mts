@@ -60,8 +60,13 @@ export type Plan = {
   sources: PlannedSource[] | null; pairs: PlannedPair[] | null;
   create: string[] | null; rerender: string[] | null; prune: string[] | null;
   missingSecrets: string[] | null; createSecrets: string[] | null; notes: string[] | null;
+  cells?: DeclaredCell[] | null;
 };
-export type TeamResult = { team: string; resources: number; pruned: string[]; missingSecrets: string[]; notes: string[]; warnings?: string[] };
+// A cell a team's role declares, and what the apply would do (create, exists, taken) or did (created, exists,
+// taken, failed) with it (#1888). detail says why for a taken name or a failure.
+export type DeclaredCell = { name: string; role: string; harness: string; config: string; start?: boolean; action: string; started?: boolean; detail?: string };
+// cellsError is the failure the CLI reports for declared cells the apply could not create or start (#1897).
+export type TeamResult = { team: string; resources: number; pruned: string[]; missingSecrets: string[]; notes: string[]; warnings?: string[]; cells?: DeclaredCell[]; cellsError?: string };
 // connectors, on a preview, is what each composed Config would resolve (#1745); connectorNotes names the ones
 // that did not render.
 export type TeamOutcome = { plan: Plan; result?: TeamResult; connectors?: RoleConnectorView[]; connectorNotes?: string[] };
@@ -75,6 +80,7 @@ export type UpdatePreview = {
   file: { recorded: boolean; used: boolean; found: boolean; edited?: "yes" | "no" | "unknown" };
   documents: UpdateDocument[]; sharedBlueprints: UpdateBlueprintUse[];
   commitsChanged: boolean; upToDate: boolean; missingSecrets: string[]; createSecrets: string[]; notes: string[];
+  cells?: DeclaredCell[] | null;
 };
 export type CellUpdate = { cell: string; config: string; action: string };
 export type UpdateResult = { result: TeamResult; cells: CellUpdate[] };
@@ -134,9 +140,11 @@ export function teamConfigs(configs: unknown, team: string): { name: string; sco
 export function listOrigin(list: { inherited?: boolean } | undefined): string;
 export function configRoute(scope: string[], name: string): string;
 export function repositoryFromSource(source: unknown): { name: string; url: string; branch: string; ref: string };
-export function updateState(preview: UpdatePreview | undefined): "up-to-date" | "commits" | "choice" | "changes";
+export function updateState(preview: UpdatePreview | undefined): "up-to-date" | "commits" | "cells" | "choice" | "changes";
 export function updateHeadings(preview: UpdatePreview | undefined): { left: UpdateHeading; right: UpdateHeading };
 export function documentLabel(doc: UpdateDocument): string;
 export function blueprintUseLabel(use: UpdateBlueprintUse): string;
 export function cellUpdateLabel(cell: CellUpdate): string;
+export function declaredCellLabel(cell: DeclaredCell): string;
+export function declaredCellsFailed(cells: DeclaredCell[] | null | undefined): DeclaredCell[];
 export function projectRefChanged(team: TeamView | undefined, outcome: TeamOutcome | undefined): boolean;

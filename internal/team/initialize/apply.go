@@ -849,7 +849,9 @@ func checkResults(result kukeonv1.ApplyDocumentsResult, expected int, command st
 // inherited maps the slots a scope default set before this application
 // already fills to the identity it names. When that is another Secret than the
 // one this team would generate — the operator pointed the default elsewhere —
-// the generated one is neither created nor reported missing. When it is the
+// the generated one is neither created nor reported missing; the Secret the
+// default names is reported missing when it does not exist, since the cells
+// that use it cannot be created (issue #1897). When it is the
 // same — the default an earlier run of this team wrote — the Secret is still
 // the team's, so it is created from its source or reported missing as on the
 // first run.
@@ -863,10 +865,16 @@ func prepareSecrets(
 	// Deduplicate by complete runtime identity, not role/harness identifier.
 	requirements := map[config.SecretRef]*config.SecretSource{}
 	var order []config.SecretRef
+	defaults := map[config.SecretRef]bool{}
+	var defaultOrder []config.SecretRef
 	for _, pair := range result.Pairs {
 		for _, required := range pair.Secrets {
 			if ref, filled := inherited[required.Destination.Name]; required.Default && filled &&
 				ref != required.Reference {
+				if !defaults[ref] {
+					defaults[ref] = true
+					defaultOrder = append(defaultOrder, ref)
+				}
 				continue
 			}
 			previous, exists := requirements[required.Reference]
@@ -919,6 +927,23 @@ func prepareSecrets(
 			)
 		}
 		pending = append(pending, pendingSecret{doc: doc, source: source})
+	}
+	for _, ref := range defaultOrder {
+		if _, required := requirements[ref]; required {
+			continue // a runtime secret of the team, checked above
+		}
+		got, err := client.GetSecret(ctx, api.SecretDoc{
+			APIVersion: api.APIVersionV1Beta1, Kind: api.KindSecret,
+			Metadata: api.SecretMetadata{
+				Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
+			},
+		})
+		if err != nil {
+			return nil, nil, requestError("lookup", "secret "+ref.Name, err)
+		}
+		if !got.MetadataExists {
+			missing = append(missing, missingSecret(ref))
+		}
 	}
 	return pending, missing, nil
 }

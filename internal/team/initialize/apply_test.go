@@ -1059,11 +1059,14 @@ func TestDefaultIdentityIsWrittenOnce(t *testing.T) {
 		t.Fatalf("second run: missing = %q, want the team's own default Secret reported", missing)
 	}
 
-	// The operator points the default at another identity. Re-running keeps
-	// it, and no longer asks for the Secret the first default named.
+	// The operator points the default at another, stored identity.
+	// Re-running keeps it, and no longer asks for the Secret the first
+	// default named. (A default naming no stored Secret is reported missing:
+	// TestInheritedDefaultThatDoesNotExistIsMissing.)
 	f.realmDefaults.Secrets[slot] = api.CellConfigSecretFill{
 		SecretRef: &api.ContainerSecretRef{Name: "work-account", Realm: "default"},
 	}
+	f.secrets[api.SecretMetadata{Name: "work-account", Realm: "default"}] = "token"
 	if missing, err = applyMissing(t.Context(), f, result); err != nil {
 		t.Fatal(err)
 	}
@@ -1084,6 +1087,7 @@ func TestDefaultIdentityIsWrittenOnce(t *testing.T) {
 	g.stackDefaults = &api.ScopeDefaults{Secrets: map[string]api.CellConfigSecretFill{
 		slot: {SecretRef: &api.ContainerSecretRef{Name: "stack-account", Realm: "default"}},
 	}}
+	g.secrets[api.SecretMetadata{Name: "stack-account", Realm: "default"}] = "token"
 	if missing, err = applyMissing(t.Context(), g, result); err != nil {
 		t.Fatal(err)
 	}
@@ -1237,5 +1241,39 @@ func TestDefaultIdentityPrefersAStoredSecret(t *testing.T) {
 				t.Fatalf("inherited = %+v", inherited)
 			}
 		})
+	}
+}
+
+// TestInheritedDefaultThatDoesNotExistIsMissing is issue #1897: a slot a
+// scope default already fills with another Secret than the team's runtime one
+// is not created, but when the Secret the default names does not exist the
+// apply reports it missing, since the cells that use it cannot be created. A
+// default naming a stored identity reports nothing.
+func TestInheritedDefaultThatDoesNotExistIsMissing(t *testing.T) {
+	const slot = "github-token"
+	runtime := config.SecretRef{Name: "gh-token", Realm: "default"}
+	dangling := config.SecretRef{Name: "old-github", Realm: "default"}
+	required := compose.SecretRequirement{
+		Destination: api.BlueprintSecretSlot{Name: slot}, Reference: runtime, Default: true,
+	}
+	result := &compose.Result{Pairs: []compose.Pair{
+		{Role: "dev", Secrets: []compose.SecretRequirement{required}},
+		{Role: "pm", Secrets: []compose.SecretRequirement{required}},
+	}}
+	inherited := map[string]config.SecretRef{slot: dangling}
+
+	f := newFake()
+	_, missing, err := prepareSecrets(t.Context(), f, result, "kuke team update web", inherited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(missing) != 1 || !strings.HasPrefix(missing[0], "old-github") {
+		t.Fatalf("missing = %v, want the dangling default once", missing)
+	}
+
+	f.secrets[api.SecretMetadata{Name: dangling.Name, Realm: "default"}] = "token"
+	if _, missing, err = prepareSecrets(t.Context(), f, result, "kuke team update web", inherited); err != nil ||
+		len(missing) != 0 {
+		t.Fatalf("stored default: missing = %v, err = %v; want none", missing, err)
 	}
 }

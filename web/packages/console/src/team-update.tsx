@@ -4,6 +4,7 @@ import { sendJSON, toFailure } from "./connector-ui";
 import { ManifestDiffGrid, ManifestDiffToolbar, useManifestDiff } from "./manifest-diff-view";
 import { useNotify } from "./notifications";
 import { ErrorNotice, type Failure } from "./request";
+import { CellsFailure, DeclaredCells } from "./team-plan";
 import { blueprintUseLabel, cellUpdateLabel, codeOutOfDate, documentLabel, teamsAPI, updateHeadings, updateState } from "./teams.mjs";
 import type { UpdateDocument, UpdateHeading, UpdatePreview, UpdateResult } from "./teams.mjs";
 
@@ -57,6 +58,7 @@ function Preview({ preview }: { preview: UpdatePreview }) {
   return <>
     {state === "up-to-date" && <p role="status"><strong>Up to date</strong></p>}
     {state === "commits" && <p role="status">No document changes. Apply records the new commits.</p>}
+    {state === "cells" && <p role="status">No document changes. Apply creates the declared cells that are missing.</p>}
     {state === "choice" && <p role="status">No document changes. Apply records whether the team uses <code>kuketeam.yaml</code>.</p>}
     {preview.documents.length
       ? preview.documents.map(doc => <DocumentDiff key={`${doc.kind}/${doc.scope}/${doc.name}`} doc={doc} headings={headings} />)
@@ -64,6 +66,7 @@ function Preview({ preview }: { preview: UpdatePreview }) {
     <Items title="Other Configs that use a changed blueprint" items={preview.sharedBlueprints.map(blueprintUseLabel)} />
     <Items title="Secrets to create" items={preview.createSecrets} />
     <Items title="Missing secrets" items={preview.missingSecrets} />
+    <DeclaredCells cells={preview.cells} title="Declared cells" />
     <Items title="Notes" items={preview.notes} />
   </>;
 }
@@ -124,7 +127,7 @@ export function TeamUpdatePanel({ name, onClose, onApplied }: { name: string; on
   return <section className="panel team-update" aria-label="Update" aria-busy={!!pending} ref={panel} tabIndex={-1}>
     <div className="panel-heading"><h2>Update</h2></div>
     <div className="panel-body team-update-body">
-      <p className="description">Compares the stored team with what its source refs point to now, and with its repository's <code>kuketeam.yaml</code> when the team uses it. Apply replaces the stored team, including the edits shown as removed. It changes no cells. Sensitive values are masked.</p>
+      <p className="description">Compares the stored team with what its source refs point to now, and with its repository's <code>kuketeam.yaml</code> when the team uses it. Apply replaces the stored team, including the edits shown as removed, and creates the declared cells that are missing. It changes no running cell. Sensitive values are masked.</p>
       {pending === "preview" && <p role="status">Reading the team's sources…</p>}
       {preview && <FileChoice preview={preview} choosing={choosing} disabled={applying || outOfDate} onChoose={use => { setChoosing(use); void load(use, true); }} />}
       {preview && <Preview preview={preview} />}
@@ -142,13 +145,17 @@ export function TeamUpdatePanel({ name, onClose, onApplied }: { name: string; on
 // UpdatedNotice is an applied update: what was stored, and the running cells that do not have it yet.
 export function UpdatedNotice({ updated }: { updated: UpdateResult }) {
   const { result, cells } = updated;
-  return <div className="health-sweep-started" role="status" aria-label="Update applied">
-    <p>Team <code>{result.team}</code> updated: {result.resources} resources{result.pruned.length ? `; pruned ${result.pruned.join(", ")}` : ""}. No cells were changed.</p>
+  return <>
+  <CellsFailure result={result} />
+  <div className="health-sweep-started" role="status" aria-label="Update applied">
+    <p>Team <code>{result.team}</code> updated: {result.resources} resources{result.pruned.length ? `; pruned ${result.pruned.join(", ")}` : ""}. No running cell was changed.</p>
     {cells.length
       ? <><p>Running cells that do not have the update yet:</p><ul className="state-list">{cells.map(cell => <li key={cell.cell}><code>{cell.cell}</code>: {cellUpdateLabel(cell)}</li>)}</ul></>
       : <p>No running cell needs a restart.</p>}
     {!!result.missingSecrets.length && <p>Missing secrets: {result.missingSecrets.join(", ")}.</p>}
     {!!result.notes.length && <ul className="description">{result.notes.map(note => <li key={note}>{note}</li>)}</ul>}
     {!!result.warnings?.length && <ul className="description" aria-label="Warnings">{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
-  </div>;
+    <DeclaredCells cells={result.cells} title="Declared cells" />
+  </div>
+  </>;
 }
