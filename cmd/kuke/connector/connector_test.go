@@ -54,7 +54,11 @@ type fakeDaemon struct {
 	createCellErr error
 	// listSecretsErr fails every ListSecrets.
 	listSecretsErr error
+	// notSameHost makes SameHost report another host (issue #1877).
+	notSameHost bool
 }
+
+func (d *fakeDaemon) SameHost(context.Context) (bool, error) { return !d.notSameHost, nil }
 
 func volumeKey(md v1beta1.VolumeMetadata) string {
 	return md.Realm + "/" + md.Space + "/" + md.Stack + "/" + md.Name

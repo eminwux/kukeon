@@ -269,3 +269,59 @@ func TestMethodLookup(t *testing.T) {
 		t.Fatal("a nil catalog is not empty")
 	}
 }
+
+// TestHostLoginBlock pins the host block of a login method (issue #1877): the
+// shipped connectors declare one, and a malformed one is refused at load.
+func TestHostLoginBlock(t *testing.T) {
+	catalog, err := connector.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts := 0
+	for i := range catalog.Connectors {
+		method, ok := catalog.Connectors[i].LoginMethod("")
+		if ok && method.Host != nil {
+			hosts++
+			if method.Login == nil || method.Login.Marker == "" || method.Host.Dir == "" || method.Host.Title == "" {
+				t.Errorf("connector %s: host block %+v", catalog.Connectors[i].Metadata.Name, method.Host)
+			}
+		}
+	}
+	if hosts == 0 {
+		t.Fatal("no shipped connector allows a host login folder")
+	}
+
+	login := func(host string) fstest.MapFS {
+		return fstest.MapFS{"a/connector.yaml": document("a", "  title: A\n  identity: {secretTypes: [opaque]}\n"+
+			"  methods:\n    - name: manual\n      default: true\n      delivery: stateVolume\n"+
+			"      login: {marker: auth.json, command: [a, login]}\n"+host)}
+	}
+	if _, err = connector.Load(login("      host: {dir: .a, title: an A login, requires: [tokens.refresh],\n" +
+		"        unless: [mode=apikey], keyring: {file: config.toml, key: store, values: [keyring]}}\n")); err != nil {
+		t.Fatalf("a valid host block was refused: %v", err)
+	}
+	for name, host := range map[string]string{
+		"dir outside the home": "      host: {dir: ../etc}\n",
+		"absolute dir":         "      host: {dir: /etc}\n",
+		"no dir":               "      host: {title: x}\n",
+		"requires not a path":  "      host: {dir: .a, requires: [\"a b\"]}\n",
+		"unless without value": "      host: {dir: .a, unless: [mode]}\n",
+		"keyring outside":      "      host: {dir: .a, keyring: {file: ../x, key: k, values: [v]}}\n",
+		"keyring no values":    "      host: {dir: .a, keyring: {file: c.toml, key: k}}\n",
+	} {
+		if _, loadErr := connector.Load(login(host)); loadErr == nil || !strings.Contains(loadErr.Error(), "host") {
+			t.Errorf("%s: err = %v, want a host refusal", name, loadErr)
+		}
+	}
+	noMarker := fstest.MapFS{"a/connector.yaml": document("a", "  title: A\n  identity: {secretTypes: [opaque]}\n"+
+		"  methods:\n    - name: manual\n      default: true\n      delivery: stateVolume\n"+
+		"      login: {command: [a, login]}\n      host: {dir: .a}\n")}
+	if _, err = connector.Load(noMarker); err == nil || !strings.Contains(err.Error(), "host") {
+		t.Errorf("host block without a login marker: err = %v", err)
+	}
+	onToken := fstest.MapFS{"a/connector.yaml": document("a", strings.Replace(
+		strings.Replace(envMethod, "%s", "a-token", 1), "delivery: env", "delivery: env\n      host: {dir: .a}", 1))}
+	if _, err = connector.Load(onToken); err == nil || !strings.Contains(err.Error(), "host") {
+		t.Errorf("host block on an env method: err = %v", err)
+	}
+}

@@ -94,6 +94,9 @@ func runLogin(cmd *cobra.Command, catalog *connector.Catalog, req loginidentity.
 	}
 	where := ref.Name + "@" + loginidentity.ScopePath(ref)
 	errOut := cmd.ErrOrStderr()
+	if warning := loginidentity.HostLoginWarning(session.Volume); warning != "" {
+		fmt.Fprintf(errOut, "Warning: %s.\n", warning)
+	}
 	switch {
 	case session.VolumeCreated:
 		fmt.Fprintf(errOut, "Created login identity %s (connector %s).\n", where, req.Connector)
@@ -123,8 +126,15 @@ func runLogin(cmd *cobra.Command, catalog *connector.Catalog, req loginidentity.
 	if err != nil {
 		return err
 	}
+	login := got.Volume.Status.Login
+	if got.Volume.Spec.IsHost() {
+		// kukeond does not see a host folder: read it here, or report
+		// `unknown`, which is not a failed login (#1877).
+		same, sameErr := client.SameHost(cmd.Context())
+		login = loginidentity.HostLoginStatus(catalog, got.Volume, sameErr == nil && same)
+	}
 	status := "-"
-	if login := got.Volume.Status.Login; login != nil {
+	if login != nil {
 		status = login.State
 	}
 	cmd.Printf("Login identity %s: %s\n", where, status)

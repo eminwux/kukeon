@@ -515,6 +515,36 @@ sudo kuke run -c team-pm-claude --state ephemeral
 - `kuke get configs -o wide` shows, per harness connector, the identity and the state: `claude=manual [<volume>, logged in]`, `claude=<secret> (realm) [state <volume>]`, `[state ephemeral]`.
 - Team state volume names (`<team>-<role>-<harness>-state`) do not change, and a declaration that sets neither `identity` (for a login) nor `state` renders the same Config values as before.
 
+### Host login identities (`kuke connector link`)
+
+**Intent.** Use the login a harness already keeps on the daemon's host (`~/.claude`, `~/.codex`) as a login identity, without copying it, for the roles that declare they can share it. Concept: [`docs/site/concepts/connectors.md`](site/concepts/connectors.md#host-login-identities).
+
+```bash
+# 1. link the invoking user's ~/.claude (under sudo: the sudo user's), after the access warning
+sudo kuke connector link claude
+
+# 2. a non-default folder, non-interactively
+sudo kuke connector link codex codex-work --path /home/me/.codex-work --yes
+
+# 3. see it: TYPE host-login, its folder, and its login read from the folder
+kuke connector list
+
+# 4. start one cell of a role that declares spec.hostIdentity on it
+sudo kuke run -c kuke-majordomo-claude --connector claude=host-claude
+```
+
+**Invariants.**
+
+- `kuke connector link` refuses, and creates nothing, when the folder holds no login of the connector's kind (an empty folder, an invalid file, a Codex API-key login, a login kept in the system keyring), when a root-owned folder is named, when kuke does not run on the daemon's host, when the connector's definition has no `host:` block, and when kuke runs as root outside sudo, or under a sudo whose `SUDO_USER` and `SUDO_UID` disagree, without `--path`.
+- Without a terminal it exits non-zero unless `--yes` is given; at a prompt anything but `yes`/`y` creates nothing. No output or error carries a credential.
+- The Volume it creates carries `spec.hostPath`, `spec.hostUID` (the folder's owner), `reclaimPolicy: Retain`, `spec.connector` and `spec.method: manual`, and kukeon keeps no directory of its own for it. Linking the same folder under the same name again changes nothing.
+- kukeon never creates, chmods, chowns or deletes the folder: on link, on cell create and start, and on `kuke delete volume`, every purge level, `kuke daemon reset --purge-system` and `kuke uninstall`.
+- `spec.hostPath` and `spec.hostUID` are immutable through `kuke apply`, `kuke create volume` and the web UI; turning a standalone Volume into a host one, or back, exits non-zero.
+- A host login identity is used only by a Config whose role declares `spec.hostIdentity` (`kukeon.io/host-identity: "true"`), however it is selected: a team or role choice (refused at composition), a Config's `STATE_VOLUME*` (refused on `kuke apply`), `--connector` on a cell and a hand-written mount (refused before the cell is created). A Config without a role is refused. The identity cell of `kuke connector login` may mount it.
+- A cell mounting it that runs as root or as another user than `spec.hostUID` is refused at container create, read-only mounts included, and its container is removed.
+- `CLEAN_SKILLS` derives `false` on a host login identity; an explicit `true` is kept with a warning. A cell moved to one by `--connector` takes only its own `--param CLEAN_SKILLS`.
+- `kuke connector list` and the web UI report its login `logged in` / `empty` when they run on the daemon's host and `unknown` otherwise; `unknown` never blocks a cell. `kuke connector login` on it warns that the host's login changes.
+
 ### Importing a git identity (`kuke connector`)
 
 **Intent.** Store the operator's own SSH key and gitconfig author as one git identity, and make it the default every team cell uses. Reference: [`docs/site/cli/kuke-connector.md`](site/cli/kuke-connector.md).

@@ -28,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/gitcred"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/volumemeta"
 )
 
 // volumesDirMode is the mode of the per-scope volumes/ container directory.
@@ -89,9 +90,20 @@ func volumeDirInitialPerms(kukeonGroupGID int) (os.FileMode, int) {
 // directory and is the supported pattern when distinct uids each need exclusive
 // owner-write. Step 4 follow-up (#1291).
 func (r *Exec) WriteVolume(volume intmodel.Volume) (bool, error) {
+	if volume.Spec.IsHost() {
+		return r.writeHostVolume(volume)
+	}
 	md := volume.Metadata
 	dir := fs.VolumesDir(r.opts.RunPath, md.Realm, md.Space, md.Stack)
 	path := fs.VolumePath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
+	if hostManifest, isHost, hostErr := r.readHostManifest(md); hostErr != nil {
+		return false, fmt.Errorf("%w: %w", errdefs.ErrWriteVolume, hostErr)
+	} else if isHost {
+		// A stored host Volume never becomes a standalone one: that would
+		// create a directory under the run path in place of the host's.
+		return false, fmt.Errorf("%w: volume %q points at %q", errdefs.ErrVolumeHostImmutable,
+			md.Name, hostManifest.HostPath)
+	}
 
 	if err := os.MkdirAll(dir, volumesDirMode); err != nil {
 		return false, fmt.Errorf("%w: create volumes dir: %w", errdefs.ErrWriteVolume, err)
@@ -150,6 +162,69 @@ func (r *Exec) WriteVolume(volume intmodel.Volume) (bool, error) {
 	return created, nil
 }
 
+// writeHostVolume stores a host Volume (issue #1877): its manifest and
+// nothing else. kukeon never creates, chmods or chowns the host directory,
+// and a host Volume has no directory under the run path. A volume of the same
+// name that already has a directory there is a standalone Volume, which never
+// turns into a host one.
+func (r *Exec) writeHostVolume(volume intmodel.Volume) (bool, error) {
+	md := volume.Metadata
+	if err := r.checkHostPathOutsideRunPath(volume.Spec.HostPath); err != nil {
+		return false, err
+	}
+	path := fs.VolumePath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
+	if _, statErr := os.Lstat(path); statErr == nil {
+		return false, fmt.Errorf("%w: volume %q is a standalone volume", errdefs.ErrVolumeHostImmutable, md.Name)
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return false, fmt.Errorf("%w: stat volume: %w", errdefs.ErrWriteVolume, statErr)
+	}
+	_, existed, err := r.readHostManifest(md)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errdefs.ErrWriteVolume, err)
+	}
+	if err = r.persistVolumeReclaimPolicy(volume); err != nil {
+		return false, err
+	}
+	created := !existed
+	r.logger.InfoContext(r.ctx, "host volume "+writeAction(created),
+		"name", md.Name,
+		"realm", md.Realm,
+		"space", md.Space,
+		"stack", md.Stack,
+		"connector", volume.Spec.Connector,
+		"hostPath", volume.Spec.HostPath,
+	)
+	return created, nil
+}
+
+// checkHostPathOutsideRunPath refuses a host Volume whose directory is kukeon's
+// run path, inside it or above it: purges and uninstall remove the run path,
+// so a host directory there would be deleted with it.
+func (r *Exec) checkHostPathOutsideRunPath(hostPath string) error {
+	runPath := filepath.Clean(r.opts.RunPath)
+	hostPath = filepath.Clean(hostPath)
+	if hostPath == runPath || isWithin(runPath, hostPath) || isWithin(hostPath, runPath) {
+		return fmt.Errorf("%w: spec.hostPath %q overlaps kukeon's run path %q",
+			errdefs.ErrVolumeHostInvalid, hostPath, runPath)
+	}
+	return nil
+}
+
+// isWithin reports whether path is strictly inside dir.
+func isWithin(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
+// readHostManifest returns the manifest of a host Volume, or found=false when
+// the volume is not one.
+func (r *Exec) readHostManifest(md intmodel.VolumeMetadata) (volumemeta.Manifest, bool, error) {
+	if !volumeCoordsSafe(md) {
+		return volumemeta.Manifest{}, false, nil
+	}
+	return volumemeta.ReadHost(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
+}
+
 // volumePostCreateChown grants the mounting container's resolved process uid
 // owner write on every writable kind: volume directory the container mounts,
 // mirroring attachablePostCreateChown's two-phase shape: containerd resolves
@@ -180,9 +255,10 @@ func (r *Exec) volumePostCreateChown(namespace string, spec intmodel.ContainerSp
 		Stack: spec.StackName,
 	}
 	var targets []string
+	var hostMounts []ctr.ResolvedVolume
 	for i := range spec.Volumes {
 		m := spec.Volumes[i]
-		if m.Kind != intmodel.VolumeKindVolume || m.ReadOnly {
+		if m.Kind != intmodel.VolumeKindVolume {
 			continue
 		}
 		resolved, err := ctr.ResolveVolumeMount(r.opts.RunPath, scope, m)
@@ -192,9 +268,19 @@ func (r *Exec) volumePostCreateChown(namespace string, spec intmodel.ContainerSp
 			// a directory the workload expects to be writable owned by root.
 			return fmt.Errorf("resolve volume mount for target %q: %w", m.Target, err)
 		}
+		if resolved.Host {
+			// kukeon never chowns a host Volume's directory (issue #1877).
+			// The cell's user ID is checked against its owner instead, for
+			// read-only mounts too.
+			hostMounts = append(hostMounts, resolved)
+			continue
+		}
+		if m.ReadOnly {
+			continue
+		}
 		targets = append(targets, resolved.HostPath)
 	}
-	if len(targets) == 0 {
+	if len(targets) == 0 && len(hostMounts) == 0 {
 		return nil
 	}
 
@@ -210,6 +296,11 @@ func (r *Exec) volumePostCreateChown(namespace string, spec intmodel.ContainerSp
 	if err != nil {
 		return fmt.Errorf("resolve process uid for %q: %w", containerdID, err)
 	}
+	for _, hv := range hostMounts {
+		if uidErr := checkHostVolumeUID(hv, int(uid)); uidErr != nil {
+			return uidErr
+		}
+	}
 	if uid == 0 {
 		// Root container: it already owns the root-owned volume dir, and a
 		// reconcile re-apply would chown it back to root anyway. Nothing to grant.
@@ -220,6 +311,22 @@ func (r *Exec) volumePostCreateChown(namespace string, spec intmodel.ContainerSp
 		if chownErr := r.chownVolumeDirToUID(path, int(uid)); chownErr != nil {
 			return chownErr
 		}
+	}
+	return nil
+}
+
+// checkHostVolumeUID refuses a cell that mounts a host Volume as root or as a
+// user other than the directory's owner (issue #1877). kukeon has no user ID
+// mapping, so either would leave files in the host folder its owner cannot
+// use.
+func checkHostVolumeUID(hv ctr.ResolvedVolume, uid int) error {
+	if uid == 0 {
+		return fmt.Errorf("%w: volume %q (%s) cannot be mounted by a cell that runs as root",
+			errdefs.ErrVolumeHostUID, hv.Name, hv.HostPath)
+	}
+	if uid != hv.HostUID {
+		return fmt.Errorf("%w: volume %q (%s) belongs to user ID %d, and the cell runs as %d",
+			errdefs.ErrVolumeHostUID, hv.Name, hv.HostPath, hv.HostUID, uid)
 	}
 	return nil
 }
@@ -287,6 +394,14 @@ func (r *Exec) chownVolumeDirToUID(path string, uid int) error {
 func (r *Exec) GetVolume(volume intmodel.Volume) (intmodel.Volume, error) {
 	md := volume.Metadata
 	path := fs.VolumePath(r.opts.RunPath, md.Realm, md.Space, md.Stack, md.Name)
+
+	// A host Volume (issue #1877) has no directory under the run path: its
+	// manifest is what says it exists.
+	if hostManifest, isHost, hostErr := r.readHostManifest(md); hostErr != nil {
+		return intmodel.Volume{}, fmt.Errorf("%w: %w", errdefs.ErrGetVolume, hostErr)
+	} else if isHost {
+		return intmodel.Volume{Metadata: md, Spec: specFromManifest(hostManifest)}, nil
+	}
 
 	info, err := os.Stat(path)
 	if err != nil {
@@ -382,12 +497,11 @@ func (r *Exec) collectVolumeSubtree(out *[]intmodel.Volume, realm, space, stack 
 func (r *Exec) collectVolumesInScope(out *[]intmodel.Volume, realm, space, stack string) error {
 	dir := fs.VolumesDir(r.opts.RunPath, realm, space, stack)
 	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
+	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to read volumes dir %q: %w", dir, err)
 	}
+	// A scope holding only host Volumes has no volumes dir: its manifests
+	// are still listed below.
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -408,6 +522,36 @@ func (r *Exec) collectVolumesInScope(out *[]intmodel.Volume, realm, space, stack
 			Status:   intmodel.VolumeStatus{Login: r.volumeLoginStatus(vmd, spec)},
 		})
 	}
+	return r.collectHostVolumesInScope(out, realm, space, stack)
+}
+
+// collectHostVolumesInScope appends the host Volumes of one scope (issue
+// #1877). They have a manifest and no volume directory, so the directory
+// walk above does not see them.
+func (r *Exec) collectHostVolumesInScope(out *[]intmodel.Volume, realm, space, stack string) error {
+	dir := fs.VolumeMetaDir(r.opts.RunPath, realm, space, stack)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("failed to read volume-meta dir %q: %w", dir, err)
+	}
+	for _, entry := range entries {
+		name, isManifest := strings.CutSuffix(entry.Name(), ".json")
+		if entry.IsDir() || !isManifest || name == "" {
+			continue
+		}
+		vmd := intmodel.VolumeMetadata{Name: name, Realm: realm, Space: space, Stack: stack}
+		manifest, isHost, readErr := r.readHostManifest(vmd)
+		if readErr != nil {
+			return readErr
+		}
+		if !isHost {
+			continue
+		}
+		*out = append(*out, intmodel.Volume{Metadata: vmd, Spec: specFromManifest(manifest)})
+	}
 	return nil
 }
 
@@ -423,6 +567,19 @@ func (r *Exec) DeleteVolume(volume intmodel.Volume) error {
 	dir := fs.VolumesDir(r.opts.RunPath, md.Realm, md.Space, md.Stack)
 	if err := r.guardKindRemove(dir, kindDirDepth(md.Space, md.Stack, ""), path); err != nil {
 		return fmt.Errorf("%w: %w", errdefs.ErrDeleteVolume, err)
+	}
+
+	// A host Volume (issue #1877) is its manifest only: deleting it removes
+	// that and never touches the host directory.
+	if _, isHost, hostErr := r.readHostManifest(md); hostErr != nil {
+		return fmt.Errorf("%w: %w", errdefs.ErrDeleteVolume, hostErr)
+	} else if isHost {
+		if err := r.removeVolumeReclaimManifest(md); err != nil {
+			return fmt.Errorf("%w: remove volume manifest: %w", errdefs.ErrDeleteVolume, err)
+		}
+		r.logger.InfoContext(r.ctx, "host volume deleted",
+			"name", md.Name, "realm", md.Realm, "space", md.Space, "stack", md.Stack)
+		return nil
 	}
 
 	info, err := os.Stat(path)

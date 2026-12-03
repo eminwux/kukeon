@@ -350,6 +350,9 @@ func TestApplyDocuments_VolumeRoutesToReconcile(t *testing.T) {
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(s intmodel.Space) (intmodel.Space, error) { return s, nil },
 		GetStackFn: func(s intmodel.Stack) (intmodel.Stack, error) { return s, nil },
+		GetVolumeFn: func(intmodel.Volume) (intmodel.Volume, error) {
+			return intmodel.Volume{}, errdefs.ErrVolumeNotFound
+		},
 		WriteVolumeFn: func(v intmodel.Volume) (bool, error) {
 			wrote = append(wrote, v)
 			return true, nil
@@ -443,6 +446,75 @@ func TestCreateVolume_LoginIdentityTag(t *testing.T) {
 		})
 		if !errors.Is(err, errdefs.ErrVolumeConnectorInvalid) {
 			t.Fatalf("error = %v, want ErrVolumeConnectorInvalid", err)
+		}
+	})
+}
+
+// TestCreateVolume_HostVolume: a create that names no host path keeps a
+// stored host Volume's (a login through it, a bare `kuke create volume`),
+// one that names another is refused, and a malformed host spec never reaches
+// the runner (issue #1877).
+func TestCreateVolume_HostVolume(t *testing.T) {
+	stored := intmodel.VolumeSpec{
+		ReclaimPolicy: intmodel.ReclaimRetain, Connector: "claude", Method: "manual",
+		LoginMarker: ".credentials.json", HostPath: "/home/u/.claude", HostUID: 1000,
+	}
+	md := intmodel.VolumeMetadata{Name: "host-claude", Realm: "default"}
+	newCtrl := func(existing *intmodel.VolumeSpec, wrote *[]intmodel.Volume) *controller.Exec {
+		return setupTestController(t, &fakeRunner{
+			GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+			GetVolumeFn: func(v intmodel.Volume) (intmodel.Volume, error) {
+				if existing == nil {
+					return intmodel.Volume{}, errdefs.ErrVolumeNotFound
+				}
+				v.Spec = *existing
+				return v, nil
+			},
+			WriteVolumeFn: func(v intmodel.Volume) (bool, error) {
+				*wrote = append(*wrote, v)
+				return false, nil
+			},
+		})
+	}
+
+	t.Run("a create naming no host path keeps it", func(t *testing.T) {
+		var wrote []intmodel.Volume
+		tag := intmodel.VolumeSpec{Connector: "claude", Method: "manual", LoginMarker: ".credentials.json"}
+		if _, err := newCtrl(&stored, &wrote).CreateVolume(intmodel.Volume{Metadata: md, Spec: tag}); err != nil {
+			t.Fatalf("CreateVolume() error = %v", err)
+		}
+		if len(wrote) != 1 || wrote[0].Spec != stored {
+			t.Fatalf("wrote = %+v, want the stored host spec", wrote)
+		}
+	})
+
+	t.Run("another host path is refused", func(t *testing.T) {
+		var wrote []intmodel.Volume
+		other := stored
+		other.HostPath = "/home/v/.claude"
+		_, err := newCtrl(&stored, &wrote).CreateVolume(intmodel.Volume{Metadata: md, Spec: other})
+		if !errors.Is(err, errdefs.ErrVolumeHostImmutable) || len(wrote) != 0 {
+			t.Fatalf("error = %v, wrote = %+v; want ErrVolumeHostImmutable and no write", err, wrote)
+		}
+	})
+
+	t.Run("a malformed host spec is refused", func(t *testing.T) {
+		for name, spec := range map[string]intmodel.VolumeSpec{
+			"relative path": {
+				ReclaimPolicy: intmodel.ReclaimRetain, Connector: "claude", Method: "manual",
+				HostPath: "home/u", HostUID: 1000,
+			},
+			"root owner": {
+				ReclaimPolicy: intmodel.ReclaimRetain, Connector: "claude", Method: "manual",
+				HostPath: "/home/u/.claude",
+			},
+			"not retained": {Connector: "claude", Method: "manual", HostPath: "/home/u/.claude", HostUID: 1000},
+		} {
+			var wrote []intmodel.Volume
+			_, err := newCtrl(nil, &wrote).CreateVolume(intmodel.Volume{Metadata: md, Spec: spec})
+			if !errors.Is(err, errdefs.ErrVolumeHostInvalid) || len(wrote) != 0 {
+				t.Errorf("%s: error = %v, wrote = %+v; want ErrVolumeHostInvalid", name, err, wrote)
+			}
 		}
 	})
 }

@@ -50,7 +50,14 @@ type VolumeSpec struct {
 	Connector   string
 	Method      string
 	LoginMarker string
+	// HostPath and HostUID make the volume a host Volume (issue #1877). See
+	// external v1beta1.VolumeSpec.
+	HostPath string
+	HostUID  int
 }
+
+// IsHost reports whether the volume points at an existing host directory.
+func (s VolumeSpec) IsHost() bool { return s.HostPath != "" }
 
 // ReclaimPolicy mirrors v1beta1.ReclaimPolicy: the per-Volume policy a cascade
 // purge consults to decide whether the volume is reclaimed with its owning

@@ -28,6 +28,21 @@ spec:
         # Device-code flow: a cell has no browser, and the callback of the
         # default flow listens on the cell's own localhost.
         command: [codex, login, --device-auth]
+      # `kuke connector link codex` may use the login folder this host keeps
+      # in ~/.codex (issue #1877). Remove this block to keep codex standalone
+      # only.
+      host:
+        dir: .codex
+        title: a ChatGPT login
+        # Tokens of a ChatGPT login; an API key alone is not one.
+        requires: [tokens.refresh_token, tokens.access_token]
+        unless: [auth_mode=apikey]
+        # With the login in the system keyring auth.json is absent, and the
+        # folder cannot be shared with a cell.
+        keyring:
+          file: config.toml
+          key: cli_auth_credentials_store
+          values: [keyring, auto]
     - name: api-key
       delivery: env
       description: An OpenAI API key, billed per token.

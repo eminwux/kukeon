@@ -102,3 +102,28 @@ func TestCheckStateVolumePerms_AbsentDataRootIsOK(t *testing.T) {
 		t.Fatalf("expected OK; got %s (%s)", r.Status, r.Detail)
 	}
 }
+
+// TestCheckStateVolumePerms_SkipsHostVolumes: a host login identity (issue
+// #1877) is a manifest under _volume-meta/ and a folder outside the run
+// path. kuke status never inspects that folder, so the user's own 0700 login
+// folder is not a finding.
+func TestCheckStateVolumePerms_SkipsHostVolumes(t *testing.T) {
+	runPath := t.TempDir()
+	realm := filepath.Join(runPath, consts.KukeonMetadataSubdir, "default")
+	meta := filepath.Join(realm, consts.KukeonVolumeMetaSubdir)
+	if err := os.MkdirAll(meta, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	hostDir := filepath.Join(t.TempDir(), ".claude")
+	mkVolume(t, hostDir, 0o700)
+	manifest := `{"reclaimPolicy":"Retain","connector":"claude","method":"manual","hostPath":"` + hostDir + `","hostUID":1000}`
+	if err := os.WriteFile(filepath.Join(meta, "host-claude.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mkVolume(t, filepath.Join(realm, consts.KukeonVolumesSubdir, "a"), os.ModeSetgid|0o770)
+
+	r := checkStateVolumePerms(&runCtx{runPath: runPath})
+	if r.Status != StatusOK || !strings.Contains(r.Detail, "1 volume dirs") || strings.Contains(r.Detail, hostDir) {
+		t.Fatalf("got %s (%s), want OK over the one standalone volume", r.Status, r.Detail)
+	}
+}

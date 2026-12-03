@@ -356,6 +356,10 @@ func (FakeClient) Ping(context.Context) error {
 	return ErrUnexpectedCall
 }
 
+func (FakeClient) SameHost(context.Context) (bool, error) {
+	return false, ErrUnexpectedCall
+}
+
 func (FakeClient) PingVersion(context.Context) (string, error) {
 	return "", ErrUnexpectedCall
 }

@@ -80,10 +80,26 @@ type VolumeSpec struct {
 	// definition when the volume is tagged, because the daemon keeps no
 	// connector catalog. Set only together with Connector.
 	LoginMarker string `json:"loginMarker,omitempty"   yaml:"loginMarker,omitempty"`
+	// HostPath makes the volume a host Volume: an absolute path to an
+	// existing directory on kukeond's host, mounted in place of a directory
+	// kukeon owns (issue #1877). kukeon stores only the volume's metadata and
+	// never creates, chowns, chmods or deletes that directory. A host Volume
+	// is always a login identity with method `manual` and reclaim policy
+	// `Retain`. It cannot change after the volume is created.
+	HostPath string `json:"hostPath,omitempty"      yaml:"hostPath,omitempty"`
+	// HostUID is the user ID that owns HostPath, recorded by the client that
+	// created the host Volume (`kuke connector link`), because kukeond does
+	// not see the host's home directories. A cell that mounts the volume must
+	// run as this user ID. Required with HostPath, and immutable like it.
+	HostUID int `json:"hostUID,omitempty"       yaml:"hostUID,omitempty"`
 }
 
 // IsLoginIdentity reports whether the volume is tagged as a login identity.
 func (s VolumeSpec) IsLoginIdentity() bool { return s.Connector != "" }
+
+// IsHost reports whether the volume points at an existing host directory
+// instead of a directory kukeon owns (issue #1877).
+func (s VolumeSpec) IsHost() bool { return s.HostPath != "" }
 
 // Login states of a login identity.
 const (
@@ -91,6 +107,10 @@ const (
 	LoginStateLoggedIn = "logged in"
 	// LoginStateEmpty means the volume holds no login marker.
 	LoginStateEmpty = "empty"
+	// LoginStateUnknown means the login state cannot be read: a host Volume
+	// seen from a client that does not run on kukeond's host (issue #1877).
+	// It never blocks a cell from starting.
+	LoginStateUnknown = "unknown"
 )
 
 // VolumeStatus is what the daemon observes about a Volume.
@@ -103,7 +123,7 @@ type VolumeStatus struct {
 // LoginStatus says whether a login identity holds a login. The daemon checks
 // only that the marker exists; it never reads it.
 type LoginStatus struct {
-	// State is `logged in` or `empty`.
+	// State is `logged in`, `empty` or `unknown`.
 	State string `json:"state"           yaml:"state"`
 	// Since is the marker's modification time, in RFC 3339; empty when the
 	// state is `empty`.

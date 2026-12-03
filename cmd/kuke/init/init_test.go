@@ -1434,3 +1434,43 @@ func TestRunInit_MissingIptablesFailsBeforeWritingState(t *testing.T) {
 		t.Errorf("run path has %v after the iptables preflight failed, want it empty", names)
 	}
 }
+
+// TestInitSweepSkip_LeavesHostVolumeFolder: the init sweep walks the run path
+// only, and a host login identity (issue #1877) keeps nothing there but its
+// manifest, which the sweep prunes with _volume-meta/. The host folder keeps
+// its owner and mode.
+func TestInitSweepSkip_LeavesHostVolumeFolder(t *testing.T) {
+	runPath := t.TempDir()
+	meta := filepath.Join(runPath, consts.KukeonMetadataSubdir, "default", consts.KukeonVolumeMetaSubdir)
+	if err := os.MkdirAll(meta, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	hostDir := filepath.Join(t.TempDir(), ".claude")
+	if err := os.Mkdir(hostDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	login := filepath.Join(hostDir, ".credentials.json")
+	if err := os.WriteFile(login, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(meta, "host-claude.json")
+	manifest := `{"reclaimPolicy":"Retain","connector":"claude","method":"manual","hostPath":"` + hostDir + `","hostUID":1000}`
+	if err := os.WriteFile(manifestPath, []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := sysuser.ChownTreeAndChmodSkip(
+		runPath, os.Getuid(), os.Getgid(), os.ModeSetgid|0o750, 0o640, initSweepSkip(runPath),
+	); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	for path, want := range map[string]os.FileMode{hostDir: 0o700, login: 0o600, manifestPath: 0o600} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		if got := info.Mode() & (os.ModePerm | os.ModeSetgid); got != want {
+			t.Errorf("%s mode = %#o, want %#o (untouched)", path, got, want)
+		}
+	}
+}

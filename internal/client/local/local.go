@@ -1541,6 +1541,10 @@ func (c *Client) resolveContainer(doc v1beta1.ContainerDoc) (intmodel.Container,
 	return res.Container, nil
 }
 
+// SameHost is always true for the in-process client: the controller runs in
+// this process, on this host (issue #1877).
+func (c *Client) SameHost(_ context.Context) (bool, error) { return true, nil }
+
 // ---- Ping ----
 
 // Ping is a no-op in the in-process client: the controller is alive if this

@@ -273,6 +273,8 @@ Create a standalone, daemon-managed Volume: the on-host directory a `kind: volum
 
 This creates the identity without logging in. [`kuke connector login`](kuke-connector.md#kuke-connector-login) creates it and logs in.
 
+A [host login identity](../concepts/connectors.md#host-login-identities) — a Volume pointing at a harness's own login folder on the host — is created with [`kuke connector link`](kuke-connector.md#kuke-connector-link) or by applying a Volume manifest with `spec.hostPath`, not by this command. `kuke create volume` on an existing host login identity keeps its `spec.hostPath`; nothing turns a standalone Volume into a host one or back.
+
 | Flag          | Default   | Description                                                          |
 | ------------- | --------- | -------------------------------------------------------------------- |
 | `--realm`     | `default` | Realm that owns the volume                                           |

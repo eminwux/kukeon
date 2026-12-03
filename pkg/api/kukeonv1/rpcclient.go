@@ -20,10 +20,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/rpc"
 	"net/rpc/jsonrpc"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -1167,6 +1171,63 @@ func (c *UnixClient) PingVersion(ctx context.Context) (string, error) {
 	}
 	return reply.Version, nil
 }
+
+// SameHost implements Client (issue #1877). It reads kukeond's challenge
+// token from the directory of the socket this client dials: a client on
+// another host, or one that reaches the daemon through a forwarded socket,
+// finds no such file there.
+func (c *UnixClient) SameHost(ctx context.Context) (bool, error) {
+	begin := &HostCheckReply{}
+	if err := c.call(ctx, MethodHostCheck, &HostCheckArgs{}, begin); err != nil {
+		return false, err
+	}
+	if begin.Err != nil {
+		return false, FromAPIError(begin.Err)
+	}
+	token, readErr := readHostCheckToken(filepath.Dir(c.sockPath), begin.ID)
+	if token == "" {
+		// Answer even when the file cannot be read, so kukeond removes it.
+		// An empty token would ask for a new challenge.
+		token = "-"
+	}
+	verify := &HostCheckReply{}
+	if err := c.call(ctx, MethodHostCheck, &HostCheckArgs{ID: begin.ID, Token: token}, verify); err != nil {
+		return false, err
+	}
+	if verify.Err != nil {
+		return false, FromAPIError(verify.Err)
+	}
+	return readErr == nil && verify.Verified, nil
+}
+
+// hostCheckTokenMax bounds the challenge file the client reads.
+const hostCheckTokenMax = 256
+
+// readHostCheckToken reads a challenge token from dir. A missing file is not
+// an error the caller reports: it means another host.
+func readHostCheckToken(dir, id string) (string, error) {
+	if !hostCheckIDPattern.MatchString(id) {
+		return "", errors.New("invalid host check id")
+	}
+	f, err := os.Open(filepath.Join(dir, HostCheckFile(id)))
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	buf := make([]byte, hostCheckTokenMax)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", err
+	}
+	return strings.TrimSpace(string(buf[:n])), nil
+}
+
+// hostCheckIDPattern is the shape of a challenge ID.
+var hostCheckIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// ValidHostCheckID reports whether id has the shape of a challenge ID, so
+// kukeond never opens a path a client chose.
+func ValidHostCheckID(id string) bool { return hostCheckIDPattern.MatchString(id) }
 
 // ---- Teams (issue #1618) ----
 

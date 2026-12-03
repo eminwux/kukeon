@@ -43,6 +43,8 @@ func ConvertVolumeDocToInternal(in ext.VolumeDoc) (intmodel.Volume, error) {
 				Connector:     strings.TrimSpace(in.Spec.Connector),
 				Method:        strings.TrimSpace(in.Spec.Method),
 				LoginMarker:   strings.TrimSpace(in.Spec.LoginMarker),
+				HostPath:      strings.TrimSpace(in.Spec.HostPath),
+				HostUID:       in.Spec.HostUID,
 			},
 		}, nil
 	default:
@@ -87,6 +89,8 @@ func ConvertVolumeToExternal(in intmodel.Volume) ext.VolumeDoc {
 			Connector:     in.Spec.Connector,
 			Method:        in.Spec.Method,
 			LoginMarker:   in.Spec.LoginMarker,
+			HostPath:      in.Spec.HostPath,
+			HostUID:       in.Spec.HostUID,
 		},
 	}
 }

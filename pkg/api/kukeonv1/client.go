@@ -352,6 +352,12 @@ type Client interface {
 	// transports. New callers preferring the existing ack-only contract
 	// stay on Ping.
 	PingVersion(ctx context.Context) (string, error)
+	// SameHost reports whether the client runs on kukeond's host (issue
+	// #1877): kukeond writes a one-time token into its socket directory and
+	// the client must read it back from its own filesystem. A forwarded
+	// socket alone does not pass. A host login identity is linked, and its
+	// login read, only when this holds.
+	SameHost(ctx context.Context) (bool, error)
 }
 
 // CreateCellArgs is the wire request for CreateCell.
@@ -649,5 +655,6 @@ const (
 	MethodApplyTeam       = ServiceName + ".ApplyTeam"
 	MethodDeleteDocuments = ServiceName + ".DeleteDocuments"
 
-	MethodPing = ServiceName + ".Ping"
+	MethodPing      = ServiceName + ".Ping"
+	MethodHostCheck = ServiceName + ".HostCheck"
 )

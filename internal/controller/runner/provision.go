@@ -1663,6 +1663,7 @@ func (r *Exec) createCellContainers(cell *intmodel.Cell) (containerd.Container, 
 				)
 			}
 			if volErr := r.volumePostCreateChown(namespace, containerSpec); volErr != nil {
+				r.removeRefusedHostContainer(namespace, containerdID, volErr)
 				return nil, fmt.Errorf(
 					"failed to chown volume dir for %s: %w", containerdID, volErr,
 				)
@@ -2176,6 +2177,7 @@ func (r *Exec) ensureCellContainers(cell *intmodel.Cell) (containerd.Container, 
 					)
 				}
 				if volErr := r.volumePostCreateChown(internalRealm.Spec.Namespace, containerSpec); volErr != nil {
+					r.removeRefusedHostContainer(internalRealm.Spec.Namespace, containerdID, volErr)
 					return nil, fmt.Errorf(
 						"failed to chown volume dir for %s: %w", containerdID, volErr,
 					)

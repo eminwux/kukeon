@@ -24,6 +24,7 @@ import (
 	"slices"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/compose"
 	"github.com/eminwux/kukeon/pkg/team/config"
@@ -270,6 +271,9 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 		Sources: trees.trees,
 		Secrets: req.recorded,
 		Scope:   compose.Scope{Realm: team.Metadata.Realm},
+		// A role that does not declare spec.hostIdentity cannot pick a host
+		// login identity (issue #1877).
+		HostVolume: hostVolumeLookup(ctx, client),
 	})
 	if err != nil {
 		return nil, recordedError(
@@ -450,4 +454,30 @@ var errNotStored = errdefs.ErrTeamNotFound
 func notStored(name, realm string) error {
 	return fmt.Errorf("%w: no team %s in realm %s; create it with kuke create team %s --source ADDRESS",
 		errNotStored, name, realm, name)
+}
+
+// volumeGetter is the part of the daemon client that reads one Volume.
+type volumeGetter interface {
+	GetVolume(context.Context, api.VolumeDoc) (kukeonv1.GetVolumeResult, error)
+}
+
+// hostVolumeLookup returns the compose check for a host login identity (issue
+// #1877): whether a named Volume is one. Nil without a client that reads
+// Volumes; kukeond then refuses the Config when it is stored.
+func hostVolumeLookup(ctx context.Context, client Client) func(api.VolumeRef) (bool, error) {
+	getter, ok := client.(volumeGetter)
+	if !ok || client == nil {
+		return nil
+	}
+	return func(ref api.VolumeRef) (bool, error) {
+		got, err := getter.GetVolume(ctx, api.VolumeDoc{
+			APIVersion: api.APIVersionV1Beta1,
+			Kind:       api.KindVolume,
+			Metadata:   api.VolumeMetadata(ref),
+		})
+		if err != nil {
+			return false, err
+		}
+		return got.MetadataExists && got.Volume.Spec.IsHost(), nil
+	}
 }

@@ -168,6 +168,7 @@ func (s *Server) Serve() error {
 
 	s.rpc = rpc.NewServer()
 	svc := NewKukeonV1Service(s.ctx, s.logger, s.core)
+	svc.hostCheckDir = filepath.Dir(s.opts.SocketPath)
 	if err := s.rpc.RegisterName(kukeonv1.ServiceName, svc); err != nil {
 		_ = listener.Close()
 		return fmt.Errorf("register rpc service: %w", err)

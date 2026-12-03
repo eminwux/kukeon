@@ -463,6 +463,9 @@ func bindHarnessState(plan *pairPlan, cc *api.CellConfigDoc, facts map[string]st
 		if err != nil {
 			return fmt.Errorf("connector %s: identity: %w", plan.harnessConnector, err)
 		}
+		if err = checkHostIdentityChoice(plan, ref); err != nil {
+			return err
+		}
 		facts["STATE_VOLUME"] = ref.Name
 		facts["STATE_VOLUME_REALM"] = ref.Realm
 		facts["STATE_VOLUME_SPACE"] = ref.Space
@@ -470,6 +473,28 @@ func bindHarnessState(plan *pairPlan, cc *api.CellConfigDoc, facts map[string]st
 	}
 	if choice.State != "" && choice.State != config.StatePersistent {
 		cc.Spec.State = choice.State
+	}
+	return nil
+}
+
+// checkHostIdentityChoice refuses a host login identity (issue #1877) for a
+// role that does not declare spec.hostIdentity: the role's installer may
+// delete or replace files in the user's own login folder.
+func checkHostIdentityChoice(plan *pairPlan, ref config.SecretRef) error {
+	if plan.hostVolume == nil || plan.role.Spec.HostIdentity {
+		return nil
+	}
+	isHost, err := plan.hostVolume(api.VolumeRef{Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack})
+	if err != nil {
+		return fmt.Errorf("connector %s: identity %s: %w", plan.harnessConnector, ref.Name, err)
+	}
+	if isHost {
+		return fmt.Errorf(
+			"connector %s: identity %s is a host login identity, and role %s does not declare spec.hostIdentity",
+			plan.harnessConnector,
+			ref.Name,
+			plan.role.Metadata.Name,
+		)
 	}
 	return nil
 }

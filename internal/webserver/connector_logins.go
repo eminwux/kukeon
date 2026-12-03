@@ -27,6 +27,7 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	"github.com/eminwux/kukeon/pkg/team/connector"
 )
 
 // Login identities (issue #1685). A connector method that keeps its login in
@@ -47,8 +48,13 @@ type loginIdentityView struct {
 	// connector tag (a team state volume gets it at its next cell start).
 	Exists bool `json:"exists"`
 	Tagged bool `json:"tagged"`
-	// Login is `logged in` or `empty`; absent when unknown.
+	// Login is `logged in`, `empty` or `unknown` (a host identity seen from
+	// another host); absent when the connector declares no marker.
 	Login *v1beta1.LoginStatus `json:"login,omitempty"`
+	// Host marks a host login identity: the harness's own login folder on
+	// the host, at HostPath (issue #1877).
+	Host     bool   `json:"host,omitempty"`
+	HostPath string `json:"hostPath,omitempty"`
 	// UsedBy are the Configs whose status names the Volume.
 	UsedBy []loginidentity.ConfigRef `json:"usedBy"`
 	// Session is the identity cell logging in to the Volume right now, if
@@ -84,6 +90,8 @@ type loginResult struct {
 	// Attached reports that a login session was already running and no
 	// second one was started.
 	Attached bool `json:"attached,omitempty"`
+	// Warning says that the login changes a host folder (issue #1877).
+	Warning string `json:"warning,omitempty"`
 }
 
 func registerLoginIdentityRoutes(mux *http.ServeMux, dial Dial, api connectorAPI) {
@@ -105,6 +113,7 @@ func (a connectorAPI) loginIdentities(ctx context.Context, c kukeonv1.Client, _ 
 		return nil, err
 	}
 	identities := loginidentity.Collect(volumes, configs)
+	fillHostLogins(ctx, c, a.catalog, identities)
 	out := make([]loginIdentityView, 0, len(identities))
 	for _, id := range identities {
 		view := viewLoginIdentity(id)
@@ -123,7 +132,21 @@ func viewLoginIdentity(id loginidentity.Identity) loginIdentityView {
 	return loginIdentityView{
 		Connector: id.Connector, Method: id.Method, Volume: id.Volume,
 		Exists: id.Exists, Tagged: id.Tagged, Login: id.Login, UsedBy: users,
+		Host: id.IsHost(), HostPath: id.HostPath,
 	}
+}
+
+// fillHostLogins reads the login of every host identity from the folder when
+// `kuke serve` runs on kukeond's host, and reports `unknown` otherwise (issue
+// #1877).
+func fillHostLogins(
+	ctx context.Context, c kukeonv1.Client, catalog *connector.Catalog, ids []loginidentity.Identity,
+) {
+	if !loginidentity.HasHost(ids) {
+		return
+	}
+	same, err := c.SameHost(ctx)
+	loginidentity.FillHostLogins(catalog, ids, err == nil && same)
 }
 
 // runningLoginSession returns the identity cell of a Volume when it exists and
@@ -228,7 +251,10 @@ func (a connectorAPI) startLogin(ctx context.Context, c kukeonv1.Client, r *http
 	}
 	identity := a.identityOf(ctx, c, session.Volume)
 	identity.Session = sessionCell(session.Cell)
-	return loginResult{Identity: identity, Created: session.VolumeCreated, Attached: session.Attached}, nil
+	return loginResult{
+		Identity: identity, Created: session.VolumeCreated, Attached: session.Attached,
+		Warning: loginidentity.HostLoginWarning(session.Volume),
+	}, nil
 }
 
 // loginStartTimeout bounds a login session start run in the background: long
@@ -324,7 +350,9 @@ func (a connectorAPI) identityOf(ctx context.Context, c kukeonv1.Client, volume 
 	md := volume.Metadata
 	ref := v1beta1.VolumeRef(md)
 	configs, _ := c.ListConfigs(ctx, md.Realm, "", "")
-	for _, id := range loginidentity.Collect([]v1beta1.VolumeDoc{volume}, configs) {
+	ids := loginidentity.Collect([]v1beta1.VolumeDoc{volume}, configs)
+	fillHostLogins(ctx, c, a.catalog, ids)
+	for _, id := range ids {
 		if id.Volume == ref {
 			return viewLoginIdentity(id)
 		}

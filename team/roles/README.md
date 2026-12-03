@@ -5,8 +5,10 @@ optional `config/` files, and bundled `skills/<skill>/SKILL.md` directories. A
 `CLAUDE.md` symlink to `AGENTS.md` is what Claude loads, and is required for the
 `claude` harness. A role safe to run on a login folder shared with other roles
 and with the user declares `spec.hostIdentity: true`; composition records it on
-each Config as the `kukeon.io/host-identity: "true"` label (nothing enforces it
-yet). `majordomo` and `agent` declare it. Role knowledge and skill references remain in the selected tree; installation code
+each Config as the `kukeon.io/host-identity: "true"` label, and only such a
+Config can use a
+[host login identity](../../docs/site/concepts/connectors.md#host-login-identities).
+`majordomo` and `agent` declare it. Role knowledge and skill references remain in the selected tree; installation code
 lives once in [`scripts/materialize-role.sh`](../scripts/materialize-role.sh).
 
 ```sh

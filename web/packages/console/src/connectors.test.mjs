@@ -444,6 +444,18 @@ test("login identities are read from the list by connector", () => {
   assert.equal(loginIdentitiesFor([{ connector: "demo", volume: { name: "a", realm: "dev" }, session: { cell: "c" } }], "demo")[0].session, undefined);
 });
 
+test("a host login identity keeps its folder (#1877)", () => {
+  const [host, plain] = loginIdentitiesFor([
+    { connector: "demo", method: "manual", volume: { name: "host-demo", realm: "dev" }, exists: true, tagged: true, login: { state: "unknown" }, usedBy: [], host: true, hostPath: "/home/me/.demo" },
+    { connector: "demo", method: "manual", volume: { name: "plain", realm: "dev" }, exists: true, tagged: true, usedBy: [], host: false, hostPath: "/x" },
+  ], "demo");
+  assert.equal(host.host, true);
+  assert.equal(host.hostPath, "/home/me/.demo");
+  assert.equal(loginStateText(host.state), "Unknown");
+  assert.equal(plain.host, undefined);
+  assert.equal(plain.hostPath, undefined);
+});
+
 test("a login state is worded and toned", () => {
   assert.equal(loginStateText(loginLoggedIn), "Logged in");
   assert.equal(loginStateText(loginEmpty), "Empty");

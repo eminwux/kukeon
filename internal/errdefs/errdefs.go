@@ -780,8 +780,46 @@ var (
 	// connector (issue #1685). One another role already uses is accepted
 	// with a warning, not this error (issue #1789).
 	ErrVolumeIdentity = errors.New("volume is not a login identity of the connector")
-	ErrWriteVolume    = errors.New("failed to write volume")
-	ErrVolumeNotFound = errors.New("volume not found")
+	// ErrVolumeHostInvalid rejects a host Volume (spec.hostPath, issue #1877)
+	// whose path is not absolute and clean, that lacks the owner's user ID,
+	// that is not a `manual` login identity, or whose reclaim policy is not
+	// Retain.
+	ErrVolumeHostInvalid = errors.New("host volume is invalid")
+	// ErrVolumeHostImmutable is a create or apply that would change a stored
+	// Volume's spec.hostPath or spec.hostUID, or turn a host Volume into a
+	// standalone one or back (issue #1877).
+	ErrVolumeHostImmutable = errors.New("volume spec.hostPath and spec.hostUID cannot change")
+	// ErrVolumeHostMissing is a cell that mounts a host Volume whose directory
+	// does not exist on the host. kukeon never creates it (issue #1877).
+	ErrVolumeHostMissing = errors.New("host volume directory does not exist")
+	// ErrVolumeHostUID is a cell whose user ID cannot use a host Volume: it
+	// runs as root, or as a user other than the directory's owner. kukeon has
+	// no user ID mapping (issue #1877).
+	ErrVolumeHostUID = errors.New("cell user ID cannot use the host volume")
+	// ErrHostLoginFolder is a host login folder that does not exist, is not
+	// a directory or cannot be resolved (issue #1877).
+	ErrHostLoginFolder = errors.New("host login folder is unusable")
+	// ErrHostHomeUnclear is a `kuke connector link` that cannot tell whose
+	// home to look in, typically under sudo: it asks for --path instead of
+	// guessing (issue #1877).
+	ErrHostHomeUnclear = errors.New("cannot tell whose home to use; pass --path")
+	// ErrHostLoginNotFound is a folder that holds no login of the kind the
+	// connector needs (issue #1877).
+	ErrHostLoginNotFound = errors.New("no login found")
+	// ErrNotSameHost is a host login identity linked from a client that does
+	// not run on kukeond's host (issue #1877).
+	ErrNotSameHost = errors.New("kuke does not run on kukeond's host")
+	// ErrHostLinkNotAllowed is a link of a harness whose connector does not
+	// allow host login folders (issue #1877).
+	ErrHostLinkNotAllowed = errors.New("connector does not allow a host login folder")
+	// ErrHostLinkUnconfirmed is a link that was not confirmed (issue #1877).
+	ErrHostLinkUnconfirmed = errors.New("host login folder access not confirmed")
+	// ErrHostIdentityUnsupported is a host Volume selected for a cell whose
+	// role does not declare spec.hostIdentity, or for a Config without a role
+	// (issue #1877).
+	ErrHostIdentityUnsupported = errors.New("role does not support a host login identity")
+	ErrWriteVolume             = errors.New("failed to write volume")
+	ErrVolumeNotFound          = errors.New("volume not found")
 	// ErrVolumeAlreadyExists is a create that would update a stored Volume:
 	// the web UI's New volume never changes one (issue #1856).
 	ErrVolumeAlreadyExists = errors.New("volume already exists")

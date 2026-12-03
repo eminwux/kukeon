@@ -1243,6 +1243,7 @@ func (r *Exec) startCellLocked(cell intmodel.Cell) (_ intmodel.Cell, retErr erro
 		}
 
 		_, err = r.ctrClient.StartContainer(namespace, specWithNamespaces, r.containerLogTaskSpec(containerSpec))
+		err = r.explainHostMountError(containerSpec, err)
 		if err != nil {
 			fields = appendCellLogFields([]any{"id", ctrContainerID}, cellID, cellName)
 			fields = append(fields, "space", spaceID, "realm", realmID, "err", fmt.Sprintf("%v", err))
@@ -1573,6 +1574,7 @@ func (r *Exec) StartContainer(cell intmodel.Cell, containerID string) (_ intmode
 	)
 
 	_, err = r.ctrClient.StartContainer(namespace, specWithNamespaces, r.containerLogTaskSpec(*foundContainerSpec))
+	err = r.explainHostMountError(*foundContainerSpec, err)
 	if err != nil {
 		startErrFields := appendCellLogFields([]any{"id", containerdID}, cellID, cellName)
 		startErrFields = append(

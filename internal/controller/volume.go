@@ -52,6 +52,12 @@ func (b *Exec) CreateVolume(volume intmodel.Volume) (CreateVolumeResult, error) 
 	); err != nil {
 		return res, err
 	}
+	if err := connector.ValidateVolumeHost(
+		volume.Spec.HostPath, volume.Spec.HostUID,
+		volume.Spec.Connector, volume.Spec.Method, string(volume.Spec.ReclaimPolicy),
+	); err != nil {
+		return res, err
+	}
 	// `kuke create volume` on a Volume that exists must not drop what it
 	// already is: a request that states no spec keeps the stored one, and a
 	// login identity is never re-tagged for another connector (#1685).
@@ -70,6 +76,11 @@ func (b *Exec) CreateVolume(volume intmodel.Volume) (CreateVolumeResult, error) 
 		if want.Connector == "" {
 			volume.Spec.Connector, volume.Spec.Method = have.Connector, have.Method
 			volume.Spec.LoginMarker = have.LoginMarker
+		}
+		// A create that names no host path keeps a host Volume's. One that
+		// names another path is refused by ReconcileVolume (issue #1877).
+		if want.HostPath == "" && want.HostUID == 0 {
+			volume.Spec.HostPath, volume.Spec.HostUID = have.HostPath, have.HostUID
 		}
 	case !errors.Is(getErr, errdefs.ErrVolumeNotFound):
 		return res, getErr

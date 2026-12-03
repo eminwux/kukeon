@@ -36,8 +36,10 @@ func newListCmd(catalog *connector.Catalog) *cobra.Command {
 		Long: "List every connector kuke knows, its identities and, for each Realm, the identity its\n" +
 			"default names. An identity is a Secret tagged with the connector (TYPE opaque, basic-auth\n" +
 			"or ssh-key) or a login identity: a Volume holding a harness login (TYPE login), with\n" +
-			"whether it holds a login (STATUS) and the Configs using it (USED BY). Secret material and\n" +
-			"login files are never read.",
+			"whether it holds a login (STATUS) and the Configs using it (USED BY). A host login\n" +
+			"identity (TYPE host-login) is the harness's own folder on this host: its STATUS is read\n" +
+			"from the folder when kuke runs on the daemon's host, and is `unknown` otherwise. Secret\n" +
+			"material is never read, and of a login file only what tells the login type apart.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -63,7 +65,14 @@ func newListCmd(catalog *connector.Catalog) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			printIdentities(cmd, catalog, secrets, loginidentity.Collect(volumes, configs))
+			logins := loginidentity.Collect(volumes, configs)
+			if loginidentity.HasHost(logins) {
+				// A host identity's login is in a folder kukeond does not
+				// see: read it here, on the daemon's host only (#1877).
+				same, sameErr := client.SameHost(cmd.Context())
+				loginidentity.FillHostLogins(catalog, logins, sameErr == nil && same)
+			}
+			printIdentities(cmd, catalog, secrets, logins)
 			cmd.Println()
 			printRealmDefaults(cmd, catalog, realms)
 			return nil
@@ -102,6 +111,7 @@ func printIdentities(
 	}
 	sort.Strings(unknown)
 	var rows [][]string
+	var hosts []loginidentity.Identity
 	for _, name := range append(slices.Clone(names), unknown...) {
 		identities := byConnector[name]
 		sort.Slice(identities, func(i, j int) bool {
@@ -123,14 +133,28 @@ func printIdentities(
 			rows = append(rows, []string{name, md.Name, scope, secretType, "-", "-"})
 		}
 		for _, login := range loginsOf[name] {
+			loginType := loginidentity.TypeLogin
+			if login.IsHost() {
+				loginType = loginidentity.TypeHostLogin
+				hosts = append(hosts, login)
+			}
 			rows = append(rows, []string{
-				name, login.Volume.Name, loginidentity.ScopePath(login.Volume), loginidentity.TypeLogin,
+				name, login.Volume.Name, loginidentity.ScopePath(login.Volume), loginType,
 				login.Status(), loginidentity.UsedBy(login.UsedBy),
 			})
 		}
 	}
 	cmd.Println("IDENTITIES")
 	shared.PrintTable(cmd, []string{"CONNECTOR", "IDENTITY", "SCOPE", "TYPE", "STATUS", "USED BY"}, rows)
+	if len(hosts) > 0 {
+		cmd.Println()
+		cmd.Println("HOST LOGIN FOLDERS")
+		var hostRows [][]string
+		for _, login := range hosts {
+			hostRows = append(hostRows, []string{loginidentity.IdentityKey(login.Volume), login.HostPath})
+		}
+		shared.PrintTable(cmd, []string{"IDENTITY", "PATH"}, hostRows)
+	}
 }
 
 // printRealmDefaults prints the identity each Realm's default names for each

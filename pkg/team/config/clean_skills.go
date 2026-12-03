@@ -23,13 +23,21 @@ const (
 	// installing the role's own; false keeps other roles' kuke-* skills. A cell
 	// may set it with --param even though no harness mode declares it.
 	ParamCleanSkills = "CLEAN_SKILLS"
+	// CleanSkillsOn and CleanSkillsOff are the two values ParamCleanSkills
+	// accepts.
+	CleanSkillsOn  = "true"
+	CleanSkillsOff = "false"
 	// CleanSkillsDefault is the value kukeond derives when nothing sets
 	// ParamCleanSkills, or sets it empty.
-	CleanSkillsDefault = "true"
+	CleanSkillsDefault = CleanSkillsOn
+	// CleanSkillsHostDefault is the value kukeond derives for a cell on a
+	// host login identity (issue #1877): the login folder is shared with the
+	// user and other roles, so their kuke-* skills stay.
+	CleanSkillsHostDefault = CleanSkillsOff
 )
 
 // ValidCleanSkills reports whether value is one ParamCleanSkills accepts. An
 // empty value is not valid here; callers treat it as unset.
 func ValidCleanSkills(value string) bool {
-	return value == "true" || value == "false"
+	return value == CleanSkillsOn || value == CleanSkillsOff
 }

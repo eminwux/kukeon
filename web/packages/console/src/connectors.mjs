@@ -252,6 +252,8 @@ export function loginIdentitiesFor(logins, connector) {
     // Why the last login the web UI started for the identity failed to start.
     const startError = text(item.startError);
     if (startError) out.startError = startError;
+    // A host login identity is the harness's own login folder on the host (#1877).
+    if (item.host === true && text(item.hostPath)) { out.host = true; out.hostPath = text(item.hostPath); }
     const session = item.session;
     if (text(session?.cell) && text(session.realm) && text(session.space) && text(session.stack)) out.session = { realm: session.realm, space: session.space, stack: session.stack, cell: session.cell, container: text(session.container) };
     return out;

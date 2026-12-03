@@ -9,6 +9,7 @@ export type DefaultUse = { level: string; scope: string[]; slot: string; git?: b
 export type IdentityRow = {
   key: string; kind: "secret" | "login"; connector: string; title: string; ref: SecretRef; name: string; scope: string[];
   method: string; type: string; fields: Record<string, string>; status: string; secret?: { state: "ready" | "incomplete"; missing: string[]; account: string }; since?: string; exists: boolean; session?: LoginSession;
+  host?: boolean; hostPath?: string;
   usedBy: IdentityUser[]; roles: string[]; defaults: DefaultUse[]; unused: boolean;
 };
 export type SystemDefault = { key: string; connector: string; title: string; method: string; kind: "secret" | "login"; row?: IdentityRow; ref?: SecretRef };

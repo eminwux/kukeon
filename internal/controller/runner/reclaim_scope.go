@@ -17,7 +17,6 @@
 package runner
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -25,6 +24,7 @@ import (
 
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	metafs "github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/volumemeta"
 )
 
 // reclaimScopeMetadata removes a scope's on-disk metadata tree on cascade purge,
@@ -152,8 +152,8 @@ func (r *Exec) collectRetainedInMetaDir(metaDir string, leaves, ancestors map[st
 		if readErr != nil {
 			return fmt.Errorf("read reclaim manifest %q: %w", manifestPath, readErr)
 		}
-		var manifest volumeReclaimManifest
-		if jsonErr := json.Unmarshal(data, &manifest); jsonErr != nil {
+		manifest, jsonErr := volumemeta.Decode(data)
+		if jsonErr != nil {
 			return fmt.Errorf("parse reclaim manifest %q: %w", manifestPath, jsonErr)
 		}
 		if intmodel.ReclaimPolicy(manifest.ReclaimPolicy) != intmodel.ReclaimRetain {

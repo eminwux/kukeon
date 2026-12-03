@@ -210,6 +210,18 @@ A `kind: volume` mount references a daemon-managed `kind: Volume` and bind-mount
 | `space`           | string | no       | Scopes the reference to a space within `realm` |
 | `stack`           | string | no       | Scopes the reference to a stack within `space` |
 
+#### Host Volumes
+
+A Volume with `spec.hostPath` — a
+[host login identity](../concepts/connectors.md#host-login-identities) — has no
+directory of its own: a `kind: volume` mount of it, by `source` or
+`volumeRef`, bind-mounts that host folder. kukeon never creates, chmods or
+chowns it, and `ensure: true` never provisions a directory in its place. The
+container must run as the folder's owner (`spec.hostUID`) and not as root, for
+read-only mounts too; otherwise it is removed when it is created and the cell
+fails with an error naming the Volume. Only a cell created from a Config whose
+role declares `spec.hostIdentity` may mount one.
+
 #### Auto-provisioning (`ensure`)
 
 By default a `kind: volume` mount whose Volume does not exist fails the cell at create/start — the Volume must be created first (`kuke create volume …`). Set `ensure: true` to opt into Docker-style "create on first reference": the daemon provisions the referenced Volume at the mount's scope (the cell's realm/space/stack for a bare `source`, or `volumeRef`'s coordinates for a cross-scope reference) before the container starts. Auto-create is idempotent — an already-bound cell re-binds its existing Volume rather than minting a fresh one, so the Volume's contents survive container recreation and cell reconcile.
