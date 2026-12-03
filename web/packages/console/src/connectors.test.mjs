@@ -587,6 +587,8 @@ test("Make this the default starts on when no default resolves for the target", 
   const own = (defaults, chosen) => identityDefaults({ connector: example, target, defaults, chosen }).own;
   assert.deepEqual(own([row()]), { on: true, current: undefined, makeDefault: true });
   assert.deepEqual(own([row({ name: "x", realm: "dev" })]), { on: false, current: { name: "x", realm: "dev" }, makeDefault: undefined });
+  // A default naming a missing Secret resolves to nothing: the box starts on and replaces it (#1894).
+  assert.deepEqual(own([{ ...row({ name: "gone", realm: "dev" }), missing: true }]), { on: true, current: undefined, makeDefault: true });
   // Ticked before the defaults load, and unsent: the server decides.
   assert.deepEqual(own(undefined), { on: true, current: undefined, makeDefault: undefined });
   // What the user set is what is sent.

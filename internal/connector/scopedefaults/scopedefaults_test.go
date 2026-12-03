@@ -139,3 +139,70 @@ func TestSetGitRealmDefault(t *testing.T) {
 		t.Fatalf("gap in scope: %v", err)
 	}
 }
+
+// TestDanglingDefaultDoesNotResolve: a default naming a Secret that does not
+// exist is reported missing and does not resolve, so storing a new identity
+// replaces it; once the Secret exists it resolves (issue #1894).
+func TestDanglingDefaultDoesNotResolve(t *testing.T) {
+	catalog, err := connector.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	github, ok := catalog.Find("github")
+	if !ok {
+		t.Fatal("no github connector")
+	}
+	target, err := scopedefaults.FindTarget(catalog, github, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &realmOnly{
+		realm: v1beta1.RealmDoc{
+			Metadata: v1beta1.RealmMetadata{Name: "dev"},
+			Spec: v1beta1.RealmSpec{Defaults: &v1beta1.ScopeDefaults{
+				Secrets: map[string]v1beta1.CellConfigSecretFill{
+					// No realm: the identity is read in the realm that sets it.
+					target.Slot: {SecretRef: &v1beta1.ContainerSecretRef{Name: "gh-token"}},
+				},
+			}},
+		},
+		secrets: map[string]v1beta1.SecretSpec{"github-token": {Connector: "github"}},
+	}
+	scope := scopedefaults.Scope{Realm: "dev"}
+	row := func() scopedefaults.Default {
+		t.Helper()
+		rows, defaultsErr := scopedefaults.Defaults(t.Context(), c, catalog, scope)
+		if defaultsErr != nil {
+			t.Fatal(defaultsErr)
+		}
+		for _, r := range rows {
+			if r.Connector == "github" && r.Method == target.Method.Name {
+				return r
+			}
+		}
+		t.Fatal("no github row")
+		return scopedefaults.Default{}
+	}
+
+	resolves, err := scopedefaults.Resolves(t.Context(), c, catalog, github, scope, "")
+	if err != nil || resolves {
+		t.Fatalf("dangling default resolves = %v, %v", resolves, err)
+	}
+	if r := row(); r.Effective == nil || r.Effective.Name != "gh-token" || !r.Missing {
+		t.Fatalf("dangling row = %+v", r)
+	}
+
+	c.secrets["gh-token"] = v1beta1.SecretSpec{Connector: "github"}
+	resolves, err = scopedefaults.Resolves(t.Context(), c, catalog, github, scope, "")
+	if err != nil || !resolves {
+		t.Fatalf("stored default resolves = %v, %v", resolves, err)
+	}
+	if r := row(); r.Missing {
+		t.Fatalf("stored row = %+v", r)
+	}
+
+	c.realm.Spec.Defaults = nil
+	if resolves, err = scopedefaults.Resolves(t.Context(), c, catalog, github, scope, ""); err != nil || resolves {
+		t.Fatalf("no default resolves = %v, %v", resolves, err)
+	}
+}

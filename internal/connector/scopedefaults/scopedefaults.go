@@ -320,6 +320,9 @@ type Default struct {
 	// Effective is the identity the deepest level sets; Origin is that level.
 	Effective *v1beta1.ContainerSecretRef `json:"effective,omitempty"`
 	Origin    string                      `json:"origin,omitempty"`
+	// Missing reports that Effective names a Secret that does not exist: the
+	// default is set but does not resolve (issue #1894).
+	Missing bool `json:"missing,omitempty"`
 }
 
 // Defaults reports, for a checked scope, the default identity of every
@@ -330,6 +333,7 @@ func Defaults(ctx context.Context, c Client, catalog *connector.Catalog, scope S
 		return nil, err
 	}
 	out := []Default{}
+	exists := map[v1beta1.ContainerSecretRef]bool{}
 	for _, t := range Targets(catalog) {
 		row := Default{
 			Connector: t.Conn.Metadata.Name,
@@ -352,14 +356,30 @@ func Defaults(ctx context.Context, c Client, catalog *connector.Catalog, scope S
 			effective := *ref
 			row.Effective, row.Origin = &effective, level
 		}
+		if row.Effective != nil {
+			// Missing only informs: a failed lookup leaves the row as it was
+			// rather than failing every row of the scope.
+			ref := inScope(*row.Effective, scope)
+			ok, found := exists[ref]
+			if !found {
+				var lookupErr error
+				if ok, lookupErr = secretExists(ctx, c, ref); lookupErr != nil {
+					ok = true
+				}
+				exists[ref] = ok
+			}
+			row.Missing = !ok
+		}
 		out = append(out, row)
 	}
 	return out, nil
 }
 
 // Resolves reports whether a default identity resolves for one connector
-// method at a checked scope: some level of the scope sets one. An empty method
-// is the connector's default method.
+// method at a checked scope: the deepest level that sets one names a Secret
+// that exists. A default naming a missing Secret does not resolve (issue
+// #1894), so a new identity can replace it. An empty method is the
+// connector's default method.
 func Resolves(
 	ctx context.Context, c Client, catalog *connector.Catalog, conn *connector.Connector, scope Scope, method string,
 ) (bool, error) {
@@ -371,12 +391,34 @@ func Resolves(
 	if err != nil {
 		return false, err
 	}
-	for _, level := range intconnector.Scopes {
-		if target.Read(fills[level]) != nil {
-			return true, nil
+	var effective *v1beta1.ContainerSecretRef
+	for _, level := range intconnector.Scopes { // realm, space, stack: deeper wins
+		if ref := target.Read(fills[level]); ref != nil {
+			effective = ref
 		}
 	}
-	return false, nil
+	if effective == nil {
+		return false, nil
+	}
+	return secretExists(ctx, c, inScope(*effective, scope))
+}
+
+// inScope fills in the realm a default's identity leaves empty: the realm of
+// the scope that sets it.
+func inScope(ref v1beta1.ContainerSecretRef, scope Scope) v1beta1.ContainerSecretRef {
+	if strings.TrimSpace(ref.Realm) == "" {
+		ref.Realm = scope.Realm
+	}
+	return ref
+}
+
+// secretExists reports whether the Secret a default names is stored.
+func secretExists(ctx context.Context, c Client, ref v1beta1.ContainerSecretRef) (bool, error) {
+	got, err := c.GetSecret(ctx, v1beta1.SecretDoc{Metadata: v1beta1.SecretMetadata(ref)})
+	if err != nil {
+		return false, err
+	}
+	return got.MetadataExists, nil
 }
 
 // CheckIdentity confirms a Secret exists and can be an identity of the

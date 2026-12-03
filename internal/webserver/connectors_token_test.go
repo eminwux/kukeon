@@ -399,6 +399,7 @@ func TestConnectorTokenDefaultsAreIndependent(t *testing.T) {
 	)
 	for name, tc := range map[string]struct {
 		token, git         string // the defaults set before, if any
+		dangling           bool   // token names a Secret that is not stored
 		choice             string
 		wantToken, wantGit string
 	}{
@@ -420,6 +421,11 @@ func TestConnectorTokenDefaultsAreIndependent(t *testing.T) {
 		"a git default, github refused and git unasked": {
 			git: oldGit, choice: `,"git":{},"makeDefault":false`, wantGit: oldGit,
 		},
+		// A default naming a missing Secret does not resolve: an unasked
+		// identity replaces it (#1894).
+		"a dangling github default, both unasked": {
+			token: "gh-token", dangling: true, git: oldGit, choice: `,"git":{}`, wantToken: newToken, wantGit: oldGit,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := devScopes()
@@ -427,15 +433,20 @@ func TestConnectorTokenDefaultsAreIndependent(t *testing.T) {
 				c.realm.Spec.Defaults = &v1beta1.ScopeDefaults{}
 			}
 			defaults := c.realm.Spec.Defaults
+			// A default resolves only when its Secret is stored (#1894).
 			if tc.token != "" {
 				defaults.Secrets["github-token"] = v1beta1.CellConfigSecretFill{
 					SecretRef: &v1beta1.ContainerSecretRef{Name: tc.token, Realm: "dev"},
+				}
+				if !tc.dangling {
+					c.secrets["dev///"+tc.token] = v1beta1.SecretSpec{Connector: "github"}
 				}
 			}
 			if tc.git != "" {
 				defaults.Git = &v1beta1.ContainerGit{
 					IdentityRef: &v1beta1.ContainerSecretRef{Name: tc.git, Realm: "dev"},
 				}
+				c.secrets["dev///"+tc.git] = v1beta1.SecretSpec{Connector: "git"}
 			}
 			w, _ := postToken(t, c, tokenBody(tokenCanary, tc.choice))
 			if w.Code != http.StatusOK {
