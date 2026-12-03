@@ -12,9 +12,30 @@ spec:
       branch: main
       clonePath: /home/user/agents
   roles:
-    - { name: dev, source: agents, path: dev, needs: { image: [go, root] } }
-    - { name: pm, source: agents, path: pm }
-    - { name: rev, source: agents, path: rev }
+    # Every team apply creates the declared cells that do not exist yet, from
+    # the role's claude Config, and leaves existing ones as they are.
+    - name: dev
+      source: agents
+      path: dev
+      needs: { image: [go, root] }
+      cells:
+        - { name: kukeon-dev-0, harness: claude }
+        - { name: kukeon-dev-1, harness: claude }
+        - { name: kukeon-dev-2, harness: claude }
+    - name: pm
+      source: agents
+      path: pm
+      cells:
+        - { name: kukeon-pm-0, harness: claude }
+        - { name: kukeon-pm-1, harness: claude }
+        - { name: kukeon-pm-2, harness: claude }
+    - name: rev
+      source: agents
+      path: rev
+      cells:
+        - { name: kukeon-rev-0, harness: claude }
+        - { name: kukeon-rev-1, harness: claude }
+        - { name: kukeon-rev-2, harness: claude }
     # Pinned to claude, the one harness the role declares today: the team
     # renders kukeon-orchestrator-claude alone, even if the role later adds
     # codex.
@@ -29,7 +50,7 @@ spec:
         source: agents,
         path: pipeline,
         harness: script,
-        tasks: [{ name: tick, suspend: false }],
+        tasks: [{ name: tick, suspend: true }],
       }
   # Harness definitions, contexts and image catalogs live in this repository
   # (team/harnesses/); `project` names spec.projectSource above.
