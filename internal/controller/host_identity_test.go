@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -51,6 +52,24 @@ func storeHostVolume(t *testing.T, runPath string, md intmodel.VolumeMetadata, c
 	}
 }
 
+// withConfigLabels stores labels in cfg's document, the only place the real
+// runner's GetConfig returns them (#1890). The carrier's own Labels are
+// cleared so a check can only pass by reading the document.
+func withConfigLabels(t *testing.T, cfg intmodel.CellConfig, labels map[string]string) intmodel.CellConfig {
+	t.Helper()
+	doc, err := apischeme.ConvertCellConfigToExternal(cfg)
+	if err != nil {
+		t.Fatalf("decode config: %v", err)
+	}
+	doc.Metadata.Labels = labels
+	out, err := apischeme.ConvertCellConfigDocToInternal(doc)
+	if err != nil {
+		t.Fatalf("encode config: %v", err)
+	}
+	out.Metadata.Labels = nil
+	return out
+}
+
 // TestEnsurePerCellVolumes_HostVolume pins the role gate of issue #1877 at
 // cell create and start: a host Volume is never provisioned, and only a cell
 // created from a Config whose role declares spec.hostIdentity — or the login
@@ -65,6 +84,7 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 		// cell (login-dev-state in default/teams/kukeon).
 		identityCell bool
 		noConfig     bool
+		badDocument  bool
 		connector    string
 		want         error
 	}{
@@ -74,6 +94,10 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 			connector: "agent", want: errdefs.ErrHostIdentityUnsupported,
 		},
 		{name: "Config without role", connector: "agent", want: errdefs.ErrHostIdentityUnsupported},
+		{
+			name: "Config document cannot be decoded", labels: supported, badDocument: true,
+			connector: "agent", want: errdefs.ErrHostIdentityUnsupported,
+		},
 		{
 			name: "cell not from a Config", noConfig: true, connector: "agent",
 			want: errdefs.ErrHostIdentityUnsupported,
@@ -109,7 +133,10 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 			stub, cell, volume := newLoginStub(t)
 			runPath := t.TempDir()
 			storeHostVolume(t, runPath, volume, tc.connector)
-			stub.cfg.Metadata.Labels = tc.labels
+			stub.cfg = withConfigLabels(t, stub.cfg, tc.labels)
+			if tc.badDocument {
+				stub.cfg.Document = []byte("metadata: [")
+			}
 			if tc.noConfig {
 				cell.Spec.Provenance = nil
 			}

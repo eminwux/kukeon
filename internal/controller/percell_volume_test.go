@@ -326,8 +326,11 @@ type loginStubRunner struct {
 	bp  intmodel.CellBlueprint
 }
 
-func (s *loginStubRunner) GetConfig(intmodel.CellConfig) (intmodel.CellConfig, error) {
-	return s.cfg, nil
+// GetConfig returns what the real runner returns (#1890): the requested key
+// as Metadata, with no Labels, and the stored document. Labels reach a caller
+// only inside Document.
+func (s *loginStubRunner) GetConfig(config intmodel.CellConfig) (intmodel.CellConfig, error) {
+	return intmodel.CellConfig{Metadata: config.Metadata, Document: s.cfg.Document}, nil
 }
 
 func (s *loginStubRunner) GetBlueprint(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
