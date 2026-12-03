@@ -5212,7 +5212,9 @@ test("a token for git decides its own default and git's separately", async ({ pa
   const old = name => ({ name, realm: "dev" });
   const open = async fills => {
     world.defaults.dev = fills;
-    world.secrets = world.secrets.filter(item => !item.name.startsWith("forge-"));
+    world.secrets = world.secrets.filter(item => !item.name.startsWith("forge-") && !item.name.startsWith("old-"));
+    // A default resolves only when its Secret is stored (#1894).
+    for (const ref of Object.values(fills)) world.secrets.push({ ...ref });
     await page.goto(`${server.url}#/identities`);
     await page.goto(`${server.url}#/identities/forge/new-identity`);
     // The form starts over when its scope settles: type once it has.
@@ -5337,6 +5339,21 @@ test("a token pasted before the inventory arrives stays in the new identity form
   release();
   await expect(wizard).toContainText("Every cell in dev can be given this identity.");
   await expect(token).toHaveValue("f0rge-token-one");
+});
+
+// #1894: a default naming a Secret that is not stored does not resolve. The Defaults tab shows it as broken.
+test("a Realm default naming a Secret that is not stored is marked Secret missing", async ({ page }) => {
+  const world = await mockConnectors(page);
+  world.defaults.dev = { ...(world.defaults.dev ?? {}), "example-token:token": { name: "gone", realm: "dev" } };
+  await page.goto(`${server.url}#/identities/defaults?connector=example-token`);
+  const defaults = page.getByRole("region", { name: "Defaults" });
+  const row = defaults.getByRole("table", { name: "Example defaults" }).getByRole("row", { name: "Example token", exact: true });
+  await expect(row).toContainText("gone");
+  await expect(row.locator(".needs-connector")).toHaveText("Secret missing");
+  const effective = defaults.getByRole("group", { name: "Example token default" }).locator(".connector-effective");
+  await expect(effective).toHaveClass(/is-unresolved/);
+  await expect(effective).toContainText("Secret missing");
+  await expect(effective).toContainText("does not resolve");
 });
 
 test("a connector page shows its title with the slug as context, and its scope pickers sit under labelled groups", async ({ page }) => {

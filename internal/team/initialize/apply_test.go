@@ -1187,3 +1187,55 @@ func TestNoGitIdentityHint(t *testing.T) {
 		})
 	}
 }
+
+// TestDefaultIdentityPrefersAStoredSecret is issue #1894: a slot whose runtime
+// secret differs from the slot's own name (the github slot github-token, whose
+// runtime secret is gh-token) gets a Realm default naming the Secret that is
+// stored. The runtime secret wins when it exists; else the identity
+// `kuke connector import` and the web UI store under the slot's name; with
+// neither, the runtime secret, which the operator can still create.
+func TestDefaultIdentityPrefersAStoredSecret(t *testing.T) {
+	const slot, runtime = "github-token", "gh-token"
+	result := &compose.Result{
+		Scope: compose.Scope{Realm: "default", Space: "default", Stack: "default"},
+		DefaultSecrets: []compose.DefaultSecret{
+			{Slot: slot, Reference: config.SecretRef{Name: runtime, Realm: "default"}},
+		},
+	}
+	stored := func(names ...string) *fakeClient {
+		f := newFake()
+		for _, name := range names {
+			f.secrets[api.SecretMetadata{Name: name, Realm: "default"}] = "token"
+		}
+		return f
+	}
+	for _, tc := range []struct {
+		name, want string
+		stored     []string
+		inherited  bool
+	}{
+		{name: "runtime secret stored", stored: []string{runtime, slot}, want: runtime},
+		{name: "only the identity stored", stored: []string{slot}, want: slot, inherited: true},
+		{name: "nothing stored", want: runtime},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, inherited, _, err := secretDefaultsDocument(t.Context(), stored(tc.stored...), result, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var realm api.RealmDoc
+			if err = yaml.Unmarshal(raw, &realm); err != nil {
+				t.Fatal(err)
+			}
+			fill := realm.Spec.Defaults.Secrets[slot]
+			if fill.SecretRef == nil || fill.SecretRef.Name != tc.want || fill.SecretRef.Realm != "default" {
+				t.Fatalf("realm default = %+v, want %s", fill.SecretRef, tc.want)
+			}
+			// A default naming the stored identity stands in for the team's
+			// runtime secret: that one is not reported missing.
+			if ref, ok := inherited[slot]; ok != tc.inherited || (ok && ref.Name != slot) {
+				t.Fatalf("inherited = %+v", inherited)
+			}
+		})
+	}
+}

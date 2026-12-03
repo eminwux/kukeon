@@ -594,7 +594,16 @@ func secretDefaultsDocument(
 		if _, ok := inherited[slot.Slot]; ok {
 			continue
 		}
-		ref := slot.Reference
+		ref, refErr := defaultSecretReference(ctx, client, slot)
+		if refErr != nil {
+			return nil, nil, false, refErr
+		}
+		if ref != slot.Reference {
+			// The default names an identity the operator stored, not the
+			// team's runtime secret: that one is neither created nor reported
+			// missing, as for a default the operator set.
+			inherited[slot.Slot] = ref
+		}
 		secrets[slot.Slot] = api.CellConfigSecretFill{SecretRef: &api.ContainerSecretRef{
 			Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
 		}}
@@ -615,6 +624,44 @@ func secretDefaultsDocument(
 		return nil, nil, false, fmt.Errorf("marshal realm document: %w", err)
 	}
 	return raw, inherited, gitDefault, nil
+}
+
+// defaultSecretReference is the Secret a new Realm default for slot names
+// (issue #1894): the team's runtime secret when it exists; else, when it does
+// not, a Secret named after the slot itself when that one exists, which is
+// the name `kuke connector import` and the web UI give an identity they store
+// (the github slot `github-token`, whose runtime secret is `gh-token`); else
+// the runtime secret, which the operator can still create.
+func defaultSecretReference(
+	ctx context.Context, client Client, slot compose.DefaultSecret,
+) (config.SecretRef, error) {
+	ref := slot.Reference
+	if ref.Name == slot.Slot || !config.ValidName(slot.Slot) {
+		return ref, nil
+	}
+	exists := func(r config.SecretRef) (bool, error) {
+		got, err := client.GetSecret(ctx, api.SecretDoc{
+			APIVersion: api.APIVersionV1Beta1, Kind: api.KindSecret,
+			Metadata: api.SecretMetadata{Name: r.Name, Realm: r.Realm, Space: r.Space, Stack: r.Stack, Cell: r.Cell},
+		})
+		if err != nil {
+			return false, requestError("lookup", "secret "+r.Name, err)
+		}
+		return got.MetadataExists, nil
+	}
+	if ok, err := exists(ref); err != nil || ok {
+		return ref, err
+	}
+	own := ref
+	own.Name = slot.Slot
+	ok, err := exists(own)
+	if err != nil {
+		return config.SecretRef{}, err
+	}
+	if ok {
+		return own, nil
+	}
+	return ref, nil
 }
 
 // scopeFilled is what the team's Realm, Space and Stack defaults already set.

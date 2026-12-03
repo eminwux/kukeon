@@ -1441,10 +1441,13 @@ Each required secret is bound by name, in this order of precedence:
 
 A binding from 1–3 is written as a fill on the Config. The default is not: the
 Config carries no fill, and `kuke team` writes a Realm `spec.defaults.secrets`
-entry for the slot — pointing at the runtime secret of the same name in the team
-realm (`gh-token`, `openrouter-api-key`) — only when no Realm, Space or Stack
-default exists for it yet. It never overwrites one, so the default the operator
-sets later is the one every such Config uses.
+entry for the slot — pointing at the slot's runtime secret in the team realm
+(`gh-token` for the `github-token` slot, `openrouter-api-key`) — only when no
+Realm, Space or Stack default exists for it yet. When that runtime secret is not
+stored but a Secret named after the slot is (`github-token`, the name
+`kuke connector import github` and the web UI give a GitHub identity), the
+default names that one instead. It never overwrites a default, so the default
+the operator sets later is the one every such Config uses.
 
 A shared blueprint fixes where a secret lands: a harness slot
 (`openrouter-api-key` → `OPENROUTER_API_KEY`) and a connector slot

@@ -548,9 +548,10 @@ export function scopeAtLevel(scope, level, spaces, stacks) {
 // the one of the git connector (named by git) its token is also stored for.
 // Each is { on, current, makeDefault }: whether it shows ticked, the default
 // that resolves now, and what the request says. A box starts ticked — also
-// while the scope's defaults load — unless a default already resolves, until
-// the user sets it (chosen). An untouched box sends true when it shows ticked
-// over loaded defaults, and nothing otherwise: the server then sets the default
+// while the scope's defaults load — unless a default already resolves (one
+// naming a missing Secret does not), until the user sets it (chosen). An
+// untouched box sends true when it shows ticked over loaded defaults, and
+// nothing otherwise: the server then sets the default
 // only where none resolves, so a box ticked before the defaults loaded never
 // replaces one. method is the one the connector's default is of. A rotation
 // names it only when it asks something of that default: unasked, the server
@@ -558,7 +559,9 @@ export function scopeAtLevel(scope, level, spaces, stacks) {
 export function identityDefaults({ connector, target, git, defaults, chosen = {}, rotating = false } = {}) {
   if (!target) return {};
   const box = (name, place, set) => {
-    const current = defaults ? secretRef(defaultRow(defaults, { connector: name, component: place.component, method: place.method })?.effective) : undefined;
+    // A default naming a Secret that does not exist (missing) resolves to nothing: the box starts ticked (#1894).
+    const row = defaults ? defaultRow(defaults, { connector: name, component: place.component, method: place.method }) : undefined;
+    const current = row?.missing ? undefined : secretRef(row?.effective);
     const on = set ?? !current;
     return { on, current, makeDefault: set ?? (defaults && on ? true : undefined) };
   };

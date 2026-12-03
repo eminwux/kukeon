@@ -171,8 +171,12 @@ function defaultAt(world, scope, key) {
     const ref = world.defaults[parts.join("/")]?.[key];
     if (ref) { out.levels[levels[index]] = ref; out.effective = ref; out.origin = levels[index]; }
   });
+  // Like the server (#1894): an effective default naming a Secret that is not stored is missing.
+  if (out.effective && !stored(world, out.effective)) out.missing = true;
   return out;
 }
+// stored reports whether a default's Secret exists: a default naming a missing one does not resolve (#1894).
+function stored(world, ref) { return world.secrets.some(item => refPath(item) === refPath(ref)); }
 
 // connectorStatuses resolves a Config's connectors the way the daemon does:
 // cell override, then the Config's own fill, then the Stack, Space and Realm
@@ -346,7 +350,8 @@ export async function mockConnectorAPI(page, world) {
       let made;
       // Like the server: true sets the default, false does not, absent sets it where none is set yet.
       const key = targetKey(connector, undefined);
-      if (body.makeDefault === true || (body.makeDefault === undefined && !world.defaults[realm]?.[key])) {
+      const current = world.defaults[realm]?.[key];
+      if (body.makeDefault === true || (body.makeDefault === undefined && !(current && stored(world, current)))) {
         const fills = world.defaults[realm] ??= {};
         made = { realm, identity: { name, realm }, ...(fills[key] ? { previous: fills[key] } : {}), action: "updated" };
         fills[key] = refOf({ name, realm });
@@ -426,7 +431,7 @@ export async function mockConnectorAPI(page, world) {
     if (body.makeDefault !== false || (gitSecret && body.git.makeDefault !== false)) {
       const fills = world.defaults[scopePath(body.scope)] ??= {};
       const method = connector.methods.find(item => item.name === body.method) ?? (connector.methods.filter(item => item.slot).length === 1 ? connector.methods.find(item => item.slot) : undefined);
-      const wanted = (makeDefault, owner, ownerMethod) => makeDefault ?? !fills[targetKey(owner, ownerMethod)];
+      const wanted = (makeDefault, owner, ownerMethod) => { const current = fills[targetKey(owner, ownerMethod)]; return makeDefault ?? !(current && stored(world, current)); };
       const set = (owner, ownerMethod, made) => {
         const key = targetKey(owner, ownerMethod);
         const previous = fills[key];

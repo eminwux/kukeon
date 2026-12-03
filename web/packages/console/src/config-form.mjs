@@ -470,7 +470,8 @@ export function connectorSections(form, answers, mode = "") {
 // componentsWithoutIdentity names the connector components of the form that
 // take a required identity nothing fills: no identity picked for the Config
 // and, per the scope defaults read for its target (GET /api/connectors/defaults),
-// no default row for that connector and component either. Each component is
+// no default row for that connector and component either, or one whose Secret
+// is not stored (missing, #1894). Each component is
 // judged on its own, so two components binding one connector can differ.
 // Unknown defaults (not loaded) report nothing.
 export function componentsWithoutIdentity(form, answers, defaults, mode = "") {
@@ -482,7 +483,7 @@ export function componentsWithoutIdentity(form, answers, defaults, mode = "") {
     if (connector.optional || !(slotDelivery(connector) || connector.delivery === deliveryGit)) continue;
     if (secretRef(answers.connectors?.[name])) continue;
     const row = defaults.find(item => item?.connector === connector.name && item.component === name);
-    if (!row?.effective) missing.push(name);
+    if (!row?.effective || row.missing) missing.push(name);
   }
   return missing;
 }

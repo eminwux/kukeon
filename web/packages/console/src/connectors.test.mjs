@@ -215,6 +215,9 @@ test("a connector slot is required only when neither a pick nor a scope default 
   answers.connectors = { "demo-key": { name: "demo", realm: "dev" } };
   assert.deepEqual(connectorsWithoutIdentity(form, answers, defaults), []);
   assert.deepEqual(connectorsWithoutIdentity(form, { ...answers, connectors: {} }, []), ["Demo", "Example"]);
+  // A default naming a Secret that is not stored (missing) fills nothing (#1894).
+  const dangling = defaults.map(row => row.connector === "example-token" ? { ...row, missing: true } : row);
+  assert.deepEqual(connectorsWithoutIdentity(form, answers, dangling), ["Example"]);
 });
 
 test("the missing-identity check is per component when two components bind one connector", () => {
@@ -587,6 +590,8 @@ test("Make this the default starts on when no default resolves for the target", 
   const own = (defaults, chosen) => identityDefaults({ connector: example, target, defaults, chosen }).own;
   assert.deepEqual(own([row()]), { on: true, current: undefined, makeDefault: true });
   assert.deepEqual(own([row({ name: "x", realm: "dev" })]), { on: false, current: { name: "x", realm: "dev" }, makeDefault: undefined });
+  // A default naming a missing Secret resolves to nothing: the box starts on and replaces it (#1894).
+  assert.deepEqual(own([{ ...row({ name: "gone", realm: "dev" }), missing: true }]), { on: true, current: undefined, makeDefault: true });
   // Ticked before the defaults load, and unsent: the server decides.
   assert.deepEqual(own(undefined), { on: true, current: undefined, makeDefault: undefined });
   // What the user set is what is sent.

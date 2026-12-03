@@ -235,8 +235,8 @@ function DefaultTargetEditor({ connector, target, scope, row, identities, onChan
   const setLevels = shown.filter(item => row?.levels?.[item]).length;
   return <div className="connector-default" role="group" aria-label={`${name} default`}>
     <h3>{target.method ? <><code>{target.method}</code> method</> : "Resolves to"}</h3>
-    <p className={`connector-effective${row?.effective ? "" : " is-unresolved"}`} role="status">{row?.effective
-      ? <><strong className="connector-effective-name">{row.effective.name}</strong> <span className="description">{refScope(row.effective).join(" / ")}</span> <span className="badge">{row.origin ? `${row.origin[0].toUpperCase()}${row.origin.slice(1)} default` : "Default"}</span>{row.origin && <span className="description"> — from the {levelLabel(row.origin, scope)} level</span>}</>
+    <p className={`connector-effective${row?.effective && !row.missing ? "" : " is-unresolved"}`} role="status">{row?.effective
+      ? <><strong className="connector-effective-name">{row.effective.name}</strong> <span className="description">{refScope(row.effective).join(" / ")}</span> <span className="badge">{row.origin ? `${row.origin[0].toUpperCase()}${row.origin.slice(1)} default` : "Default"}</span>{row.origin && <span className="description"> — from the {levelLabel(row.origin, scope)} level</span>}{row.missing && <> <span className="badge needs-connector">Secret missing</span> <span className="description">This default names a Secret that is not stored, so it does not resolve: a Config here that picks no identity cannot create cells.</span></>}</>
       : <><strong className="connector-effective-name">No default resolves in this scope.</strong> <span className="description">A Config here that picks no identity cannot create cells.</span></>}</p>
     <p className="description">Delivered as {deliveryText({ delivery: target.delivery, ...connector.methods.find(method => method.name === target.method) })}.{target.description && <> {target.description}</>}</p>
     <div className="schema-fields">
@@ -308,7 +308,7 @@ function DefaultsTab({ connectors, first, secrets, usage, revision, inventory, i
                 return <Fragment key={key}>
                   <tr aria-label={name}>
                     <td>{target.method ? <code>{target.method}</code> : <span className="description">git identity</span>}</td>
-                    <td>{row?.effective ? <><strong>{row.effective.name}</strong> <span className="description">{refScope(row.effective).join(" / ")}</span></> : <span className="description">No default resolves in this scope</span>}</td>
+                    <td>{row?.effective ? <><strong>{row.effective.name}</strong> <span className="description">{refScope(row.effective).join(" / ")}</span>{row.missing && <> <span className="badge needs-connector">Secret missing</span></>}</> : <span className="description">No default resolves in this scope</span>}</td>
                     <td>{row?.origin ? levelLabel(row.origin, scope) : <span className="description">—</span>}</td>
                     <td className="connector-row-actions"><button type="button" className="subtle-button" aria-expanded={open === key} aria-label={`Change ${name} default`} onClick={() => setOpen(open === key ? "" : key)}>{open === key ? "Close" : "Change"}</button></td>
                   </tr>
