@@ -437,9 +437,28 @@ spec:
       branch: main
       clonePath: /home/user/agents
   roles:
-    - { name: dev, source: agents, path: dev, needs: { image: [go, root] } }
-    - { name: pm, source: agents, path: pm }
-    - { name: rev, source: agents, path: rev }
+    - name: dev
+      source: agents
+      path: dev
+      needs: { image: [go, root] }
+      cells:
+        - { name: kukeon-dev-0, harness: claude }
+        - { name: kukeon-dev-1, harness: claude }
+        - { name: kukeon-dev-2, harness: claude }
+    - name: pm
+      source: agents
+      path: pm
+      cells:
+        - { name: kukeon-pm-0, harness: claude }
+        - { name: kukeon-pm-1, harness: claude }
+        - { name: kukeon-pm-2, harness: claude }
+    - name: rev
+      source: agents
+      path: rev
+      cells:
+        - { name: kukeon-rev-0, harness: claude }
+        - { name: kukeon-rev-1, harness: claude }
+        - { name: kukeon-rev-2, harness: claude }
     - {
         name: orchestrator,
         source: agents,
@@ -451,7 +470,7 @@ spec:
         source: agents,
         path: pipeline,
         harness: script,
-        tasks: [{ name: tick, suspend: false }],
+        tasks: [{ name: tick, suspend: true }],
       }
   harnesses:
     - { name: claude, source: project, path: team/harnesses/claude }
