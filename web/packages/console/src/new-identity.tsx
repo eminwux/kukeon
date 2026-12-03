@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ErrorNotice, type Failure } from "./request";
+import { ErrorNotice, useResource, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { IdentityForm, ScopePicker, ScopeRadio, connectorAPI, identitiesLink, identityPageLink, newIdentityLink, sendJSON, toFailure, useStartLogin } from "./connector-ui";
@@ -10,6 +10,8 @@ import type { Connector, ImportForm, ImportResult, Scope } from "./connectors.mj
 import { kindImport, kindLogin, wizardStart } from "./identity-types.mjs";
 import type { TypeCard } from "./identity-types.mjs";
 import { navigate } from "./router";
+import { HostLinkOffer } from "./host-login";
+import { hostLoginFor, type HostLogin } from "./onboarding.mjs";
 
 // The New identity wizard (#1812), #/identities/new: step 1 picks what to add — a card per login method,
 // token or key method, git Secret type and import, built from the connector catalog alone — and step 2 is
@@ -98,6 +100,10 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   const problem = loginNameError(name);
   const sent = methods.length > 1 ? method || undefined : undefined;
   const taken = loginIdentitiesFor(logins, connector.name).some(item => refKey(item.volume) === refKey({ name: name.trim(), ...scope }));
+  // A login found on this host is offered as a host login identity (#1878).
+  const detected = useResource<{ logins: HostLogin[]; warning: string }>("/connectors/host-logins", 0);
+  const found = hostLoginFor(detected.data?.logins, connector);
+  const linked = !!found && loginIdentitiesFor(logins, connector.name).some(item => item.host === true && item.volume.name === found.identity);
   async function create(event: FormEvent, login: boolean) {
     event.preventDefault();
     if (pending) return;
@@ -117,6 +123,12 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   }
   return <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, false)}>
     <p className="description">A login identity is a Volume tagged <code>{connector.name}</code>: the harness keeps its login in its state directory, and that directory is the Volume. <strong>Create and log in</strong> opens a short-lived identity cell that mounts only that Volume and runs the {title} login; the cell is deleted when the login ends. Only whether a login is present is shown — never the login itself. {sharedLoginNote}</p>
+    {found && <HostLinkOffer connector={connector.name} title={title} login={found} warning={detected.data?.warning ?? ""} linked={linked}
+      onLinked={result => {
+        notify({ key: `host-link:${connector.name}`, tone: "success", message: result.created ? `Linked ${result.path} as ${title} login identity ${result.name}.` : `${title} login identity ${result.name} already points at ${result.path}.` });
+        onChanged();
+        if (shown.current) navigate(identityPageLink(connector.name, kindLogin, { name: result.name, realm: result.realm }));
+      }} />}
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={scope} disabled={!!pending} onChange={setScope} />
     <div className="schema-fields">
       <label className="schema-field"><span>Login identity name<b aria-label="required"> *</b></span><input value={name} placeholder="personal" disabled={!!pending} autoComplete="off" spellCheck={false} aria-invalid={(!!name && !!problem) || undefined} onChange={event => { setName(event.target.value); setError(undefined); }} /><small>{taken ? "A login identity of this name already exists here: logging in logs in to it again." : "The Volume's name. It is created retained, so it outlives a purge of its scope."}</small></label>

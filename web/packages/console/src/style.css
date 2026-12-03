@@ -1187,3 +1187,13 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 /* An inline action inside a line of text, styled as a link. */
 .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .link-button:hover { color: var(--text); }
+/* Host login choice (#1878): Getting started's "Use this host's login" / "Log in separately", New identity's
+   link offer, and the host / standalone label of a login identity. */
+.host-login-choice { display: grid; gap: 6px; flex-basis: 100%; }
+.host-login-choice p { margin: 0; }
+.host-login-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.host-login-partial ul { margin: 4px 0; padding-left: 18px; }
+.host-access-warning { margin: 8px 0; }
+.identity-mode.is-host { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); }
+.field-warning { color: var(--warning); }
+.assignment-host-refusal { display: block; flex-basis: 100%; }

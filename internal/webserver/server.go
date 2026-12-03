@@ -346,6 +346,9 @@ func apiErrorStatus(err error) (int, string) {
 	if connectorStatus, connectorCode, ok := connectorErrorStatus(err); ok {
 		return connectorStatus, connectorCode
 	}
+	if hostStatus, hostCode, ok := hostLoginErrorStatus(err); ok {
+		return hostStatus, hostCode
+	}
 	if teamStatus, teamCode, ok := teamErrorStatus(err); ok {
 		return teamStatus, teamCode
 	}

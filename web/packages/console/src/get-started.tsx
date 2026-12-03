@@ -1,11 +1,12 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginButton, identitiesLink, newIdentityLink } from "./connector-ui";
 import { InitializePrompt } from "./initialize";
 import { homeLink, newAgentLink } from "./routes";
 import { useSettings } from "./settings";
 import { takeReturned } from "./login-return";
 import type { Onboarding } from "./use-onboarding";
-import { harnessState, nextStep, progress, requiredOpen, stepAgent, stepGit, stepInitialize, stepLogin, stepMajordomo, stepState, type Step } from "./onboarding.mjs";
+import { HostLoginChoice } from "./host-login";
+import { harnessState, hostChoiceOffered, hostLoginFor, nextStep, progress, requiredOpen, stepAgent, stepGit, stepInitialize, stepLogin, stepMajordomo, stepState, usesHostLogin, type Step } from "./onboarding.mjs";
 
 // The Get started card of the Workbench (#1694): the first-run checklist. Its
 // five steps are derived from data the UI already reads (onboarding.mjs,
@@ -32,7 +33,9 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
 }) {
   const [settings, set] = useSettings();
   const active = settings.showGetStarted;
-  const { items, ready, loading, teamsLoaded, harnesses, git, secrets, logins } = onboarding;
+  const { items, ready, loading, teamsLoaded, harnesses, git, secrets, hostLogins, hostWarning } = onboarding;
+  // Harnesses whose row the user switched to "Log in separately" (#1878).
+  const [separate, setSeparate] = useState<Record<string, boolean>>({});
   const card = useRef<HTMLElement>(null);
   const initialized = items.find(item => item.id === stepInitialize)?.done ?? false;
   const shown = active && teamsLoaded && (!initialized || ready);
@@ -62,15 +65,24 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
       {complete && <p className="get-started-complete" role="status">You are set up. Recommended steps stay listed until you set them up or dismiss this card.</p>}
       <ol className="get-started-list">
         {row(stepInitialize, <InitializePrompt onChanged={onChanged} />)}
-        {row(stepLogin, harnesses.map(({ connector, login }) => {
+        {row(stepLogin, harnesses.map(entry => {
+          const { connector, login, template } = entry;
           const title = connector.title || connector.name;
-          const state = harnessState(connector, secrets, logins, login);
+          const state = harnessState(connector, secrets, login, template);
+          const found = hostLoginFor(hostLogins, connector);
+          // A login found on this host is offered beside a separate one, neither preselected (#1878).
+          const choosing = !!found && hostChoiceOffered(entry, hostLogins) && !separate[connector.name];
           return <div className="get-started-harness" key={connector.name} role="group" aria-label={title}>
             <span className="get-started-harness-name">{title}</span>
             {state === "logged-in" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Logged in</span>
-              : state === "token" && <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Token</span>}
-            {login ? <LoginButton connector={connector.name} title={title} volume={login.volume} state={login.state} running={!!login.session} method={login.method || undefined} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
-            <a className="document-action" href={identitiesLink(connector.name)} aria-label={`Use a token for ${title}`}>Use a token</a>
+              : state === "token" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Token</span>
+              : state === "unknown" && <span className="state-badge tone-unknown get-started-harness-state"><span className="state-dot" aria-hidden="true" />Unknown</span>}
+            {usesHostLogin(entry) || choosing ? <HostLoginChoice connector={connector.name} title={title} login={found} using={usesHostLogin(entry)} path={login?.hostPath} warning={hostWarning} onChanged={onChanged}
+                onSeparate={() => setSeparate(value => ({ ...value, [connector.name]: true }))} />
+              : <>
+                {login ? <LoginButton connector={connector.name} title={title} volume={login.volume} state={login.state} running={!!login.session} method={login.method || undefined} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
+                <a className="document-action" href={identitiesLink(connector.name)} aria-label={`Use a token for ${title}`}>Use a token</a>
+              </>}
           </div>;
         }), true)}
         {row(stepGit, git ? <a className="document-action" href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className="document-action" href={identitiesLink()}>Identities</a>)}

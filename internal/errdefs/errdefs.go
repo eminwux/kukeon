@@ -825,8 +825,12 @@ var (
 	// role does not declare spec.hostIdentity, or for a Config without a role
 	// (issue #1877).
 	ErrHostIdentityUnsupported = errors.New("role does not support a host login identity")
-	ErrWriteVolume             = errors.New("failed to write volume")
-	ErrVolumeNotFound          = errors.New("volume not found")
+	// ErrHostLoginChoice is a choice of host or standalone login for the
+	// default agent template and majordomo that was refused, or that did not
+	// reach every team; a rerun completes it (issue #1878).
+	ErrHostLoginChoice = errors.New("host login choice not applied")
+	ErrWriteVolume     = errors.New("failed to write volume")
+	ErrVolumeNotFound  = errors.New("volume not found")
 	// ErrVolumeAlreadyExists is a create that would update a stored Volume:
 	// the web UI's New volume never changes one (issue #1856).
 	ErrVolumeAlreadyExists = errors.New("volume already exists")

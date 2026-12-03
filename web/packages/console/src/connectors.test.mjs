@@ -5,7 +5,7 @@ import {
   groupComponents, identitiesFor, listedConnectors, identityErrors, identityFields, identityPayload, importPayload, importsFromHost, isRegistry, loginMethods, methodChoices, methodStatuses, originLabel, refKey, refLabel,
   emptySecretForm, registryEntries, sameRef, scopeAt, scopeFromParts, scopeLevel, scopeQuery, secretErrors, secretPayload, secretRef, secretTypeOf, storesNoValue, takesIdentity, targetScope, teamOf, unresolvedConnectors, usageFor,
   harnessEphemeral, harnessPersistent, keepsLogin, loginBody, loginEmpty, loginIdentitiesFor, loginLoggedIn, loginNameError, loginStateText, loginTone, picksIdentity, sessionScope, stateText, statusIdentity,
-  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload,
+  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload, hostAccessWarning, hostSupport, identityMode, cleanSkillsDefault, cleanSkillsWarning
 } from "./connectors.mjs";
 import { blueprintForm, buildSpec, componentsWithoutIdentity, connectorsWithoutIdentity, emptyAnswers, formSections, groupChoice, missingAnswers } from "./config-form.mjs";
 
@@ -676,4 +676,27 @@ test("accountNote says where the author came from", () => {
   assert.equal(accountNote({ login: "octocat", emailSource: "public" }), "From GitHub account @octocat, with its public email.");
   assert.equal(accountNote({ login: "octocat", emailSource: "noreply" }), "From GitHub account @octocat, with GitHub's no-reply address.");
   assert.equal(accountNote(undefined), "");
+});
+
+test("a login identity is host or standalone, and only a role that declares spec.hostIdentity may use a host one (#1878)", () => {
+  assert.equal(identityMode({ host: true }), "host");
+  assert.equal(identityMode({}), "standalone");
+  assert.equal(identityMode(undefined), "standalone");
+  assert.deepEqual(hostSupport({ "kukeon.io/role": "agent", "kukeon.io/host-identity": "true" }), { allowed: true, reason: "" });
+  assert.deepEqual(hostSupport({ "kukeon.io/role": "lead" }), { allowed: false, reason: "Role lead does not declare spec.hostIdentity, so it cannot use a host login identity." });
+  assert.equal(hostSupport(undefined).allowed, false);
+  assert.match(hostSupport({}).reason, /no team role/);
+  assert.match(hostAccessWarning, /can read and change this folder/);
+});
+
+test("a cell's CLEAN_SKILLS defaults from its Config, else from its login identity (#1878)", () => {
+  assert.equal(cleanSkillsDefault({ host: true }), "false");
+  assert.equal(cleanSkillsDefault({ host: false }), "true");
+  assert.equal(cleanSkillsDefault(), "true");
+  assert.equal(cleanSkillsDefault({ configValue: "false" }), "false");
+  assert.equal(cleanSkillsDefault({ configValue: "true", host: true }), "true");
+  assert.equal(cleanSkillsDefault({ configValue: "", host: true }), "false");
+  assert.match(cleanSkillsWarning("true", true, "/home/me/.claude"), /\/home\/me\/\.claude: true removes every role's kuke-\* skills/);
+  assert.equal(cleanSkillsWarning("false", true), "");
+  assert.equal(cleanSkillsWarning("true", false), "");
 });

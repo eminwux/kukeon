@@ -4,7 +4,7 @@ import type { InventoryResource } from "./inventory";
 import { CatalogDeleteConfirmation } from "./catalog";
 import { catalogDeleteAPI } from "./catalog-url.mjs";
 import { LoginButton, LoginStateBadge, SecretStateBadge, defaultsLink, identitiesLink, rotateIdentityLink, sendJSON, toFailure, volumeLink } from "./connector-ui";
-import { defaultTargets, deliveryText, refLabel, refScope, scopeFromParts } from "./connectors.mjs";
+import { defaultTargets, deliveryText, hostAccessWarning, refLabel, refScope, scopeFromParts } from "./connectors.mjs";
 import type { Connector } from "./connectors.mjs";
 import { hereLink, navigate, routeHref } from "./router";
 import { catalogPageLink, configPageLink } from "./routes";
@@ -83,7 +83,7 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
     setPending(true); setError("");
     try {
       await sendJSON(catalogDeleteAPI(login ? "volumes" : "secrets", [...refScope(row.ref), row.ref.name]), "{}");
-      notify({ key: `identity-delete:${row.key}`, tone: "success", message: `${noun} ${row.name} deleted.` });
+      notify({ key: `identity-delete:${row.key}`, tone: "success", message: row.host ? `${noun} ${row.name} deleted; the folder ${row.hostPath} and its login stay on this host.` : `${noun} ${row.name} deleted.` });
       onChanged();
       if (shown.current) navigate(back);
     } catch (caught) { report(toFailure(caught), { key: `identity-delete:${row.key}`, title: `Delete failed: ${label}` }, failure => setError(failure.message)); onChanged(); }
@@ -100,12 +100,13 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
         {row.session && <span className="badge">Login running</span>}
       </div>
       <div className="panel-body">
-        <p className="description">{row.host ? "A host login identity: the harness's own login folder on the daemon's host, shared with you and every cell that uses it. Agents that use it can read and change the folder. Its login is read only when this console runs on the daemon's host — never the login itself."
+        <p className="description">{row.host ? "A host login identity: the harness's own login folder on the daemon's host, shared with you and every cell that uses it. Its login is read only when this console runs on the daemon's host — never the login itself."
           : login ? "A login identity: the Volume the harness keeps its login in. Only whether a login is present is shown — never the login itself." : "A Secret tagged with a connector. Only its name, scope, type and readable fields are shown — never its value."}</p>
+        {row.host && <p className="scope-action-warning host-access-warning" role="note">{hostAccessWarning}</p>}
         <div className="connector-actions identity-actions">
           {login ? <LoginButton connector={row.connector} title={row.title} volume={row.ref} state={row.status} running={!!row.session} method={row.method || undefined} returnTo={hereLink()} onStarted={onChanged} />
             : <a className="subtle-button" href={rotateIdentityLink(row.connector, row.ref)} aria-label={`Rotate ${label}`}>Rotate</a>}
-          {row.exists && <button type="button" className="subtle-button danger-action" aria-label={`Delete ${label}`} disabled={pending} onClick={() => setConfirming(true)}>{pending ? "Deleting…" : "Delete"}</button>}
+          {row.exists && <button type="button" className="subtle-button danger-action" aria-label={`Delete ${label}`} title={row.host ? "Removes kukeon's record of the folder only: the folder and its login stay on this host." : undefined} disabled={pending} onClick={() => setConfirming(true)}>{pending ? "Deleting…" : row.host ? "Delete kukeon's record" : "Delete"}</button>}
           <a className="subtle-button" href={routeHref("/identities/assignments")}>Assignments</a>
         </div>
         {error && <div className="error" role="alert"><strong>Delete failed: {label}</strong><p>{error}</p></div>}
@@ -115,7 +116,7 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
           <dt>Delivered as</dt><dd>{deliveries(connector, row).map(item => <div key={item.method || "-"}>{!login && item.method && <><code>{item.method}</code>: </>}{item.text}</div>)}</dd>
           <dt>Scope</dt><dd className="scope-cell">{scopeLabel(row)}</dd>
           {!login && row.secret && <><dt>Status</dt><dd><SecretStateBadge status={row.secret} />{row.secret.missing.length > 0 && <span className="description"> — set {row.secret.missing.join(", ")} with Rotate</span>}</dd></>}
-          {login && <><dt>Login</dt><dd><LoginStateBadge state={row.status} />{row.since && <span className="description"> since {new Date(row.since).toLocaleString()}</span>}</dd></>}
+          {login && <><dt>Login</dt><dd><LoginStateBadge state={row.status} identity={row} />{row.since && <span className="description"> since {new Date(row.since).toLocaleString()}</span>}</dd></>}
           <dt>Stored in</dt><dd>{row.host ? <>Host folder <code>{row.hostPath}</code> (Volume <a href={volumeLink(row.ref)}><code>{row.ref.name}</code></a>)</> : login ? row.exists ? <a href={volumeLink(row.ref)}>Volume <code>{row.ref.name}</code></a> : <span className="description">Not created yet: Log in, or the first cell start of a Config using it, creates the Volume <code>{row.ref.name}</code>.</span>
             : <a href={catalogPageLink("secrets", [...refScope(row.ref), row.ref.name])}>Secret <code>{row.ref.name}</code></a>}</dd>
         </dl>

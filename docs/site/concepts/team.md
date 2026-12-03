@@ -1188,6 +1188,32 @@ renders exactly as before, and the system teams' picks survive
 `kuke team init --upgrade`. See
 [web server → Assignments tab](https://github.com/eminwux/kukeon/blob/main/docs/web-server.md#assignments-tab).
 
+A login identity in these screens says whether it is **host** — the login
+folder this host keeps for the harness, linked as a
+[host login identity](connectors.md#host-login-identities) — or standalone. A
+host one is listed disabled, with the reason, for a team or role whose role
+does not declare `spec.hostIdentity`.
+
+The default agent template and majordomo are role entries of the system teams
+`default` (role `agent`) and `kuke` (role `majordomo`). `kuke team init
+--identity claude=host` and Get started's **Use this host's login** set both
+to the host login identity:
+
+```yaml
+# kind: Team default — after choosing this host's Claude login
+spec:
+  roles:
+    - name: agent
+      # ...
+      connectors:
+        claude: { method: manual, identity: host-claude }
+```
+
+`--reapply` and `--upgrade` keep it, since they recompose from the stored
+Team. Agents created before keep their login: an agent's Config is a copy of
+the template (`kuke create agent`), so pick the host login identity on its
+Config to move it.
+
 ## Git identity and credentials
 
 Team cells use [stored git credentials](../guides/git-credentials.md); the host

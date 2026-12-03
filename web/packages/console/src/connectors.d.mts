@@ -100,6 +100,14 @@ export function defaultGroupChoices(components: GroupMember[] | undefined, conne
 export function keepsLogin(status: { delivery?: string } | undefined): boolean;
 export function picksIdentity(status: { delivery?: string } | undefined): boolean;
 export function statusIdentity(status: ConnectorStatus | undefined): SecretRef | undefined;
+export const hostAccessWarning: string;
+export const cleanSkillsParam: string;
+export function cleanSkillsDefault(input?: { configValue?: string; host?: boolean }): "true" | "false";
+export function cleanSkillsWarning(value: string, host: boolean, path?: string): string;
+export function identityMode(identity: { host?: boolean } | undefined): "host" | "standalone";
+export const hostIdentityLabel: string;
+export type HostSupport = { allowed: boolean; reason: string };
+export function hostSupport(labels: Record<string, string> | undefined): HostSupport;
 export function loginIdentitiesFor(logins: unknown[] | undefined, connector: string): LoginIdentity[];
 export function loginStateText(state: string | undefined): string;
 export function loginTone(state: string | undefined): string;

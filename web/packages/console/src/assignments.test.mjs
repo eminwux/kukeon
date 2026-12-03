@@ -4,7 +4,7 @@ import {
   cellState, choiceOf, defaultsBody, identityNotation, identityOptions, inheritingTeams,
   mergeChoice, nextDefaults, ownLoginNames, ownVolumeName, parseNotation, pickerGroups, pickInherit, pickOf, pickOwn, pickSystem, resolve, roleRuns,
   ruleText, systemNotation, targetOf, withRoleChoice, withTeamChoice,
-  applyDrafts, choiceOptions, defaultOf, draftChanges, exceptionsOf, harnessSummary, roleTargets, sharedAfter, targetLabels, teamsAfter,
+  applyDrafts, choiceOptions, defaultOf, hostRefusalOf, draftChanges, exceptionsOf, harnessSummary, roleTargets, sharedAfter, targetLabels, teamsAfter,
 } from "./assignments.mjs";
 import { refKey } from "./connectors.mjs";
 
@@ -256,4 +256,29 @@ test("choiceOptions offer following the level above, the login identities and th
   ]);
   assert.equal(choiceOptions(logins, agent, system, { kind: "role", team: "web", role: "dev" })[0].label, "Its own login (web-dev-agent-state)");
   assert.equal(choiceOptions(logins, agent, system, { kind: "team" })[0].value, pickOwn);
+});
+
+test("a host login identity is labelled, and refused for a role without spec.hostIdentity (#1878)", () => {
+  const host = { connector: "agent", volume: { name: "host-agent", realm: "default" }, login: { state: "logged in" }, usedBy: [], host: true, hostPath: "/home/me/.agent" };
+  const all = [...logins, host];
+  const label = options => options.find(item => item.value === "id:host-agent@default");
+  assert.equal(label(choiceOptions(all, agent, system, { kind: "role", team: "web", role: "dev" })).label, "host-agent (host) — logged in");
+  assert.equal(label(choiceOptions(all, agent, system, { kind: "role", team: "web", role: "dev" })).disabled, undefined);
+  const refused = label(choiceOptions(all, agent, system, { kind: "role", team: "web", role: "dev", hostRefusal: "Role dev does not declare spec.hostIdentity." }));
+  assert.equal(refused.disabled, true);
+  assert.match(refused.label, /not for this role/);
+  // A standalone login identity is never refused.
+  assert.equal(choiceOptions(all, agent, system, { kind: "role", team: "web", role: "dev", hostRefusal: "no" }).find(item => item.value === "id:work-max@default").disabled, undefined);
+  const target = targetOf({ choice: { method: "login", identity: "host-agent@default" } }, agent, "web", "dev", all);
+  assert.deepEqual([target.host, target.hostPath], [true, "/home/me/.agent"]);
+
+  const view = (name, roles) => ({ summary: { name }, view: { roles: { items: roles }, harnesses: { items: [{ name: "agent" }] } } });
+  const teams = [view("web", [{ name: "dev", hostIdentity: true }, { name: "ops" }]), view("kuke", [{ name: "majordomo", hostIdentity: true }])];
+  assert.equal(hostRefusalOf(teams, "web", "dev", agent), "");
+  assert.equal(hostRefusalOf(teams, "web", "ops", agent), "Role ops does not declare spec.hostIdentity, so it cannot use a host login identity.");
+  assert.match(hostRefusalOf(teams, "web", "", agent), /^Role ops does not/);
+  assert.equal(hostRefusalOf(teams, "kuke", "", agent), "");
+  assert.equal(hostRefusalOf(teams, "missing", "", agent), "");
+  // A role on another harness does not count.
+  assert.equal(hostRefusalOf([view("web", [{ name: "ops", harness: "other" }])], "web", "", agent), "");
 });

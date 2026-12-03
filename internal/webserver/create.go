@@ -31,6 +31,7 @@ import (
 	"github.com/eminwux/kukeon/internal/util/naming"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	teamconfig "github.com/eminwux/kukeon/pkg/team/config"
 )
 
 const maxCreateBody = 64 << 10
@@ -57,6 +58,10 @@ type createConfigRequest struct {
 	// coordinate the Config pins.
 	TargetSpace string `json:"targetSpace,omitempty"`
 	TargetStack string `json:"targetStack,omitempty"`
+	// CleanSkills is CLEAN_SKILLS for this cell only (issues #1876, #1878):
+	// true or false; empty keeps the Config's, or the value kukeond derives
+	// from the cell's login identity.
+	CleanSkills string `json:"cleanSkills,omitempty"`
 }
 
 func registerCreateRoutes(mux *http.ServeMux, dial Dial) {
@@ -164,6 +169,15 @@ func configCell(ctx context.Context, c kukeonv1.Client, input createConfigReques
 		return empty, fmt.Errorf("%w: state must be %s or %s",
 			errdefs.ErrConfig, v1beta1.HarnessStatePersistent, v1beta1.HarnessStateEphemeral)
 	}
+	var params map[string]string
+	switch cleanSkills := strings.TrimSpace(input.CleanSkills); cleanSkills {
+	case "":
+	case teamconfig.CleanSkillsOn, teamconfig.CleanSkillsOff:
+		params = map[string]string{teamconfig.ParamCleanSkills: cleanSkills}
+	default:
+		return empty, fmt.Errorf("%w: cleanSkills must be %s or %s",
+			errdefs.ErrConfig, teamconfig.CleanSkillsOn, teamconfig.CleanSkillsOff)
+	}
 	targetSpace, targetStack := strings.TrimSpace(input.TargetSpace), strings.TrimSpace(input.TargetStack)
 	if targetSpace != "" && !safeSegment(targetSpace) {
 		return empty, fmt.Errorf("%w: unsafe target space", errdefs.ErrConfig)
@@ -182,6 +196,7 @@ func configCell(ctx context.Context, c kukeonv1.Client, input createConfigReques
 		State:              state,
 		TargetSpace:        targetSpace,
 		TargetStack:        targetStack,
+		Params:             params,
 	}
 	preview, err := c.PreviewCellFromConfig(ctx, request)
 	if err != nil {
