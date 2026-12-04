@@ -450,3 +450,61 @@ func TestWriteDefaultRendersResolvedSpec(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadDNS covers the `dns` block of issue #1249: a valid block loads, a
+// file without one loads with a nil DNS, and a nameserver that is not a
+// non-loopback IPv4 address fails the load.
+func TestLoadDNS(t *testing.T) {
+	write := func(t *testing.T, spec string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "kukeond.yaml")
+		content := "apiVersion: v1beta1\nkind: ServerConfiguration\nspec:\n" + spec
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		return path
+	}
+
+	t.Run("valid", func(t *testing.T) {
+		doc, err := Load(write(t, `  dns:
+    nameservers: [10.0.0.2]
+    search: [corp.lan]
+    fallbackNameservers: [10.9.9.9]
+`))
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+		dns := doc.Spec.DNS
+		if dns == nil || len(dns.Nameservers) != 1 || dns.Nameservers[0] != "10.0.0.2" ||
+			len(dns.Search) != 1 || dns.Search[0] != "corp.lan" ||
+			len(dns.FallbackNameservers) != 1 || dns.FallbackNameservers[0] != "10.9.9.9" {
+			t.Fatalf("DNS = %+v", dns)
+		}
+	})
+
+	t.Run("absent", func(t *testing.T) {
+		doc, err := Load(write(t, "  logLevel: info\n"))
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+		if doc.Spec.DNS != nil {
+			t.Fatalf("DNS = %+v, want nil", doc.Spec.DNS)
+		}
+	})
+
+	for name, spec := range map[string]string{
+		"nameserver not an IP":     "  dns:\n    nameservers: [foo]\n",
+		"nameserver loopback":      "  dns:\n    nameservers: [127.0.0.1]\n",
+		"fallback IPv6 loopback":   "  dns:\n    fallbackNameservers: [\"::1\"]\n",
+		"nameserver IPv6":          "  dns:\n    nameservers: [\"2001:db8::1\"]\n",
+		"fallback loopback":        "  dns:\n    fallbackNameservers: [127.0.0.53]\n",
+		"second nameserver broken": "  dns:\n    nameservers: [10.0.0.2, bar]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(write(t, spec))
+			if !errors.Is(err, errdefs.ErrServerConfigurationInvalid) {
+				t.Fatalf("Load() error = %v, want ErrServerConfigurationInvalid", err)
+			}
+		})
+	}
+}

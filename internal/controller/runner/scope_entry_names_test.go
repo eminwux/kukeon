@@ -345,6 +345,7 @@ func TestScopeEntryNames_ContainerNamedAfterCellEntry(t *testing.T) {
 		fs.SecretsDir(run, "alpha", "sp", "st", "c"),
 		fs.CellEtcHostsPath(run, "alpha", "sp", "st", "c"),
 		fs.CellEtcHostnamePath(run, "alpha", "sp", "st", "c"),
+		fs.CellEtcResolvConfPath(run, "alpha", "sp", "st", "c"),
 	}
 	for _, name := range cellFormerEntryNames() {
 		dir := fs.ContainerMetadataDir(run, "alpha", "sp", "st", "c", name)

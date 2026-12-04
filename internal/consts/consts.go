@@ -56,6 +56,10 @@ const (
 	KukeonCellEtcHostsFile    = KukeonOwnedEntryPrefix + "etc-hosts"
 	KukeonCellEtcHostnameFile = KukeonOwnedEntryPrefix + "etc-hostname"
 
+	// KukeonCellEtcResolvConfFile is the basename of the host-side source of
+	// a cell's /etc/resolv.conf bind mount inside the cell directory.
+	KukeonCellEtcResolvConfFile = KukeonOwnedEntryPrefix + "etc-resolv.conf"
+
 	// KukeonMetadataSubdir is the basename of the subdirectory under the
 	// daemon's RunPath that owns kukeon's realm/space/stack/cell metadata
 	// tree. Walkers (ListRealms, the subnet allocator, daemon reset

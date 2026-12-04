@@ -31,6 +31,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/configrename"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/resolvconf"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/api/version"
 	"gopkg.in/yaml.v3"
@@ -79,7 +80,36 @@ func Load(path string) (*v1beta1.ServerConfigurationDoc, error) {
 			)
 		}
 	}
+	if dnsErr := validateDNS(doc.Spec.DNS); dnsErr != nil {
+		return nil, fmt.Errorf(
+			"server configuration %q: %w: %w",
+			path, dnsErr, errdefs.ErrServerConfigurationInvalid,
+		)
+	}
 	return &doc, nil
+}
+
+// validateDNS checks the `dns` block (issue #1249): every nameservers and
+// fallbackNameservers entry must be a non-loopback IPv4 address, the only
+// kind a bridge-network cell can reach.
+func validateDNS(dns *v1beta1.ServerDNSSpec) error {
+	if dns == nil {
+		return nil
+	}
+	for _, list := range []struct {
+		field string
+		addrs []string
+	}{
+		{"dns.nameservers", dns.Nameservers},
+		{"dns.fallbackNameservers", dns.FallbackNameservers},
+	} {
+		for _, addr := range list.addrs {
+			if !resolvconf.Usable(addr) {
+				return fmt.Errorf("%s: %q is not a non-loopback IPv4 address", list.field, addr)
+			}
+		}
+	}
+	return nil
 }
 
 // defaultDocumentTemplate is the commented YAML rendered by WriteDefault on
@@ -187,6 +217,15 @@ spec:
   # unbounded workload can wedge the whole host. Zero disables the fallback.
   # Default: 0
   defaultMemoryLimitBytes: {{.DefaultMemoryLimitBytes}}
+
+  # /etc/resolv.conf kukeon renders for kukeond and every cell. Unset fields
+  # inherit the host's resolver. nameservers and fallbackNameservers take
+  # non-loopback IPv4 addresses only. Issue #1249.
+  # Default: unset (inherit the host; fallback 1.1.1.1, 8.8.8.8)
+  # dns:
+  #   nameservers: [10.0.0.2]
+  #   search: [corp.lan]
+  #   fallbackNameservers: [1.1.1.1, 8.8.8.8]
 `
 
 // defaultDocumentTmpl is the parsed template used by WriteDefault. Parsing

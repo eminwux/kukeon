@@ -609,6 +609,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 		KukeondSocketGID:     ensure.GID,
 		KukeondConfiguration: serverConfigPath,
 		ForceRegenerateCNI:   viper.GetBool(config.KUKE_INIT_FORCE_REGENERATE_CNI.ViperKey),
+		DNS:                  config.ServerDNS(),
 	}
 
 	logger.DebugContext(cmd.Context(), "running init", "opts", opts)

@@ -20,12 +20,16 @@
 package runner
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
 
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	utilfs "github.com/eminwux/kukeon/internal/util/fs"
+	"github.com/eminwux/kukeon/internal/util/resolvconf"
+	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
 // newCellForEtcFilesTest builds a minimally-populated Cell suitable for
@@ -185,6 +189,21 @@ func TestStampContainerRecreateRuntimeFields(t *testing.T) {
 	if work.EtcHostsPath != wantHosts {
 		t.Errorf("EtcHostsPath = %q, want %q", work.EtcHostsPath, wantHosts)
 	}
+	// Issue #1249: the recreate path stamps /etc/resolv.conf too, and renders
+	// the source when it is missing (a cell created before kukeon managed it).
+	wantResolv := utilfs.CellEtcResolvConfPath(
+		runPath,
+		cell.Spec.RealmName,
+		cell.Spec.SpaceName,
+		cell.Spec.StackName,
+		cell.Metadata.Name,
+	)
+	if work.EtcResolvConfPath != wantResolv {
+		t.Errorf("EtcResolvConfPath = %q, want %q", work.EtcResolvConfPath, wantResolv)
+	}
+	if _, err := os.Stat(wantResolv); err != nil {
+		t.Errorf("recreate path did not render %s: %v", wantResolv, err)
+	}
 }
 
 // TestStampContainerRecreateRuntimeFields_HostNetworkSuppressesHosts pins the
@@ -259,5 +278,155 @@ func TestEnsureCellEtcFilesExistPreCNI_HostNetworkSkipsHosts(t *testing.T) {
 	}
 	if _, err := os.Stat(hostsPath); !os.IsNotExist(err) {
 		t.Errorf("/etc/hosts should be suppressed on host-network cells; stat err = %v", err)
+	}
+}
+
+// fakeResolvConfReader serves host resolver files from a map keyed on the
+// candidate path.
+func fakeResolvConfReader(files map[string]string) *resolvconf.Reader {
+	return &resolvconf.Reader{
+		ReadFile: func(p string) ([]byte, error) {
+			if c, ok := files[p]; ok {
+				return []byte(c), nil
+			}
+			return nil, os.ErrNotExist
+		},
+	}
+}
+
+// systemdResolvedHost is a host whose /etc/resolv.conf lists only the
+// systemd-resolved stub, with the real upstream in the systemd file.
+func systemdResolvedHost() *resolvconf.Reader {
+	return fakeResolvConfReader(map[string]string{
+		"/proc/1/root/etc/resolv.conf":                 "nameserver 127.0.0.53\noptions edns0 trust-ad\nsearch lan\n",
+		"/proc/1/root/run/systemd/resolve/resolv.conf": "nameserver 10.0.0.2\nsearch lan\n",
+	})
+}
+
+func readCellResolvConf(t *testing.T, runPath string, cell *intmodel.Cell) string {
+	t.Helper()
+	b, err := os.ReadFile(utilfs.CellEtcResolvConfPath(
+		runPath, cell.Spec.RealmName, cell.Spec.SpaceName, cell.Spec.StackName, cell.Metadata.Name,
+	))
+	if err != nil {
+		t.Fatalf("read rendered /etc/resolv.conf: %v", err)
+	}
+	return string(b)
+}
+
+// TestRenderCellEtcFilesPreCNI_ResolvConf pins the per-mode content of issue
+// #1249: the file lives in the cell metadata directory for both modes; a
+// bridge cell gets the usable upstream and no options, a host-network cell
+// (kukeond) gets the host's file verbatim.
+func TestRenderCellEtcFilesPreCNI_ResolvConf(t *testing.T) {
+	t.Run("bridge", func(t *testing.T) {
+		runPath := t.TempDir()
+		r := newProvisionTestExec(t, runPath, false)
+		r.resolvConfReader = systemdResolvedHost()
+		cell := newCellForEtcFilesTest(false)
+		if err := r.renderCellEtcFilesPreCNI(cell); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		got := readCellResolvConf(t, runPath, cell)
+		if !strings.Contains(got, "nameserver 10.0.0.2\n") || !strings.Contains(got, "search lan\n") {
+			t.Errorf("bridge file = %q, want nameserver 10.0.0.2 and search lan", got)
+		}
+		for _, bad := range []string{"127.0.0.53", "options"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("bridge file = %q carries %q", got, bad)
+			}
+		}
+	})
+
+	t.Run("host network", func(t *testing.T) {
+		runPath := t.TempDir()
+		r := newProvisionTestExec(t, runPath, false)
+		r.resolvConfReader = systemdResolvedHost()
+		cell := newCellForEtcFilesTest(true)
+		if err := r.renderCellEtcFilesPreCNI(cell); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		got := readCellResolvConf(t, runPath, cell)
+		want := "nameserver 127.0.0.53\noptions edns0 trust-ad\nsearch lan\n"
+		if got != want {
+			t.Errorf("host-network file = %q, want the host file verbatim %q", got, want)
+		}
+	})
+
+	t.Run("override", func(t *testing.T) {
+		runPath := t.TempDir()
+		r := newProvisionTestExec(t, runPath, false)
+		r.resolvConfReader = systemdResolvedHost()
+		r.opts.DNS = &v1beta1.ServerDNSSpec{Nameservers: []string{"10.7.7.7"}, Search: []string{"corp.lan"}}
+		for _, hostNet := range []bool{false, true} {
+			cell := newCellForEtcFilesTest(hostNet)
+			if err := r.renderCellEtcFilesPreCNI(cell); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			got := readCellResolvConf(t, runPath, cell)
+			if !strings.Contains(got, "nameserver 10.7.7.7\n") || !strings.Contains(got, "search corp.lan\n") ||
+				strings.Contains(got, "10.0.0.2") || strings.Contains(got, "127.0.0.53") {
+				t.Errorf("hostNetwork=%v file = %q, want only the override", hostNet, got)
+			}
+		}
+	})
+}
+
+// TestRenderCellEtcResolvConf_FallbackWarnsOnce pins the fallback WARN: one
+// line that names the files read and the dns fields to set.
+func TestRenderCellEtcResolvConf_FallbackWarnsOnce(t *testing.T) {
+	runPath := t.TempDir()
+	r := newProvisionTestExec(t, runPath, false)
+	var logs bytes.Buffer
+	r.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	r.resolvConfReader = fakeResolvConfReader(map[string]string{
+		"/proc/1/root/etc/resolv.conf": "nameserver 127.0.0.53\n",
+	})
+	cell := newCellForEtcFilesTest(false)
+	if err := r.renderCellEtcResolvConf(cell); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	got := readCellResolvConf(t, runPath, cell)
+	if !strings.Contains(got, "nameserver 1.1.1.1\n") || !strings.Contains(got, "nameserver 8.8.8.8\n") {
+		t.Errorf("file = %q, want the default fallback", got)
+	}
+	out := logs.String()
+	if n := strings.Count(out, "level=WARN"); n != 1 {
+		t.Fatalf("WARN lines = %d, want 1:\n%s", n, out)
+	}
+	for _, want := range []string{"/proc/1/root/etc/resolv.conf", "dns.nameservers", "dns.fallbackNameservers"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("WARN %q lacks %q", out, want)
+		}
+	}
+}
+
+// TestStampCellEtcFilePaths_ResolvConfVolumeOptOut pins the opt-out: a
+// container that declares a volume at /etc/resolv.conf gets no managed
+// mount; its sibling without the volume does.
+func TestStampCellEtcFilePaths_ResolvConfVolumeOptOut(t *testing.T) {
+	runPath := t.TempDir()
+	r := newProvisionTestExec(t, runPath, false)
+	cell := &intmodel.Cell{
+		Metadata: intmodel.CellMetadata{Name: "c"},
+		Spec: intmodel.CellSpec{
+			RealmName: "default", SpaceName: "sp", StackName: "st",
+			RootContainerID: "root",
+			Containers: []intmodel.ContainerSpec{
+				{ID: "root", Root: true},
+				{ID: "own", Volumes: []intmodel.VolumeMount{{Source: "/srv/resolv.conf", Target: "/etc/resolv.conf"}}},
+				{ID: "plain"},
+			},
+		},
+	}
+	r.stampCellEtcFilePathsOnContainers(cell)
+	want := utilfs.CellEtcResolvConfPath(runPath, "default", "sp", "st", "c")
+	if got := cell.Spec.Containers[1].EtcResolvConfPath; got != "" {
+		t.Errorf("opted-out container EtcResolvConfPath = %q, want empty", got)
+	}
+	for _, i := range []int{0, 2} {
+		if got := cell.Spec.Containers[i].EtcResolvConfPath; got != want {
+			t.Errorf("%s EtcResolvConfPath = %q, want %q", cell.Spec.Containers[i].ID, got, want)
+		}
 	}
 }

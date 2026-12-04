@@ -27,6 +27,7 @@ import (
 	"github.com/eminwux/kukeon/internal/ctr"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/diskpressure"
+	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
 // diskPressureWarnInterval bounds how often the reconcile loop re-emits the
@@ -161,6 +162,13 @@ type Options struct {
 	// via `kukeond serve --disk-pressure-block-percent` /
 	// KUKEOND_DISK_PRESSURE_BLOCK_PCT. Zero disables the guard. Issue #1035.
 	DiskPressureBlockPercent int
+	// DNS is the ServerConfiguration `dns` block (issue #1249): nameserver
+	// and search overrides and the fallback nameservers of the
+	// /etc/resolv.conf rendered for kukeond and every cell. Nil inherits the
+	// host's resolver. Set by `kukeond serve` and by the CLI paths that
+	// create kukeond's container (`kuke init`, `kuke daemon
+	// start|restart|recreate`), each from the loaded ServerConfiguration.
+	DNS *v1beta1.ServerDNSSpec
 }
 
 func NewControllerExec(ctx context.Context, logger *slog.Logger, opts Options) *Exec {
@@ -180,6 +188,7 @@ func NewControllerExec(ctx context.Context, logger *slog.Logger, opts Options) *
 			KukettyBootScreen:        opts.KukettyBootScreen,
 			KukettyOverlays:          opts.KukettyOverlays,
 			DiskPressureBlockPercent: opts.DiskPressureBlockPercent,
+			DNS:                      opts.DNS,
 		}),
 		diskWarner: diskpressure.NewWarner(diskPressureWarnInterval),
 	}

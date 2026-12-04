@@ -18,7 +18,9 @@ package ctr_test
 
 import (
 	"context"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/containerd/containerd/v2/pkg/oci"
@@ -1444,5 +1446,66 @@ func TestBuildRootContainerSpec_HostNetwork(t *testing.T) {
 					hasNet, tt.wantNetNS, ociSpec.Linux.Namespaces)
 			}
 		})
+	}
+}
+
+// TestEtcFileBindMounts_ResolvConf pins the /etc/resolv.conf half of issue
+// #1249 for both builders: with all three paths stamped, the spec carries
+// three read-only bind mounts, and an empty EtcResolvConfPath (the volume
+// opt-out) emits no /etc/resolv.conf entry.
+func TestEtcFileBindMounts_ResolvConf(t *testing.T) {
+	const (
+		hostsSrc    = "/run/kukeon/r/s/st/c/_etc-hosts"
+		hostnameSrc = "/run/kukeon/r/s/st/c/_etc-hostname"
+		resolvSrc   = "/run/kukeon/r/s/st/c/_etc-resolv.conf"
+	)
+	builders := map[string]func(intmodel.ContainerSpec) ctr.ContainerSpec{
+		"BuildContainerSpec": func(s intmodel.ContainerSpec) ctr.ContainerSpec {
+			return ctr.BuildContainerSpec(s)
+		},
+		"BuildRootContainerSpec": func(s intmodel.ContainerSpec) ctr.ContainerSpec {
+			return ctr.BuildRootContainerSpec(s, nil)
+		},
+	}
+	for name, build := range builders {
+		for _, resolv := range []string{resolvSrc, ""} {
+			t.Run(name+"/resolv="+resolv, func(t *testing.T) {
+				spec := build(intmodel.ContainerSpec{
+					ID:           "app",
+					ContainerdID: "s_st_c_app",
+					Image:        "registry.eminwux.com/busybox:latest",
+					CellName:     "c", SpaceName: "s", RealmName: "r", StackName: "st",
+					EtcHostsPath:      hostsSrc,
+					EtcHostnamePath:   hostnameSrc,
+					EtcResolvConfPath: resolv,
+				})
+				ociSpec := &runtimespec.Spec{
+					Process: &runtimespec.Process{},
+					Linux:   &runtimespec.Linux{},
+				}
+				for _, opt := range spec.SpecOpts {
+					if err := opt(context.Background(), nil, nil, ociSpec); err != nil {
+						t.Fatalf("apply SpecOpts: %v", err)
+					}
+				}
+				want := map[string]string{"/etc/hosts": hostsSrc, "/etc/hostname": hostnameSrc}
+				if resolv != "" {
+					want["/etc/resolv.conf"] = resolv
+				}
+				got := map[string]string{}
+				for _, m := range ociSpec.Mounts {
+					if _, ok := map[string]bool{"/etc/hosts": true, "/etc/hostname": true, "/etc/resolv.conf": true}[m.Destination]; !ok {
+						continue
+					}
+					if m.Type != "bind" || !slices.Contains(m.Options, "ro") || !slices.Contains(m.Options, "rbind") {
+						t.Errorf("%s mount = %+v, want an rbind,ro bind", m.Destination, m)
+					}
+					got[m.Destination] = m.Source
+				}
+				if !maps.Equal(got, want) {
+					t.Errorf("etc bind mounts = %v, want %v", got, want)
+				}
+			})
+		}
 	}
 }

@@ -158,6 +158,9 @@ func runServe(cmd *cobra.Command, _ []string) error {
 			// the guard refuses new cell creation but never deletes data.
 			DiskPressureWarnPercent:  diskPressureWarnPct,
 			DiskPressureBlockPercent: diskPressureBlockPct,
+			// The ServerConfiguration `dns` block for the /etc/resolv.conf
+			// rendered into every cell (issue #1249).
+			DNS: config.ServerDNS(),
 		},
 	}
 

@@ -103,4 +103,22 @@ type ServerConfigurationSpec struct {
 	// systemd-oomd / earlyoom. An explicit per-container limit always wins.
 	// Issue #531. Default: 0.
 	DefaultMemoryLimitBytes int64 `json:"defaultMemoryLimitBytes,omitempty"   yaml:"defaultMemoryLimitBytes,omitempty"`
+	// DNS configures the /etc/resolv.conf kukeon renders and bind-mounts
+	// read-only into kukeond and into every cell. Nil (the default) inherits
+	// the host's resolver. Issue #1249.
+	DNS *ServerDNSSpec `json:"dns,omitempty"                       yaml:"dns,omitempty"`
+}
+
+// ServerDNSSpec is the `dns` block of a ServerConfiguration. Every field is
+// optional, and each one is independent of the others.
+type ServerDNSSpec struct {
+	// Nameservers, when set, replaces the host's nameservers for kukeond and
+	// for every cell. Each entry must be a non-loopback IPv4 address.
+	Nameservers []string `json:"nameservers,omitempty"         yaml:"nameservers,omitempty"`
+	// Search, when set, replaces the host's search domains.
+	Search []string `json:"search,omitempty"              yaml:"search,omitempty"`
+	// FallbackNameservers is written when no usable nameserver is found.
+	// Empty means the default, 1.1.1.1 and 8.8.8.8. Each entry must be a
+	// non-loopback IPv4 address.
+	FallbackNameservers []string `json:"fallbackNameservers,omitempty" yaml:"fallbackNameservers,omitempty"`
 }

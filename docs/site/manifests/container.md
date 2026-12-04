@@ -457,6 +457,21 @@ Every container in a cell sees a managed `/etc/hostname` and (unless its cell's 
 
 Host-network cells (cells whose root container is declared with `hostNetwork: true` — the kukeond carve-out) inherit the host's `/etc/hosts` directly; kukeond does not overlay one.
 
+### Managed `/etc/resolv.conf`
+
+Every container also gets a kukeon-rendered `/etc/resolv.conf`, bind-mounted read-only, in place of its image's file. Its content comes from the host's resolver and the server configuration's `dns` block; see [DNS inside cells](../concepts/networking.md#dns-inside-cells).
+
+To keep a different file, declare a volume whose target is `/etc/resolv.conf`. That container keeps its own mount and gets no managed one; the other containers of the cell are not affected:
+
+```yaml
+volumes:
+  - source: /etc/kukeon/resolv/corp.conf
+    target: /etc/resolv.conf
+    readOnly: true
+```
+
+The image's own `/etc/resolv.conf` is used only by containers that kukeon does not manage. To bake one into an image, use `COPY resolv.conf /etc/resolv.conf`: a `RUN` step cannot write that path, because BuildKit bind-mounts the build host's file over it in every `RUN` container and leaves it out of the committed layer.
+
 ### `KUKEON_*` identity environment variables
 
 Kukeon exports the container's location in the realm/space/stack/cell hierarchy as environment variables visible to the process at startup:
