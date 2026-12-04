@@ -13,6 +13,7 @@ import { useModalDialog } from "@kukeon/ui";
 import { AskMajordomo, catalogQuestion } from "./majordomo";
 import { ConfigConnectors, LoginButton, LoginStateBadge, NeedsConnectorBadge, connectorCatalogLink, identitiesLink } from "./connector-ui";
 import { SecretForm } from "./secret-form";
+import { ConfigSources } from "./config-sources-ui";
 import { ScheduleDetails, cellLinker } from "./schedule";
 import { nextColumn, scheduleColumn, validTime, type Schedule, type ScheduleStatus } from "./schedule-format.mjs";
 import { configDisplayName, isTemplate, ownDisplayName } from "./cells.mjs";
@@ -430,6 +431,7 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
     {doc && kind === "secrets" && !document && <SecretValue doc={doc} scope={scope} edit={edit} onChanged={onChanged} />}
     {doc && kind === "configs" && !document && !editing && !!doc.spec?.schedule && <ConfigSchedule doc={doc} inventory={inventory} />}
     {doc && kind === "configs" && !document && !editing && <ConfigConnectors doc={doc} scope={scope} revision={revision} onChanged={onChanged} />}
+    {doc && kind === "configs" && !document && !editing && <ConfigSources doc={doc} scope={scope} revision={revision} onChanged={onChanged} />}
     {doc && !document && !editing && <RelatedResources doc={doc} revision={revision} />}
     {doc && kind === "configs" && !document && !editing && <ConfigRelationships doc={doc} revision={revision} inventory={inventory} />}
     {doc && kind === "blueprints" && !document && !editing && <BlueprintRelationships doc={doc} revision={revision} inventory={inventory} />}

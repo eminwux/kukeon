@@ -1,0 +1,37 @@
+export type SourceIdentity = { name: string; realm: string; space?: string; stack?: string; cell?: string };
+export type SourceEntry = {
+  name: string;
+  url: string;
+  branch?: string;
+  ref?: string;
+  target?: string;
+  required?: boolean;
+  git?: { identityRef?: SourceIdentity; [key: string]: unknown };
+  [key: string]: unknown;
+};
+export type BlueprintSources = {
+  root: string;
+  parameters: Record<string, string>;
+  roleSource: boolean;
+  project: boolean;
+  initialPath: boolean;
+};
+export const roleSourceParameter: string;
+export const projectParameter: string;
+export const initialPathParameter: string;
+export function cleanPath(value: string): string;
+export function blueprintSources(blueprint: unknown): BlueprintSources | null;
+export function resolveText(value: string, values: Record<string, string> | undefined, parameters: Record<string, string> | undefined): string;
+export function sourcesRoot(sources: BlueprintSources | null | undefined, values: Record<string, string> | undefined): string;
+export function entryTarget(root: string, entry: SourceEntry | undefined): string;
+export function roleSourceIndex(sources: BlueprintSources | null | undefined, values: Record<string, string> | undefined, entries: SourceEntry[]): number;
+export function projectIndex(sources: BlueprintSources | null | undefined, values: Record<string, string> | undefined, entries: SourceEntry[]): number;
+export function sourceFromStored(source: unknown): SourceEntry;
+export function uniqueName(name: string, entries: SourceEntry[]): string;
+export function identityOf(entry: SourceEntry | undefined): SourceIdentity | undefined;
+export function withIdentity(entry: SourceEntry, ref: Partial<SourceIdentity> | undefined): SourceEntry;
+export function revisionOf(entry: SourceEntry | undefined): { kind: "branch" | "ref"; value: string };
+export function withRevision(entry: SourceEntry, kind: string, value: string): SourceEntry;
+export function cleanEntry(entry: SourceEntry): SourceEntry;
+export function applySources<T extends { sources?: unknown; values?: Record<string, string> }>(sources: BlueprintSources | null | undefined, spec: T, entries: SourceEntry[], project?: number, previous?: string): T;
+export function configDocument(doc: { metadata?: unknown } | undefined, spec: unknown): string;

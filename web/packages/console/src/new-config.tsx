@@ -13,6 +13,9 @@ import { ConnectorIdentities, ConnectorWarning, IdentitySelect, LoginIdentitySel
 import { defaultGroupChoices, defaultRow, deliveryStateVolume, groupComponents, harnessEphemeral, hostSupport, harnessPersistent, harnessStates, identitiesFor, loginIdentitiesFor, originLabel, refLabel, responseWarnings, scopeParts, scopeQuery, secretRef as identityRef, sharedLoginNote, takesIdentity, targetScope } from "./connectors.mjs";
 import type { Connector, ConnectorDefault, ConnectorStatus } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
+import { SourcesEditor } from "./config-sources-ui";
+import { applySources, blueprintSources } from "./config-sources.mjs";
+import type { SourceEntry } from "./config-sources.mjs";
 import { routeHref } from "./router";
 
 type ScopeMetadata = { name: string; realm?: string; space?: string; stack?: string };
@@ -153,6 +156,9 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
   const [space, setSpace] = useState("");
   const [stack, setStack] = useState("");
   const [answers, setAnswers] = useState<Answers>(() => emptyAnswers(form));
+  // The Config's spec.sources (#1915), for a Blueprint that declares a sources list, and the entry marked Project.
+  const sourcesList = useMemo(() => blueprintSources(blueprint), [blueprint]);
+  const [sourceEntries, setSourceEntries] = useState<{ entries: SourceEntry[]; project: number }>({ entries: [], project: -1 });
   const [requestedMode, setRequestedMode] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [created, setCreated] = useState<string[]>();
@@ -204,12 +210,13 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
   const blueprintRef = { name: blueprint.metadata.name, realm: blueprint.metadata.realm, space: blueprint.metadata.space, stack: blueprint.metadata.stack };
   function reviewChanged() { setPreview(undefined); setCreated(undefined); setError(""); }
   function change(next: Partial<Answers>) { setAnswers(old => ({ ...old, ...next })); reviewChanged(); }
+  const draftSpec = () => applySources(sourcesList, buildSpec(blueprintRef, form, effective), sourceEntries.entries, sourceEntries.project);
   async function submit(create: boolean) {
     if (pending) return;
     setPending(true); setStage(create ? "create" : "preview"); setError("");
     const scope = [realm, space, stack, name.trim()].filter(Boolean);
     try {
-      const body = { config: { name: name.trim(), realm, ...(space ? { space } : {}), ...(stack ? { stack } : {}) }, spec: buildSpec(blueprintRef, form, effective), ...(mode ? { mode } : {}), ...(create && preview ? { preview: preview.preview } : {}) };
+      const body = { config: { name: name.trim(), realm, ...(space ? { space } : {}), ...(stack ? { stack } : {}) }, spec: draftSpec(), ...(mode ? { mode } : {}), ...(create && preview ? { preview: preview.preview } : {}) };
       const response = await apiFetch(`/configs/from-blueprint/${create ? "create" : "preview"}`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
       if (!response.ok) {
@@ -305,6 +312,8 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
     set: form.repoSlots.filter(slot => !!answers.repos[slot.name]?.url?.trim()).length,
     body: <><p className="description">Each source is cloned by the cell with stored git credentials — nothing from the host is mounted. A source may state its own identity; otherwise it uses the default.</p>
       {form.repoSlots.map(slot => <RepoSlotEditor key={slot.name} slot={slot} invalid={flagged(fieldId("repo", slot.name, "url"))} value={answers.repos[slot.name]} secrets={secrets.data} disabled={pending} onChange={value => change({ repos: { ...answers.repos, [slot.name]: value } })} />)}</> });
+  if (sourcesList) blocks.push({ key: "sources", title: "Sources", essential: false, invalid: [], warning: false, set: sourceEntries.entries.length,
+    body: <SourcesEditor sources={sourcesList} values={(buildSpec(blueprintRef, form, effective).values ?? {}) as Record<string, string>} entries={sourceEntries.entries} project={sourceEntries.project} secrets={secrets.data} disabled={pending} onChange={(entries, project) => { setSourceEntries({ entries, project }); reviewChanged(); }} /> });
   blocks.push({ key: "git", title: "Default git identity", essential: false, invalid: [], warning: false, set: answers.git?.enabled ? 1 : 0,
     body: <><DefaultGitEditor value={answers.git} secrets={secrets.data} disabled={pending} onChange={git => change({ git })} /></> });
   const ordered = [...blocks.filter(block => block.essential), ...blocks.filter(block => !block.essential)];
