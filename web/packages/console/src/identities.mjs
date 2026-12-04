@@ -4,7 +4,7 @@
 // method pinned first. No DOM, no network — unit-tested with node --test.
 
 import { teamOf } from "./cells.mjs";
-import { defaultScopeName, defaultTargets, identitiesFor, identityFields, isRegistry, loginIdentitiesFor, loginMethods, refKey, refScope, secretRef } from "./connectors.mjs";
+import { defaultScopeName, defaultTargets, identitiesFor, identityFields, isRegistry, loginEmpty, loginIdentitiesFor, loginLoggedIn, loginMethods, refKey, refScope, secretRef } from "./connectors.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value : "";
@@ -259,3 +259,22 @@ export function usedBySummary(row) {
   if (defaults) parts.push(configs ? `${defaults} ${defaults === 1 ? "default" : "defaults"}` : list(row.defaults).map(defaultLabel).join(", "));
   return parts.join(" · ");
 }
+
+// The identity page's state (#1918). identityTone is the tone of the page's one coloured block: ok for a
+// login identity that is Logged in and a Ready Secret, warning for an Incomplete Secret, stopped for an
+// Empty login identity, pending while a login session runs, and "" (neutral) for Unknown.
+export function identityTone(row) {
+  if (!row) return "";
+  if (row.kind !== kindLogin) return row.secret?.state === secretReady ? "ok" : row.secret?.state === secretIncomplete ? "warning" : "";
+  if (row.session) return "pending";
+  return row.status === loginLoggedIn ? "ok" : row.status === loginEmpty ? "stopped" : "";
+}
+// identityNeedsAction says whether the page's first action (Log in or Rotate) is the primary one: a login
+// identity that is not Logged in, or an Incomplete Secret.
+export function identityNeedsAction(row) {
+  if (!row) return false;
+  return row.kind === kindLogin ? row.status !== loginLoggedIn : row.secret?.state === secretIncomplete;
+}
+// identityUnused says whether nothing depends on an identity: no Config, no Realm, Space or Stack default,
+// and no System default it is pinned as.
+export function identityUnused(row, pinned) { return !!row?.unused && !list(pinned).length; }

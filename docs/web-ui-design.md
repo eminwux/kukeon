@@ -133,10 +133,26 @@ identity — name, connector, method or type, scope, login status and a count of
 its users — with name search and pages of 25 below the pinned System defaults,
 and an identity listed once even when it is pinned. Pinned System defaults with
 no identity fold into one line that names them, so they do not read as to-dos
-above the real rows (#1812). Its name opens the identity's page, the overview:
-its details, readable fields, the defaults naming it, and a paged table of the
-Configs using it — whose Role column names the roles — with Log in, Rotate and
-Delete. Defaults are a tab of their own, not a mode of the list's connector
+above the real rows (#1812). Its name opens the identity's page, the overview,
+built around the two questions it is opened for: is this identity working, and
+what depends on it (#1918). The header row holds **← Back to Identities**, then
+Log in or Rotate, then Delete, in the Read order below; the first is the primary
+action when the identity needs it (a login identity not Logged in, an Incomplete
+Secret). The page title names the identity once; the content is two columns, the
+identity's card beside **Used by**, which stack, card first, when the content
+area is under about 760px — measured on the content area, not the viewport,
+since the sidebar and a docked Majordomo panel narrow it. The card has no heading. It opens with a state zone, the page's one
+coloured block, in the state's `--status-*` tone (neutral for Unknown): the
+state word, the **Host** or **Standalone** label of a login identity, at most
+one of **Login running** and **Not created yet**, the login date or checked
+account, and one line saying what the state means. Below it come the facts, label above
+value (method or Secret type, scope, delivery, where it is stored), the
+readable fields, and one line saying the login or value is never shown. **Used
+by** holds the count, **Set as a default** and **Assignments**, a **Default
+for** row naming the System default and each scope default, and the paged
+table of the Configs using it — whose Role column names the roles — or, for an
+identity nothing uses, one line saying it can be deleted. This card-beside-dependents layout is the identity page's own; the
+catalog resource pages keep theirs. Defaults are a tab of their own, not a mode of the list's connector
 filter: one scope picker for the page and a row per connector × method. A Secret and a login identity of the same name and scope
 are two pages.
 

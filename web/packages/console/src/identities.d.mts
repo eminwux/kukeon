@@ -40,3 +40,6 @@ export function defaultLabel(item: DefaultUse): string;
 export function usedBySummary(row: IdentityRow | undefined): string;
 export function splitPinned(pinned: SystemDefault[] | undefined): { set: SystemDefault[]; unset: SystemDefault[] };
 export function unsetText(unset: SystemDefault[] | undefined): string;
+export function identityTone(row: IdentityRow | undefined): "" | "ok" | "warning" | "stopped" | "pending";
+export function identityNeedsAction(row: IdentityRow | undefined): boolean;
+export function identityUnused(row: IdentityRow | undefined, pinned: SystemDefault[] | undefined): boolean;

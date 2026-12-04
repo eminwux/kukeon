@@ -5041,7 +5041,7 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
   // Rotate, from the identity's page: its own page with the same form, the name fixed and the readable fields
   // kept; it replaces the value.
   await table.getByRole("link", { name: "example-new", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Fields" })).toContainText("accountgamma");
+  await expect(page.locator("dl[aria-label='Fields']")).toContainText("accountgamma");
   await page.goto(`${server.url}#/identities?connector=example-token`);
   await table.getByRole("link", { name: "example-default", exact: true }).click();
   await page.getByRole("link", { name: "Rotate Example identity example-default — dev", exact: true }).click();
@@ -6152,6 +6152,11 @@ test("Identities pins a System default row per connector × method on a fresh re
   await expect(token.getByRole("cell").nth(1)).toContainText("example-shared");
   await expect(token.getByRole("link", { name: "example-shared", exact: true })).toHaveAttribute("href", `#/identities/example-token/identity?identity=${encodeURIComponent(JSON.stringify(["default", "example-shared"]))}`);
   await expect(below).not.toContainText("example-shared");
+  // Its page names the System default in Used by's Default for row: pinned, it is not Unused (#1918).
+  await token.getByRole("link", { name: "example-shared", exact: true }).click();
+  const used = content(page).getByRole("region", { name: "Used by" });
+  await expect(used.locator(".identity-defaults li").first()).toHaveText(/^System default Example/);
+  await expect(used).not.toContainText("It can be deleted.");
 });
 
 // #1805 Part 3: the rows below the pinned ones are searched by name and paged 25 at a time, and bulk delete
@@ -6212,23 +6217,46 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   await expect(page.locator(".page-heading h1")).toHaveText("example-default");
   await expect(page.locator(".page-heading .page-context")).toHaveText("Example");
   await expect(page.getByRole("navigation", { name: "Resource scope" }).getByRole("link", { name: "Identities" })).toHaveAttribute("href", "#/identities");
+  // The name appears once, as the page title; the connector is in the breadcrumb, linked to the list on it.
+  await expect(page.getByRole("heading", { name: "example-default", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Resource scope" }).getByRole("link", { name: /Example$/ })).toHaveAttribute("href", "#/identities?connector=example-token");
+  // Header actions (#1918): Back, Rotate, Delete last; none inside a panel. Rotate is plain on a Ready Secret.
+  const actions = page.locator(".detail-actions");
+  await expect(actions.locator("a, button")).toHaveText(["← Back to Identities", "Rotate", "Delete"]);
+  await expect(actions.getByRole("link", { name: "Rotate Example identity example-default — dev" })).not.toHaveClass(/primary-action/);
+  await expect(actions.getByRole("button", { name: "Delete Example identity example-default — dev" })).toHaveClass(/danger-action/);
   const details = page.getByRole("region", { name: "Example identity example-default — dev" });
+  await expect(details.locator("a, button").filter({ hasText: /^(Rotate|Delete|Log in|Assignments)/ })).toHaveCount(0);
+  // The card: no heading or heading badges, a state zone in the state's tone, then the facts.
+  await expect(details.locator(".panel-heading, .badge")).toHaveCount(0);
+  await expect(details).toHaveClass(/tone-ok/);
+  await expect(details.locator(".identity-state-word")).toHaveText("Ready");
+  // Ready's caveat is visible text, not only a tooltip.
+  await expect(details.locator(".identity-card-state")).toContainText("The value is never read back, so this does not check that it still works.");
   const grid = details.getByRole("definition");
-  await expect(details.getByRole("link", { name: "Example", exact: true })).toHaveAttribute("href", "#/identities?connector=example-token");
-  await expect(grid.nth(1)).toHaveText("opaque");
+  await expect(details.getByRole("term")).toHaveText(["Secret type", "Scope", "Delivered as", "Stored in", "account"]);
+  await expect(grid.nth(0)).toHaveText("opaque");
+  await expect(grid.nth(1)).toHaveText("dev");
   await expect(grid.nth(2)).toHaveText("token: environment variable EXAMPLE_TOKEN");
-  await expect(grid.nth(3)).toHaveText("dev");
-  await expect(details.getByRole("link", { name: "Secret example-default" })).toHaveAttribute("href", "#/secrets/dev/example-default");
-  await expect(details.locator(".identity-unused")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Fields" })).toContainText("accountacme");
-  // No Roles panel (#1812): the roles are in Used by's Role column.
+  // Stored in is visibly a link: the accent colour, not the text's.
+  const stored = details.getByRole("link", { name: "Secret example-default" });
+  await expect(stored).toHaveAttribute("href", "#/secrets/dev/example-default");
+  expect(await stored.evaluate(link => getComputedStyle(link).color !== getComputedStyle(link.closest("dd")).color)).toBe(true);
+  // The readable fields are under Fields in the card, not a panel of their own.
+  await expect(details.getByRole("heading", { name: "Fields" })).toBeVisible();
+  await expect(details.locator("dl[aria-label='Fields']")).toContainText("accountacme");
+  await expect(page.getByRole("region", { name: "Fields" })).toHaveCount(0);
+  await expect(details.locator(".identity-privacy")).toHaveText("Only the readable fields are shown, never the value.");
+  // No Roles or Defaults panel (#1812, #1918): the roles are in Used by's Role column, the defaults in its Default for row.
   await expect(page.getByRole("region", { name: "Roles" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Defaults" })).toContainText("No default names this identity.");
-  // Set as a default opens the Defaults tab on the identity's scope and connector.
-  await expect(page.getByRole("region", { name: "Defaults" }).getByRole("link", { name: "Set as a default" })).toHaveAttribute("href", `#/identities/defaults?connector=example-token&scope=${encodeURIComponent(JSON.stringify(["dev"]))}`);
-  // Used by: a table of the Configs, 25 a page.
+  await expect(page.getByRole("region", { name: "Defaults" })).toHaveCount(0);
+  // Used by: the count, Set as a default and Assignments, then a table of the Configs, 25 a page.
   const used = page.getByRole("region", { name: "Used by" });
   await expect(used.locator(".panel-heading")).toContainText("30 Configs · 2 teams");
+  await expect(used.locator(".identity-defaults")).toHaveCount(0);
+  // Set as a default opens the Defaults tab on the identity's scope and connector.
+  await expect(used.getByRole("link", { name: "Set as a default" })).toHaveAttribute("href", `#/identities/defaults?connector=example-token&scope=${encodeURIComponent(JSON.stringify(["dev"]))}`);
+  await expect(used.getByRole("link", { name: "Assignments" })).toHaveAttribute("href", "#/identities/assignments");
   const configs = used.getByRole("table", { name: "Configs using this identity" });
   await expect(configs.locator("tbody tr")).toHaveCount(25);
   await expect(configs.getByRole("link", { name: "user-00" })).toHaveAttribute("href", "#/configs/dev/shared/services/user-00");
@@ -6241,16 +6269,18 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   // Reading the page wrote nothing.
   expect(world.requests).toHaveLength(0);
   // Rotate opens the existing form.
-  await details.getByRole("link", { name: "Rotate Example identity example-default — dev" }).click();
+  await actions.getByRole("link", { name: "Rotate Example identity example-default — dev" }).click();
   await expect(page).toHaveURL(/#\/identities\/example-token\/rotate-identity\?identity=/);
   await expect(page.getByRole("form", { name: "Rotate Example identity example-default" })).toBeVisible();
 
   // Delete from the page goes through the catalog delete route and returns to the list.
   await page.goto(`${server.url}${identityHref("example-token", "identity", ["dev", "shared", "services", "example-other"])}`);
-  const other = page.getByRole("region", { name: "Example identity example-other — dev / shared / services" });
-  await expect(other.locator(".identity-unused")).toHaveText("Unused");
-  await expect(page.getByRole("region", { name: "Used by" })).toContainText("No Config uses this identity.");
-  await other.getByRole("button", { name: "Delete Example identity example-other — dev / shared / services" }).click();
+  // An identity nothing uses says so in one line, with no count and no table.
+  const otherUsed = page.getByRole("region", { name: "Used by" });
+  await expect(otherUsed.locator(".panel-body")).toHaveText("No Config and no default uses this identity. It can be deleted.");
+  await expect(otherUsed.locator(".panel-heading .badge")).toHaveCount(0);
+  await expect(otherUsed.getByRole("table")).toHaveCount(0);
+  await page.locator(".detail-actions").getByRole("button", { name: "Delete Example identity example-other — dev / shared / services" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete secret" });
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Confirm Delete" }).click();
@@ -6275,46 +6305,62 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   // The Secret's page and the login identity's page are two pages.
   await page.goto(`${server.url}${identityHref("demo", "identity", ["dev", "demo-personal"])}`);
   const secretPage = page.getByRole("region", { name: "Demo identity demo-personal — dev" });
-  await expect(secretPage.getByRole("definition").nth(1)).toHaveText("opaque");
-  await expect(secretPage.getByRole("link", { name: /^Rotate / })).toBeVisible();
-  await expect(secretPage.getByRole("button", { name: /^Log in/ })).toHaveCount(0);
+  await expect(secretPage.getByRole("definition").nth(0)).toHaveText("opaque");
+  await expect(page.locator(".detail-actions").getByRole("link", { name: /^Rotate / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Log in/ })).toHaveCount(0);
   await page.goto(`${server.url}${identityHref("demo", "login", ["dev", "demo-personal"])}`);
   const loginPage = page.getByRole("region", { name: "Demo login identity demo-personal — dev" });
-  await expect(loginPage.getByRole("definition").nth(1)).toHaveText("login");
+  await expect(loginPage.getByRole("term")).toHaveText(["Method", "Scope", "Delivered as", "Stored in"]);
+  await expect(loginPage.getByRole("definition").nth(0)).toHaveText("login");
   await expect(loginPage.getByRole("definition").nth(2)).toContainText("login kept in a login identity");
-  await expect(loginPage.getByRole("definition").nth(4)).toHaveText("Empty Standalone");
+  // The state zone (#1918): Empty in the stopped tone, labelled Standalone; Log in is the primary action.
+  await expect(loginPage).toHaveClass(/tone-stopped/);
+  await expect(loginPage.locator(".identity-state-word")).toHaveText("Empty");
+  await expect(loginPage.locator(".identity-card-state .badge")).toHaveText(["Standalone"]);
+  await expect(loginPage.locator(".identity-privacy")).toHaveText("Only whether a login is present is shown, never the login itself.");
+  await expect(page.locator(".detail-actions").locator("a, button")).toHaveText(["← Back to Identities", "Log in", "Delete"]);
+  await expect(page.getByRole("button", { name: "Log in: Demo identity demo-personal — dev" })).toHaveClass(/primary-action/);
   await expect(loginPage.getByRole("link", { name: "Volume demo-personal" })).toHaveAttribute("href", "#/volumes/dev/demo-personal");
-  await expect(loginPage.getByRole("link", { name: /^Rotate / })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Rotate / })).toHaveCount(0);
 
   // A login identity not created yet: listed, linked, and its page says so, with nothing to delete.
   await page.goto(`${server.url}#/identities?connector=demo`);
   await table.getByRole("link", { name: "solo-state", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${escapeRegExp(identityHref("demo", "login", ["dev", "solo-state"]))}$`));
   const solo = page.getByRole("region", { name: "Demo login identity solo-state — dev" });
-  await expect(solo.locator(".panel-heading .badge")).toHaveText(["Not created yet"]);
-  await expect(solo).toContainText("Not created yet: Log in");
-  await expect(solo.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  await expect(solo.locator(".identity-card-state .badge")).toHaveText(["Standalone", "Not created yet"]);
+  await expect(solo.locator(".identity-card-state")).toContainText("Log in, or the first cell start of a Config using it, creates the Volume solo-state.");
+  await expect(solo.getByRole("definition").nth(3)).toHaveText("Not created yet");
+  await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  await expect(page.locator(".detail-actions").locator("a, button")).toHaveText(["← Back to Identities", "Log in"]);
   await expect(page.getByRole("region", { name: "Roles" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Configs using this identity" })).toContainText("kukeon/qa");
   await expect(page.getByRole("region", { name: "Used by" }).getByRole("link", { name: "solo" })).toHaveAttribute("href", "#/configs/dev/shared/services/solo");
 
   // Log in from the page: the identity cell's terminal; back on the page the status follows the session.
   await page.goto(`${server.url}${identityHref("demo", "login", ["dev", "demo-personal"])}`);
-  await loginPage.getByRole("button", { name: "Log in: Demo identity demo-personal — dev" }).click();
+  await page.getByRole("button", { name: "Log in: Demo identity demo-personal — dev" }).click();
   await expect.poll(() => world.posts("/api/connectors/demo/login").length).toBe(1);
   expect(world.posts("/api/connectors/demo/login")[0].body).toEqual({ name: "demo-personal", scope: { realm: "dev" }, method: "login" });
   await expect(page).toHaveURL(/#\/workspace\/dev\/default\/default\/login-demo-personal$/);
   await page.goto(`${server.url}${identityHref("demo", "login", ["dev", "demo-personal"])}`);
-  await expect(loginPage.locator(".panel-heading")).toContainText("Login running");
+  // While a login session runs the state zone is pending, and the first action opens the session.
+  await expect(loginPage).toHaveClass(/tone-pending/);
+  await expect(loginPage.locator(".identity-card-state .badge")).toHaveText(["Standalone", "Login running"]);
+  await expect(page.getByRole("button", { name: "Open login session: Demo identity demo-personal — dev" })).toHaveClass(/primary-action/);
   world.sessions = {};
   world.volumes.find(volume => volume.name === "demo-personal").state = "logged in";
-  await expect(loginPage.getByRole("definition").nth(4)).toHaveText("Logged in Standalone", { timeout: 10000 });
-  await expect(loginPage.locator(".panel-heading")).not.toContainText("Login running");
-  await expect(loginPage.getByRole("button", { name: "Log in again: Demo identity demo-personal — dev" })).toBeVisible();
-  await expect(loginPage.getByRole("link", { name: "Assignments" })).toHaveAttribute("href", "#/identities/assignments");
+  await expect(loginPage.locator(".identity-state-word")).toHaveText("Logged in", { timeout: 10000 });
+  await expect(loginPage).toHaveClass(/tone-ok/);
+  await expect(loginPage.locator(".identity-card-state")).not.toContainText("Login running");
+  // Logged in, Log in again is a plain button.
+  await expect(page.getByRole("button", { name: "Log in again: Demo identity demo-personal — dev" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in again: Demo identity demo-personal — dev" })).not.toHaveClass(/primary-action/);
+  await expect(page.getByRole("region", { name: "Used by" }).getByRole("link", { name: "Assignments" })).toHaveAttribute("href", "#/identities/assignments");
+  await expect(page.getByRole("region", { name: "Used by" }).getByRole("link", { name: "Set as a default" })).toHaveCount(0);
 
   // Deleting a login identity from its page deletes its Volume.
-  await loginPage.getByRole("button", { name: "Delete Demo login identity demo-personal — dev" }).click();
+  await page.locator(".detail-actions").getByRole("button", { name: "Delete Demo login identity demo-personal — dev" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete volume" });
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Confirm Delete" }).click();
@@ -6323,6 +6369,51 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   await expect(page).toHaveURL(/#\/identities$/);
   // No login content or Secret value is in any page or response it read.
   expect(await page.content()).not.toContain("marker");
+});
+
+// #1918: the identity page leads with the state. An Incomplete Secret says what it lacks and makes Rotate the
+// primary action; Used by names the Realm and Space defaults naming it; the card and Used by sit side by side
+// when the content area is wide and stack, card first, when it is narrow — the viewport or a docked panel.
+test("an identity page leads with its state, names the defaults using it, and stacks its two columns when the content area is narrow", async ({ page }) => {
+  const world = await mockConnectors(page);
+  world.secrets.push({ name: "example-bare", realm: "dev", connector: "example-token" });
+  const named = { secrets: { EXAMPLE_TOKEN: { secretRef: { name: "example-bare", realm: "dev" } } } };
+  await page.route(url => url.pathname === "/api/realms", route => route.fulfill({ json: [{ ...doc(["dev"]), spec: { scope: ["dev"], defaults: named } }, doc(["prod"])] }));
+  await page.route(url => url.pathname === "/api/realms/dev/spaces", route => route.fulfill({ json: [{ ...doc(["dev", "shared"]), spec: { scope: ["dev", "shared"], defaults: named } }] }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto(`${server.url}${identityHref("example-token", "identity", ["dev", "example-bare"])}`);
+  const card = page.getByRole("region", { name: "Example identity example-bare — dev" });
+  await expect(card).toHaveClass(/tone-warning/);
+  await expect(card.locator(".identity-state-word")).toHaveText("Incomplete");
+  await expect(card.locator(".identity-card-state")).toContainText("Missing account. Set it with Rotate.");
+  await expect(page.locator(".detail-actions").getByRole("link", { name: "Rotate Example identity example-bare — dev" })).toHaveClass(/primary-action/);
+  const used = page.getByRole("region", { name: "Used by" });
+  await expect(used.locator(".identity-defaults")).toContainText("Default for");
+  await expect(used.locator(".identity-defaults li")).toHaveText([/^Realm dev · slot /, /^Space dev \/ shared · slot /]);
+  await expect(used.locator(".panel-heading .badge")).toHaveText("0 Configs · 0 teams");
+  await expect(used.locator(".panel-body")).toHaveText("No Config uses this identity.");
+  await expect(used.getByRole("table")).toHaveCount(0);
+  const beside = async () => {
+    const [left, right] = [await card.boundingBox(), await used.boundingBox()];
+    return right.x >= left.x + left.width && Math.abs(right.y - left.y) < 2;
+  };
+  const stacked = async () => {
+    const [top, bottom] = [await card.boundingBox(), await used.boundingBox()];
+    return bottom.y >= top.y + top.height && Math.abs(bottom.x - top.x) < 2;
+  };
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // Wide: the card on the left, Used by beside it.
+  await expect.poll(beside).toBe(true);
+  // A docked panel reserving most of the width narrows the content area on the same wide screen: the
+  // columns stack, card first. (The shell reserves a docked Majordomo panel's width this way.)
+  await page.locator(".app-shell").evaluate(shell => { shell.classList.add("majordomo-open"); shell.style.setProperty("--majordomo-width", "700px"); });
+  await expect.poll(stacked).toBe(true);
+  await page.locator(".app-shell").evaluate(shell => { shell.classList.remove("majordomo-open"); shell.style.removeProperty("--majordomo-width"); });
+  await expect.poll(beside).toBe(true);
+  // A phone: stacked, and nothing overflows sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(stacked).toBe(true);
+  expect(await sideways()).toBeLessThanOrEqual(0);
 });
 
 test("an unknown identity's page says Identity not found with a link back to the list", async ({ page }) => {
@@ -12241,7 +12332,18 @@ test("login identities say host or standalone; a host one shows its warning, and
   const identity = content(page).getByRole("region", { name: /^Demo login identity host-demo/ });
   await expect(identity.getByRole("note").filter({ hasText: "can read and change this folder" })).toBeVisible();
   await expect(identity).toContainText("/home/me/.demo");
-  await expect(identity.getByRole("button", { name: /^Delete Demo login identity/ })).toHaveText("Delete kukeon's record");
+  // The state zone says it is this host's folder; the card shows the warning and the folder's path.
+  await expect(identity.locator(".identity-card-state .badge")).toHaveText(["Host"]);
+  await expect(identity.locator(".identity-card-state")).toContainText("This host's own Demo login folder, shared with you and every cell that uses it.");
+  await expect(identity.getByRole("definition").nth(3)).toContainText("Host folder /home/me/.demo");
+  const remove = content(page).locator(".detail-actions").getByRole("button", { name: /^Delete Demo login identity/ });
+  await expect(remove).toHaveText("Delete kukeon's record");
+  await expect(remove).toHaveAttribute("title", "Removes kukeon's record of the folder only: the folder and its login stay on this host.");
+  // On a phone the card's longest lines (the warning, the folder path) wrap: nothing overflows sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(identity.getByRole("note")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // Not linked yet, New identity offers the login found on this host behind the same warning.
   host.logins = host.logins.filter(item => item.volume.name !== "host-demo");

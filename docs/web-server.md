@@ -1256,17 +1256,37 @@ space?, stack?, name]` for a Secret and `#/identities/<name>/login?identity=[…
 for a login identity — a connector can hold both under the same name and
 scope, so the route says which. A login identity no cell created yet has a page
 too. The page is built from the rows the list reads, with no request of its
-own. It shows the name with its **System default**, **Unused**, **Not created
-yet** and **Login running** badges; the connector (linked to the list filtered
-on it), the method or Secret type, what it is delivered as, its scope, the
-login status with its date, and a link to the Secret or Volume that stores it;
-the readable fields of a Secret; the connector × method it is the System
-default for and each Realm, Space or Stack default naming it, with **Set as a
-default** on a Secret, a link to the Defaults tab on the identity's scope and
-connector; and **Used by**, a table of the Configs using it — name linked, role
-and scope — with the Config and team count, in pages of 25. Its actions are
-**Log in** / **Log in again**, **Rotate**, **Delete** — which returns to the
-list — and a link to **Assignments**. An identity that does not exist says
+own. Its title is the identity's name, with the connector beside it; the
+breadcrumb links the list filtered on the connector. The header row holds **←
+Back to Identities**, then **Log in** / **Log in again** / **Open login
+session** on a login identity or **Rotate** on a Secret, then **Delete** —
+which returns to the list — last. The first is the primary action for a login
+identity that is not Logged in and for an Incomplete Secret. Delete is absent
+on a login identity not created yet; on a host identity it reads **Delete
+kukeon's record**.
+
+Below the header the identity's card sits beside **Used by**; they stack, card
+first, when the content area is narrower than about 760px. The card opens
+with the state, in the colour of its tone: **Logged in**, **Empty** or
+**Unknown** for a login identity, with its **Host** or **Standalone** label,
+**Login running** while a login session runs and **Not created yet** for a
+Volume no cell created yet, and the date of the login; **Ready** or
+**Incomplete** for a Secret, with the account its value was checked against. A
+line says what the state means: that Ready does not check the value still
+works, which fields an Incomplete Secret lacks, what creates a Volume not
+created yet, or that a host identity is this host's own login folder. Then
+the host access warning on a host identity; the method or Secret type, the
+scope, what it is delivered as, and a link to the Secret or Volume that stores
+it (a host identity's folder path, with its Volume); a Secret's readable fields
+under **Fields**; and a line saying the login or value is never shown.
+
+**Used by** has the Config and team count, **Set as a default** on a Secret — a
+link to the Defaults tab on the identity's scope and connector — and a link to
+**Assignments**. Its **Default for** row names the connector × method the
+identity is the System default for and each Realm, Space or Stack default
+naming it; then a table of the Configs using it — name linked, role and scope —
+in pages of 25. An identity no Config and no default uses says so in one line,
+with no table: it can be deleted. An identity that does not exist says
 **Identity not found** with a link back to the list.
 
 **New identity** is a wizard of two steps, `#/identities/new`, with the team
