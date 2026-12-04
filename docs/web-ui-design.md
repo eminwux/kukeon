@@ -105,12 +105,15 @@ the Cells instantiated through them. Relationship lookup uses scoped references
 and Cell lineage, not generated names; incomplete inventory and failed resource
 reads remain visible as partial or stale results.
 
-First run. Until the host is initialized and a harness is logged in, the
-Workbench shows the Get started card alone: no sidebar, no icon rail, no
-majordomo panel or button. The state is derived from the same reads as the
-card (`use-onboarding.ts`); while they load the shell uses the last state this
-browser saw, and a failed read shows the sidebar, so a daemon error never hides
-it. A Log in started from the card opens the identity cell's screen as soon as
+First run. Until the host is initialized, the Workbench shows the Get started
+card alone: no sidebar, no icon rail, no majordomo panel or button. The sidebar
+and majordomo appear once the host is initialized, whether or not a harness is
+logged in (#1924): a login is an agent's prerequisite, and the agent paths
+offer it themselves, while a Shell or a cell from a Config needs none. The state
+is derived from the same reads as the card (`use-onboarding.ts`); while they
+load the shell uses the last state this browser saw, and a failed read shows
+the sidebar, so a daemon error never hides it. A Log in started from the card
+opens the identity cell's screen, with the sidebar, as soon as
 `POST /api/connectors/{connector}/login` answers — the server replies once the
 cell is decided and starts it in the background, reporting a failed start as
 the identity's `startError` in `GET /api/connectors/logins`. The screen says

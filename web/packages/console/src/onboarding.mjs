@@ -213,12 +213,12 @@ export function stepState(item) {
   return item?.done ? "Done" : item?.kind === kindRecommended ? "Recommended" : item?.kind === kindOptional ? "Optional" : "To do";
 }
 
-// firstRun reports a host still being set up: Initialize or the harness login
-// is not done. The Workbench then shows the Get started card alone, without
-// the sidebar or majordomo, until both are.
+// firstRun reports a host still being set up: Initialize is not done. The
+// Workbench then shows the Get started card alone, without the sidebar or
+// majordomo, until it is. The harness login does not take part (#1924): it is
+// an agent's prerequisite, and the agent paths offer it themselves.
 export function firstRun(items) {
-  const done = id => list(items).some(item => item.id === id && item.done);
-  return !done(stepInitialize) || !done(stepLogin);
+  return !list(items).some(item => item.id === stepInitialize && item.done);
 }
 
 // nextStep is the id of the step to do next: the first one not done that is

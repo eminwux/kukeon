@@ -516,9 +516,10 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   const loginRecord = useLoginRecord();
   const routeCell = (route.view === "workspace" || route.view === "resource" && !route.document) && route.scope.length === 4 ? route.scope : null;
   const onLoginScreen = !!loginRecord && !!routeCell && cellId(routeCell) === cellId(loginRecord.scope);
-  // First run: while the host is not initialized or no harness is logged in, the Workbench and the login
-  // screen show without the sidebar and majordomo, so the Get started card is the only thing to do.
-  const firstRunShell = onboarding.firstRun && (route.view === "workbench" || onLoginScreen);
+  // First run: while the host is not initialized, the Workbench shows without the sidebar and majordomo, so
+  // the Get started card is the only thing to do. A harness login does not take part (#1924), so the login
+  // screen, reached only on an initialized host, keeps the usual shell.
+  const firstRunShell = onboarding.firstRun && route.view === "workbench";
   const viewport = useViewportWidth();
   const mobile = viewport <= mobileMaxWidth;
   // The sidebar's rendered width: the resizable column, the icon rail, or nothing when it is a drawer.
