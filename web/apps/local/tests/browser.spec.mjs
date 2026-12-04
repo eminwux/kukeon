@@ -7623,27 +7623,76 @@ test("New team from a pasted file shows a conflicting source until it is stored 
   await expect(steps.getByRole("button", { name: "Next" })).toBeEnabled();
 });
 
-test("a team page shows its project, sources, roles, tasks, harnesses and connectors with declared or inherited, and deletes after a confirmation", async ({ page }) => {
+// The team page is built around its roles (#1920): Team overview, Roles, Tasks, then Connectors and Sources and
+// harnesses collapsed behind a one-line digest.
+const teamPanels = page => content(page).locator("section.panel").evaluateAll(panels => panels.map(panel => panel.getAttribute("aria-label")));
+const roleRow = (page, role) => page.getByRole("table", { name: "Team roles" }).locator("tbody tr").filter({ has: page.locator(".team-role-name", { hasText: new RegExp(`^${role}$`) }) });
+const taskRow = (page, label) => page.getByRole("table", { name: "Team tasks" }).locator("tbody tr").filter({ has: page.locator(".team-role-name", { hasText: label }) });
+const openDisclosure = async (page, name) => {
+  const region = page.getByRole("region", { name, exact: true });
+  await region.locator("summary").click();
+  await expect(region.locator("details")).toHaveAttribute("open", "");
+  return region;
+};
+
+test("a team page shows its project, roles and tasks, the connectors and sources collapsed with declared or inherited, and deletes after a confirmation", async ({ page }) => {
   const world = await mockTeams(page);
   await page.goto(`${server.url}#/teams/web`);
   await expect(page.locator(".page-heading h1")).toHaveText("web");
   await expect(page.getByRole("textbox", { name: "Team declaration YAML" })).toHaveCount(0);
-  const panels = await content(page).locator("section.panel > .panel-heading h2").allTextContents();
-  expect(panels.slice(panels.indexOf("Overview"))).toEqual(["Overview", "Project", "Sources", "Roles", "Tasks", "Harnesses", "Connectors", "Configs"]);
-  const project = page.getByRole("region", { name: "Project" });
-  await expect(project.getByRole("link", { name: "web" })).toHaveAttribute("href", "#/sources/web");
-  await expect(project).toContainText("git-ssh");
-  await expect(page.getByRole("region", { name: "Sources" }).locator(".team-origin")).toHaveText("inherited");
-  await expect(page.getByRole("region", { name: "Sources" }).getByRole("link", { name: "agents" })).toHaveAttribute("href", "#/sources/agents");
-  const roles = page.getByRole("region", { name: "Roles" });
-  await expect(roles.locator(".team-origin")).toHaveText("declared");
-  await expect(roles.getByRole("table")).toContainText("go");
-  await expect(page.getByRole("region", { name: "Harnesses" }).locator(".team-origin")).toHaveText("inherited");
-  const task = page.getByRole("region", { name: "Task dev health-sweep" });
-  await expect(task).toContainText("Suspended");
-  await expect(task).toContainText("@hourly");
-  await expect(task.getByRole("link", { name: "web-dev-claude-health-sweep" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude-health-sweep");
+  const panels = await teamPanels(page);
+  expect(panels.slice(panels.indexOf("Team overview"))).toEqual(["Team overview", "Roles", "Tasks", "Connectors", "Sources and harnesses"]);
+  // Team overview has no heading: its facts, label above value, then Reapply's description.
   const overview = page.getByRole("region", { name: "Team overview" });
+  await expect(overview.getByRole("heading")).toHaveCount(0);
+  await expect(overview.locator(".team-facts dt")).toHaveText(["Project", "Ref", "Realm", "Configs"]);
+  await expect(overview.locator(".team-facts dd")).toHaveText(["web example.test/web", "branch main", "default", "2"]);
+  await expect(overview.getByRole("link", { name: "web" })).toHaveAttribute("href", "#/sources/web");
+
+  const roles = page.getByRole("region", { name: "Roles" });
+  await expect(roles.locator(".panel-heading .team-origin")).toHaveText("declared");
+  await expect(roles.getByRole("table", { name: "Team roles" }).locator("thead th")).toHaveText(["Role", "From", "Harness", "Tasks", "Connectors", "Configs"]);
+  const dev = roleRow(page, "dev");
+  await expect(dev.locator("td")).toHaveText(["devneeds go", "agentsdev", "any", "all it declares", "—", "web-dev-claude"]);
+  await expect(dev.getByRole("link", { name: "web-dev-claude" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude");
+
+  const tasks = page.getByRole("region", { name: "Tasks" });
+  await expect(tasks.locator(".panel-heading .badge")).toHaveText("1");
+  const task = taskRow(page, "dev / health-sweep");
+  await expect(task.locator("td").nth(0)).toHaveText("dev / health-sweep");
+  await expect(task.locator("td").nth(1)).toHaveText("Suspended");
+  await expect(task.locator("td").nth(2)).toHaveText("@hourly (UTC)");
+  await expect(task.locator("td").nth(3)).toHaveText("—");
+  await expect(task.locator("td").nth(4).locator("time")).toHaveAttribute("datetime", "2026-11-01T03:00:00Z");
+  await expect(task.locator("td").nth(5)).toHaveText("web-dev-claude-health-sweep");
+  await expect(task.getByRole("link", { name: "web-dev-claude-health-sweep" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude-health-sweep");
+  // The ten-row schedule list stays on the Config's page.
+  await expect(tasks.getByText("Concurrency policy")).toHaveCount(0);
+  await expect(tasks).toContainText("Concurrency, active cells and skipped fires are on each Config's page.");
+
+  // Connectors and Sources and harnesses start collapsed, with a digest, and remember being opened.
+  const connectors = page.getByRole("region", { name: "Connectors", exact: true });
+  await expect(connectors.locator("details")).not.toHaveAttribute("open", "");
+  await expect(connectors.locator(".disclosure-summary")).toHaveText("No Config reports its connectors yet");
+  await expect(connectors.locator("summary .team-origin")).toHaveText("inherited");
+  const sources = page.getByRole("region", { name: "Sources and harnesses" });
+  await expect(sources.locator("details")).not.toHaveAttribute("open", "");
+  await expect(sources.locator(".disclosure-summary")).toHaveText("project web, 1 more source; harness claude");
+  await openDisclosure(page, "Sources and harnesses");
+  const rows = sources.getByRole("table", { name: "Team sources" }).locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator(".badge")).toHaveText("project");
+  await expect(rows.nth(0).getByRole("link", { name: "web" })).toHaveAttribute("href", "#/sources/web");
+  await expect(rows.nth(0)).toContainText("git-ssh");
+  await expect(rows.nth(1).getByRole("link", { name: "agents" })).toHaveAttribute("href", "#/sources/agents");
+  await expect(rows.nth(1)).toContainText("(stored, not listed)");
+  await expect(sources.locator(".team-subhead h3")).toHaveText(["Sources", "Harnesses"]);
+  await expect(sources.locator(".team-subhead .team-origin")).toHaveText(["inherited", "inherited"]);
+  await expect(sources.getByRole("list", { name: "Team harnesses" })).toContainText("claude kukeon:team/harnesses/claude");
+  await page.reload();
+  await expect(sources.locator("details")).toHaveAttribute("open", "");
+  await expect(connectors.locator("details")).not.toHaveAttribute("open", "");
+
   await expect(pageActions(page).locator("a, button")).toHaveText(["← Back to teams", "Edit", "Export", "Reapply", "Update", "Delete"]);
   await expect(pageActions(page).getByRole("link", { name: "Edit" })).toHaveAttribute("href", "#/teams/web/edit");
   await expect(pageActions(page).getByRole("link", { name: "Export" })).toHaveAttribute("href", "#/teams/web/export");
@@ -7936,9 +7985,12 @@ test("Edit team switches a task's schedule on for one harness of a two-harness r
   world.webView.tasks = [sweep("claude"), sweep("codex")];
 
   await page.goto(`${server.url}#/teams/web`);
-  for (const harness of ["claude", "codex"]) {
-    const task = page.getByRole("region", { name: `Task dev health-sweep on ${harness}` });
-    await expect(task.getByRole("heading")).toHaveText(`dev / health-sweep on ${harness} web-dev-${harness}-health-sweep`);
+  const rows = page.getByRole("table", { name: "Team tasks" }).locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  for (const [i, harness] of ["claude", "codex"].entries()) {
+    await expect(rows.nth(i).locator("td").first().locator(".team-role-name")).toHaveText("dev / health-sweep");
+    await expect(rows.nth(i).locator("td").first().locator(".team-cell-note")).toHaveText(`on ${harness}`);
+    await expect(rows.nth(i).getByRole("link", { name: `web-dev-${harness}-health-sweep` })).toBeVisible();
   }
 
   await page.goto(`${server.url}#/teams/web/edit`);
@@ -10067,7 +10119,12 @@ test("a team page lists each Config's connectors with identity, level and who as
   const world = await mockTeams(page);
   world.webView.connectors = { inherited: true, items: [], roles: roleAccessRows };
   await page.goto(`${server.url}#/teams/web`);
-  const table = page.getByRole("region", { name: "Connectors" }).getByRole("table", { name: "Connectors per role" });
+  // Collapsed, the row says how many need an identity; the table is inside (#1920).
+  const region = page.getByRole("region", { name: "Connectors", exact: true });
+  await expect(region.locator(".disclosure-summary .disclosure-required")).toHaveText("1 of 2 needs an identity");
+  await openDisclosure(page, "Connectors");
+  await expect(region).toContainText("No connector choice: every connector uses its default method and the scope defaults' identity.");
+  const table = region.getByRole("table", { name: "Connectors per role" });
   const rows = table.locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("git-ssh");
@@ -10076,6 +10133,113 @@ test("a team page lists each Config's connectors with identity, level and who as
   await expect(rows.nth(0).getByRole("link", { name: "web-dev-claude" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude");
   await expect(rows.nth(1).getByRole("link", { name: "Needs identity" })).toHaveAttribute("href", "#/identities?connector=github");
   await expect(rows.nth(1)).toContainText("Team");
+});
+
+test("a role whose Config needs an identity shows it on its Roles row, and a resolved role counts its connectors (#1920)", async ({ page }) => {
+  const world = await mockTeams(page);
+  world.webView.roles.items.push({ name: "pm", source: "agents", path: "pm", harness: "claude", image: [], secrets: [], allTasks: false, selected: [{ name: "groom" }] });
+  world.webView.connectors = { inherited: false, items: [{ name: "github", method: "token" }], roles: [...roleAccessRows,
+    { role: "pm", config: "web-pm-claude", connector: "git", state: "resolved", identity: "git-ssh", fill: "", setByTeam: false },
+    { role: "pm", config: "web-pm-claude", connector: "claude", state: "resolved", identity: "claude-sub", fill: "", setByTeam: false }] };
+  await page.goto(`${server.url}#/teams/web`);
+  const dev = roleRow(page, "dev").locator('td[data-label="Connectors"]');
+  await expect(dev.locator(".badge.needs-connector")).toHaveText(["github needs an identity"]);
+  await expect(dev.getByRole("link", { name: "github needs an identity" })).toHaveAttribute("href", "#/identities?connector=github");
+  await expect(roleRow(page, "pm").locator('td[data-label="Connectors"]')).toHaveText("2 connectors, resolved");
+  await expect(roleRow(page, "pm").locator('td[data-label="Harness"]')).toHaveText("claude");
+  await expect(roleRow(page, "pm").locator('td[data-label="Tasks"]')).toHaveText("groom");
+  const connectors = page.getByRole("region", { name: "Connectors", exact: true });
+  await expect(connectors.locator(".disclosure-summary")).toHaveText("1 of 4 needs an identity");
+  await expect(connectors.locator("summary .team-origin")).toHaveText("declared");
+  await openDisclosure(page, "Connectors");
+  await expect(connectors.locator(".team-choices")).toHaveText("The team's choices: github token, identity from the scope defaults");
+
+  world.webView.connectors.roles = world.webView.connectors.roles.filter(row => row.state === "resolved");
+  await page.reload();
+  await expect(connectors.locator(".disclosure-summary")).toHaveText("All 3 resolved");
+  await expect(roleRow(page, "dev").locator('td[data-label="Connectors"]')).toHaveText("1 connector, resolved");
+});
+
+test("a task's last error is a line under its row, and a scheduled task shows its next fire (#1920)", async ({ page }) => {
+  const world = await mockTeams(page);
+  const error = "create cell web-dev-claude-health-sweep-1: pull kukeon.internal/claude:1: unauthorized";
+  world.webView.tasks = [
+    { ...world.webView.tasks[0], schedule: { cron: "30 * * * *", timezone: "Europe/Madrid" }, status: { lastScheduleTime: "2026-11-01T03:30:00Z", nextScheduleTime: "2026-11-01T04:30:00Z", lastError: error } },
+    { role: "dev", task: "review", config: "web-dev-claude-review", scope: ["default", "web", "default"] },
+  ];
+  await page.goto(`${server.url}#/teams/web`);
+  const rows = page.getByRole("table", { name: "Team tasks" }).locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).locator('td[data-label="State"]')).toHaveText("Scheduled");
+  await expect(rows.nth(0).locator('td[data-label="State"] .state-badge')).toHaveClass(/tone-ok/);
+  await expect(rows.nth(0).locator('td[data-label="Schedule"]')).toHaveText("30 * * * * (Europe/Madrid)");
+  await expect(rows.nth(0).locator('td[data-label="Next fire"] time')).toHaveAttribute("datetime", "2026-11-01T04:30:00Z");
+  await expect(rows.nth(1)).toHaveClass("team-task-error");
+  await expect(rows.nth(1).locator(".health-last-error")).toHaveText(`Last error: ${error}`);
+  // A task with no schedule runs by hand.
+  await expect(rows.nth(2).locator('td[data-label="State"]')).toHaveText("By hand");
+  await expect(rows.nth(2).locator('td[data-label="Schedule"]')).toHaveText("—");
+  await expect(rows.nth(2).locator('td[data-label="Next fire"]')).toHaveText("—");
+  await expect(page.getByRole("region", { name: "Tasks" }).locator(".panel-heading .badge")).toHaveText("2");
+});
+
+test("a team with no task Config has no Tasks panel, and its role's Tasks say none (#1920)", async ({ page }) => {
+  const world = await mockTeams(page);
+  world.webView.tasks = [];
+  world.webView.configs = world.webView.configs.filter(config => !config.task);
+  world.webView.roles.items[0] = { ...world.webView.roles.items[0], allTasks: false, selected: [] };
+  await page.goto(`${server.url}#/teams/web`);
+  await expect(roleRow(page, "dev").locator('td[data-label="Tasks"]')).toHaveText("none");
+  const panels = await teamPanels(page);
+  expect(panels.slice(panels.indexOf("Team overview"))).toEqual(["Team overview", "Roles", "Connectors", "Sources and harnesses"]);
+  // A team with no project says so and has no Ref.
+  world.webView.project = undefined;
+  await page.reload();
+  const facts = page.getByRole("region", { name: "Team overview" }).locator(".team-facts");
+  await expect(facts.locator("dt")).toHaveText(["Project", "Realm", "Configs"]);
+  await expect(facts.locator("dd").first()).toHaveText("No project");
+  await expect(page.getByRole("region", { name: "Sources and harnesses" }).locator(".disclosure-summary")).toHaveText("no project, 1 more source; harness claude");
+});
+
+test("every Config of the team is linked once: on its role's row, in Tasks, or in the last row, other (#1920)", async ({ page }) => {
+  const world = await mockTeams(page);
+  const scope = ["default", "web", "default"];
+  const web = world.teams.find(team => team.name === "web");
+  web.configs = [...web.configs, "web-dev-codex", "web-old-claude"];
+  world.webView.configs.push({ name: "web-dev-codex", scope, role: "dev" }, { name: "web-old-claude", scope, role: "old" });
+  world.webView.connectors = { inherited: true, items: [], roles: roleAccessRows };
+  await page.goto(`${server.url}#/teams/web`);
+  await expect(roleRow(page, "dev").locator('td[data-label="Configs"] a')).toHaveText(["web-dev-claude", "web-dev-codex"]);
+  const rows = page.getByRole("table", { name: "Team roles" }).locator("tbody tr");
+  await expect(rows.last().locator(".team-role-name")).toHaveText("other");
+  await expect(rows.last().getByRole("link", { name: "web-old-claude" })).toHaveAttribute("href", "#/configs/default/web/default/web-old-claude");
+  for (const config of web.configs) {
+    await expect(content(page).getByRole("link", { name: config, exact: true }), config).toHaveCount(1);
+  }
+  await expect(page.getByRole("region", { name: "Team overview" }).locator(".team-facts dd").last()).toHaveText("4");
+});
+
+test("the team page fits a phone with Roles and Tasks stacked, and has no horizontal scroll at 1440 (#1920)", async ({ page }) => {
+  const world = await mockTeams(page);
+  world.webView.connectors = { inherited: true, items: [], roles: roleAccessRows };
+  world.webView.tasks[0].status.lastError = "create cell web-dev-claude-health-sweep-1: pull kukeon.internal/claude:1: unauthorized";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${server.url}#/teams/web`);
+  await openDisclosure(page, "Connectors");
+  await openDisclosure(page, "Sources and harnesses");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const name of ["Team roles", "Team tasks"]) {
+    const table = page.getByRole("table", { name });
+    expect(await table.locator("tbody tr").first().evaluate(row => getComputedStyle(row).display), name).toBe("grid");
+    expect(await table.evaluate(element => element.parentElement.scrollWidth <= element.parentElement.clientWidth), name).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const name of ["Team roles", "Team tasks", "Team sources", "Connectors per role"]) {
+    const table = page.getByRole("table", { name });
+    expect(await table.evaluate(element => element.parentElement.scrollWidth <= element.parentElement.clientWidth), name).toBe(true);
+    if (name !== "Connectors per role") expect(await table.locator("tbody tr").first().evaluate(row => getComputedStyle(row).display), name).toBe("table-row");
+  }
 });
 
 // ---------------------------------------------------------------------------

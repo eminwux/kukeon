@@ -182,11 +182,17 @@ an identity picker and what the role's Configs resolve; a connector the role
 requires itself is shown as such, without a switch. A step's Next is disabled while it has problems, Back
 never loses input, and what a source offers is fetched once per wizard. The
 browser never parses YAML: the server answers a draft with a JSON form and the
-declaration, which the browser sends back unchanged. A team's page shows the
-whole setup as it composes — project, sources, roles, tasks with their
-schedules, harnesses, connectors and Configs — each list badged `declared` or
-`inherited`, with Edit, Export, Reapply and Delete; Export shows the team as a
-`kuketeam.yaml` with Copy and Download. Sources have a Manage page of their
+declaration, which the browser sends back unchanged. A team's page is built
+around its roles (#1920): a Team overview panel with no heading (project, ref,
+realm, Config count, and the team's notes and alerts), then **Roles**, the
+page's one strong element — per role, what it runs, whether its connectors
+resolve (a `needs-connector` badge on the row) and the Configs it produces —
+then **Tasks**, one row per task Config with its last error as a line under
+the row, then **Connectors** and **Sources and harnesses** collapsed behind a
+one-line digest. Anything that needs a look is visible without opening
+anything, each Config is linked once, and each list is badged `declared` or
+`inherited`. Its actions are Edit, Export, Reapply, Update and Delete; Export
+shows the team as a `kuketeam.yaml` with Copy and Download. Sources have a Manage page of their
 own (`#/sources`), since a Source belongs to no team: the stored Sources with
 the teams that use them, New source (`#/new-source`), and a Source's page with
 its contents and the default toggles. Edit source (`#/sources/<name>/edit`) is

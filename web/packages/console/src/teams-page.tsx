@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
-import { RowAction, RowActions, useModalDialog } from "@kukeon/ui";
+import { RowAction, RowActions, StoredDisclosure, useModalDialog } from "@kukeon/ui";
 import { connectorCatalogLink, identitiesLink, sendJSON, toFailure } from "./connector-ui";
 import { stateResolved } from "./connectors.mjs";
-import { ScheduleDetails, when } from "./schedule";
+import { when } from "./schedule";
+import { scheduleText } from "./schedule-format.mjs";
 import { OutcomeNotice, PlanView } from "./team-plan";
 import { TeamUpdatePanel, UpdatedNotice } from "./team-update";
 import { TeamWizard } from "./team-wizard";
 import { InitializePrompt } from "./initialize";
-import { deleteSummary, exportAPI, listOrigin, searchTeams, systemTeam, taskLabel, teamsAPI } from "./teams.mjs";
-import type { DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, UpdateResult, ViewSource } from "./teams.mjs";
+import { connectorsDigest, deleteSummary, exportAPI, listOrigin, roleConnectors, searchTeams, sourceAddress, sourcesDigest, systemTeam, taskState, teamConfigLinks, teamsAPI } from "./teams.mjs";
+import type { ConfigLink as ConfigLinkData, DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, UpdateResult, ViewSource, ViewTask } from "./teams.mjs";
 import { configPageLink, sourcesLink, teamsLink } from "./routes";
 
-// The Teams pages (#1618, #1644). The page heading opens the New team wizard; a
-// team's page shows the whole setup as it composes, with Edit, Export,
+// The Teams pages (#1618, #1644, #1920). The page heading opens the New team wizard; a
+// team's page is built around its roles and shows the whole setup as it composes, with Edit, Export,
 // Reapply, Update and Delete. Every action posts to the teams API, which runs the
 // same code as `kuke team`: the server fetches, composes and applies, as the
 // account running `kuke serve`.
@@ -129,20 +130,98 @@ function SourceLink({ source }: { source: ViewSource }) {
   return source.stored ? <a className="resource-name" href={sourcesLink(source.stored)}>{source.stored}</a> : <span className="description">defined by the team</span>;
 }
 
-function SourcesTable({ items, label }: { items: ViewSource[]; label: string }) {
-  return <div className="table-scroll"><table aria-label={label}><thead><tr><th>Name</th><th>Stored Source</th><th>Address</th><th>Ref</th><th>Clone path</th><th>Git identity</th></tr></thead><tbody>
-    {items.map(source => <tr key={source.alias}>
-      <td><code>{source.alias}</code>{!source.declared && <> <span className="description">(stored, not listed)</span></>}</td>
-      <td><SourceLink source={source} /></td>
-      <td className="mono-id">{source.url || "—"}</td><td>{source.ref || "the Source's"}</td>
-      <td className="mono-id">{source.clonePath || "—"}</td><td>{source.identity || "Default"}</td>
+// ConfigLink links a Config to its page, or names it when the view has not its scope.
+function ConfigLink({ config }: { config: ConfigLinkData }) {
+  return config.scope ? <a className="resource-name mono-id" href={configPageLink(config.scope, config.name)}>{config.name}</a> : <span className="mono-id">{config.name}</span>;
+}
+
+function ConfigLinks({ configs }: { configs: ConfigLinkData[] }) {
+  return configs.length ? <span className="team-config-links">{configs.map(config => <ConfigLink key={config.name} config={config} />)}</span> : <>—</>;
+}
+
+// SourcesTable is the team's sources (#1920): the project first, marked project, then the others. A source
+// the team names other than its stored Source keeps that name below the link.
+function SourcesTable({ project, items }: { project?: ViewSource; items: ViewSource[] }) {
+  const rows = [...(project ? [{ source: project, project: true }] : []), ...items.map(source => ({ source, project: false }))];
+  return <div className="table-scroll"><table className="stackable team-sources" aria-label="Team sources"><thead><tr><th>Name</th><th>Address</th><th>Ref</th><th>Clone path</th><th>Git identity</th></tr></thead><tbody>
+    {rows.map(({ source, project }) => <tr key={`${project ? "project" : "source"}/${source.alias}`}>
+      <td><SourceLink source={source} />{project && <> <span className="badge">project</span></>}{!source.declared && <> <span className="description">(stored, not listed)</span></>}
+        {source.alias !== source.stored && !project && <span className="team-cell-note">as <code>{source.alias}</code></span>}</td>
+      <td data-label="Address" className="mono-id">{sourceAddress(source.url) || "—"}</td>
+      <td data-label="Ref">{source.ref || "the Source's"}</td>
+      <td data-label="Clone path" className="mono-id">{source.clonePath || "—"}</td>
+      <td data-label="Git identity">{source.identity || "Default"}</td>
     </tr>)}
   </tbody></table></div>;
 }
 
-// TeamOverview is the team page (AC3): the project, the sources, the roles,
-// the tasks with their schedules, the harnesses, the connectors and the
-// Configs, each list marked declared or inherited.
+// TeamFacts is Team overview's row of facts: where the team comes from, its realm and how many Configs it has.
+// Without the view, the project comes from the summary.
+function TeamFacts({ summary, view }: { summary: TeamSummary; view?: TeamDetail }) {
+  const project = view ? view.project : summary.projectUrl ? { url: summary.projectUrl, ref: summary.projectRef, stored: undefined } : undefined;
+  const address = sourceAddress(project?.url);
+  return <dl className="team-facts">
+    <div><dt>Project</dt><dd>{project ? <>{project.stored && <><a className="resource-name" href={sourcesLink(project.stored)}>{project.stored}</a> </>}<span className={project.stored ? "team-fact-muted mono-id" : "mono-id"}>{address}</span></> : <span className="team-fact-muted">No project</span>}</dd></div>
+    {project && <div><dt>Ref</dt><dd>{project.ref || "the Source's"}</dd></div>}
+    <div><dt>Realm</dt><dd>{summary.realm}</dd></div>
+    <div><dt>Configs</dt><dd>{summary.configs.length}</dd></div>
+  </dl>;
+}
+
+// RolesTable is the page's lead (#1920): per role, what it runs, whether its connectors resolve, and the Configs
+// it produces. A Config of the team that belongs to no role row and no task goes in a last row, "other".
+function RolesTable({ view, links }: { view: TeamDetail; links: ReturnType<typeof teamConfigLinks> }) {
+  const connectorRows = view.connectors.roles ?? [];
+  if (!view.roles.items.length && !links.other.length) return <div className="panel-body"><p className="description">No role.</p></div>;
+  return <div className="table-scroll"><table className="stackable team-roster" aria-label="Team roles"><thead><tr><th>Role</th><th>From</th><th>Harness</th><th>Tasks</th><th>Connectors</th><th>Configs</th></tr></thead><tbody>
+    {view.roles.items.map(role => {
+      const connectors = roleConnectors(connectorRows, role.name);
+      return <tr key={role.name}>
+        <td><span className="team-role-name">{role.name}</span>{!!role.image.length && <span className="team-cell-note">needs {role.image.join(", ")}</span>}</td>
+        <td data-label="From"><code>{role.source}</code><span className="team-cell-note mono-id">{role.path}</span></td>
+        <td data-label="Harness">{role.harness || "any"}</td>
+        <td data-label="Tasks">{role.allTasks ? "all it declares" : role.selected.map(task => task.name).join(", ") || "none"}</td>
+        <td data-label="Connectors">{connectors.needs.length ? connectors.needs.map(name => <a key={name} className="badge needs-connector" href={identitiesLink(name)}>{name} needs an identity</a>)
+          : connectors.rows ? `${connectors.count} ${connectors.count === 1 ? "connector" : "connectors"}, resolved` : "—"}</td>
+        <td data-label="Configs"><ConfigLinks configs={links.byRole[role.name] ?? []} /></td>
+      </tr>;
+    })}
+    {!!links.other.length && <tr>
+      <td><span className="team-role-name">other</span></td>
+      <td data-label="From">—</td><td data-label="Harness">—</td><td data-label="Tasks">—</td><td data-label="Connectors">—</td>
+      <td data-label="Configs"><ConfigLinks configs={links.other} /></td>
+    </tr>}
+  </tbody></table></div>;
+}
+
+// TasksTable is one row per task Config (#1920); the full schedule is on the Config's page. A task's last error
+// is a line under its row.
+function TasksTable({ tasks }: { tasks: ViewTask[] }) {
+  return <>
+    <div className="table-scroll"><table className="stackable team-schedule" aria-label="Team tasks"><thead><tr><th>Task</th><th>State</th><th>Schedule</th><th>Next fire</th><th>Last fire</th><th>Config</th></tr></thead><tbody>
+      {tasks.map(task => {
+        const state = taskState(task);
+        const error = task.status?.lastError;
+        return <Fragment key={task.config}>
+          <tr className={error ? "team-task-failed" : undefined}>
+            <td><span className="team-role-name">{task.role} / {task.task}</span>{task.harness && <span className="team-cell-note">on {task.harness}</span>}</td>
+            <td data-label="State"><span className={`state-badge${state.tone ? ` tone-${state.tone}` : ""}`}>{state.tone && <span className="state-dot" aria-hidden="true" />}{state.label}</span></td>
+            <td data-label="Schedule" className="mono-id">{task.schedule ? scheduleText(task.schedule) : "—"}</td>
+            <td data-label="Next fire">{!task.schedule || task.schedule.suspend ? "—" : when(task.status?.nextScheduleTime)}</td>
+            <td data-label="Last fire">{when(task.status?.lastScheduleTime)}</td>
+            <td data-label="Config"><ConfigLink config={{ name: task.config, scope: task.scope }} /></td>
+          </tr>
+          {error && <tr className="team-task-error"><td colSpan={6}><span className="health-last-error">Last error: {error}</span></td></tr>}
+        </Fragment>;
+      })}
+    </tbody></table></div>
+    <p className="description team-panel-foot">Concurrency, active cells and skipped fires are on each Config's page.</p>
+  </>;
+}
+
+// TeamOverview is the team page, built around its roles (#1920; #1644 AC3): Team overview with the facts and
+// notes, Roles, Tasks, and the reference detail — Connectors, Sources and harnesses — collapsed behind a
+// one-line digest. Each list is marked declared or inherited.
 function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating }: { name: string; data: TeamView; readError?: Failure; refChanged: boolean; onChanged: () => void; onUpdating: () => void }) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState<Failure>();
@@ -188,6 +267,8 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
   }
   if (deleted) return <DeletedTeam name={name} result={deleted}><a href={teamsLink()}>Back to teams</a></DeletedTeam>;
   const configScope = (config: string) => view?.configs.find(item => item.name === config)?.scope;
+  const links = teamConfigLinks(summary, view);
+  const connectors = view ? connectorsDigest(view.connectors.roles) : undefined;
   return <>
     {readError && <ErrorNotice error={readError} kind="Team" />}
     <div className="detail-actions"><a href={teamsLink()}>← Back to teams</a><div>
@@ -197,13 +278,9 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
       {!summary.system && <button type="button" ref={updateButton} aria-expanded={updating} disabled={!!pending || updating} onClick={startUpdate}>Update</button>}
       {!summary.system && <button type="button" className="danger-action" disabled={!!pending} onClick={() => setConfirming(true)}>Delete</button>}
     </div></div>
-    <section className="panel" aria-label="Team overview">
-      <div className="panel-heading"><h2>Overview</h2></div>
+    <section className="panel team-summary" aria-label="Team overview">
       <div className="panel-body">
-        <dl className="details-grid">
-          <dt>Realm</dt><dd>{summary.realm}</dd>
-          <dt>Configs</dt><dd>{summary.configs.length}</dd>
-        </dl>
+        <TeamFacts summary={summary} view={view} />
         <p className="description">Reapply rebuilds the team from the stored Team and its recorded source commits: the same source versions, without reading the repository's <code>kuketeam.yaml</code>. {summary.system ? <>New versions come with <code>kuke team init --upgrade</code>.</> : "Update previews newer versions, and that file, before anything changes."}</p>
         {refChanged && !updating && <div className="team-ref-changed" role="note"><p>The project ref changed. The repository's <code>kuketeam.yaml</code> at the new ref is only read by an update.</p><button type="button" disabled={!!pending} onClick={startUpdate}>Preview update</button></div>}
         {summary.system && <p className="description">The {summary.name} system team cannot be deleted; reset it with <code>kuke team init --force</code>.</p>}
@@ -216,46 +293,36 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
     {updated && <UpdatedNotice updated={updated} />}
     {updating && <TeamUpdatePanel name={name} onClose={closeUpdate} onApplied={result => { closeUpdate(); setUpdated(result); onChanged(); }} />}
     {view && <>
-      <section className="panel" aria-label="Project">
-        <div className="panel-heading"><h2>Project</h2></div>
-        <div className="panel-body">{view.project ? <SourcesTable items={[view.project]} label="Project source" /> : <p className="description">The team has no project.</p>}</div>
-      </section>
-      <section className="panel" aria-label="Sources">
-        <div className="panel-heading"><h2>Sources</h2><Origin list={view.sources} /></div>
-        <div className="panel-body">{view.sources.items.length ? <SourcesTable items={view.sources.items} label="Team sources" /> : <p className="description">No source besides the project.</p>}
-          {view.sources.inherited && <p className="description">The team lists no sources: its roles and harnesses read stored Sources by name.</p>}</div>
-      </section>
       <section className="panel" aria-label="Roles">
         <div className="panel-heading"><h2>Roles</h2><Origin list={view.roles} /></div>
-        <div className="panel-body">{view.roles.items.length ? <div className="table-scroll"><table aria-label="Team roles"><thead><tr><th>Role</th><th>Source</th><th>Path</th><th>Harness</th><th>Image needs</th><th>Tasks</th></tr></thead><tbody>
-          {view.roles.items.map(role => <tr key={role.name}>
-            <td>{role.name}</td><td><code>{role.source}</code></td><td className="mono-id">{role.path}</td><td>{role.harness || "any"}</td>
-            <td>{role.image.join(", ") || "—"}</td><td>{role.allTasks ? <span className="description">all it declares</span> : role.selected.map(taskLabel).join(", ") || "none"}</td>
-          </tr>)}
-        </tbody></table></div> : <p className="description">No role.</p>}</div>
+        <RolesTable view={view} links={links} />
       </section>
-      <section className="panel" aria-label="Tasks">
+      {!!view.tasks.length && <section className="panel" aria-label="Tasks">
         <div className="panel-heading"><h2>Tasks</h2><span className="badge">{view.tasks.length}</span></div>
-        <div className="panel-body">{view.tasks.length ? <div className="team-tasks">{view.tasks.map(task => <section key={task.config} className="team-task" aria-label={`Task ${task.role} ${task.task}${task.harness ? ` on ${task.harness}` : ""}`}>
-          <h3>{task.role} / {task.task}{task.harness ? ` on ${task.harness}` : ""} <a className="resource-name mono-id" href={configPageLink(task.scope, task.config)}>{task.config}</a></h3>
-          {task.schedule ? <ScheduleDetails schedule={task.schedule} status={task.status} cellLink={() => undefined} /> : <p className="description">No schedule: the task runs when started by hand.{task.status?.lastScheduleTime ? <> Last run {when(task.status.lastScheduleTime)}.</> : null}</p>}
-        </section>)}</div> : <p className="description">The team renders no task Config.</p>}</div>
-      </section>
-      <section className="panel" aria-label="Harnesses">
-        <div className="panel-heading"><h2>Harnesses</h2><Origin list={view.harnesses} /></div>
-        <div className="panel-body">{view.harnesses.items.length ? <ul className="state-list">{view.harnesses.items.map(h => <li key={h.name}>{h.name} <span className="description"><code>{h.source}</code>:{h.path}</span></li>)}</ul> : <p className="description">No harness.</p>}</div>
-      </section>
-      <section className="panel" aria-label="Connectors">
-        <div className="panel-heading"><h2>Connectors</h2><Origin list={view.connectors} /></div>
-        <div className="panel-body">{view.connectors.items.length ? <ul className="state-list">{view.connectors.items.map(c => <li key={c.name}><code>{c.name}</code> <span className="description">{c.method || "default method"}, {c.identity || "identity from the scope defaults"}</span></li>)}</ul> : <p className="description">No connector choice: every connector uses its default method and the scope defaults' identity.</p>}
+        <TasksTable tasks={view.tasks} />
+      </section>}
+      <StoredDisclosure id="team-connectors" title="Connectors" label="Connectors" badge={<Origin list={view.connectors} />}
+        summary={connectors?.needs ? <span className="disclosure-required">{connectors.text}</span> : connectors?.text}>
+        <div className="panel-body">
+          {view.connectors.items.length ? <p className="team-choices"><span className="team-fact-muted">The team's choices: </span>{view.connectors.items.map((c, i) => <Fragment key={c.name}>{i > 0 && "; "}<code>{c.name}</code> <span className="description">{c.method || "default method"}, {c.identity || "identity from the scope defaults"}</span></Fragment>)}</p>
+            : <p className="description team-choices">No connector choice: every connector uses its default method and the scope defaults' identity.</p>}
           <RoleConnectors rows={view.connectors.roles ?? []} configs={view.configs} />
         </div>
-      </section>
+      </StoredDisclosure>
+      <StoredDisclosure id="team-sources" title="Sources and harnesses" label="Sources and harnesses" summary={sourcesDigest(view)}>
+        <div className="panel-body">
+          <div className="team-subhead"><h3>Sources</h3><Origin list={view.sources} /></div>
+          {view.project || view.sources.items.length ? <SourcesTable project={view.project} items={view.sources.items} /> : <p className="description">No project and no source.</p>}
+          {view.sources.inherited && <p className="description">The team lists no sources: its roles and harnesses read stored Sources by name.</p>}
+          <div className="team-subhead"><h3>Harnesses</h3><Origin list={view.harnesses} /></div>
+          {view.harnesses.items.length ? <ul className="state-list" aria-label="Team harnesses">{view.harnesses.items.map(h => <li key={h.name}>{h.name} <span className="description"><code>{h.source}</code>:{h.path}</span></li>)}</ul> : <p className="description">No harness.</p>}
+        </div>
+      </StoredDisclosure>
     </>}
-    <section className="panel" aria-label="Configs">
+    {!view && <section className="panel" aria-label="Configs">
       <div className="panel-heading"><h2>Configs</h2><span className="badge">{summary.configs.length}</span></div>
       <div className="panel-body">{summary.configs.length ? <ul className="state-list">{summary.configs.map(config => { const scope = configScope(config); return <li key={config}>{scope ? <a className="resource-name" href={configPageLink(scope, config)}>{config}</a> : <span className="mono-id">{config}</span>}</li>; })}</ul> : <p className="description">none</p>}</div>
-    </section>
+    </section>}
     {applied && <PlanView plan={applied.plan} title="Applied" />}
     {confirming && <DeleteTeamDialog team={summary} pending={pending === "delete"} onCancel={() => setConfirming(false)} onConfirm={() => void remove()} />}
   </>;
