@@ -155,13 +155,12 @@ spec:
       - id: work
         attachable: true
         image: "${IMAGE}"
-        repos:
-          - { name: role-source, target: /home/user/role, required: true }
+        sources: { root: /home/user }
 ```
 
 ### `spec.cell` (object, required)
 
-The cell template body. It mirrors a [`Cell`](cell.md) manifest's user-authorable surface, but each container additionally carries structural slot declarations — repo slots with no inline `url`, and secret slots — that a [`CellConfig`](config.md) fills.
+The cell template body. It mirrors a [`Cell`](cell.md) manifest's user-authorable surface, but each container additionally carries structural slot declarations — repo slots with no inline `url`, a sources list, and secret slots — that a [`CellConfig`](config.md) fills.
 
 | Field                 | Type   | Required | Description                                                                                                      |
 | --------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -176,11 +175,35 @@ Each container carries the user-authorable subset of [ContainerSpec](container.m
 
 A blueprint's `git` blocks — on a container or on one of its `repos[]` — may not carry `identityRef`: a git identity is chosen per team, Config or cell and named in the `CellConfig`, the cell's `--connector`, or a Realm, Space or Stack default (see [Connectors](../concepts/connectors.md)). `kuke apply` refuses a blueprint that sets one.
 
-In addition to the regular container fields, a blueprint container declares two slot channels:
+In addition to the regular container fields, a blueprint container declares these slot channels:
 
 #### `spec.cell.containers[].repos[]` (list, optional)
 
 Same shape as [ContainerRepo](container.md). Unlike a hand-written `Cell` / `Container`, `url` is **not** required at apply time. A repo with no `url` is a structural slot a `CellConfig` fills; a repo whose `url` is supplied inline (directly or via a `${KEY}` parameter) runs as-is under `kuke run --from-blueprint`. The slot's `name` is the identity a `CellConfig` matches on.
+
+#### `spec.cell.containers[].sources` (object, optional)
+
+A sources list: the blueprint names only the directory sources are cloned under, and a `CellConfig` lists the sources themselves in [`spec.sources`](config.md#specsources-list-optional). kuketty clones each of the Config's sources into this container like a repo and reports it in the container's `status.repos`. One Blueprint then serves Configs that clone different sources, where named slots would need a new slot, and a new Blueprint, for each one. The harness Blueprints `kuke team` renders declare a sources list and no named slots.
+
+| Field  | Type   | Required | Description                                                                                                                                                                                           |
+| ------ | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root` | string | yes      | Absolute in-container directory the sources are cloned under, or a `${KEY}` parameter that resolves to one. A source without a `target` is cloned at `<root>/<name>`; a `target` must stay inside it. |
+
+A container may declare a sources list beside named `repos[]`; a source may not take the name of one of the container's own repos. A Config with `spec.sources` is refused on apply and on create when its Blueprint declares no sources list.
+
+When a Blueprint with a sources list declares the `ROLE_SOURCE_DIR` parameter, kukeond refuses a Config whose `ROLE_SOURCE_DIR` is not inside the target of one of its sources: the harness would read its role from a directory nothing clones.
+
+```yaml
+spec:
+  parameters:
+    - { name: ROLE_SOURCE_DIR, type: path, required: true }
+  cell:
+    containers:
+      - id: work
+        image: "${IMAGE}"
+        sources:
+          root: /home/user
+```
 
 #### `spec.cell.containers[].secrets[]` (list, optional)
 

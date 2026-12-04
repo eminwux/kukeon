@@ -38,6 +38,8 @@ type catalogClient struct {
 	name                   string
 	missing, empty, closed bool
 	err                    error
+	// sources is the spec.sources GetConfig returns.
+	sources []v1beta1.CellConfigSource
 }
 
 func (c *catalogClient) Close() error { c.closed = true; return nil }
@@ -75,6 +77,7 @@ func (c *catalogClient) GetConfig(_ context.Context, doc v1beta1.CellConfigDoc) 
 	c.scope = []string{doc.Metadata.Realm, doc.Metadata.Space, doc.Metadata.Stack}
 	c.name = doc.Metadata.Name
 	doc.Spec.Blueprint = v1beta1.CellConfigBlueprintRef{Name: "template", Realm: "cross-realm"}
+	doc.Spec.Sources = c.sources
 	return kukeonv1.GetConfigResult{Config: doc, MetadataExists: !c.missing}, c.err
 }
 
@@ -115,6 +118,9 @@ func TestCatalogAPI(t *testing.T) {
 		for _, mode := range []string{"global-list", "realm-list", "stack-list", "detail", "empty", "missing", "unavailable", "permission", "gap", "missing-realm", "cell", "cell-detail", "unsafe-realm", "unsafe-space", "unsafe-cell", "unsafe-whitespace"} {
 			t.Run(kind+"/"+mode, func(t *testing.T) {
 				c := &catalogClient{empty: mode == "empty", missing: mode == "missing"}
+				c.sources = []v1beta1.CellConfigSource{
+					{Name: "agents", URL: "https://example.com/a.git", Target: "/home/user/a"},
+				}
 				if mode == "unavailable" {
 					c.err = io.EOF
 				}
@@ -226,6 +232,11 @@ func checkCatalogDetail(t *testing.T, kind string, c *catalogClient, w *httptest
 	case "configs":
 		if spec["blueprint"].(map[string]any)["realm"] != "cross-realm" {
 			t.Fatal(spec)
+		}
+		// The Config document the web UI shows carries spec.sources (#1910).
+		sources, _ := spec["sources"].([]any)
+		if len(sources) != 1 || sources[0].(map[string]any)["target"] != "/home/user/a" {
+			t.Fatalf("sources = %v", spec["sources"])
 		}
 	case "volumes":
 		if spec["reclaimPolicy"] != "Retain" {

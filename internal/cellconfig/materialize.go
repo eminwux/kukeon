@@ -78,12 +78,21 @@ func MaterializeWithName(
 	}
 
 	containers := make([]v1beta1.ContainerSpec, 0, len(resolved.Spec.Cell.Containers))
+	var sources []v1beta1.ContainerRepo
 	for _, bc := range resolved.Spec.Cell.Containers {
 		cs, fillErr := materializeContainer(bc, cfg)
 		if fillErr != nil {
 			return v1beta1.CellDoc{}, fillErr
 		}
+		if bc.Sources != nil {
+			sources = append(sources, cs.Repos[len(cs.Repos)-len(cfg.Spec.Sources):]...)
+		}
 		containers = append(containers, cs)
+	}
+	// ValidateSlotFill could not judge a ROLE_SOURCE_DIR or a sources root
+	// left to a ${PARAM}; both are resolved now (#1910).
+	if err = CheckRoleSourceDir(resolved, cfg.Spec.Values, sources); err != nil {
+		return v1beta1.CellDoc{}, err
 	}
 
 	cellName := strings.TrimSpace(name)
@@ -141,7 +150,9 @@ func configProvenance(cfg v1beta1.CellConfigDoc) *v1beta1.CellProvenance {
 // materializeContainer maps a (resolved) BlueprintContainer to a runtime
 // ContainerSpec, applying the Config's repo and secret slot fills. Repos with
 // an inline URL pass through (scalar mode); repos with an empty URL whose slot
-// the Config fills get the fill's URL/Branch; optional unfilled slots drop.
+// the Config fills get the fill's URL/Branch; optional unfilled slots drop. A
+// container with a sources list also clones each of the Config's
+// spec.sources, after its own repos (#1910).
 // Every blueprint secret slot is structural, so a filled slot produces a
 // ContainerSecret keyed by the slot's mode (env → env var named EnvName; file
 // → read-only mount at MountPath); optional unfilled secret slots drop.
@@ -182,6 +193,15 @@ func materializeContainer(
 			filled.Git = fill.Git
 		}
 		repos = append(repos, filled)
+	}
+	// A sources list clones every spec.sources entry under its root, after
+	// the container's own repos (#1910).
+	if bc.Sources != nil {
+		placed, err := SourceRepos(bc.Sources.Root, cfg.Spec.Sources, bc.Repos)
+		if err != nil {
+			return v1beta1.ContainerSpec{}, fmt.Errorf("container %q: %w", bc.ID, err)
+		}
+		repos = append(repos, placed...)
 	}
 	// A blueprint may leave a checkout path to a ${PARAM}; now that it is
 	// resolved it must be what the parser demands of a literal one.

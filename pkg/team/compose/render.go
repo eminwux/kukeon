@@ -45,12 +45,17 @@ import (
 )
 
 const (
+	// home is the harness user's home directory, and the root of the
+	// sources list every shared blueprint declares: a Config clones each of
+	// its sources there (#1910).
 	home = "/home/user"
-	// roleSourceSlot and projectSlot are the two repo slots every shared
-	// blueprint declares; a Config fills them with URLs and revisions.
-	roleSourceSlot = "role-source"
-	projectSlot    = "project"
-	workContainer  = "work"
+	// projectSource names the team's project among its sources, and its
+	// entry in a Config's spec.sources.
+	projectSource = "project"
+	// roleSourceEntry names the role's own source in a Config's
+	// spec.sources, whatever the team calls that source (#1910).
+	roleSourceEntry = "role-source"
+	workContainer   = "work"
 
 	groupRole    = "role"
 	groupHarness = "harness"
@@ -176,11 +181,9 @@ type rendererInput struct {
 	Secrets                    []api.BlueprintSecretSlot
 	Mounts                     []harness.Mount
 	StatePath                  string
-	ExtraRepos                 []extraRepo
+	SourcesRoot                string
 	OnInit                     []harness.Script
 }
-
-type extraRepo struct{ Name, Target string }
 
 // shellPrompt single-quotes a tty prompt for the shell. sbsh stamps the prompt
 // verbatim into `export PS1=<prompt>`, so a bare "codex> " parses as a
@@ -640,19 +643,12 @@ func blueprintInputs(
 	if prof.Root {
 		requires = append(requires, "root")
 	}
-	in := rendererInput{
+	return rendererInput{
 		Name: name, Realm: opts.Scope.Realm, Shell: h.Spec.Shell, Prompt: shellPrompt(h.Metadata.Name + "> "),
 		Root: prof.Root, Requires: requires, MountSelectors: prof.Mounts, Environment: environment,
 		Parameters: parameters, Components: components, Secrets: g.extraSecrets, Mounts: mounts,
-		StatePath: statePath, OnInit: onInit,
-	}
-	for _, source := range g.extraRepos {
-		if !config.ValidName(source.Name) || !config.SafePath(source.ClonePath) {
-			return rendererInput{}, fmt.Errorf("sources: %q requires a safe name and clonePath", source.Name)
-		}
-		in.ExtraRepos = append(in.ExtraRepos, extraRepo{Name: source.Name, Target: source.ClonePath})
-	}
-	return in, nil
+		StatePath: statePath, SourcesRoot: home, OnInit: onInit,
+	}, nil
 }
 
 func resolveEnvironment(values map[string]string, resolve func(string) (string, error)) ([]string, error) {

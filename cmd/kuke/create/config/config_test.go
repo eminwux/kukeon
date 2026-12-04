@@ -173,6 +173,25 @@ func TestNewConfigCmd_EmitsParsableYAML(t *testing.T) {
 			wantContains: []string{"values: {}"},
 		},
 		{
+			// A sources list (#1910) gets a spec.sources entry to fill.
+			name: "sources list emits a spec.sources stub",
+			blueprint: v1beta1.CellBlueprintDoc{
+				Metadata: v1beta1.CellBlueprintMetadata{Name: "bp", Realm: "r1"},
+				Spec: v1beta1.CellBlueprintSpec{
+					Cell: v1beta1.BlueprintCellSpec{
+						Containers: []v1beta1.BlueprintContainer{{
+							ID: "work", Image: "alpine", Sources: &v1beta1.BlueprintSources{Root: "/home/user"},
+						}},
+					},
+				},
+			},
+			wantContains: []string{
+				"  sources: # sources list (container work, root /home/user)",
+				"    - name: \"\" # TODO\n      url: \"\" # TODO\n",
+			},
+			wantNotContains: []string{"repos:"},
+		},
+		{
 			name: "required-no-default emits TODO marker",
 			blueprint: v1beta1.CellBlueprintDoc{
 				Metadata: v1beta1.CellBlueprintMetadata{Name: "bp", Realm: "r1"},

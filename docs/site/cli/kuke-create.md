@@ -162,7 +162,7 @@ sudo kuke apply -f web.yaml
 kuke create config [NAME] --from-blueprint <bp> [--realm <r>] [--space <s>] [--stack <t>]
 ```
 
-Scaffold a `kind: CellConfig` YAML from a CellBlueprint. Reads the referenced Blueprint from the daemon, introspects its declared scalar parameters and structural repo/secret slots, and emits a starter Config YAML to stdout with defaults pre-filled and `# TODO` markers where the operator must fill required-no-default parameters and slot sources. The output is not written to the daemon — pipe it to `kuke apply -f -` after editing.
+Scaffold a `kind: CellConfig` YAML from a CellBlueprint. Reads the referenced Blueprint from the daemon, introspects its declared scalar parameters, structural repo/secret slots and sources lists, and emits a starter Config YAML to stdout with defaults pre-filled and `# TODO` markers where the operator must fill required-no-default parameters and slot sources. A Blueprint with a sources list gets a `spec.sources` entry to fill. The output is not written to the daemon — pipe it to `kuke apply -f -` after editing.
 
 | Flag                  | Default      | Description                                                          |
 | --------------------- | ------------ | -------------------------------------------------------------------- |

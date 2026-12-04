@@ -595,6 +595,27 @@ func (e *gitIdentityExpander) repos(
 	return out
 }
 
+// sources expands the references of a Config's spec.sources (#1910), as
+// repos does for its repo fills.
+func (e *gitIdentityExpander) sources(origin string, in []v1beta1.CellConfigSource) []v1beta1.CellConfigSource {
+	needs := false
+	for _, src := range in {
+		if src.Git != nil && src.Git.IdentityRef != nil {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return in
+	}
+	out := make([]v1beta1.CellConfigSource, len(in))
+	for i, src := range in {
+		src.Git = e.repo(origin, src.Name, src.Git)
+		out[i] = src
+	}
+	return out
+}
+
 // defaults expands the references of one defaults level.
 func (e *gitIdentityExpander) defaults(origin string, d *v1beta1.ScopeDefaults) *v1beta1.ScopeDefaults {
 	if d == nil {

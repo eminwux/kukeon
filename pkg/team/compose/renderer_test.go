@@ -508,10 +508,10 @@ func assertSharedProfile(t *testing.T, pair compose.Pair, root, project bool) {
 			}
 		}
 	}
-	if len(pair.Config.Spec.Repos) != map[bool]int{true: 2, false: 1}[project] {
+	if len(pair.Config.Spec.Sources) != map[bool]int{true: 2, false: 1}[project] || len(pair.Config.Spec.Repos) != 0 {
 		t.Fatal("repository bindings changed")
 	}
-	if project && pair.Config.Spec.Repos["project"].Ref != "v3" {
+	if fill, _ := sourceOf(pair.Config, "project"); project && fill.Ref != "v3" {
 		t.Fatal("source revision lost")
 	}
 	wantRequires := []string{"go"}

@@ -737,6 +737,9 @@ func validateBlueprint(doc *Document) *ValidationError {
 		if repoErr := validateBlueprintRepos(c.Repos); repoErr != nil {
 			return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: bp.Metadata.Name, Err: repoErr}
 		}
+		if rootErr := validateBlueprintSources(c); rootErr != nil {
+			return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: bp.Metadata.Name, Err: rootErr}
+		}
 		if secretErr := validateBlueprintSecretSlots(c.Secrets); secretErr != nil {
 			return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: bp.Metadata.Name, Err: secretErr}
 		}
@@ -964,6 +967,19 @@ func validateBlueprintRepos(repos []v1beta1.ContainerRepo) error {
 	return nil
 }
 
+// validateBlueprintSources enforces the shape of a container's sources list
+// (#1910): its root is an absolute path, or a ${PARAM} that resolves to one.
+func validateBlueprintSources(c v1beta1.BlueprintContainer) error {
+	if c.Sources == nil {
+		return nil
+	}
+	root := strings.TrimSpace(c.Sources.Root)
+	if root == "" || (!filepath.IsAbs(root) && !strings.Contains(root, "${")) {
+		return fmt.Errorf("%w (container %q sources root %q)", errdefs.ErrBlueprintSourcesRoot, c.ID, c.Sources.Root)
+	}
+	return nil
+}
+
 // validateBlueprintSecretSlots enforces the blueprint secret-slot shape: name
 // required; mode (default "env") one of env/file; env mode requires envName;
 // file mode requires an absolute mountPath. The source side (which kind: Secret
@@ -1025,6 +1041,9 @@ func validateConfig(doc *Document) *ValidationError {
 				Err: fmt.Errorf("%w (repos[%q])", errdefs.ErrRepoBranchRefMutex, name),
 			}
 		}
+	}
+	if sourceErr := cellconfig.ValidateSources(cfg.Spec.Sources); sourceErr != nil {
+		return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: cfg.Metadata.Name, Err: sourceErr}
 	}
 	for name, fill := range cfg.Spec.Secrets {
 		if fill.SecretRef == nil ||

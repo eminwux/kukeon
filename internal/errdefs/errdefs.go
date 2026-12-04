@@ -886,6 +886,23 @@ var (
 	// ErrConfigRepoFillURLRequired fires when a spec.repos fill omits its url —
 	// the fill exists to supply the clone source the blueprint left open.
 	ErrConfigRepoFillURLRequired = errors.New("config repo slot fill requires url")
+	// ErrConfigSource fires when a spec.sources entry cannot be cloned as
+	// written: no name or url, a name that is not one path segment, both
+	// branch and ref, a duplicate name or target, or a target outside the
+	// blueprint's sources root (issue #1910). The error names the entry.
+	ErrConfigSource = errors.New("config source is invalid")
+	// ErrConfigSourcesUndeclared fires when a Config lists spec.sources but
+	// the blueprint it references declares no sources list, so the sources
+	// would never be cloned (issue #1910). The error names the blueprint.
+	ErrConfigSourcesUndeclared = errors.New("config lists spec.sources but its blueprint declares no sources list")
+	// ErrConfigRoleSourceDir fires when a blueprint with a sources list
+	// declares ROLE_SOURCE_DIR and the Config's value of it is not inside the
+	// target of any spec.sources entry, so the role would be read from a
+	// directory nothing clones (issue #1910).
+	ErrConfigRoleSourceDir = errors.New("config parameter ROLE_SOURCE_DIR is not inside any source's target")
+	// ErrBlueprintSourcesRoot fires when a blueprint container declares a
+	// sources list without an absolute root (issue #1910).
+	ErrBlueprintSourcesRoot = errors.New("blueprint sources root must be an absolute path")
 	// ErrConfigSecretFillRefRequired fires when a spec.secrets fill omits its
 	// secretRef (name + realm) — the fill exists to supply the secret source.
 	ErrConfigSecretFillRefRequired = errors.New("config secret slot fill requires secretRef name and realm")

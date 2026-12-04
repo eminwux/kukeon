@@ -750,15 +750,22 @@ func missingGitSecrets(ctx context.Context, client Client, result *compose.Resul
 		if git := pair.Config.Spec.Git; git != nil {
 			identity(git.IdentityRef)
 		}
+		repoGits := make([]*api.RepoGit, 0, len(pair.Config.Spec.Repos)+len(pair.Config.Spec.Sources))
 		for _, fill := range pair.Config.Spec.Repos {
-			if fill.Git == nil {
+			repoGits = append(repoGits, fill.Git)
+		}
+		for _, src := range pair.Config.Spec.Sources {
+			repoGits = append(repoGits, src.Git)
+		}
+		for _, git := range repoGits {
+			if git == nil {
 				continue
 			}
-			identity(fill.Git.IdentityRef)
-			if fill.Git.Credential != nil {
-				refs = append(refs, fill.Git.Credential.SecretRef)
+			identity(git.IdentityRef)
+			if git.Credential != nil {
+				refs = append(refs, git.Credential.SecretRef)
 			}
-			collect(fill.Git.Signing)
+			collect(git.Signing)
 		}
 	}
 	seen := map[api.ContainerSecretRef]bool{}

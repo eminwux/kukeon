@@ -23,6 +23,7 @@ package controller_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -935,5 +936,47 @@ func TestConfigConnectorStatusStateVolumeRef(t *testing.T) {
 	want := ext.VolumeRef{Name: "kukeon-dev-state", Realm: "default", Space: "teams", Stack: "kukeon"}
 	if login.VolumeRef == nil || *login.VolumeRef != want {
 		t.Fatalf("login volumeRef = %+v, want %+v", login.VolumeRef, want)
+	}
+}
+
+// TestPreviewCellFromConfig_SourceGitIdentityRef: a spec.sources entry names
+// its own git identity as a repo fill does, and the render expands it; the
+// explained values list the source with the Config as its origin (#1910).
+func TestPreviewCellFromConfig_SourceGitIdentityRef(t *testing.T) {
+	fx := &connectorFixture{secrets: map[string]intmodel.SecretSpec{
+		"kuke-system/https-git": {
+			Type: ext.SecretTypeBasicAuth, Connector: "git",
+			Identity: map[string]string{"author": "Bot <bot@example.com>", "hosts": "github.com"},
+		},
+	}}
+	cfg := connectorConfig("git")
+	cfg.Spec.Sources = []ext.CellConfigSource{{
+		Name: "agents", URL: "https://github.com/eminwux/agents.git",
+		Git: &ext.RepoGit{IdentityRef: contractSecretRef("https-git")},
+	}}
+	mock := newConnectorRunner(t, fx, cfg)
+	mock.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+		bp := connectorBlueprint()
+		bp.Spec.Cell.Containers[0].Sources = &ext.BlueprintSources{Root: "/home/user"}
+		return blueprintCarrier(t, bp), nil
+	}
+	preview, err := setupTestController(t, mock).PreviewCellFromConfig(previewRequest())
+	if err != nil {
+		t.Fatalf("PreviewCellFromConfig: %v", err)
+	}
+	repos := preview.Cell.Spec.Containers[0].Repos
+	if len(repos) != 2 || repos[0].Name != "project" || repos[1].Name != "agents" ||
+		repos[1].Target != "/home/user/agents" {
+		t.Fatalf("repos = %+v, want the project slot then the agents source", repos)
+	}
+	git := repos[1].Git
+	if git == nil || git.IdentityRef != nil || git.Author.Email != "bot@example.com" ||
+		git.Credential == nil || git.Credential.SecretRef.Name != "https-git" {
+		t.Errorf("source git = %+v, want its own expanded identity", git)
+	}
+	if !slices.ContainsFunc(preview.Values, func(v ext.RenderedValue) bool {
+		return v.Kind == ext.RenderKindRepo && v.Key == "agents" && v.Origin == ext.RenderOriginConfig
+	}) {
+		t.Errorf("values = %+v, want the agents source from the config", preview.Values)
 	}
 }

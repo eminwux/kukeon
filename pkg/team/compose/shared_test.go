@@ -506,15 +506,10 @@ func TestBlueprintIsASelfDescribingForm(t *testing.T) {
 	if template.Image != "${IMAGE}" || template.Git != nil {
 		t.Fatalf("template image %q git %v", template.Image, template.Git)
 	}
-	slots := map[string]bool{}
-	for _, repo := range template.Repos {
-		if repo.URL != "" || repo.Branch != "" {
-			t.Fatalf("repo slot %s carries a source", repo.Name)
-		}
-		slots[repo.Name] = repo.Required
-	}
-	if !reflect.DeepEqual(slots, map[string]bool{"role-source": true, "project": false}) {
-		t.Fatalf("repo slots = %v", slots)
+	// The blueprint declares a sources list at the harness home and no named
+	// repo slots: each Config lists the sources it clones (#1910).
+	if len(template.Repos) != 0 || template.Sources == nil || template.Sources.Root != "/home/user" {
+		t.Fatalf("repo slots = %+v, sources = %+v", template.Repos, template.Sources)
 	}
 }
 
@@ -736,10 +731,11 @@ func TestPerSourceGitIdentity(t *testing.T) {
 		},
 		Sign: []string{"tags"},
 	}
-	if got := pair.Config.Spec.Repos["role-source"].Git; !reflect.DeepEqual(got, want) {
-		t.Fatalf("role-source git = %+v, want %+v", got, want)
+	role, _ := sourceOf(pair.Config, "role-source")
+	if !reflect.DeepEqual(role.Git, want) {
+		t.Fatalf("role source git = %+v, want %+v", role.Git, want)
 	}
-	if pair.Config.Spec.Repos["project"].Git != nil {
+	if project, _ := sourceOf(pair.Config, "project"); project.Git != nil {
 		t.Fatal("a source without its own identity must fall back to the default")
 	}
 	for _, repo := range work(t, pair, interactive).Repos {
@@ -749,7 +745,7 @@ func TestPerSourceGitIdentity(t *testing.T) {
 	}
 	// Composition does not alias the authored declaration.
 	cfg.Spec.Defaults.Sources[0].Git.Author.Name = "changed"
-	if pair.Config.Spec.Repos["role-source"].Git.Author.Name != "kukeon-bot" {
+	if role.Git.Author.Name != "kukeon-bot" {
 		t.Fatal("repo fill aliases the configuration")
 	}
 }
@@ -802,7 +798,7 @@ func TestSSHSourcesAreReported(t *testing.T) {
 				}
 			}
 			// The SSH URL is kept: the transport follows the credential.
-			fill := result.Pairs[0].Config.Spec.Repos["agents"]
+			fill, _ := sourceOf(result.Pairs[0].Config, "agents")
 			if got := fill.URL; got != "git@github.com:eminwux/agents" {
 				t.Fatalf("agents url = %q", got)
 			}

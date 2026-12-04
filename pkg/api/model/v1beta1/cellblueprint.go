@@ -226,7 +226,7 @@ type BlueprintCellSpec struct {
 
 // BlueprintContainer is one container in a blueprint's cell template. It
 // carries the user-authorable subset of ContainerSpec verbatim (so a blueprint
-// can express the same workload a hand-written Cell can), plus two structural
+// can express the same workload a hand-written Cell can), plus the structural
 // slot channels:
 //
 //   - Repos reuses the runtime ContainerRepo shape, but unlike `kuke apply`'s
@@ -273,6 +273,20 @@ type BlueprintContainer struct {
 	Attachable    bool                  `json:"attachable,omitempty"             yaml:"attachable,omitempty"`
 	Tty           *ContainerTty         `json:"tty,omitempty"                    yaml:"tty,omitempty"`
 	Secrets       []BlueprintSecretSlot `json:"secrets,omitempty"                yaml:"secrets,omitempty"`
+	// Sources declares a sources list: a Config fills it with spec.sources,
+	// and kuketty clones each entry under Root like a repo. A container may
+	// declare it beside named repo slots. Issue #1910.
+	Sources *BlueprintSources `json:"sources,omitempty"                yaml:"sources,omitempty"`
+}
+
+// BlueprintSources is a container's sources list. The Blueprint gives only
+// the directory every source is cloned under; the sources themselves come
+// from a CellConfig's spec.sources (CellConfigSource). Issue #1910.
+type BlueprintSources struct {
+	// Root is the absolute in-container directory the sources are cloned
+	// under. A source without a target is cloned at <root>/<name>, and a
+	// target must stay inside it. Required; it may be a ${PARAM}.
+	Root string `json:"root" yaml:"root"`
 }
 
 // BlueprintSecretSlot is a structural secret slot declared on a blueprint

@@ -200,10 +200,30 @@ func emitConfigYAML(out io.Writer, configName, realm, space, stack string, bp *v
 
 	writeValues(&b, bp.Spec.Parameters)
 	writeRepoSlots(&b, bp.Spec.Cell.Containers)
+	writeSources(&b, bp.Spec.Cell.Containers)
 	writeSecretSlots(&b, bp.Spec.Cell.Containers)
 
 	_, err := io.WriteString(out, b.String())
 	return err
+}
+
+// writeSources emits a spec.sources stub when a container declares a sources
+// list (#1910): one entry to fill, cloned at <root>/<name> unless it sets a
+// target.
+func writeSources(b *strings.Builder, containers []v1beta1.BlueprintContainer) {
+	var lists []string
+	for _, c := range containers {
+		if c.Sources != nil {
+			lists = append(lists, fmt.Sprintf("container %s, root %s", c.ID, c.Sources.Root))
+		}
+	}
+	if len(lists) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "  sources: # sources list (%s); each is cloned at <root>/<name> unless it sets target\n",
+		strings.Join(lists, "; "))
+	b.WriteString("    - name: \"\" # TODO\n")
+	b.WriteString("      url: \"\" # TODO\n")
 }
 
 func writeValues(b *strings.Builder, params []v1beta1.CellBlueprintParameter) {
