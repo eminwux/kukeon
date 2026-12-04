@@ -1,6 +1,7 @@
 import type { Connector } from "./connectors.mjs";
 
 export const kindLogin: string;
+export const kindHost: string;
 export const kindSecret: string;
 export const kindType: string;
 export const kindImport: string;

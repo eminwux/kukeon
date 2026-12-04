@@ -51,3 +51,31 @@ test("a wizard route opens step 2 on a named card, a historical route with a sin
   assert.deepEqual([bare.step, bare.connector, bare.groups.map(group => group.connector)], [1, "repo", ["repo", "forge"]]);
   assert.equal(wizardStart(catalog, {}).groups.length, 3);
 });
+
+test("a connector whose login allows a host folder gets a Use this host's login card, with a stable route; others do not", () => {
+  // hostLogin is what GET /api/connectors says of a login method with a host: block (#1909).
+  const hosted = { ...agent, hostLogin: true };
+  assert.deepEqual(cardsOf(hosted).map(card => [card.id, card.kind, card.heading]), [
+    ["agent/login:login", "login", "Log in · login"],
+    ["agent/host", "host", "Use this host's login"],
+    ["agent/secret:sub", "secret", "sub"],
+    ["agent/secret:key", "secret", "key"],
+  ]);
+  assert.equal(cardsOf(hosted)[1].description, "Link the Agent login folder of the account running kuke serve instead of logging in again.");
+  for (const connector of catalog) assert.equal(cardsOf(connector).some(card => card.kind === "host"), false, connector.name);
+  // The git import card is not a host login card, and stays as it is.
+  assert.deepEqual(cardsOf(repo).map(card => card.kind), ["import", "type", "type", "type"]);
+  const withHost = [hosted, repo, forge, pulls];
+  assert.equal(findCard(withHost, "agent/host").kind, "host");
+  assert.equal(findCard(catalog, "agent/host"), undefined);
+  const named = wizardStart(withHost, { type: "agent/host" });
+  assert.deepEqual([named.step, named.card.id, named.connector], [2, "agent/host", "agent"]);
+  assert.deepEqual(typeGroups(withHost, "agent")[0].cards.map(card => card.key), ["login:login", "host", "secret:sub", "secret:key"]);
+  // The historical routes are unchanged: …/new-identity still opens a single token card, …/new-login the login.
+  const solo = { name: "solo", title: "Solo", hostLogin: true, secretTypes: ["opaque"], methods: [
+    { name: "login", delivery: "stateVolume", default: true },
+    { name: "key", delivery: "env", slot: "solo-key" },
+  ] };
+  assert.equal(wizardStart([solo], { filter: "solo", action: "new-identity" }).card.id, "solo/secret:key");
+  assert.equal(wizardStart([solo], { filter: "solo", action: "new-login" }).card.id, "solo/login:login");
+});

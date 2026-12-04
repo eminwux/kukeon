@@ -30,6 +30,7 @@ import (
 
 	intconnector "github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/githubtoken"
+	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -80,6 +81,10 @@ type connectorView struct {
 	// TokenForGit is set on a connector whose token can also be stored as a
 	// git identity from the same request (issue #1693): the github connector.
 	TokenForGit *tokenForGitView `json:"tokenForGit,omitempty"`
+	// HostLogin reports a connector whose login method allows a host login
+	// folder (loginidentity.HostMethod, issue #1909): New identity offers
+	// "Use this host's login" for it, whatever detection finds.
+	HostLogin bool `json:"hostLogin,omitempty"`
 }
 
 // tokenForGitView is what the identity form needs to offer "Also use this
@@ -138,6 +143,9 @@ func viewConnector(conn *connector.Connector) connectorView {
 			Hosts:     []string{intconnector.GitHubTokenHost}, Username: intconnector.GitHubTokenUsername,
 			Name: githubtoken.DefaultGitName, TokenName: githubtoken.DefaultName, Account: true,
 		}
+	}
+	if _, err := loginidentity.HostMethod(conn); err == nil {
+		view.HostLogin = true
 	}
 	if len(conn.Spec.Methods) == 0 {
 		view.Delivery = conn.Spec.Delivery

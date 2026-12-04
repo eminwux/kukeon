@@ -10526,8 +10526,10 @@ function onboardingHost({ initialized = false } = {}) {
     gate: undefined,
     // When set, a login's identity cell is not listed until showLoginCell: the daemon is still creating it.
     loginPending: false,
-    // GET /api/connectors/host-logins (#1878): the logins found in this host's home.
+    // GET /api/connectors/host-logins (#1878): the logins found in this host's home. When hostLoginsError
+    // is set, detection fails with it.
     hostLogins: [],
+    hostLoginsError: "",
     // How POST /api/teams/host-login answers: "ok", or "partly" (team kuke fails once).
     hostChoice: "ok",
     // The agent template uses a token method (#1878): it has no login identity, and a token is stored.
@@ -10647,6 +10649,7 @@ function onboardingHost({ initialized = false } = {}) {
       if (request.method() === "GET") {
         if (parts.length === 2) return route.fulfill({ json: host.connectors });
         if (parts[2] === "logins") return route.fulfill({ json: host.logins });
+        if (parts[2] === "host-logins" && host.hostLoginsError) return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: host.hostLoginsError } } });
         if (parts[2] === "host-logins") return route.fulfill({ json: { logins: host.hostLogins, warning: "Agents that use this login can read and change this folder, including its history, settings and hooks. Hooks they add may run on this host as you." } });
         if (parts[2] === "status") return route.fulfill({ json: host.connectors.map(connector => ({ connector: connector.name, configs: 0, missing: [] })) });
         // The default realm's defaults: none until a test sets them.
@@ -10664,6 +10667,12 @@ function onboardingHost({ initialized = false } = {}) {
         delete item.startError;
         if (!named(cell) && !host.loginPending) host.cells.push({ apiVersion: "v1beta1", kind: "Cell", metadata: { name: cell }, spec: { realmId: "default", spaceId: "default", stackId: "default", containers: [{ id: "login", attachable: true }], tty: { default: "login" } }, status: { state: "Ready" } });
         return route.fulfill({ json: { identity: item, created: false } });
+      }
+      // "Link this host's login" (#1878): the host login identity is stored, assigned to nothing.
+      if (parts[3] === "host-link") {
+        const created = !host.logins.some(entry => entry.volume.name === "host-demo");
+        host.chooseHost([]);
+        return route.fulfill({ json: { name: "host-demo", realm: "default", path: "/home/me/.demo", created } });
       }
       return route.fulfill({ status: 404, json: { error: { code: "not_found", message: parts.join("/") } } });
     });
@@ -12356,4 +12365,69 @@ test("login identities say host or standalone; a host one shows its warning, and
   await expect(dialog.getByRole("button", { name: "Link this host's login" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(host.requests.filter(request => request.path.endsWith("/host-link"))).toHaveLength(0);
+});
+
+test("New identity offers Use this host's login under a connector that allows one, whatever detection finds", async ({ page }) => {
+  // hostLogin: the catalog says the login method allows a host login folder (#1909).
+  const host = onboardingHost({ initialized: true });
+  host.connectors.find(connector => connector.name === "demo").hostLogin = true;
+  host.hostLogins = [{ connector: "demo", harness: "demo", title: "Demo", identity: "host-demo", found: false, reason: "/home/me/.demo does not exist" }];
+  await host.install(page);
+  const wizard = page.getByRole("region", { name: "New identity wizard" });
+  const types = wizard.getByRole("group", { name: "What do you want to add?" });
+  const offer = wizard.getByRole("group", { name: "This host's Demo login" });
+  const hostCard = types.getByRole("link", { name: /^Use this host's login/ });
+  const links = () => host.requests.filter(request => request.path === "/api/connectors/demo/host-link");
+  const hostIdentity = identityHref("demo", "login", ["default", "host-demo"]);
+  const open = async () => {
+    await page.goto(`${server.url}#/identities/new`);
+    await expect(hostCard).toHaveCount(1);
+    await hostCard.click();
+    await expect(wizard.locator(".panel-heading h2")).toHaveText("Demo · Use this host's login");
+  };
+
+  // Step 1: the card is under Demo alone, though nothing was found; git's import card is still there.
+  await page.goto(`${server.url}#/identities/new`);
+  await expect(types.getByRole("group", { name: "Demo" }).getByRole("link", { name: /^Use this host's login/ })).toHaveCount(1);
+  await expect(hostCard).toHaveCount(1);
+  await expect(types.getByRole("link", { name: /^Import from this machine/ })).toHaveCount(1);
+  await expect(page).toHaveURL(/#\/identities\/new$/);
+
+  // Not found: the reason detection gave and the way out, and nothing to link.
+  await open();
+  await expect(page).toHaveURL(url => url.hash.includes(`type=${encodeURIComponent("demo/host")}`));
+  await expect(offer).toContainText("No Demo login to link was found on this host: /home/me/.demo does not exist.");
+  await expect(offer).toContainText("kuke connector link demo --path <folder>");
+  await expect(offer.getByRole("button")).toHaveCount(0);
+  await expect(wizard).toContainText("Only a role that declares spec.hostIdentity can use it.");
+
+  // Detection failed: the error, not an empty step.
+  host.hostLoginsError = "kukeond did not answer";
+  await open();
+  await expect(wizard.getByRole("alert")).toContainText("This host's Demo login could not be checked");
+  await expect(wizard.getByRole("alert")).toContainText("kukeond did not answer");
+  host.hostLoginsError = "";
+
+  // Found and not linked: linked only once the access warning is accepted, then the new identity's page.
+  host.findHostLogin();
+  await open();
+  await expect(offer).toContainText("Found a demo login in /home/me/.demo on this host.");
+  await offer.getByRole("button", { name: "Link this host's login" }).click();
+  const dialog = page.getByRole("dialog", { name: "Link this host's Demo login" });
+  await expect(dialog).toContainText("can read and change this folder");
+  await expect(dialog.getByRole("button", { name: "Link this host's login" })).toBeDisabled();
+  expect(links()).toHaveLength(0);
+  await dialog.getByRole("checkbox", { name: /I accept that agents can read and change this folder/ }).check();
+  await dialog.getByRole("button", { name: "Link this host's login" }).click();
+  await expect.poll(() => links().length).toBe(1);
+  expect(JSON.parse(links()[0].body)).toEqual({ accept: true });
+  await expect(page).toHaveURL(url => url.hash === hostIdentity);
+  await expect(content(page).getByRole("region", { name: /^Demo login identity host-demo/ })).toBeVisible();
+
+  // Already linked: it says so and links to the identity; it does not offer to link again.
+  await open();
+  await expect(offer).toContainText("This host's Demo login in /home/me/.demo is already linked as the login identity host-demo.");
+  await expect(offer.getByRole("link", { name: "host-demo" })).toHaveAttribute("href", hostIdentity);
+  await expect(offer.getByRole("button")).toHaveCount(0);
+  expect(links()).toHaveLength(1);
 });

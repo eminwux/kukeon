@@ -26,6 +26,7 @@ import (
 	"strings"
 	"testing"
 
+	intconnector "github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -313,6 +314,45 @@ func TestConnectorCatalogServesEveryConnector(t *testing.T) {
 	}
 	if grouped == 0 || methodless == 0 {
 		t.Errorf("catalog shape: %d grouped, %d method-less connectors", grouped, methodless)
+	}
+}
+
+// TestConnectorCatalogReportsHostLogin: the catalog says which connectors
+// allow a host login folder (issue #1909) — those whose login method carries
+// a host: block — and omits the field for every other one.
+func TestConnectorCatalogReportsHostLogin(t *testing.T) {
+	w := connectorRequest(t, connectorHandler(t, devScopes()), http.MethodGet, "/api/connectors", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body)
+	}
+	var raw []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode: %v: %s", err, w.Body)
+	}
+	byName := map[string]map[string]any{}
+	for _, view := range raw {
+		name, _ := view["name"].(string)
+		byName[name] = view
+	}
+	for _, name := range []string{"claude", "codex"} {
+		view, ok := byName[name]
+		if !ok {
+			t.Fatalf("catalog does not list %q", name)
+		}
+		if view["hostLogin"] != true {
+			t.Errorf("connector %q: hostLogin = %v, want true", name, view["hostLogin"])
+		}
+	}
+	for _, name := range []string{
+		intconnector.GitIdentityTag, intconnector.GitHubIdentityTag, intconnector.RegistryIdentityTag, connectortest.Name,
+	} {
+		view, ok := byName[name]
+		if !ok {
+			t.Fatalf("catalog does not list %q", name)
+		}
+		if value, present := view["hostLogin"]; present {
+			t.Errorf("connector %q without a host method: hostLogin = %v, want it omitted", name, value)
+		}
 	}
 }
 

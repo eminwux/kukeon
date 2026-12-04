@@ -31,6 +31,8 @@ export type Connector = {
   name: string; title: string; description?: string; delivery?: string; group?: string; harness?: string; optional?: boolean;
   scopes: string[]; secretTypes: string[]; fields: ConnectorField[]; methods: ConnectorMethod[];
   tokenForGit?: TokenForGit;
+  // hostLogin: the connector's login method allows a host login folder (#1909).
+  hostLogin?: boolean;
 };
 // A connector whose token can also be stored as a git identity (#1693).
 export type TokenForGit = { connector: string; hosts: string[]; username: string; name: string; tokenName: string; account: boolean };
