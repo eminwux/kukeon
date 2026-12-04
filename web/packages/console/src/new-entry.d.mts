@@ -18,6 +18,8 @@ export function resolveTeamAgent(tree: TeamAgents[], picks: { team: string; role
 export type CellTarget = { realm: string; space: string; stack: string };
 export function initialTarget(own: string | undefined, options: string[]): string;
 export function configTarget(metadata: { realm?: string; space?: string; stack?: string }, rows: Row[][]): CellTarget;
+export function optionCount(options: { picked?: number; env?: number; ignoreDiskPressure?: boolean; cleanSkills?: boolean; target?: boolean }): number;
+export function optionSummary(count: number): string;
 export function defaultTarget(rows: Row[][]): CellTarget | undefined;
 export const shellContainer: string;
 export type ManualSeed = { image: string; command: string; name: string };

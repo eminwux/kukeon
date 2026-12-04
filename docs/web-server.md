@@ -2456,10 +2456,15 @@ then the roles of the team and the harnesses that role has a Config for. They
 come from the Configs' `kukeon.io/team`, `kukeon.io/role` and
 `kukeon.io/harness` labels; task Configs and templates are left out. A step with
 one choice has it preselected. The cell name is optional; left blank, kukeon
-picks one. The cell is created with the Config's defaults, in the space and
-stack the From Config form starts on. **More options** opens that form with the
-Config selected. When a required connector does not resolve, before or on
-create, the page says so and offers **More options**.
+picks one. Left untouched, the cell is created with the Config's defaults, in
+the space and stack the From Config form starts on. The last step holds **More
+options** above Create: collapsed, summed up as "Defaults" or a count of
+overrides, it shows the From Config form's sections for the picked Config (the
+target space and stack, **Connectors**, **Environment overrides**, **Advanced**
+and the preview), and Create then sends what that form sends for the same
+values. Changing the team, role or harness starts the options over. When a
+required connector does not resolve, before or on create, the page says so and
+opens **More options** at the connector picks.
 
 #### Shell
 
@@ -2498,8 +2503,7 @@ same name.
 ### Create a Cell
 
 The full form, **New Cell** (`#/new-cell`), is the advanced page behind the
-Team agent's **More options**, the Shell's **Full specification** and **Create
-Cell from this Config**. **From Config** offers a searchable, fully scoped CellConfig selector;
+Shell's **Full specification** and **Create Cell from this Config**. **From Config** offers a searchable, fully scoped CellConfig selector;
 opened from a Config page it shows a one-line summary of the Config and its
 Blueprint instead, with **Change** to pick another. Only the Cell name and the
 target are open by default: the Realm is the Config's, and **Target space** and

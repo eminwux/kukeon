@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { Disclosure } from "@kukeon/ui";
 import { blockingConnectors, connectorTitle, responseWarnings } from "./connectors.mjs";
 import { newRequestId, postCell, readCreated, readInterval, settledCell, type CreateFailure, type Creation } from "./create-cell";
 import type { RealmImage } from "./images";
 import type { Doc, InventoryResource } from "./inventory";
 import { NewAgentPage, type AgentAnswers, type CreatedAgent } from "./new-agent";
-import type { CreatedOptions } from "./new-cell";
-import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, nextName, realmImages, resolveTeamAgent, shellContainer, shellPayload, shellPrefix, teamAgentTree, type NewOption } from "./new-entry.mjs";
+import { AdvancedSection, BlueprintStatus, ConfigPreview, ConnectorSection, EnvironmentSection, requestConfigCell, TargetFields, useConfigOptions, type CreatedOptions, type Preview } from "./new-cell";
+import { cellNameError, commonImages, createdBy, defaultCommand, defaultTarget, nextName, optionSummary, realmImages, resolveTeamAgent, shellContainer, shellPayload, shellPrefix, teamAgentTree, type NewOption } from "./new-entry.mjs";
 import { ChoiceCards, StepFrame } from "./new-steps";
 import { useFailureReport } from "./notifications";
 import { ErrorNotice, useResource } from "./request";
-import { manualCellLink, newCellLink, newLink, resourceLink, teamsLink } from "./routes";
+import { manualCellLink, newLink, resourceLink, teamsLink } from "./routes";
 import { useSettings } from "./settings";
 import { StartingScreen } from "./starting-screen";
 import type { Theme } from "./terminal";
 
 // The New page (#1854): the one entry point for running cells. #/new is the chooser, #/new/<option> one
 // path, each a short sequence of steps that ends in a created, started and attached cell. The full forms
-// (new-cell.tsx) are the advanced pages behind More options and Full specification.
+// (new-cell.tsx) are the advanced pages behind Full specification and Create Cell from this Config; the Team
+// agent path shows the From Config form's options inline (#1901).
 
 type OnCellCreated = (cell: Doc, options: CreatedOptions) => void;
 
@@ -33,61 +35,101 @@ function Chooser() {
 
 type TeamAnswers = { step: number; team: string; role: string; harness: string; name: string };
 
+// The Team agent path creates its cell with the Config's defaults. Its last step holds More options (#1901):
+// the From Config form's sections for the picked Config, collapsed and summed up, so a cell differs from its
+// Config without leaving the page. Create sends what the From Config form sends for the same values.
 function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChanged }: {
   revision: number; inventory: InventoryResource; answers: TeamAnswers;
   onAnswers: (patch: Partial<TeamAnswers>) => void; onCreated: OnCellCreated; onChanged: () => void;
 }) {
   const configs = useResource<Doc[]>("/catalog/configs", revision);
   const [pending, setPending] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState("");
   const [failure, setFailure] = useState<CreateFailure>();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const connectorPicks = useRef<HTMLDivElement>(null);
   const { shown, report } = useFailureReport();
   const tree = teamAgentTree(configs.data);
   const picked = resolveTeamAgent(tree, answers);
   const { config } = picked;
   const meta = config?.metadata;
-  const configScope = meta ? [meta.realm, meta.space, meta.stack, meta.name].filter((part): part is string => !!part) : undefined;
-  const blocking = [...new Set(blockingConnectors(config).map(connectorTitle))];
+  // Changing team, role or harness (and so the Config) starts every option over.
+  const options = useConfigOptions(revision, inventory, meta, { clearOnConfigChange: true });
+  // The Config's own read has the connector picks applied; until it loads, the list's status stands.
+  const blocking = [...new Set((options.detail.data ? options.unresolved : blockingConnectors(config)).map(connectorTitle))];
   const nameError = cellNameError(answers.name);
   const rows = inventory.data?.rows;
-  const answer = (patch: Partial<TeamAnswers>) => { setFailure(undefined); onAnswers(patch); };
+  const busy = pending || previewing;
+  // Untouched options send today's request; a changed one is checked as the From Config form checks it.
+  const optionsReady = !options.setCount || (options.ready && !options.previewBlocked);
+  const answer = (patch: Partial<TeamAnswers>) => { setFailure(undefined); if (patch.name !== undefined) options.changed(); onAnswers(patch); };
+  // A connector that blocks opens More options at its picks, so the fix is in view.
+  function showConnectors() {
+    setMoreOpen(true); options.setConnectorsOpen(true);
+    window.requestAnimationFrame(() => connectorPicks.current?.scrollIntoView({ block: "nearest" }));
+  }
+  const blocked = blocking.length > 0;
+  const { setConnectorsOpen } = options;
+  useEffect(() => { if (blocked) { setMoreOpen(true); setConnectorsOpen(true); } }, [blocked, setConnectorsOpen]);
   async function create() {
-    if (!meta || !rows || pending) return;
+    if (!meta || !rows || busy) return;
     setPending(true); setFailure(undefined);
     try {
-      const target = configTarget(meta, rows);
-      const cell = await postCell("/cells/from-config/create", {
-        config: { name: meta.name, realm: meta.realm, space: meta.space, stack: meta.stack },
-        name: answers.name.trim(), env: [], ignoreDiskPressure: false, targetSpace: target.space, targetStack: target.stack,
-      });
+      const cell = await postCell("/cells/from-config/create", options.request(answers.name, true));
       onCreated(cell, { start: true, attach: true, shown: shown.current, warnings: responseWarnings(cell) });
     } catch (error) {
+      const failed = error as CreateFailure;
       const subject = answers.name.trim() || meta.name;
-      report(error as CreateFailure, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, setFailure);
+      report(failed, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, setFailure);
+      if (failed.code === "connector_unresolved" || failed.code === "connector_invalid") { options.setSaved(value => value + 1); showConnectors(); }
       onChanged();
     } finally { setPending(false); }
   }
-  const more = <a href={newCellLink(configScope)}>More options</a>;
+  async function preview() {
+    if (!meta || busy) return;
+    setPreviewing(true); setPreviewError("");
+    try {
+      options.setPreview(await requestConfigCell(false, options.request(answers.name, false), () => { options.setSaved(value => value + 1); showConnectors(); }) as Preview);
+    } catch (error) {
+      setPreviewError(error instanceof Error ? error.message : "The request could not reach the web server.");
+    } finally { setPreviewing(false); }
+  }
   const connectorFailure = failure?.code === "connector_unresolved" || failure?.code === "connector_invalid";
+  const { detail } = options;
+  const more = meta && <Disclosure className="new-path-options" label="More options" title="More options" level={3} open={moreOpen} onToggle={setMoreOpen} summary={optionSummary(options.setCount)}
+    badge={blocked ? <span className="badge needs-connector">Needs connector: {blocking.join(", ")}</span> : undefined}><div className="panel-body creation-form">
+    <p className="description">What the From Config form offers for Config <code>{meta.name}</code>, for this cell only.</p>
+    {detail.loading && !detail.data && <p role="status">Loading CellConfig details…</p>}
+    {detail.error && <div className="error" role="alert"><strong>CellConfig details unavailable</strong><p>{detail.error.message}</p></div>}
+    {detail.data && <BlueprintStatus options={options} />}
+    <TargetFields options={options} inventory={inventory} pending={busy} />
+    <div ref={connectorPicks}><ConnectorSection options={options} pending={busy} /></div>
+    <EnvironmentSection options={options} pending={busy} />
+    <AdvancedSection options={options} pending={busy} />
+    {previewError && <p className="error" role="alert">{previewError}</p>}{previewing && <p role="status">Preparing preview…</p>}
+    <ConfigPreview options={options} />
+    <div className="form-actions"><button type="button" disabled={busy || !options.ready} onClick={() => void preview()}>{options.preview ? "Refresh preview" : "Preview Cell"}</button></div>
+  </div></Disclosure>;
   const steps = [
     { title: "Team", ready: !!picked.team, content: <>
       {configs.loading && !configs.data && <p role="status">Loading teams…</p>}
       {configs.error && <ErrorNotice error={configs.error} kind="Config" />}
       {configs.data && !tree.length && <div className="empty-state" role="note"><h3>No team agents</h3><p>No team has an agent to start. Create or apply a team on the <a href={teamsLink()}>Teams</a> page.</p></div>}
-      {tree.length > 0 && <ChoiceCards legend="Team" name="new-team-name" value={picked.team} disabled={pending} onChange={team => answer({ team })} options={tree.map(item => ({ value: item.team, title: item.team }))} />}
+      {tree.length > 0 && <ChoiceCards legend="Team" name="new-team-name" value={picked.team} disabled={busy} onChange={team => answer({ team })} options={tree.map(item => ({ value: item.team, title: item.team }))} />}
     </> },
-    { title: "Role", ready: !!picked.role, content: <ChoiceCards legend="Role" name="new-team-role" value={picked.role} disabled={pending} onChange={role => answer({ role })} options={picked.roles.map(item => ({ value: item.role, title: item.role }))} /> },
-    { title: "Harness", ready: !!config, content: <ChoiceCards legend="Harness" name="new-team-harness" value={picked.harness} disabled={pending} onChange={harness => answer({ harness })} options={picked.harnesses.map(item => ({ value: item.harness, title: item.harness, detail: item.config.metadata.name }))} /> },
-    { title: "Name", ready: !nameError && !blocking.length && !!rows, content: <>
+    { title: "Role", ready: !!picked.role, content: <ChoiceCards legend="Role" name="new-team-role" value={picked.role} disabled={busy} onChange={role => answer({ role })} options={picked.roles.map(item => ({ value: item.role, title: item.role }))} /> },
+    { title: "Harness", ready: !!config, content: <ChoiceCards legend="Harness" name="new-team-harness" value={picked.harness} disabled={busy} onChange={harness => answer({ harness })} options={picked.harnesses.map(item => ({ value: item.harness, title: item.harness, detail: item.config.metadata.name }))} /> },
+    { title: "Name", ready: !nameError && !blocked && !!rows && optionsReady, content: <>
       <p className="config-summary">Config <code>{meta?.name}</code></p>
-      <label>Cell name (optional)<input type="text" value={answers.name} disabled={pending} aria-invalid={!!nameError} onChange={event => answer({ name: event.target.value })} /><small>Leave blank to let kukeon pick a name.</small></label>
+      <label>Cell name (optional)<input type="text" value={answers.name} disabled={busy} aria-invalid={!!nameError} onChange={event => answer({ name: event.target.value })} /><small>Leave blank to let kukeon pick a name.</small></label>
       {nameError && <p className="field-error" role="alert">{nameError}</p>}
-      {blocking.length > 0 && <p className="field-error" role="alert">This agent needs a connector that does not resolve: {blocking.join(", ")}. Open {more} to pick an identity.</p>}
+      {blocked && <p className="field-error" role="alert">This agent needs a connector that does not resolve: {blocking.join(", ")}. Pick an identity for it under More options.</p>}
     </> },
   ];
-  return <StepFrame label="Team agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
-    intro="An agent in a role of one of your teams, created with its Config's defaults.">
-    {failure && <div className="error" role="alert"><strong>{connectorFailure ? "A connector does not resolve" : "Cell not created"}</strong><p>{failure.message}</p>{connectorFailure && <p>Open {more} to pick an identity.</p>}</div>}
-    <p className="description new-path-more">{more}: connectors, target scope, environment overrides and a preview.</p>
+  return <StepFrame label="Team agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={busy} onCreate={() => void create()} options={more}
+    intro="An agent in a role of one of your teams, created with its Config's defaults unless More options changes them.">
+    {failure && <div className="error" role="alert"><strong>{connectorFailure ? "A connector does not resolve" : "Cell not created"}</strong><p>{failure.message}</p>{connectorFailure && <p>Pick an identity for it under More options.</p>}</div>}
   </StepFrame>;
 }
 

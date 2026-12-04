@@ -11714,17 +11714,31 @@ async function mockTeamAgents(page, { refuse, connectors } = {}) {
     config("web-dev-claude-nightly", "web", "dev", "claude", { "kukeon.io/task": "nightly" }),
     config("default-agent-claude", "default", "agent", "claude", { "kukeon.io/template": "true" }),
   ];
-  const calls = { creates: [], starts: [] };
+  const calls = { creates: [], previews: [], starts: [] };
   // mockCatalog installs its own inventory mock, so it goes first: the later route wins.
   await mockCatalog(page);
   const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: "web-pm-claude-1a2b3c" }, spec: { realmId: "dev", spaceId: "shared", stackId: "services", containers: [{ id: "agent", attachable: true }] }, status: { state: "Ready" } };
   await mock(page, (path, request) => {
+    // Realm dev has a second space and stack for More options to move the cell to (#1901).
+    if (path === "/api/realms/dev/spaces") return { json: [doc(["dev", "shared"]), doc(["dev", "team"])] };
+    if (path === "/api/realms/dev/spaces/team/stacks") return { json: [doc(["dev", "team", "work"])] };
     if (path.endsWith("/start")) { calls.starts.push(path); return { json: {} }; }
     if (request.method() === "GET" && path.endsWith(`/cells/${cell.metadata.name}`)) return { json: cell };
     if (path.endsWith("/containers")) return { json: [{ id: "agent", attachable: true }] };
     return undefined;
   });
   await page.route(url => url.pathname === "/api/catalog/configs", route => route.fulfill({ json: configs }));
+  // A Config's own read is the listed document, so its connector status matches the list's.
+  await page.route(url => url.pathname.startsWith("/api/catalog/configs/"), route => {
+    const name = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop());
+    return route.fulfill({ json: configs.find(item => item.metadata.name === name) });
+  });
+  await page.route("**/api/cells/from-config/preview", route => {
+    const body = route.request().postDataJSON();
+    calls.previews.push(body);
+    const document = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name || "web-pm-claude-1a2b3c" }, spec: { realmId: "dev", spaceId: body.targetSpace, stackId: body.targetStack, containers: [{ id: "agent", attachable: true }] } };
+    return route.fulfill({ json: { document, preview: "reviewed", values: [], connectors: [] } });
+  });
   await page.route("**/api/cells/from-config/create", route => {
     calls.creates.push(route.request().postDataJSON());
     return route.fulfill(refuse ?? { json: cell });
@@ -11741,7 +11755,9 @@ test("Team agent narrows team, role and harness to one Config and creates, start
   await expect(form.getByRole("radio")).toHaveCount(2);
   await expect(form.locator(".agent-card strong")).toHaveText(["api", "web"]);
   await expect(form.getByRole("button", { name: "Next" })).toBeDisabled();
-  await expect(form.getByRole("link", { name: "More options" })).toHaveAttribute("href", "#/new-cell");
+  // More options (#1901) is on the last step only, and is no longer a link away.
+  await expect(form.getByRole("region", { name: "More options", exact: true })).toHaveCount(0);
+  await expect(form.getByRole("link", { name: "More options" })).toHaveCount(0);
   await form.getByRole("radio", { name: "web" }).check();
   await next(form);
   await expect(form.locator(".agent-card strong")).toHaveText(["dev", "pm"]);
@@ -11757,7 +11773,17 @@ test("Team agent narrows team, role and harness to one Config and creates, start
   await next(form);
   await expect(form.getByRole("radio", { name: /claude/ })).toBeChecked();
   await next(form);
-  await expect(form.getByRole("link", { name: "More options" })).toHaveAttribute("href", `#/new-cell?config=${encodeURIComponent(JSON.stringify(["dev", "web-pm-claude"]))}`);
+  // Collapsed, above Create, summed up as the Config's defaults; the muted link below the steps is gone.
+  const more = form.getByRole("region", { name: "More options", exact: true });
+  await expect(more.locator("details").first()).not.toHaveAttribute("open");
+  await expect(more.locator("summary").first()).toContainText("Defaults");
+  await expect(form.getByRole("link", { name: "More options" })).toHaveCount(0);
+  await expect(form.locator(".new-path-more")).toHaveCount(0);
+  expect(await form.evaluate(region => {
+    const options = region.querySelector(".new-path-options");
+    const button = [...region.querySelectorAll("button")].find(item => item.textContent === "Create");
+    return !!options && !!button && !!(options.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
   await form.getByLabel("Cell name (optional)").fill("My cell");
   await expect(form.getByRole("alert")).toContainText("lowercase letters");
   await expect(create(form)).toBeDisabled();
@@ -11769,27 +11795,130 @@ test("Team agent narrows team, role and harness to one Config and creates, start
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
 });
 
-test("Team agent offers More options when a connector does not resolve, known before or refused on create", async ({ page }) => {
-  const missing = [{ connector: "example-token", title: "Example", component: "example-token", method: "token", delivery: "env", required: true, state: "missing" }];
-  const more = `#/new-cell?config=${encodeURIComponent(JSON.stringify(["dev", "api-dev-claude"]))}`;
-  const toName = async form => { await form.getByRole("radio", { name: "api" }).check(); for (let i = 0; i < 3; i++) await next(form); };
-  await mockTeamAgents(page, { connectors: missing });
+test("Team agent opens More options at the connector picks when a connector does not resolve, known before or refused on create", async ({ page }) => {
+  // Known before: the Config requires Example and nothing fills it. Picking an identity in place unblocks Create.
+  const world = await mockConnectors(page);
+  world.configs.push({ apiVersion: "v1beta1", kind: "CellConfig", metadata: { name: "web-dev-claude", realm: "dev", space: "shared", stack: "services", labels: { "kukeon.io/team": "web", "kukeon.io/role": "dev", "kukeon.io/harness": "claude" } }, spec: { blueprint: { name: "demo", realm: "dev" }, components: ["example-token"] } });
+  const toName = async (form, team) => { await form.getByRole("radio", { name: team }).check(); for (let i = 0; i < 3; i++) await next(form); };
   await page.goto(`${server.url}#/new/team`);
   const form = newPath(page, "Team agent");
-  await toName(form);
-  await expect(form.getByRole("alert")).toContainText("needs a connector that does not resolve: Example");
-  await expect(form.getByRole("alert").getByRole("link", { name: "More options" })).toHaveAttribute("href", more);
+  await toName(form, "web");
+  const more = form.getByRole("region", { name: "More options", exact: true });
+  const connectors = more.getByRole("region", { name: "Connectors", exact: true });
+  await expect(form.getByText("This agent needs a connector that does not resolve: Example. Pick an identity for it under More options.")).toBeVisible();
+  await expect(form.getByRole("link", { name: "More options" })).toHaveCount(0);
+  await expect(more.locator("details").first()).toHaveAttribute("open");
+  await expect(more.locator("summary").first()).toContainText("Needs connector: Example");
+  await expect(connectors.locator("details")).toHaveAttribute("open");
   await expect(create(form)).toBeDisabled();
+  await connectors.getByRole("listitem", { name: "Example connector" }).getByRole("combobox", { name: /^Example identity/ }).selectOption({ label: "example-default — dev (opaque)" });
+  await expect(form.getByText(/needs a connector that does not resolve/)).toHaveCount(0);
+  await expect(more.locator("summary").first()).toContainText("1 override");
+  await create(form).click();
+  await expect.poll(() => world.posts("/api/cells/from-config/create").length).toBe(1);
+  expect(world.posts("/api/cells/from-config/create")[0].body).toEqual({ config: { name: "web-dev-claude", realm: "dev", space: "shared", stack: "services" }, name: "", env: [], ignoreDiskPressure: false, targetSpace: "shared", targetStack: "services", connectors: { "example-token": { name: "example-default", realm: "dev" } } });
 
+  // Refused on create: the daemon knows what the Config's status did not. The step opens More options.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await signIn(page);
   await mockTeamAgents(page, { refuse: { status: 409, json: { error: { code: "connector_unresolved", message: "connector example-token has no identity" } } } });
+  await page.goto(`${server.url}#/new/team`);
   await page.reload();
-  await toName(form);
+  await toName(form, "api");
+  await expect(more.locator("details").first()).not.toHaveAttribute("open");
   await create(form).click();
-  await expect(form.getByRole("alert")).toContainText("connector example-token has no identity");
-  await form.getByRole("alert").getByRole("link", { name: "More options" }).click();
-  await expect(page.getByRole("region", { name: "Config", exact: true }).locator(".config-summary")).toContainText("api-dev-claude");
+  await expect(form.getByRole("alert").filter({ hasText: "connector example-token has no identity" })).toContainText("Pick an identity for it under More options.");
+  await expect(more.locator("details").first()).toHaveAttribute("open");
+  await expect(form.getByRole("link", { name: "More options" })).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/new\/team$/);
+});
+
+// #1901: More options sends what the From Config form sends for the same values, and previews it in place.
+test("Team agent's More options sends target, environment and Advanced overrides as the From Config form does", async ({ page }) => {
+  const calls = await mockTeamAgents(page);
+  await page.goto(`${server.url}#/new/team`);
+  const form = newPath(page, "Team agent");
+  await form.getByRole("radio", { name: "web" }).check();
+  await next(form);
+  await form.getByRole("radio", { name: "pm" }).check();
+  await next(form);
+  await next(form);
+  const more = form.getByRole("region", { name: "More options", exact: true });
+  const section = title => more.locator(".disclosure").filter({ has: page.locator("summary", { has: page.getByRole("heading", { name: title, exact: true }) }) });
+  await more.locator("summary").first().click();
+  await expect(more.locator("details").first()).toHaveAttribute("open");
+  // The From Config form's sections: the target, environment overrides and Advanced, here collapsed.
+  await expect(more.getByLabel("Target space")).toHaveValue("shared");
+  await expect(more.getByLabel("Target stack")).toHaveValue("services");
+  await more.getByLabel("Target space").selectOption("team");
+  await expect(more.getByLabel("Target stack")).toHaveValue("work");
+  await expect(more.locator("summary").first()).toContainText("1 override");
+  await section("Environment overrides").locator("summary").click();
+  await section("Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await section("Advanced").locator("summary").click();
+  await section("Advanced").getByLabel("Ignore disk pressure for this creation").check();
+  await expect(more.locator("summary").first()).toContainText("3 overrides");
+  // A preview shows in place, and the create that follows sends its token.
+  await more.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await expect(more.getByRole("region", { name: "Preview", exact: true })).toContainText("dev / team / work");
+  expect(calls.previews).toEqual([{ config: { name: "web-pm-claude", realm: "dev" }, name: "", env: ["FOO=bar"], ignoreDiskPressure: true, targetSpace: "team", targetStack: "work" }]);
+  // Changing a value drops the preview, as it does on the From Config form.
+  await form.getByLabel("Cell name (optional)").fill("pm-1");
+  await expect(more.getByRole("region", { name: "Preview", exact: true })).toHaveCount(0);
+  await more.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await expect(more.getByRole("region", { name: "Preview", exact: true })).toBeVisible();
+  await create(form).click();
+  await expect.poll(() => calls.creates.length).toBe(1);
+  const team = calls.creates[0];
+  expect(team).toEqual({ config: { name: "web-pm-claude", realm: "dev" }, name: "pm-1", resolvedName: "pm-1", preview: "reviewed", env: ["FOO=bar"], ignoreDiskPressure: true, targetSpace: "team", targetStack: "work" });
+
+  // The From Config form with the same values sends the same request.
+  await page.goto(`${server.url}#/new-cell?config=${encodeURIComponent(JSON.stringify(["dev", "web-pm-claude"]))}`);
+  await page.getByLabel("Cell name (optional)").fill("pm-1");
+  await page.getByLabel("Target space").selectOption("team");
+  await openNewCellSection(page, "Environment overrides");
+  await newCellSection(page, "Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await openNewCellSection(page, "Advanced");
+  await page.getByLabel("Ignore disk pressure for this creation").check();
+  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await expect(previewPanel(page)).toBeVisible();
+  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await expect.poll(() => calls.creates.length).toBe(2);
+  expect(calls.creates[1]).toEqual(team);
+  expect(calls.previews[2]).toEqual(calls.previews[1]);
+});
+
+test("Team agent's More options start over when the team, role or harness changes the Config", async ({ page }) => {
+  const calls = await mockTeamAgents(page);
+  await page.goto(`${server.url}#/new/team`);
+  const form = newPath(page, "Team agent");
+  await form.getByRole("radio", { name: "web" }).check();
+  await next(form);
+  await form.getByRole("radio", { name: "dev" }).check();
+  await next(form);
+  await form.getByRole("radio", { name: /claude/ }).check();
+  await next(form);
+  const more = form.getByRole("region", { name: "More options", exact: true });
+  const section = title => more.locator(".disclosure").filter({ has: page.locator("summary", { has: page.getByRole("heading", { name: title, exact: true }) }) });
+  await more.locator("summary").first().click();
+  await more.getByLabel("Target space").selectOption("team");
+  await section("Environment overrides").locator("summary").click();
+  await section("Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await section("Advanced").locator("summary").click();
+  await section("Advanced").getByLabel("Ignore disk pressure for this creation").check();
+  await expect(more.locator("summary").first()).toContainText("3 overrides");
+  // Stepping back and forth on the same Config keeps them.
+  await back(form);
+  await next(form);
+  await expect(more.locator("summary").first()).toContainText("3 overrides");
+  // Another harness is another Config: the target, environment and Advanced start on its defaults.
+  await back(form);
+  await form.getByRole("radio", { name: /codex/ }).check();
+  await next(form);
+  await expect(more.locator("summary").first()).toContainText("Defaults");
+  await create(form).click();
+  await expect.poll(() => calls.creates.length).toBe(1);
+  expect(calls.creates[0]).toEqual({ config: { name: "web-dev-codex", realm: "dev" }, name: "", env: [], ignoreDiskPressure: false, targetSpace: "shared", targetStack: "services" });
 });
 
 // A host whose first stack is dev / shared / services. `answer` replies to the create, given the cell.

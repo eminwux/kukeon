@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree } from "./new-entry.mjs";
+import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, optionCount, optionSummary, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree } from "./new-entry.mjs";
 
 test("nextName takes the lowest unused number of its prefix", () => {
   assert.equal(nextName("claude", []), "claude-1");
@@ -122,6 +122,16 @@ test("initialTarget and configTarget start where the From Config form does", () 
   assert.deepEqual(configTarget({ realm: "prod" }, inventory), { realm: "prod", space: "shared", stack: "services" });
   assert.deepEqual(configTarget({ realm: "prod", space: "s", stack: "k" }, inventory), { realm: "prod", space: "s", stack: "k" });
   assert.deepEqual(configTarget({}, rows()), { realm: "default", space: "default", stack: "default" });
+});
+
+test("optionCount counts what differs from the Config's defaults and optionSummary says it", () => {
+  assert.equal(optionCount({}), 0);
+  assert.equal(optionSummary(optionCount({})), "Defaults");
+  assert.equal(optionCount({ picked: 2, env: 3, ignoreDiskPressure: true, cleanSkills: true, target: true }), 8);
+  // Unset flags and an unmoved target do not count.
+  assert.equal(optionCount({ picked: 0, env: 1, ignoreDiskPressure: false, cleanSkills: false, target: false }), 1);
+  assert.equal(optionSummary(1), "1 override");
+  assert.equal(optionSummary(2), "2 overrides");
 });
 
 test("defaultTarget prefers default at each level, else the first", () => {
