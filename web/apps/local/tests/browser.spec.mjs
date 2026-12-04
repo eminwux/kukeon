@@ -370,8 +370,10 @@ test("Workspace retains independent scoped terminals, focus and resize while swi
   await expect(cells.getByRole("link", { name: "Open prod / shared / services / api" })).toContainText("Terminal attached");
 });
 
-test("terminal container selection auto-attaches, enforces connection limits, and detaches explicitly", async ({ page }) => {
-  await mock(page, path => path.endsWith("/containers") ? { json: Array.from({ length: 21 }, (_, i) => ({ id: `shell-${i}`, attachable: true })) } : undefined);
+test("terminal container selection auto-attaches, enforces the terminal limit, and detaches explicitly", async ({ page }) => {
+  // The lowest Terminal limit (#1919), so the limit is reached at the eleventh terminal.
+  await seed(page, { "kukeon-terminal-limit": "10" });
+  await mock(page, path => path.endsWith("/containers") ? { json: Array.from({ length: 11 }, (_, i) => ({ id: `shell-${i}`, attachable: true })) } : undefined);
   const closed = [];
   await page.routeWebSocket("**/attach", socket => {
     socket.onClose(() => closed.push(new URL(socket.url()).pathname));
@@ -380,13 +382,15 @@ test("terminal container selection auto-attaches, enforces connection limits, an
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   const panel = page.getByRole("region", { name: "Terminal workspace" });
   await expect(terminalTools(page).locator(".terminal-connection-state")).toHaveText("Attached");
-  for (let i = 1; i < 20; i++) {
+  for (let i = 1; i < 10; i++) {
     await terminalTools(page).locator(".terminal-controls select").selectOption(`shell-${i}`);
     await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
   }
-  await terminalTools(page).locator(".terminal-controls select").selectOption("shell-20");
+  await terminalTools(page).locator(".terminal-controls select").selectOption("shell-10");
   await expect(terminalTools(page).locator(".terminal-connection-state")).toHaveText("Connection limit reached");
   await expect(panel.getByText("Terminal limit reached.", { exact: false })).toBeVisible();
+  // The message names the setting that raises the limit.
+  await expect(panel.locator(".terminal-limit")).toHaveText("Terminal limit reached. Detach another terminal to free a connection or retained slot, or raise Terminal limit in Settings.");
   await expect(terminalTools(page).getByText("Terminal limit reached.", { exact: false })).toHaveCount(0);
   await expect(terminalTools(page).locator(".terminal-connection-state")).toHaveAttribute("data-tooltip", /Terminal limit reached/);
   await expect(terminalTools(page).getByRole("button", { name: "Attach" })).toHaveCount(0);
@@ -397,11 +401,57 @@ test("terminal container selection auto-attaches, enforces connection limits, an
   await expect(terminalTools(page).locator(".terminal-controls select")).toHaveValue("shell-0");
   await terminalTools(page).getByRole("button", { name: "Detach" }).click();
   await expect.poll(() => closed.length).toBe(1);
-  await terminalTools(page).locator(".terminal-controls select").selectOption("shell-20");
+  await terminalTools(page).locator(".terminal-controls select").selectOption("shell-10");
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
   await page.getByRole("navigation", { name: "Cell navigation" }).getByRole("link", { name: "Open prod / shared / services / api" }).click();
   await page.getByRole("navigation", { name: "Cell navigation" }).getByRole("link", { name: "Open dev / shared / services / api" }).click();
-  await expect(terminalTools(page).locator(".terminal-controls select")).toHaveValue("shell-20");
+  await expect(terminalTools(page).locator(".terminal-controls select")).toHaveValue("shell-10");
+});
+
+test("raising Terminal limit lets a refused attach succeed, and lowering it closes no terminal", async ({ page }) => {
+  await seed(page, { "kukeon-terminal-limit": "10" });
+  await mock(page, path => path.endsWith("/containers") ? { json: Array.from({ length: 12 }, (_, i) => ({ id: `shell-${i}`, attachable: true })) } : undefined);
+  const closed = [];
+  let opened = 0;
+  await page.routeWebSocket("**/attach", socket => {
+    opened++;
+    socket.onClose(() => closed.push(new URL(socket.url()).pathname));
+    socket.send(JSON.stringify({ type: "ready" }));
+  });
+  const workspace = `${server.url}#/workspace/dev/shared/services/api`;
+  await page.goto(workspace);
+  const panel = page.getByRole("region", { name: "Terminal workspace" });
+  const select = terminalTools(page).locator(".terminal-controls select");
+  const state = terminalTools(page).locator(".terminal-connection-state");
+  await expect(state).toHaveText("Attached");
+  for (let i = 1; i < 10; i++) {
+    await select.selectOption(`shell-${i}`);
+    await expect(state).toContainText("Attached");
+  }
+  await select.selectOption("shell-10");
+  await expect(state).toHaveText("Connection limit reached");
+  await expect(panel.locator(".terminal-limit")).toContainText("raise Terminal limit in Settings.");
+  expect(opened).toBe(10);
+  // Settings changes only the hash, so the terminals stay mounted; the new limit applies without a reload.
+  let settings = await openSettings(page);
+  await settings.getByLabel("Terminal limit", { exact: true }).selectOption("20");
+  await page.goto(workspace);
+  await expect(select).toHaveValue("shell-10");
+  await expect(state).toHaveText("Attached");
+  await expect(panel.locator(".terminal-limit")).toHaveCount(0);
+  await expect.poll(() => opened).toBe(11);
+  // Lowering the limit below the 11 open terminals closes none of them, but the next attach is refused.
+  settings = await openSettings(page);
+  await settings.getByLabel("Terminal limit", { exact: true }).selectOption("10");
+  await page.goto(workspace);
+  await expect(state).toHaveText("Attached");
+  await select.selectOption("shell-11");
+  await expect(state).toHaveText("Connection limit reached");
+  await expect(panel.getByText("Terminal limit reached.", { exact: false })).toBeVisible();
+  expect(closed).toEqual([]);
+  expect(opened).toBe(11);
+  await select.selectOption("shell-1");
+  await expect(state).toHaveText("Attached");
 });
 
 test("terminal error offers a new attachment and stopped cells release sessions", async ({ page }) => {
@@ -9323,6 +9373,12 @@ test("Profile shows every setting in its groups with their defaults; each applie
   const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show system notices": true, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show stopped cells in sidebar": true, "Group agents by team": true, "Show search in grid": true, "Show Group by in grid": true };
   const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show system notices": "kukeon-system-notices", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show stopped cells in sidebar": "kukeon-sidebar-show-stopped", "Group agents by team": "kukeon-sidebar-group-by-team", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
   await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(4);
+  // Terminal limit (#1919) closes the Terminal group: one number for the main view, the side panel and dropped sessions.
+  const terminalLimit = settings.getByLabel("Terminal limit", { exact: true });
+  await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("combobox")).toHaveAccessibleName("Terminal limit");
+  await expect(terminalLimit).toHaveValue("20");
+  await expect(terminalLimit.locator("option")).toHaveText(["10", "20", "30", "50", "100"]);
+  await expect(terminalLimit).toHaveAccessibleDescription(/counts the main view and the side panel, plus dropped sessions until they are detached/);
   await expect(settings.getByRole("region", { name: "Workbench", exact: true }).getByRole("switch")).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "Cell list" }).getByRole("radio")).toHaveCount(2);
   // Show unread bytes (#1696) follows Show terminal status in sidebar.
@@ -9360,6 +9416,7 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await settings.getByLabel("Unread check interval").selectOption("10");
   await settings.getByLabel("Thumbnail refresh interval").selectOption("30");
   await settings.getByLabel("Mark unread after quiet for").selectOption("3");
+  await terminalLimit.selectOption("50");
   for (const [index, name] of Object.keys(switches).entries()) {
     await settings.getByRole("switch", { name }).focus();
     await page.keyboard.press(index % 2 ? "Enter" : "Space");
@@ -9373,19 +9430,21 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(settings.getByLabel("Unread check interval")).toHaveValue("10");
   await expect(settings.getByLabel("Thumbnail refresh interval")).toHaveValue("30");
   await expect(settings.getByLabel("Mark unread after quiet for")).toHaveValue("3");
-  expect(await page.evaluate(() => ["kukeon-cell-list-style", "kukeon-default-group-by", "kukeon-refresh-seconds", "kukeon-unread-poll-seconds", "kukeon-grid-screen-seconds", "kukeon-unread-quiet-seconds"].map(key => localStorage.getItem(key)))).toEqual(["default", "team", "30", "10", "30", "3"]);
+  await expect(terminalLimit).toHaveValue("50");
+  expect(await page.evaluate(() => ["kukeon-cell-list-style", "kukeon-default-group-by", "kukeon-refresh-seconds", "kukeon-unread-poll-seconds", "kukeon-grid-screen-seconds", "kukeon-unread-quiet-seconds", "kukeon-terminal-limit"].map(key => localStorage.getItem(key)))).toEqual(["default", "team", "30", "10", "30", "3", "50"]);
   // Off is a value: choosing it stores 0, which reads back as Off.
   await settings.getByLabel("Mark unread after quiet for").selectOption({ label: "Off" });
   expect(await page.evaluate(() => localStorage.getItem("kukeon-unread-quiet-seconds"))).toBe("0");
   await page.reload();
   await expect(settings.getByLabel("Mark unread after quiet for")).toHaveValue("0");
   // An interval outside the offered values, or garbage, reads as the default.
-  await page.evaluate(() => { localStorage.setItem("kukeon-refresh-seconds", "7"); localStorage.setItem("kukeon-unread-poll-seconds", "3"); localStorage.setItem("kukeon-grid-screen-seconds", "soon"); localStorage.setItem("kukeon-unread-quiet-seconds", "2"); });
+  await page.evaluate(() => { localStorage.setItem("kukeon-refresh-seconds", "7"); localStorage.setItem("kukeon-unread-poll-seconds", "3"); localStorage.setItem("kukeon-grid-screen-seconds", "soon"); localStorage.setItem("kukeon-unread-quiet-seconds", "2"); localStorage.setItem("kukeon-terminal-limit", "25"); });
   await page.reload();
   await expect(settings.getByLabel("Refresh interval", { exact: true })).toHaveValue("10");
   await expect(settings.getByLabel("Unread check interval")).toHaveValue("2");
   await expect(settings.getByLabel("Thumbnail refresh interval")).toHaveValue("5");
   await expect(settings.getByLabel("Mark unread after quiet for")).toHaveValue("0");
+  await expect(terminalLimit).toHaveValue("20");
   expect(await page.evaluate(stored => stored.map(key => localStorage.getItem(key)), Object.values(keys))).toEqual(Object.keys(keys).map(name => String(!switches[name])));
 });
 

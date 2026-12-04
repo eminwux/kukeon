@@ -724,7 +724,7 @@ Exec and lifecycle controls, and attaches per **Auto-attach terminals**. The
 panel and the main view each hold their own attach, over their own WebSocket:
 **Detach**, **Reconnect** and automatic reattach in one view leave the other
 view's session alone, and a cell attached in both counts as two connections
-against the web UI's limits (20 connections, 20 sessions). A lifecycle action on
+against the web UI's **Terminal limit** (20 by default; see [Settings](#settings)). A lifecycle action on
 the cell (stop, restart, delete) interrupts or closes its sessions in both
 views.
 
@@ -2083,6 +2083,7 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
 | Terminal       | Show starting screens           | on                 | `kukeon-terminal-screens`             |
 | Terminal       | Skip the boot screen            | off                | `kukeon-terminal-skip-boot-screen`    |
 | Terminal       | Show system notices             | on                 | `kukeon-system-notices`               |
+| Terminal       | Terminal limit                  | 20                 | `kukeon-terminal-limit`               |
 | Refresh        | Refresh interval                | 10 s               | `kukeon-refresh-seconds`              |
 | Refresh        | Unread check interval           | 2 s                | `kukeon-unread-poll-seconds`          |
 | Refresh        | Thumbnail refresh interval      | 5 s                | `kukeon-grid-screen-seconds`          |
@@ -2106,6 +2107,12 @@ or unreadable value reads as the default. Nothing is stored in kukeond.
   starting screens**.
 - **Show system notices**: show the [system notices](#system-notices) of the
   terminals this browser has attached as toasts.
+- **Terminal limit** (10, 20, 30, 50 or 100): how many terminals this tab can
+  hold. It counts the main view and the side panel, plus dropped sessions until
+  they are detached. At the limit, new attaches and **Reconnect** are refused
+  with "Terminal limit reached." A change applies without a reload; lowering
+  it below the terminals already open closes none of them. A stored value that
+  is not offered reads as the default. Only the browser enforces it.
 - **Refresh interval** (5, 10, 30 or 60 s): how often the inventory is read
   while the tab is visible.
 - **Unread check interval** (1, 2, 5, 10 or 30 s): how often the unread marks
@@ -2814,9 +2821,11 @@ and ANSI colors come from the container's program; use an interactive shell if
 you expect a shell prompt. The ready message does not confirm that the program
 has produced output or that its process will survive a disconnect.
 
-The browser allows four concurrent terminal connections and eight retained
-terminal surfaces. At the limit, choose **Detach** on an existing terminal to
-free a slot. Detach closes that attachment and clears its browser scrollback;
+The browser allows as many terminals as the **Terminal limit** setting
+(20 by default; see [Settings](#settings)): that many live connections, and
+that many retained terminal surfaces, dropped ones included. At the limit,
+choose **Detach** on an existing terminal to free a slot, or raise
+**Terminal limit**. Detach closes that attachment and clears its browser scrollback;
 it does not stop the cell. A complete inventory refresh also releases terminal
 resources for cells confirmed stopped or removed. A live terminal needs a
 running cell and an attachable container, and the server's user must have
