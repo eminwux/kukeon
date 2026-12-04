@@ -197,13 +197,13 @@ kukeond stores it without addresses. Every entry of `spec.sources`, and
 `spec.projectSource`, is a **reference** to a stored
 [Source](../manifests/source.md):
 
-| Field                     | Meaning                                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `name`                    | The alias the team's roles and harnesses use (`source: agents`). The project's is always `project`.              |
-| `source`                  | The stored Source behind it. Default: the alias; for the project, the team's name.                               |
-| `branch`, `tag`, `commit` | At most one: the team's own ref. Without one, the entry reads the Source's ref.                                  |
-| `clonePath`               | Where the team's cells clone it (see [Runtime repository bindings](#runtime-repository-and-parameter-bindings)). |
-| `url`, `git`              | Only in a declaration: an entry with `url` is a **definition**.                                                  |
+| Field                     | Meaning                                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                    | The alias the team's roles and harnesses use (`source: agents`). The project's is always `project`. `role-source` is reserved: a Config names the role's own source that. |
+| `source`                  | The stored Source behind it. Default: the alias; for the project, the team's name.                                                                                        |
+| `branch`, `tag`, `commit` | At most one: the team's own ref. Without one, the entry reads the Source's ref.                                                                                           |
+| `clonePath`               | Where the team's cells clone it (see [Runtime repository bindings](#runtime-repository-and-parameter-bindings)).                                                          |
+| `url`, `git`              | Only in a declaration: an entry with `url` is a **definition**.                                                                                                           |
 
 Creating or applying the team stores a Source for each definition when none of
 that stored name exists, and stores the Team without `url` and `git`; kukeond

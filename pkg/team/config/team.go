@@ -30,6 +30,10 @@ const (
 	// ProjectSourceName is the name of a team's spec.projectSource: the
 	// repository the team works on.
 	ProjectSourceName = "project"
+	// RoleSourceName is the name of a role's own source in a Config's
+	// spec.sources, whatever the team calls that source. A team source may
+	// not take it, or the Config would hold two entries of that name (#1926).
+	RoleSourceName = "role-source"
 
 	// KindTeam is one team's declaration: what kukeond stores and what a
 	// repository's kuketeam.yaml is.
