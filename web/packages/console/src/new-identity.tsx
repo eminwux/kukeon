@@ -7,14 +7,15 @@ import {
   connectorLevels, defaultScopeName, importPayload, loginBody, loginIdentitiesFor, loginMethods, loginNameError, refKey, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, sharedLoginNote,
 } from "./connectors.mjs";
 import type { Connector, ImportForm, ImportResult, Scope } from "./connectors.mjs";
-import { kindImport, kindLogin, wizardStart } from "./identity-types.mjs";
+import { kindHost, kindImport, kindLogin, wizardStart } from "./identity-types.mjs";
 import type { TypeCard } from "./identity-types.mjs";
 import { navigate } from "./router";
 import { HostLinkOffer } from "./host-login";
 import { hostLoginFor, type HostLogin } from "./onboarding.mjs";
 
 // The New identity wizard (#1812), #/identities/new: step 1 picks what to add — a card per login method,
-// token or key method, git Secret type and import, built from the connector catalog alone — and step 2 is
+// this host's login, token or key method, git Secret type and import, built from the connector catalog
+// alone — and step 2 is
 // that type's form. The historical #/identities/<name>/new-identity and …/new-login open it on their
 // connector. Secret material lives only in step 2's form: leaving the step unmounts it.
 
@@ -84,6 +85,48 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
   </form>;
 }
 
+// useHostLinked is what follows a host login linked from New identity (#1878, #1909): a notification, the
+// identities reloaded, and the new identity's page, unless the person has left the wizard.
+function useHostLinked(connector: Connector, onChanged: () => void) {
+  const title = connector.title || connector.name;
+  const { notify } = useNotify();
+  const { shown } = useFailureReport();
+  return (result: { name: string; realm: string; path: string; created: boolean }) => {
+    notify({ key: `host-link:${connector.name}`, tone: "success", message: result.created ? `Linked ${result.path} as ${title} login identity ${result.name}.` : `${title} login identity ${result.name} already points at ${result.path}.` });
+    onChanged();
+    if (shown.current) navigate(identityPageLink(connector.name, kindLogin, { name: result.name, realm: result.realm }));
+  };
+}
+
+// HostLoginStep is step 2 of Use this host's login (#1909): what detection found for the connector in the
+// home of the account running kuke serve. Found and not linked, HostLinkOffer links it once the access
+// warning is accepted; already linked, it names the identity; not found, it says why and how to link a
+// folder anyway, instead of hiding the option.
+function HostLoginStep({ connector, logins, back, onChanged }: { connector: Connector; logins: unknown[] | undefined; back: string; onChanged: () => void }) {
+  const title = connector.title || connector.name;
+  const detected = useResource<{ logins: HostLogin[]; warning: string }>("/connectors/host-logins", 0);
+  const onLinked = useHostLinked(connector, onChanged);
+  const entry = detected.data?.logins?.find(item => item?.connector === connector.name);
+  const found = hostLoginFor(detected.data?.logins, connector);
+  const linked = entry?.identity ? loginIdentitiesFor(logins, connector.name).find(item => item.host === true && item.volume.name === entry.identity) : undefined;
+  let body;
+  if (detected.error) body = <div className="error" role="alert"><strong>This host's {title} login could not be checked</strong><p className="error-message">{detected.error.message}</p></div>;
+  else if (!detected.data) body = <p className="description" role="status">Looking for this host's {title} login…</p>;
+  else if (linked) body = <div className="host-login-choice host-link-offer" role="group" aria-label={`This host's ${title} login`}>
+    <p className="description">This host's {title} login{linked.hostPath ? <> in <code>{linked.hostPath}</code></> : ""} is already linked as the login identity <a className="resource-name" href={identityPageLink(connector.name, kindLogin, linked.volume)}><code>{linked.volume.name}</code></a>.</p>
+  </div>;
+  else if (found) body = <HostLinkOffer connector={connector.name} title={title} login={found} warning={detected.data.warning ?? ""} linked={false} onLinked={onLinked} />;
+  else body = <div className="host-login-choice host-link-offer" role="group" aria-label={`This host's ${title} login`}>
+    <p className="description">No {title} login to link was found on this host: {entry?.reason || "detection reported nothing for this connector"}.</p>
+    <p className="description">Log in to {title} on this host as the account running <code>kuke serve</code>, then come back here, or link a login folder elsewhere on this host with <code>kuke connector link {connector.name} --path &lt;folder&gt;</code>.</p>
+  </div>;
+  return <>
+    <p className="description">A host login identity is the login folder this host keeps for {title}, shared with you and every cell that uses it; kukeon keeps no copy. Only a role that declares <code>spec.hostIdentity</code> can use it.</p>
+    {body}
+    <div className="connector-actions"><a className="subtle-button" href={back}>Cancel</a></div>
+  </>;
+}
+
 // LoginIdentityForm creates a login identity (#1685): a name and where cells can use it, with Create and log
 // in — the identity cell's terminal — or Create without logging in, which opens the new identity's page.
 // The login method is sent only when the connector has several, as before.
@@ -96,6 +139,7 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
   const { shown, report } = useFailureReport();
+  const onLinked = useHostLinked(connector, onChanged);
   const startLogin = useStartLogin();
   const problem = loginNameError(name);
   const sent = methods.length > 1 ? method || undefined : undefined;
@@ -123,12 +167,7 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   }
   return <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, false)}>
     <p className="description">A login identity is a Volume tagged <code>{connector.name}</code>: the harness keeps its login in its state directory, and that directory is the Volume. <strong>Create and log in</strong> opens a short-lived identity cell that mounts only that Volume and runs the {title} login; the cell is deleted when the login ends. Only whether a login is present is shown — never the login itself. {sharedLoginNote}</p>
-    {found && <HostLinkOffer connector={connector.name} title={title} login={found} warning={detected.data?.warning ?? ""} linked={linked}
-      onLinked={result => {
-        notify({ key: `host-link:${connector.name}`, tone: "success", message: result.created ? `Linked ${result.path} as ${title} login identity ${result.name}.` : `${title} login identity ${result.name} already points at ${result.path}.` });
-        onChanged();
-        if (shown.current) navigate(identityPageLink(connector.name, kindLogin, { name: result.name, realm: result.realm }));
-      }} />}
+    {found && <HostLinkOffer connector={connector.name} title={title} login={found} warning={detected.data?.warning ?? ""} linked={linked} onLinked={onLinked} />}
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={scope} disabled={!!pending} onChange={setScope} />
     <div className="schema-fields">
       <label className="schema-field"><span>Login identity name<b aria-label="required"> *</b></span><input value={name} placeholder="personal" disabled={!!pending} autoComplete="off" spellCheck={false} aria-invalid={(!!name && !!problem) || undefined} onChange={event => { setName(event.target.value); setError(undefined); }} /><small>{taken ? "A login identity of this name already exists here: logging in logs in to it again." : "The Volume's name. It is created retained, so it outlives a purge of its scope."}</small></label>
@@ -156,6 +195,7 @@ function Configure({ card, connector, target, logins, secrets, inventory, back, 
   const [picked, setPicked] = useState("");
   const storable = !!store.realm && levels.includes(scopeLevel(store));
   if (card.kind === kindImport) return <ImportFromHost connector={connector} inventory={inventory} onChanged={onChanged} />;
+  if (card.kind === kindHost) return <HostLoginStep connector={connector} logins={logins} back={back} onChanged={onChanged} />;
   if (card.kind === kindLogin) return <LoginIdentityForm connector={connector} method={card.method ?? ""} logins={logins} scope={store} setScope={setStore} inventory={inventory} back={back} onChanged={onChanged} />;
   return <>
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={scope => { setStore(scope); setPicked(scopeParts(scope).join("/")); }} />

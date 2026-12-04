@@ -126,7 +126,12 @@ for a Config or role that does not declare `spec.hostIdentity`. A host
 identity's page shows its folder and the access warning, and its Delete removes
 kukeon's record only, never the folder. New identity offers to link the login
 it finds on this host, and Getting started's login step offers **Use this
-host's login** beside **Log in separately** (#1878).
+host's login** beside **Log in separately** (#1878). New identity also has a
+**Use this host's login** card for every connector whose login method allows a
+host folder (`hostLogin` in `GET /api/connectors`), whatever detection finds:
+its step 2 links the login found behind the access warning, names the identity
+when it is already linked, or gives detection's reason and the
+`kuke connector link` command when nothing usable was found (#1909).
 
 Identities follow the same shape (#1805). The Identities list has one line per
 identity — name, connector, method or type, scope, login status and a count of
@@ -157,10 +162,10 @@ filter: one scope picker for the page and a row per connector × method. A Secre
 are two pages.
 
 New identity is a wizard too (#1812), with the team wizard's step bar: step 1
-picks what to add from cards grouped by connector — a login method, a token or
-key method, a git Secret type, the git import — built from the connector
-catalog alone, and step 2 is that type's form, with one scope control, _Where
-can cells use it?_, for every kind. A choice made in step 1 is not asked again
+picks what to add from cards grouped by connector — a login method, this
+host's login, a token or key method, a git Secret type, the git import — built
+from the connector catalog alone, and step 2 is that type's form, with one scope control, _Where
+can cells use it?_, for every kind but this host's login, which the server links where `kuke connector link` does. A choice made in step 1 is not asked again
 in step 2, and leaving step 2 drops what was typed in it.
 
 Teams are created and edited through a wizard, not a YAML box (#1644). New

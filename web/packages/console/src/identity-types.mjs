@@ -8,15 +8,18 @@ import { defaultTargets, importsFromHost, listedConnectors, loginMethods, secret
 const list = value => Array.isArray(value) ? value : [];
 const text = value => typeof value === "string" ? value.trim() : "";
 
-// The kinds of card, and the key of each: login:<method> (a login identity), secret:<method> (a token or
-// key a method delivers), type:<secretType> (a Secret type of a connector without methods — git) and import
-// (that connector's import from the server's host).
+// The kinds of card, and the key of each: login:<method> (a login identity), host (the login folder this
+// host keeps for a connector that allows one, linked as a host login identity — #1909), secret:<method> (a
+// token or key a method delivers), type:<secretType> (a Secret type of a connector without methods — git)
+// and import (that connector's import from the server's host).
 export const kindLogin = "login";
+export const kindHost = "host";
 export const kindSecret = "secret";
 export const kindType = "type";
 export const kindImport = "import";
 
 const importText = "The SSH key and git author of the account running kuke serve: clone, push and sign.";
+const hostText = title => `Link the ${title} login folder of the account running kuke serve instead of logging in again.`;
 
 // cardsOf are one connector's cards, in the order step 1 shows them.
 export function cardsOf(connector) {
@@ -25,6 +28,8 @@ export function cardsOf(connector) {
   const card = (kind, key, heading, description, extra = {}) => ({ id: `${name}/${key}`, key, kind, connector: name, heading, description: text(description), ...extra });
   const out = [];
   for (const method of loginMethods(connector)) out.push(card(kindLogin, `${kindLogin}:${text(method.name)}`, `Log in · ${text(method.name)}`, method.description, { method: text(method.name) }));
+  // Offered whatever detection finds: step 2 says what it found, and why not.
+  if (connector?.hostLogin === true) out.push(card(kindHost, kindHost, "Use this host's login", hostText(text(connector.title) || name)));
   const offer = tokenForGit(connector);
   for (const target of defaultTargets(connector).filter(item => item.method)) {
     out.push(card(kindSecret, `${kindSecret}:${target.method}`, target.method, target.description, { method: target.method, ...(offer ? { note: `also for git over HTTPS on ${offer.hosts.join(", ")}` } : {}) }));
@@ -71,7 +76,8 @@ export function wizardStart(connectors, { filter = "", type = "", action = "" } 
   const groups = typeGroups(connectors, connector);
   if (connector && action) {
     const own = groups.find(item => item.connector === connector)?.cards ?? [];
-    const eligible = action === "new-login" ? own.filter(item => item.kind === kindLogin) : action === "new-identity" ? own.filter(item => item.kind !== kindLogin) : own;
+    // The host card stores a login identity: …/new-identity, the route of the other kinds, does not count it.
+    const eligible = action === "new-login" ? own.filter(item => item.kind === kindLogin) : action === "new-identity" ? own.filter(item => item.kind !== kindLogin && item.kind !== kindHost) : own;
     if (eligible.length === 1) return { step: 2, card: eligible[0], connector, groups };
   }
   return { step: 1, card: undefined, connector, groups };
