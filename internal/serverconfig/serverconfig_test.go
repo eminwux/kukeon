@@ -453,7 +453,8 @@ func TestWriteDefaultRendersResolvedSpec(t *testing.T) {
 
 // TestLoadDNS covers the `dns` block of issue #1249: a valid block loads, a
 // file without one loads with a nil DNS, and a nameserver that is not a
-// non-loopback IPv4 address fails the load.
+// non-loopback IPv4 address, or a search entry with whitespace or a control
+// character, fails the load.
 func TestLoadDNS(t *testing.T) {
 	write := func(t *testing.T, spec string) string {
 		t.Helper()
@@ -499,6 +500,10 @@ func TestLoadDNS(t *testing.T) {
 		"nameserver IPv6":          "  dns:\n    nameservers: [\"2001:db8::1\"]\n",
 		"fallback loopback":        "  dns:\n    fallbackNameservers: [127.0.0.53]\n",
 		"second nameserver broken": "  dns:\n    nameservers: [10.0.0.2, bar]\n",
+		"search with newline":      "  dns:\n    search: [\"corp.lan\\nnameserver 127.0.0.1\"]\n",
+		"search with space":        "  dns:\n    search: [\"corp.lan options ndots:0\"]\n",
+		"search with tab":          "  dns:\n    search: [\"corp.lan\\tlan\"]\n",
+		"search with control char": "  dns:\n    search: [\"corp\\x00lan\"]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(write(t, spec))

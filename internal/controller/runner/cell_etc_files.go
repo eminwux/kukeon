@@ -109,16 +109,29 @@ func (r *Exec) cellEtcFilePaths(cell *intmodel.Cell) (hostnamePath, hostsPath st
 }
 
 // cellEtcResolvConfPath returns the per-cell /etc/resolv.conf host source
-// path, or "" when the cell's identity fields are incomplete.
+// path, or "" when the cell's identity fields are incomplete or a name is not
+// a local path component. Scope names are validated at create, apply and get;
+// the inline filepath.IsLocal checks keep that guarantee visible at the write
+// site, so a name such as ".." can never place the file outside the cell
+// metadata directory.
 func (r *Exec) cellEtcResolvConfPath(cell *intmodel.Cell) string {
 	if cell == nil {
 		return ""
 	}
 	cellName := strings.TrimSpace(cell.Metadata.Name)
+	if !filepath.IsLocal(cellName) {
+		return ""
+	}
 	realmName := strings.TrimSpace(cell.Spec.RealmName)
+	if !filepath.IsLocal(realmName) {
+		return ""
+	}
 	spaceName := strings.TrimSpace(cell.Spec.SpaceName)
+	if !filepath.IsLocal(spaceName) {
+		return ""
+	}
 	stackName := strings.TrimSpace(cell.Spec.StackName)
-	if cellName == "" || realmName == "" || spaceName == "" || stackName == "" {
+	if !filepath.IsLocal(stackName) {
 		return ""
 	}
 	return utilfs.CellEtcResolvConfPath(r.opts.RunPath, realmName, spaceName, stackName, cellName)

@@ -27,7 +27,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
+	"unicode"
 
 	"github.com/eminwux/kukeon/internal/configrename"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -91,10 +93,20 @@ func Load(path string) (*v1beta1.ServerConfigurationDoc, error) {
 
 // validateDNS checks the `dns` block (issue #1249): every nameservers and
 // fallbackNameservers entry must be a non-loopback IPv4 address, the only
-// kind a bridge-network cell can reach.
+// kind a bridge-network cell can reach. A search entry must not contain
+// whitespace or control characters: entries are written verbatim onto the
+// rendered `search` line, so a newline would add lines such as a loopback
+// `nameserver` or `options` to every cell's /etc/resolv.conf.
 func validateDNS(dns *v1beta1.ServerDNSSpec) error {
 	if dns == nil {
 		return nil
+	}
+	for _, domain := range dns.Search {
+		if strings.IndexFunc(domain, func(c rune) bool {
+			return unicode.IsSpace(c) || unicode.IsControl(c)
+		}) >= 0 {
+			return fmt.Errorf("dns.search: %q contains whitespace or a control character", domain)
+		}
 	}
 	for _, list := range []struct {
 		field string

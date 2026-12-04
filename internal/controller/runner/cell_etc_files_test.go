@@ -372,6 +372,35 @@ func TestRenderCellEtcFilesPreCNI_ResolvConf(t *testing.T) {
 	})
 }
 
+// TestCellEtcResolvConfPath_RejectsNonLocalNames pins the write-site guard:
+// a scope name that is not a local path component yields no path, so the
+// render writes nothing outside the cell metadata directory.
+func TestCellEtcResolvConfPath_RejectsNonLocalNames(t *testing.T) {
+	runPath := t.TempDir()
+	r := newProvisionTestExec(t, runPath, false)
+	if got := r.cellEtcResolvConfPath(newCellForEtcFilesTest(false)); got == "" {
+		t.Fatalf("valid cell: path is empty")
+	}
+	for name, mutate := range map[string]func(c *intmodel.Cell){
+		"cell ..":       func(c *intmodel.Cell) { c.Metadata.Name = ".." },
+		"realm ../x":    func(c *intmodel.Cell) { c.Spec.RealmName = "../x" },
+		"space /abs":    func(c *intmodel.Cell) { c.Spec.SpaceName = "/abs" },
+		"stack empty":   func(c *intmodel.Cell) { c.Spec.StackName = " " },
+		"cell a/../../": func(c *intmodel.Cell) { c.Metadata.Name = "a/../../b" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cell := newCellForEtcFilesTest(false)
+			mutate(cell)
+			if got := r.cellEtcResolvConfPath(cell); got != "" {
+				t.Errorf("path = %q, want empty", got)
+			}
+			if err := r.renderCellEtcResolvConf(cell); err != nil {
+				t.Errorf("render: %v, want a no-op", err)
+			}
+		})
+	}
+}
+
 // TestRenderCellEtcResolvConf_FallbackWarnsOnce pins the fallback WARN: one
 // line that names the files read and the dns fields to set.
 func TestRenderCellEtcResolvConf_FallbackWarnsOnce(t *testing.T) {
