@@ -54,7 +54,8 @@ function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChang
   const picked = resolveTeamAgent(tree, answers);
   const { config } = picked;
   const meta = config?.metadata;
-  const options = useConfigOptions(revision, inventory, meta);
+  // Changing team, role or harness (and so the Config) starts every option over.
+  const options = useConfigOptions(revision, inventory, meta, { clearOnConfigChange: true });
   // The Config's own read has the connector picks applied; until it loads, the list's status stands.
   const blocking = [...new Set((options.detail.data ? options.unresolved : blockingConnectors(config)).map(connectorTitle))];
   const nameError = cellNameError(answers.name);

@@ -11888,6 +11888,39 @@ test("Team agent's More options sends target, environment and Advanced overrides
   expect(calls.previews[2]).toEqual(calls.previews[1]);
 });
 
+test("Team agent's More options start over when the team, role or harness changes the Config", async ({ page }) => {
+  const calls = await mockTeamAgents(page);
+  await page.goto(`${server.url}#/new/team`);
+  const form = newPath(page, "Team agent");
+  await form.getByRole("radio", { name: "web" }).check();
+  await next(form);
+  await form.getByRole("radio", { name: "dev" }).check();
+  await next(form);
+  await form.getByRole("radio", { name: /claude/ }).check();
+  await next(form);
+  const more = form.getByRole("region", { name: "More options", exact: true });
+  const section = title => more.locator(".disclosure").filter({ has: page.locator("summary", { has: page.getByRole("heading", { name: title, exact: true }) }) });
+  await more.locator("summary").first().click();
+  await more.getByLabel("Target space").selectOption("team");
+  await section("Environment overrides").locator("summary").click();
+  await section("Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await section("Advanced").locator("summary").click();
+  await section("Advanced").getByLabel("Ignore disk pressure for this creation").check();
+  await expect(more.locator("summary").first()).toContainText("3 overrides");
+  // Stepping back and forth on the same Config keeps them.
+  await back(form);
+  await next(form);
+  await expect(more.locator("summary").first()).toContainText("3 overrides");
+  // Another harness is another Config: the target, environment and Advanced start on its defaults.
+  await back(form);
+  await form.getByRole("radio", { name: /codex/ }).check();
+  await next(form);
+  await expect(more.locator("summary").first()).toContainText("Defaults");
+  await create(form).click();
+  await expect.poll(() => calls.creates.length).toBe(1);
+  expect(calls.creates[0]).toEqual({ config: { name: "web-dev-codex", realm: "dev" }, name: "", env: [], ignoreDiskPressure: false, targetSpace: "shared", targetStack: "services" });
+});
+
 // A host whose first stack is dev / shared / services. `answer` replies to the create, given the cell.
 async function mockShell(page, { answer, cells = [] } = {}) {
   const base = "/api/realms/dev/spaces/shared/stacks/services/cells";

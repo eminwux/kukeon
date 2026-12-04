@@ -163,8 +163,10 @@ function FieldEditor({ field, value, onChange, path, errors, disabled = false }:
 // useConfigOptions holds what a cell created from a Config may set for itself: connector and method picks,
 // harness state, the target space and stack, environment overrides, Advanced and the preview. The From
 // Config form and the New page's Team agent path (#1901) share it and the sections below, so both send the
-// same request for the same values. A change of Config starts the picks over.
-export function useConfigOptions(revision: number, inventory: InventoryResource, metadata?: ScopeMetadata) {
+// same request for the same values. A change of Config starts the picks over; with clearOnConfigChange (the
+// Team agent path) it also clears the environment overrides and ignore disk pressure, which the From Config
+// form keeps across a change of Config.
+export function useConfigOptions(revision: number, inventory: InventoryResource, metadata?: ScopeMetadata, { clearOnConfigChange = false }: { clearOnConfigChange?: boolean } = {}) {
   const scope = metadata ? scopedName(metadata) : undefined;
   const key = scope ? JSON.stringify(scope) : "";
   // A saved default or Config pick re-reads the Config, so its connector status follows at once.
@@ -235,7 +237,7 @@ export function useConfigOptions(revision: number, inventory: InventoryResource,
   const stackMissing = !!metadata && !!inventory.data && !inventory.data.rows[2].some(row => row.scope[0] === ownRealm && row.scope[1] === targetSpace && row.scope[2] === targetStack);
   function reset() { setPicks({}); setMethodPicks({}); setStateChoice(""); setCleanSkills(""); setPickedSpace(undefined); setPickedStack(undefined); setPreview(undefined); }
   const [current, setCurrent] = useState(key);
-  if (current !== key) { setCurrent(key); reset(); }
+  if (current !== key) { setCurrent(key); reset(); if (clearOnConfigChange) { setEnv(""); setIgnoreDiskPressure(false); } }
   function changed() { setPreview(undefined); }
   // The previewed resolution of a connector of the Config, for its warning (#1791). A method picked for the cell
   // changes the component, so the connector alone is the fallback.
