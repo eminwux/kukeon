@@ -1,12 +1,12 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { configLabel } from "./cells.mjs";
 import {
-  defaultGridScreenSeconds, defaultRefreshSeconds, defaultUnreadPollSeconds, defaultUnreadQuietSeconds,
-  parseGridScreenSeconds, parseRefreshSeconds, parseShowGetStarted, parseSwitch, parseUnreadPollSeconds, parseUnreadQuietSeconds,
-  type GridScreenSeconds, type RefreshSeconds, type UnreadPollSeconds, type UnreadQuietSeconds,
+  defaultGridScreenSeconds, defaultRefreshSeconds, defaultTerminalLimit, defaultUnreadPollSeconds, defaultUnreadQuietSeconds,
+  parseGridScreenSeconds, parseRefreshSeconds, parseShowGetStarted, parseSwitch, parseTerminalLimit, parseUnreadPollSeconds, parseUnreadQuietSeconds,
+  type GridScreenSeconds, type RefreshSeconds, type TerminalLimit, type UnreadPollSeconds, type UnreadQuietSeconds,
 } from "./settings-values.mjs";
 
-// Per-browser UI preferences (#1652, #1686, #1745, #1770, #1817). Each setting is one row of
+// Per-browser UI preferences (#1652, #1686, #1745, #1770, #1817, #1919). Each setting is one row of
 // this table: a localStorage key, a label, and a default. A missing or unreadable
 // key reads as the default, and a failed write keeps the value for this page
 // only. Nothing is stored in kukeond.
@@ -38,6 +38,7 @@ type SettingTypes = {
   attachScreens: boolean;
   skipBootScreen: boolean;
   systemNotices: boolean;
+  terminalLimit: TerminalLimit;
   refreshSeconds: RefreshSeconds;
   unreadPollSeconds: UnreadPollSeconds;
   gridScreenSeconds: GridScreenSeconds;
@@ -109,6 +110,14 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
   // kuketty draws for kuke attach.
   systemNotices: switchSetting("kukeon-system-notices", "Show system notices", true,
     "Toasts when another client attaches to or detaches from a terminal you have open, when its cell stops, is killed or restarts, and when it becomes OutOfSync."),
+  // How many terminals this tab can hold (#1919). One number caps both the live connections and every
+  // session the tab keeps; it is enforced only here, in the browser.
+  terminalLimit: {
+    key: "kukeon-terminal-limit", label: "Terminal limit", defaultValue: defaultTerminalLimit,
+    note: "How many terminals this tab can hold. It counts the main view and the side panel, plus dropped sessions until they are detached.",
+    parse: parseTerminalLimit,
+    format: value => String(value),
+  },
   // How often the inventory is read while the tab is visible.
   refreshSeconds: {
     key: "kukeon-refresh-seconds", label: "Refresh interval", defaultValue: defaultRefreshSeconds,
@@ -148,7 +157,7 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
 // The Settings page: its groups and their settings, in order.
 export const profileGroups: readonly { title: string; settings: readonly SettingName[] }[] = [
   { title: "Appearance", settings: ["theme"] },
-  { title: "Terminal", settings: ["autoAttach", "attachScreens", "skipBootScreen", "systemNotices"] },
+  { title: "Terminal", settings: ["autoAttach", "attachScreens", "skipBootScreen", "systemNotices", "terminalLimit"] },
   { title: "Refresh", settings: ["refreshSeconds", "unreadPollSeconds", "gridScreenSeconds", "unreadQuietSeconds"] },
   { title: "Workbench", settings: ["showGetStarted"] },
   { title: "Cell list", settings: ["cellListStyle", "defaultGroupBy"] },

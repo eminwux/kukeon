@@ -1,9 +1,9 @@
 // Pure parsers of the per-browser settings (settings.ts, #1745) that do more
-// than read a fixed word: the Workbench timers (#1770) and the Get started
+// than read a fixed word: the Workbench timers (#1770), the terminal limit (#1919) and the Get started
 // switch, which also reads the three card modes it replaced. No DOM, no
 // storage — unit-tested with node --test.
 
-// parseOffered reads a stored whole number of seconds: only a value in offered counts.
+// parseOffered reads a stored whole number: only a value in offered counts.
 function parseOffered(raw, offered) {
   const text = typeof raw === "string" ? raw.trim() : "";
   if (!/^\d+$/.test(text)) return undefined;
@@ -43,6 +43,16 @@ export const defaultUnreadQuietSeconds = 0;
 
 export function parseUnreadQuietSeconds(raw) {
   return parseOffered(raw, unreadQuietOptions);
+}
+
+// How many terminals one browser tab can hold (#1919): live connections in the main view and the side
+// panel, plus dropped sessions until they are detached. A resource guard: each is a WebSocket and an
+// xterm instance, so the highest offered value keeps a tab responsive.
+export const terminalLimits = [10, 20, 30, 50, 100];
+export const defaultTerminalLimit = 20;
+
+export function parseTerminalLimit(raw) {
+  return parseOffered(raw, terminalLimits);
 }
 
 // parseShowGetStarted reads the Get started switch. The key once held a card

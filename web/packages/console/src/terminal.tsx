@@ -22,26 +22,29 @@ import { registerAttach } from "./attach-registry";
 type Container = { id: string; attachable?: boolean; root?: boolean };
 export type TerminalState = "connecting" | "attached" | "disconnected" | "interrupted";
 // The view a session is shown in (#1777): the main cell screen or the side panel. One cell can be
-// attached in both at once, each over its own WebSocket; both count against the connection limits.
+// attached in both at once, each over its own WebSocket; both count against the terminal limit.
 export type TerminalView = "main" | "panel";
 // reattach marks an interrupted session that auto-attach may open again by itself: one whose cell
 // restarted into a new process (#1745). Every other interruption waits for Reconnect or a start.
 export type Session = { id: string; scope: string[]; container: string; view: TerminalView; state: TerminalState; message: string; generation: number; reattach?: boolean };
 // A paste waiting for its session: delivered once, when the session is attached and on screen.
 type PendingPaste = { text: string; nonce: number };
-const maxConnections = 20;
 // A queued paste waits until the output received so far has been parsed and has been quiet this
 // long, so xterm has seen the program's bracketed-paste request (\x1b[?2004h) before it pastes.
 const pasteSettleMs = 150;
 // A program that prints nothing still gets its paste, this long after it became deliverable.
 const pasteMaxWaitMs = 2000;
-const maxSessions = 20;
 // Auto-attach retries a dropped connection after each of these delays, then leaves Reconnect (#1745). A
 // session that stayed attached this long earns the retries again.
 const reattachDelays = [1000, 2000, 5000];
 const reattachResetMs = 10_000;
 export const cellId = (scope: string[]) => JSON.stringify(scope);
 export const sessionId = (scope: string[], container: string, view: TerminalView = "main") => JSON.stringify([...scope, container, view]);
+// The Terminal limit setting (#1919) caps both counts: the live connections (attached or connecting,
+// in either view) and every session the tab keeps, dropped ones included until they are detached.
+// Lowering it closes nothing; attaches and Reconnects wait until the count is below it.
+const isLive = (session: Session) => session.state === "attached" || session.state === "connecting";
+const liveConnections = (sessions: readonly Session[]) => sessions.filter(isLive).length;
 export const unavailableStates = new Set(["Stopped", "Stopping", "Exited", "Deleted", "Failed", "Error", "Pending", "Unknown"]);
 const terminalTheme = { cursorAccent: "#000000", selectionBackground: "#4d4d4d" };
 export type Theme = "system" | "light" | "dark";
@@ -54,6 +57,10 @@ export function terminalThemeFor(theme: Theme) {
 export function useTerminalSessions(inventory: InventoryResource) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [selection, setSelection] = useState<Record<string, string>>({});
+  // Read when an attach runs, so a changed Terminal limit applies at once without changing attach.
+  const [{ terminalLimit }] = useSettings();
+  const limit = useRef(terminalLimit);
+  limit.current = terminalLimit;
   const retainedCells = useRef(new Set<string>());
   const [pastes, setPastes] = useState<Record<string, PendingPaste>>({});
   const pasteNonce = useRef(0);
@@ -89,9 +96,9 @@ export function useTerminalSessions(inventory: InventoryResource) {
     const id = sessionId(scope, container, view);
     setSessions(old => {
       const existing = old.find(item => item.id === id);
-      if (existing?.state === "attached" || existing?.state === "connecting") return old;
-      if (old.filter(item => item.state === "attached" || item.state === "connecting").length >= maxConnections) return old;
-      if (!existing && old.length >= maxSessions) return old;
+      if (existing && isLive(existing)) return old;
+      if (liveConnections(old) >= limit.current) return old;
+      if (!existing && old.length >= limit.current) return old;
       if (existing) return old.map(item => item.id === id ? { ...item, generation: item.generation + 1, state: "connecting", message: "Connecting…" } : item);
       return [...old, { id, scope: [...scope], container, view, state: "connecting", message: "Connecting…", generation: 0 }];
     });
@@ -417,7 +424,7 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
 // for a cell that is not.
 export function TerminalWorkspace({ scope, revision, inventory, manager, theme, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; theme: Theme; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const [{ attachScreens, skipBootScreen }] = useSettings();
+  const [{ attachScreens, skipBootScreen, terminalLimit }] = useSettings();
   const [skipAutoAttachFor, setSkipAutoAttachFor] = useState("");
   // The session id of the container whose Exec panel is open (#1432); "" when none is.
   const [execFor, setExecFor] = useState("");
@@ -471,8 +478,8 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
   const currentId = scope && selected ? sessionId(scope, selected) : "";
   const current = mainSessions.find(item => item.id === currentId);
   const selectedEligible = eligible.some(container => container.id === selected);
-  // The limits count every view's sessions: a cell attached in both views holds two connections.
-  const connections = manager.sessions.filter(item => item.state === "attached" || item.state === "connecting").length;
+  // The limit counts every view's sessions: a cell attached in both views holds two connections.
+  const connections = liveConnections(manager.sessions);
   const cellStatus = inventory.data?.rows[3].find(row => cellId(row.scope) === key)?.doc.status;
   const cellState = cellStatus?.state;
   const unavailable = cellState && unavailableStates.has(cellState);
@@ -490,11 +497,11 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
   // the place of the terminal or log while it is open and closes when its container is deselected.
   const execOpen = !!currentId && execFor === currentId && selectedListed && !unavailable;
   // Replay plays the recording of an attachable container in any cell state. It opens no session, so
-  // the attached terminal stays attached behind it and the connection limits are untouched.
+  // the attached terminal stays attached behind it and the terminal limit is untouched.
   const replayOpen = !execOpen && !!currentId && replayFor === currentId && selectedEligible;
   const panelOpen = execOpen || replayOpen;
-  const atLimit = !current && (connections >= maxConnections || manager.sessions.length >= maxSessions);
-  const reconnectLimited = (current?.state === "disconnected" || current?.state === "interrupted") && connections >= maxConnections;
+  const atLimit = !current && (connections >= terminalLimit || manager.sessions.length >= terminalLimit);
+  const reconnectLimited = (current?.state === "disconnected" || current?.state === "interrupted") && connections >= terminalLimit;
   useEffect(() => { setSkipAutoAttachFor(""); }, [key]);
   // Wait for the inventory: it is what tells whether the cell is available.
   // Only cellTerminal attaches: cellRead keeps this workspace mounted so existing sessions
@@ -513,7 +520,7 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
     : current?.message || (skipAutoAttachFor === currentId && currentId ? "Detached" : atLimit ? "Connection limit reached" : unavailable ? `Unavailable: ${cellState}` : containers.loading ? "Loading containers…" : containers.error ? "Container list unavailable" : !eligible.length ? "No attachable containers" : !selectedEligible ? "Container unavailable" : autoAttach ? "Connecting…" : "Detached");
   // With nothing to attach to, the terminal area carries the only (neutral) message.
   const empty = !!scope && !containers.loading && !containers.error && !workloads.length && !options.length;
-  const limitMessage = "Terminal limit reached. Detach another terminal to free a connection or retained slot.";
+  const limitMessage = "Terminal limit reached. Detach another terminal to free a connection or retained slot, or raise Terminal limit in Settings.";
   const staleContainers = containers.error && containers.data ? "Container list is stale. Refresh before attaching." : "";
   // The title row never carries these messages: the state dot's tooltip does, and the terminal area
   // shows an overlay (which cannot change the terminal's size) only while nothing is attached.

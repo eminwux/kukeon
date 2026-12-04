@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  defaultGridScreenSeconds, defaultRefreshSeconds, defaultUnreadPollSeconds, defaultUnreadQuietSeconds, gridScreenIntervals,
-  parseGridScreenSeconds, parseRefreshSeconds, parseShowGetStarted, parseSwitch, parseUnreadPollSeconds, parseUnreadQuietSeconds,
-  refreshIntervals, unreadPollIntervals, unreadQuietOptions,
+  defaultGridScreenSeconds, defaultRefreshSeconds, defaultTerminalLimit, defaultUnreadPollSeconds, defaultUnreadQuietSeconds, gridScreenIntervals,
+  parseGridScreenSeconds, parseRefreshSeconds, parseShowGetStarted, parseSwitch, parseTerminalLimit, parseUnreadPollSeconds, parseUnreadQuietSeconds,
+  refreshIntervals, terminalLimits, unreadPollIntervals, unreadQuietOptions,
 } from "./settings-values.mjs";
 
 test("the refresh interval reads only the offered values", () => {
@@ -36,6 +36,17 @@ test("the quiet wait reads 0 as Off and only its offered values, Off by default"
   assert.equal(parseUnreadQuietSeconds("0"), 0);
   for (const value of unreadQuietOptions) assert.equal(parseUnreadQuietSeconds(String(value)), value);
   for (const raw of [...garbage, "2", "30", "3000"]) assert.equal(parseUnreadQuietSeconds(raw), undefined, raw);
+});
+
+// The terminal limit (#1919): one number for live connections and retained sessions.
+test("the terminal limit reads only its offered values, 20 by default", () => {
+  assert.deepEqual(terminalLimits, [10, 20, 30, 50, 100]);
+  assert.equal(defaultTerminalLimit, 20);
+  for (const value of terminalLimits) assert.equal(parseTerminalLimit(String(value)), value);
+  // Not offered: below, between and above the offered values.
+  for (const raw of ["0", "4", "8", "25", "101", "1000"]) assert.equal(parseTerminalLimit(raw), undefined, raw);
+  // Not a whole number.
+  for (const raw of [...garbage, "twenty", "20 terminals", "20.0", "Infinity"]) assert.equal(parseTerminalLimit(raw), undefined, raw);
 });
 
 test("Get started reads true and false, and the three card modes it replaced", () => {

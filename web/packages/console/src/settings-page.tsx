@@ -3,8 +3,8 @@ import { clearGroupings } from "./cell-filter";
 import { configLabel, groupingKeys } from "./cells.mjs";
 import { cellListStyleLabels, cellListStyles, profileGroups, settingDefinitions, themeLabels, themes, useSettings, type SettingName, type Settings, type SwitchName } from "./settings";
 import {
-  gridScreenIntervals, parseGridScreenSeconds, parseRefreshSeconds, parseUnreadPollSeconds, parseUnreadQuietSeconds,
-  refreshIntervals, unreadPollIntervals, unreadQuietOptions,
+  gridScreenIntervals, parseGridScreenSeconds, parseRefreshSeconds, parseTerminalLimit, parseUnreadPollSeconds, parseUnreadQuietSeconds,
+  refreshIntervals, terminalLimits, unreadPollIntervals, unreadQuietOptions,
 } from "./settings-values.mjs";
 
 function Note({ id, text }: { id: string; text?: string }) {
@@ -31,15 +31,16 @@ export function SettingsPage({ inventory }: { inventory: InventoryResource }) {
       </button>
     </div>;
   };
-  // A select of seconds. parse returns undefined for anything not offered; 0 (Off) is a value, so the
-  // check is against undefined, not truthiness.
-  type SecondsName = "refreshSeconds" | "unreadPollSeconds" | "gridScreenSeconds" | "unreadQuietSeconds";
-  const secondsRow = <K extends SecondsName>(name: K, offered: readonly Settings[K][], parse: (raw: string) => Settings[K] | undefined) => {
+  // A select of offered numbers, shown as seconds unless optionLabel says otherwise. parse returns
+  // undefined for anything not offered; 0 (Off) is a value, so the check is against undefined, not truthiness.
+  type NumberName = "refreshSeconds" | "unreadPollSeconds" | "gridScreenSeconds" | "unreadQuietSeconds" | "terminalLimit";
+  const seconds = (value: number) => value === 0 ? "Off" : `${value} s`;
+  const numberRow = <K extends NumberName>(name: K, offered: readonly Settings[K][], parse: (raw: string) => Settings[K] | undefined, optionLabel: (value: number) => string = seconds) => {
     const { label, note } = settingDefinitions[name];
     return <div className="settings-select" key={name}>
       <span className="settings-label"><label htmlFor={`setting-${name}`}>{label}</label><Note id={`setting-${name}-note`} text={note} /></span>
       <select id={`setting-${name}`} value={settings[name]} aria-describedby={note ? `setting-${name}-note` : undefined} onChange={event => { const value = parse(event.target.value); if (value !== undefined) set(name, value); }}>
-        {offered.map(value => <option key={value} value={value}>{value === 0 ? "Off" : `${value} s`}</option>)}
+        {offered.map(value => <option key={value} value={value}>{optionLabel(value)}</option>)}
       </select>
     </div>;
   };
@@ -67,10 +68,11 @@ export function SettingsPage({ inventory }: { inventory: InventoryResource }) {
           {keys.map(key => <option key={key} value={key}>{key}</option>)}
         </select>
       </div>;
-      case "refreshSeconds": return secondsRow(name, refreshIntervals, parseRefreshSeconds);
-      case "unreadPollSeconds": return secondsRow(name, unreadPollIntervals, parseUnreadPollSeconds);
-      case "gridScreenSeconds": return secondsRow(name, gridScreenIntervals, parseGridScreenSeconds);
-      case "unreadQuietSeconds": return secondsRow(name, unreadQuietOptions, parseUnreadQuietSeconds);
+      case "refreshSeconds": return numberRow(name, refreshIntervals, parseRefreshSeconds);
+      case "unreadPollSeconds": return numberRow(name, unreadPollIntervals, parseUnreadPollSeconds);
+      case "gridScreenSeconds": return numberRow(name, gridScreenIntervals, parseGridScreenSeconds);
+      case "unreadQuietSeconds": return numberRow(name, unreadQuietOptions, parseUnreadQuietSeconds);
+      case "terminalLimit": return numberRow(name, terminalLimits, parseTerminalLimit, String);
       default: return switchRow(name);
     }
   };
