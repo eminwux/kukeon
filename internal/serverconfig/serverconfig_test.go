@@ -504,6 +504,7 @@ func TestLoadDNS(t *testing.T) {
 		"search with space":        "  dns:\n    search: [\"corp.lan options ndots:0\"]\n",
 		"search with tab":          "  dns:\n    search: [\"corp.lan\\tlan\"]\n",
 		"search with control char": "  dns:\n    search: [\"corp\\x00lan\"]\n",
+		"search entry empty":       "  dns:\n    search: [corp.lan, \"\"]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(write(t, spec))
