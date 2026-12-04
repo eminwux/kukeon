@@ -1579,23 +1579,49 @@ A secret binding's `source.env` / `source.file` is read by that process.
      secrets and notes, and the composed YAML — and **Add team** applies it.
      Adding a name that is stored asks before replacing its declaration (the
      CLI's `--force`).
-- **A team's page** (`#/teams/<name>`) shows the whole setup as it composes:
-  **Project**, **Sources** (each with its stored Source, linked to the Sources
-  page, address, ref, clone path and git identity), **Roles** (source, path,
-  harness, image needs, tasks), **Tasks** (each task Config, headed
-  `<role> / <task> on <harness>`, with its schedule, on or suspended, and its
-  last run), **Harnesses**, **Connectors** (the
-  team's choices, then per role and Config each connector with its method,
-  identity, the level the identity comes from, **Needs identity** when it is
-  unresolved — linked to the connector's page — and whether the team or the
-  role definition asks for it: the rows of `kuke team connector list`) and
-  **Configs** (each linked to its Config page); each list is badged `declared`
-  or `inherited` from the defaults. **Edit**, **Export**, **Reapply**
-  (recompose at once from the stored declaration and its recorded source
-  commits, `kuke team apply NAME`), **Update** and
-  **Delete** after a confirmation, which reports the Configs and blueprints
-  removed, the cells still running and the state volumes kept. The system
-  teams have no **Update** and cannot be deleted.
+- **A team's page** (`#/teams/<name>`) is built around the team's roles
+  (#1920) and shows the whole setup as it composes. The header row holds
+  **← Back to teams**, **Edit**, **Export**, **Reapply** (recompose at once
+  from the stored declaration and its recorded source commits,
+  `kuke team apply NAME`), **Update** and **Delete** after a confirmation,
+  which reports the Configs and blueprints removed, the cells still running
+  and the state volumes kept. The system teams have no **Update** and cannot be
+  deleted. Then, in order:
+  - **Team overview**, a panel with no heading: the facts, label above value —
+    **Project** (the stored Source, linked to the Sources page, and its
+    address), **Ref**, **Realm** and **Configs**, or "No project" and no Ref —
+    then Reapply's description and the notes and alerts: the project ref
+    changed note with **Preview update**, the system-team sentence, **The team
+    does not resolve** and **The team's setup could not be read**. The Update
+    panel and Reapply's outcome sit under it.
+  - **Roles**, the page's lead: one row per role with where it comes from
+    (source and path), its image needs, harness, selected tasks, its
+    connectors — a `needs-connector` badge per connector a Config of the role
+    does not resolve, linked to that connector's identities, or how many it
+    has when all resolve — and the role's own Configs, linked. A Config of the
+    team that belongs to no role row and no task is in a last row, **other**,
+    so each Config is linked once.
+  - **Tasks**, when the team renders a task Config: one row per task Config,
+    `<role> / <task>` on its harness, Scheduled, Suspended or By hand, the
+    cron and timezone, next and last fire, and the linked Config. A task's
+    last error is a line under its row. Concurrency, active cells and skipped
+    fires are on the Config's page.
+  - **Connectors**, collapsed, its row saying how many of the connectors the
+    team's Configs resolve need an identity: the team's choices, then per role
+    and Config each connector with its method, identity, the level the
+    identity comes from, **Needs identity** when it is unresolved and whether
+    the team or the role definition asks for it — the rows of
+    `kuke team connector list`.
+  - **Sources and harnesses**, collapsed, its row naming the project, the
+    other sources and the harnesses: one Sources table, the project first, each
+    with its stored Source, address, ref, clone path and git identity, then the
+    harnesses.
+
+  Each list is badged `declared` or `inherited` from the defaults, and the two
+  collapsed sections remember being opened. **Applied** comes last after a
+  Reapply. When the team's setup cannot be read, the page shows Team overview
+  and the team's Configs.
+
 - **Update** (`kuke team update NAME`, #1849) opens a panel on the team's page
   with what would change: the same two-column diff as a cell's drift, one per
   changed document, between the stored team and the team after the update. Each

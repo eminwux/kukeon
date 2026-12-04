@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  connectorsDigest, roleConnectors, sourceAddress, sourcesDigest, taskState, teamConfigLinks,
   blueprintUseLabel, cellUpdateLabel, declaredCellLabel, declaredCellsFailed, documentLabel, projectRefChanged, updateHeadings, updateState,
   configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
   newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults,
@@ -240,4 +241,67 @@ test("declared cells read as the CLI prints them, and the failed ones are picked
   const cells = [{ name: "a", action: "created" }, { name: "b", action: "failed", detail: "connector github" }];
   assert.deepEqual(declaredCellsFailed(cells).map(cell => cell.name), ["b"]);
   assert.deepEqual(declaredCellsFailed(undefined), []);
+});
+
+// #1920: the team page is built around its roles.
+test("a source's address drops the https scheme and the .git suffix", () => {
+  assert.equal(sourceAddress("https://github.com/eminwux/kukeon.git"), "github.com/eminwux/kukeon");
+  assert.equal(sourceAddress("github.com/eminwux/kukeon"), "github.com/eminwux/kukeon");
+  assert.equal(sourceAddress("git@github.com:eminwux/kukeon.git"), "git@github.com:eminwux/kukeon");
+  assert.equal(sourceAddress(undefined), "");
+});
+
+test("a role's connectors name each one that needs an identity once, and count the rest", () => {
+  const rows = [
+    { role: "dev", config: "web-dev-claude", connector: "git", state: "resolved" },
+    { role: "dev", config: "web-dev-codex", connector: "git", state: "resolved" },
+    { role: "dev", config: "web-dev-claude", connector: "codex", state: "unresolved" },
+    { role: "dev", config: "web-dev-codex", connector: "codex", state: "unresolved" },
+    { role: "pm", config: "web-pm-claude", connector: "git", state: "resolved" },
+  ];
+  assert.deepEqual(roleConnectors(rows, "dev"), { rows: true, count: 2, needs: ["codex"] });
+  assert.deepEqual(roleConnectors(rows, "pm"), { rows: true, count: 1, needs: [] });
+  assert.deepEqual(roleConnectors(rows, "rev"), { rows: false, count: 0, needs: [] });
+  assert.deepEqual(roleConnectors(undefined, "dev"), { rows: false, count: 0, needs: [] });
+});
+
+test("the Connectors digest counts the rows that need an identity", () => {
+  const row = state => ({ role: "dev", config: "c", connector: "git", state });
+  assert.deepEqual(connectorsDigest([row("unresolved"), row("resolved"), row("unresolved")]), { text: "2 of 3 need an identity", needs: true });
+  assert.deepEqual(connectorsDigest([row("unresolved"), row("resolved")]), { text: "1 of 2 needs an identity", needs: true });
+  assert.deepEqual(connectorsDigest([row("resolved"), row("resolved")]), { text: "All 2 resolved", needs: false });
+  assert.deepEqual(connectorsDigest(undefined), { text: "No Config reports its connectors yet", needs: false });
+});
+
+test("the Sources and harnesses digest names the project, the other sources and the harnesses", () => {
+  const view = (project, sources, harnesses) => ({ project, sources: { items: sources }, harnesses: { items: harnesses.map(name => ({ name })) } });
+  assert.equal(sourcesDigest(view({ alias: "project", stored: "kukeon" }, [{ alias: "agents" }], ["claude", "codex"])), "project kukeon, 1 more source; harnesses claude and codex");
+  assert.equal(sourcesDigest(view({ alias: "project" }, [{}, {}], ["claude"])), "project project, 2 more sources; harness claude");
+  assert.equal(sourcesDigest(view(undefined, [], [])), "no project, no other source; no harness");
+  assert.equal(sourcesDigest(view(undefined, [], ["a", "b", "c"])), "no project, no other source; harnesses a, b and c");
+});
+
+test("each Config of the team is placed once: its role's row, Tasks, or other", () => {
+  const scope = ["default", "web", "default"];
+  const view = {
+    roles: { items: [{ name: "dev" }, { name: "pm" }] },
+    tasks: [{ role: "dev", task: "sweep", config: "web-dev-claude-sweep" }],
+    configs: [
+      { name: "web-dev-claude", scope, role: "dev" }, { name: "web-dev-codex", scope, role: "dev" },
+      { name: "web-dev-claude-sweep", scope, role: "dev", task: "sweep" }, { name: "web-old-claude", scope, role: "old" },
+    ],
+  };
+  const summary = { configs: ["web-dev-claude", "web-dev-codex", "web-dev-claude-sweep", "web-old-claude", "web-unknown"] };
+  const links = teamConfigLinks(summary, view);
+  assert.deepEqual(links.byRole, { dev: [{ name: "web-dev-claude", scope }, { name: "web-dev-codex", scope }] });
+  assert.deepEqual(links.other, [{ name: "web-old-claude", scope }, { name: "web-unknown", scope: undefined }]);
+  const placed = [...Object.values(links.byRole).flat(), ...links.other].map(link => link.name).concat(view.tasks.map(task => task.config));
+  assert.deepEqual([...placed].sort(), [...summary.configs].sort());
+  assert.deepEqual(teamConfigLinks({ configs: ["a"] }, undefined), { byRole: {}, other: [{ name: "a", scope: undefined }] });
+});
+
+test("a task Config's state is Scheduled, Suspended or By hand", () => {
+  assert.deepEqual(taskState({ schedule: { cron: "@hourly" } }), { label: "Scheduled", tone: "ok" });
+  assert.deepEqual(taskState({ schedule: { cron: "@hourly", suspend: true } }), { label: "Suspended", tone: "stopped" });
+  assert.deepEqual(taskState({}), { label: "By hand", tone: "" });
 });

@@ -875,8 +875,6 @@ fieldset.secret-type-choice legend { margin-bottom: 4px; padding: 0; font-size: 
 .wizard-source legend .badge, .team-origin { margin-left: 6px; }
 .team-state-conflict, .team-state-missing { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); }
 .team-origin-declared { color: var(--accent); border-color: var(--accent); }
-.team-tasks { display: grid; gap: 12px; }
-.team-task h3 { margin: 0 0 6px; font-size: var(--font-md); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .team-export { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: var(--font-sm); }
 .repository-source { grid-column: 1 / -1; margin-bottom: 8px; }
 .cidr-error { color: var(--status-error); }
@@ -1243,3 +1241,33 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .identity-defaults-label { color: var(--muted); font-size: var(--font-sm); }
 .identity-defaults ul { display: flex; flex-wrap: wrap; gap: 6px 18px; overflow-wrap: anywhere; }
 .identity-unused-line { margin: 0; color: var(--muted); font-size: var(--font-md); }
+/* The team page (#1920), built around its roles: Team overview has no heading and a row of facts, label
+   above value; Roles is the lead table; Tasks has one row per task Config, its last error a line below it;
+   Connectors and Sources and harnesses are collapsed. The panels stay direct children of workspace-content
+   for the shared panel spacing. */
+.team-summary .panel-body { display: grid; gap: 10px; }
+.team-summary .panel-body > .description { margin: 0; }
+.team-summary .team-ref-changed, .team-summary .error { margin: 0; }
+.team-facts { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0; }
+.team-facts > div { min-width: 0; }
+.team-facts dt { color: var(--muted); font-size: var(--font-sm); }
+.team-facts dd { margin: 2px 0 0; font-size: var(--font-md); overflow-wrap: anywhere; }
+.team-fact-muted { color: var(--muted); }
+.team-role-name { font-weight: 600; }
+.team-cell-note { display: block; color: var(--muted); font-size: var(--font-sm); overflow-wrap: anywhere; }
+.team-config-links { display: grid; gap: 2px; justify-items: start; }
+.team-config-links .resource-name { white-space: normal; overflow-wrap: anywhere; }
+.team-roster td, .team-schedule td, .team-sources td { vertical-align: top; padding-block: 9px; }
+.team-roster .badge.needs-connector { display: inline-block; margin: 0 4px 4px 0; }
+.team-task-failed td { border-bottom: 0; }
+.team-task-error td { padding-top: 0; font-size: var(--font-sm); }
+.team-panel-foot { margin: 0; padding: 10px 16px; }
+.team-choices { margin: 0 0 12px; }
+.team-subhead { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; }
+.team-subhead:first-child { margin-top: 0; }
+.team-subhead h3 { margin: 0; font-size: var(--font-md); font-weight: 550; }
+.team-subhead .team-origin { margin-left: 0; }
+@container table-scroll (max-width: 640px) {
+  table.stackable tr.team-task-error { padding-top: 0; }
+  table.stackable tr.team-task-failed { border-bottom: 0; }
+}

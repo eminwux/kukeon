@@ -367,3 +367,72 @@ export function projectRefChanged(team, outcome) {
   const after = trimmed(list(outcome?.plan?.sources).find(source => source?.name === "project")?.ref);
   return !!before && !!after && before !== after && !team?.summary?.system;
 }
+
+// The team page (#1920) is built around its roles. These shape TeamView for it; the page only renders.
+
+const resolvedState = "resolved"; // connectors.mjs stateResolved: a row whose identity resolves.
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+// andList joins names as a sentence does: "a", "a and b", "a, b and c".
+const andList = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+// sourceAddress is a source's address as the team page shows it: without the https:// scheme and the .git
+// suffix, which every address shares.
+export function sourceAddress(url) {
+  return trimmed(url).replace(/^https:\/\//, "").replace(/\.git$/, "");
+}
+
+// roleConnectors is what one role's Configs resolve, from the rows of kuke team connector list: the
+// connectors with a row that does not resolve, each once, and how many connectors the role has. rows is
+// false when no Config of the role reports its connectors.
+export function roleConnectors(rows, role) {
+  const mine = list(rows).filter(row => row?.role === role);
+  const names = [...new Set(mine.map(row => text(row.connector)))];
+  const needs = [...new Set(mine.filter(row => row.state !== resolvedState).map(row => text(row.connector)))];
+  return { rows: mine.length > 0, count: names.length, needs };
+}
+
+// connectorsDigest is the collapsed Connectors row: how many of the rows need an identity.
+export function connectorsDigest(rows) {
+  const all = list(rows);
+  const needs = all.filter(row => row?.state !== resolvedState).length;
+  if (!all.length) return { text: "No Config reports its connectors yet", needs: false };
+  if (!needs) return { text: `All ${all.length} resolved`, needs: false };
+  return { text: `${needs} of ${all.length} ${needs === 1 ? "needs" : "need"} an identity`, needs: true };
+}
+
+// sourcesDigest is the collapsed Sources and harnesses row: the project, how many sources besides it,
+// and the harnesses.
+export function sourcesDigest(view) {
+  const project = view?.project ? `project ${trimmed(view.project.stored) || trimmed(view.project.alias)}` : "no project";
+  const count = list(view?.sources?.items).length;
+  const sources = count ? `${plural(count, "more source", "more sources")}` : "no other source";
+  const names = list(view?.harnesses?.items).map(item => text(item?.name));
+  const harnesses = !names.length ? "no harness" : `${names.length === 1 ? "harness" : "harnesses"} ${andList(names)}`;
+  return `${project}, ${sources}; ${harnesses}`;
+}
+
+// teamConfigLinks places each Config of the team where the page links it, once: a role's own Configs on its
+// row of Roles, the task Configs in Tasks, and every other Config of summary.configs on Roles' last row,
+// "other". A role's Config is one with that role and no task that is not a task Config; scope is the
+// Config's, absent when the view does not have it.
+export function teamConfigLinks(summary, view) {
+  const tasks = new Set(list(view?.tasks).map(task => text(task?.config)));
+  const roles = new Set(list(view?.roles?.items).map(role => text(role?.name)));
+  const byRole = {};
+  const placed = new Set(tasks);
+  for (const config of list(view?.configs)) {
+    const name = text(config?.name);
+    if (!name || placed.has(name) || trimmed(config?.task) || !roles.has(text(config?.role))) continue;
+    (byRole[config.role] ??= []).push({ name, scope: list(config.scope) });
+    placed.add(name);
+  }
+  const scopeOf = name => list(view?.configs).find(config => config?.name === name)?.scope;
+  const other = list(summary?.configs).filter(name => !placed.has(name)).map(name => ({ name, scope: scopeOf(name) }));
+  return { byRole, other };
+}
+
+// taskState is a task Config's state on the team page: Scheduled, Suspended, or By hand without a schedule.
+export function taskState(task) {
+  if (!task?.schedule) return { label: "By hand", tone: "" };
+  return task.schedule.suspend ? { label: "Suspended", tone: "stopped" } : { label: "Scheduled", tone: "ok" };
+}
