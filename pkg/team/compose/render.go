@@ -49,9 +49,13 @@ const (
 	// sources list every shared blueprint declares: a Config clones each of
 	// its sources there (#1910).
 	home = "/home/user"
-	// projectSource names the team's project among its sources.
+	// projectSource names the team's project among its sources, and its
+	// entry in a Config's spec.sources.
 	projectSource = "project"
-	workContainer = "work"
+	// roleSourceEntry names the role's own source in a Config's
+	// spec.sources, whatever the team calls that source (#1910).
+	roleSourceEntry = "role-source"
+	workContainer   = "work"
 
 	groupRole    = "role"
 	groupHarness = "harness"

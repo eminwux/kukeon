@@ -731,7 +731,7 @@ func TestPerSourceGitIdentity(t *testing.T) {
 		},
 		Sign: []string{"tags"},
 	}
-	role, _ := sourceOf(pair.Config, "kukeon")
+	role, _ := sourceOf(pair.Config, "role-source")
 	if !reflect.DeepEqual(role.Git, want) {
 		t.Fatalf("role source git = %+v, want %+v", role.Git, want)
 	}
@@ -739,7 +739,7 @@ func TestPerSourceGitIdentity(t *testing.T) {
 		t.Fatal("a source without its own identity must fall back to the default")
 	}
 	for _, repo := range work(t, pair, interactive).Repos {
-		if (repo.Name == "kukeon") != (repo.Git != nil) {
+		if (repo.Name == "role-source") != (repo.Git != nil) {
 			t.Fatalf("cell repo %s git = %+v", repo.Name, repo.Git)
 		}
 	}

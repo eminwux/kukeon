@@ -1337,10 +1337,12 @@ Sources keep their spelling.
 
 Every cloned source — the selected role's source, the project and any further
 source with a `clonePath` — is one entry of the `CellConfig`'s `spec.sources`,
-named after the source and cloned at its `clonePath`, which must lie under
-`/home/user` (see [Shared blueprints](#shared-blueprints)). `ROLE_SOURCE_DIR`
-and `PROJECT_DIR` point at the role source's and the project's clone paths. The
-role's source is `required`: a cell whose role checkout fails does not start.
+cloned at its `clonePath`, which must lie under `/home/user` (see
+[Shared blueprints](#shared-blueprints)). The role's source is named
+`role-source` and the project `project`; any other source keeps its own name.
+`ROLE_SOURCE_DIR` and `PROJECT_DIR` point at the role source's and the
+project's clone paths. The role's source is `required`: a cell whose role
+checkout fails does not start.
 Branches map to `branch`; tags and commits map to `ref`. The harness launchers
 preserve this checkout: they do not switch branches or pull newer revisions
 during launch.

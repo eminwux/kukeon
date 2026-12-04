@@ -35,9 +35,8 @@ const RoleSourceDirParameter = "ROLE_SOURCE_DIR"
 // ValidateSources checks the parts of a Config's spec.sources that need no
 // blueprint (issue #1910): every entry has a name that is one path segment, a
 // url, at most one of branch and ref, a well-formed git identity, and a name
-// no other entry has. Each
-// error names the entry. The checks that need the blueprint's sources root
-// (targets) are SourceRepos'.
+// no other entry has. Each error names the entry. The checks that need the
+// blueprint's sources root (targets) are SourceRepos'.
 func ValidateSources(sources []v1beta1.CellConfigSource) error {
 	names := make(map[string]bool, len(sources))
 	for i, src := range sources {

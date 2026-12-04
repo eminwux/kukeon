@@ -91,7 +91,7 @@ Structural repo slot fills, keyed by the blueprint's repo slot `name`. Each entr
 
 ### `spec.sources` (list, optional)
 
-The git sources the cell clones, for a blueprint whose container declares a [sources list](blueprint.md#speccellcontainerssources-object-optional). kuketty clones each entry into every container with a sources list, after the container's own repos and in the order listed, and reports each one in the container's `status.repos` under its `name`. The Config of every harness pair `kuke team` composes lists the role's own source, the project and every other source the team clones here.
+The git sources the cell clones, for a blueprint whose container declares a [sources list](blueprint.md#speccellcontainerssources-object-optional). kuketty clones each entry into every container with a sources list, after the container's own repos and in the order listed, and reports each one in the container's `status.repos` under its `name`. The Config of every harness pair `kuke team` composes lists the role's own source (named `role-source`), the project (`project`) and every other source the team clones (under its own name) here.
 
 | Field      | Type   | Required | Description                                                                                                                                                                |
 | ---------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

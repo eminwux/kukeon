@@ -510,9 +510,9 @@ func assertRootResources(t *testing.T, result *compose.Result) {
 			t.Fatalf("role fact %q baked into the shared blueprint", fact)
 		}
 	}
-	// The role's own source is the Config's one source, cloned at its
-	// clonePath and required (#1910).
-	if role, ok := sourceOf(p.Config, "kukeon"); len(p.Config.Spec.Sources) != 1 || !ok ||
+	// The role's own source is the Config's one source, named role-source,
+	// cloned at its clonePath and required (#1910).
+	if role, ok := sourceOf(p.Config, "role-source"); len(p.Config.Spec.Sources) != 1 || !ok ||
 		role.URL != "https://github.com/eminwux/kukeon" || role.Branch != "main" ||
 		role.Target != "/home/user/kukeon-src" || !role.Required || len(p.Config.Spec.Repos) != 0 {
 		t.Fatalf("missing explicit role source: %+v", p.Config.Spec.Sources)
@@ -829,14 +829,15 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 		t.Fatal(err)
 	}
 	pair := result.Pairs[0]
-	// Every cloned source is a spec.sources entry, named after the source and
-	// cloned at its clonePath (#1910); a source without one is not cloned.
+	// Every cloned source is a spec.sources entry cloned at its clonePath
+	// (#1910): the role's own source is named role-source, the others are
+	// named after themselves. A source without a clonePath is not cloned.
 	got := map[string]api.CellConfigSource{}
 	for _, src := range pair.Config.Spec.Sources {
 		got[src.Name] = src
 	}
-	if len(got) != 3 || got["kukeon"].URL != "https://example.test/roles" ||
-		got["kukeon"].Ref != "abc123" || !got["kukeon"].Required || got["extra"].Branch != "topic" ||
+	if len(got) != 3 || got["role-source"].URL != "https://example.test/roles" ||
+		got["role-source"].Ref != "abc123" || !got["role-source"].Required || got["extra"].Branch != "topic" ||
 		got["extra"].Required || got["project"].Ref != "v3" || got["project"].Target != "/home/user/project" {
 		t.Fatalf("effective source clone declarations lost: %+v", pair.Config.Spec.Sources)
 	}
@@ -851,9 +852,9 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 			targets[repo.Name] = repo.Target
 		}
 		want := map[string]string{
-			"kukeon":  "/home/user/roles",
-			"extra":   "/home/user/x/extra",
-			"project": "/home/user/project",
+			"role-source": "/home/user/roles",
+			"extra":       "/home/user/x/extra",
+			"project":     "/home/user/project",
 		}
 		if len(selected.Config.Spec.Sources) != 3 || !reflect.DeepEqual(targets, want) {
 			t.Fatalf("%s omitted explicitly requested clones: %v", selected.Harness, targets)

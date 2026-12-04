@@ -54,7 +54,7 @@ sweep's config (`kuke get configs`, then
 the kukeon source repository of this cell's own Config as the default and ask
 the user to confirm it: `kuke get config <name> -o yaml` (the majordomo Config
 the sweep's config is named after), the `url` of the `spec.sources` entry
-named `kukeon`. On a stock install that is `https://github.com/eminwux/kukeon`.
+named `role-source`. On a stock install that is `https://github.com/eminwux/kukeon`.
 Do not file until the user has confirmed a repository. Confirm access before going further:
 
 ```sh

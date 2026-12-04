@@ -503,10 +503,12 @@ func (p *pairPlan) stateVolume() string {
 }
 
 // bindSources lists every runtime source of the pair in the Config's
-// spec.sources (#1910): the role's own source, the project and any other
-// cloned source, each at its clonePath. kukeond refuses a clonePath outside
-// the blueprint's sources root (home) when the Config is applied. The role's
-// own source is required: its cells cannot start without the role.
+// spec.sources (#1910), each at its clonePath. Entries keep the old slot
+// names: the role's own source is role-source, the project is project, and
+// any other cloned source is named after itself. kukeond refuses a
+// clonePath outside the blueprint's sources root (home) when the Config is
+// applied. The role's own source is required: its cells cannot start
+// without the role.
 // ROLE_SOURCE_DIR and PROJECT_DIR already point at those clone paths
 // (bindValues).
 func bindSources(plan *pairPlan, cc *api.CellConfigDoc, team *config.Team) error {
@@ -523,13 +525,18 @@ func bindSources(plan *pairPlan, cc *api.CellConfigDoc, team *config.Team) error
 		if source.Name == projectSource && team.Spec.ProjectSource != nil && team.Spec.ProjectSource.Tag != "" {
 			ref = "refs/tags/" + team.Spec.ProjectSource.Tag
 		}
+		role := source.Name == plan.roleSource.Name
+		name := source.Name
+		if role {
+			name = roleSourceEntry
+		}
 		cc.Spec.Sources = append(cc.Spec.Sources, api.CellConfigSource{
-			Name: source.Name, URL: gitcred.CloneURL(source.URL), Branch: source.Branch, Ref: ref,
-			Target: source.ClonePath, Required: source.Name == plan.roleSource.Name, Git: repoGit(source.Git),
+			Name: name, URL: gitcred.CloneURL(source.URL), Branch: source.Branch, Ref: ref,
+			Target: source.ClonePath, Required: role, Git: repoGit(source.Git),
 		})
 	}
 	if !slices.ContainsFunc(cc.Spec.Sources, func(s api.CellConfigSource) bool {
-		return s.Name == plan.roleSource.Name
+		return s.Name == roleSourceEntry
 	}) {
 		return errors.New("sources: role source is not cloned at runtime")
 	}

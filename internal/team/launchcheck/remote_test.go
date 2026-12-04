@@ -340,7 +340,7 @@ func (d *remoteDriver) initialize() {
 	}
 	pinned := false
 	for _, src := range cc.Config.Spec.Sources {
-		pinned = pinned || (src.Name == "kukeon" && src.Ref == d.report.SourceRevision)
+		pinned = pinned || (src.Name == "role-source" && src.Ref == d.report.SourceRevision)
 	}
 	if !pinned {
 		d.fail("runtime repository revision is not pinned")

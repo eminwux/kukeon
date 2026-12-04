@@ -65,18 +65,18 @@ func assertSourcesPair(t *testing.T, pair compose.Pair, mode string, want map[st
 
 // TestKukeonTeamSources: kukeon's own kuketeam.yaml composes, and its cells
 // clone the same checkouts at the same directories as the role-source and
-// project slots did: the agents repository at /home/user/agents and the
-// project at /home/user/kukeon.
+// project slots did, under the same names: the agents repository
+// (role-source) at /home/user/agents and the project at /home/user/kukeon.
 func TestKukeonTeamSources(t *testing.T) {
 	result := composeKukeonTeam(t)
-	want := map[string]string{"agents": "/home/user/agents", "project": "/home/user/kukeon"}
+	want := map[string]string{"role-source": "/home/user/agents", "project": "/home/user/kukeon"}
 	for _, pair := range result.Pairs {
 		mode := interactive
 		if pair.Harness == "script" {
 			mode = ""
 		}
 		assertSourcesPair(t, pair, mode, want)
-		agents, _ := sourceOf(pair.Config, "agents")
+		agents, _ := sourceOf(pair.Config, "role-source")
 		if !agents.Required || agents.URL == "" {
 			t.Fatalf("%s role source = %+v", pair.Config.Metadata.Name, agents)
 		}
@@ -94,7 +94,8 @@ func TestKukeonTeamSources(t *testing.T) {
 
 // TestAgentTemplateSources: the agent templates kuke team init writes
 // (default-agent-<harness>) carry spec.sources, which kukeond accepts and
-// clones: the kukeon source at /home/user/kukeon-src.
+// clones: the kukeon source, the role's own, as role-source at
+// /home/user/kukeon-src.
 func TestAgentTemplateSources(t *testing.T) {
 	result, err := compose.Compose(emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
 	if err != nil {
@@ -104,7 +105,7 @@ func TestAgentTemplateSources(t *testing.T) {
 		if pair.Config.Metadata.Name != "default-agent-"+pair.Harness {
 			t.Fatalf("pair config %s", pair.Config.Metadata.Name)
 		}
-		assertSourcesPair(t, pair, interactive, map[string]string{"kukeon": "/home/user/kukeon-src"})
+		assertSourcesPair(t, pair, interactive, map[string]string{"role-source": "/home/user/kukeon-src"})
 		// An agent copied from the template that lost its sources would read
 		// its role from a directory nothing clones: kukeond refuses it.
 		agent := *pair.Config
@@ -120,7 +121,7 @@ func TestAgentTemplateSources(t *testing.T) {
 }
 
 // A clone path outside /home/user composes, and kukeond refuses the Config
-// on apply, naming the source.
+// on apply, naming the source's entry.
 func TestSourceOutsideHomeRefusedOnApply(t *testing.T) {
 	cfg, opts := fixture(t)
 	team := selectedTeam(cfg)
@@ -137,7 +138,7 @@ func TestSourceOutsideHomeRefusedOnApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = cellconfig.ValidateSlotFill(*pair.Config, view.Doc)
-	if !errors.Is(err, errdefs.ErrConfigSource) || !strings.Contains(err.Error(), `"kukeon"`) ||
+	if !errors.Is(err, errdefs.ErrConfigSource) || !strings.Contains(err.Error(), `"role-source"`) ||
 		!strings.Contains(err.Error(), "/opt/roles") {
 		t.Fatalf("err = %v", err)
 	}
