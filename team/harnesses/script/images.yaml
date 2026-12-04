@@ -4,7 +4,7 @@ metadata:
   name: script
 spec:
   images:
-    - image: ghcr.io/eminwux/kukeon/base-user:v0.11.0
+    - image: ghcr.io/eminwux/kukeon/base-user:v0.12.0
       capabilities:
         - script
         - git
