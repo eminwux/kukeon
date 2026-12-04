@@ -296,6 +296,29 @@ type teamResultView struct {
 	// Warnings are the risks kukeond reported for resources it applied, such
 	// as a login identity another role uses (issue #1789).
 	Warnings []string `json:"warnings,omitempty"`
+	// Cells are the cells the team's roles declare and what the apply did
+	// with each (issue #1897).
+	Cells []initialize.DeclaredCell `json:"cells"`
+	// CellsError is the failure the CLI reports for declared cells the apply
+	// could not create or start (Outcome.CellsErr); empty when there is none.
+	// The team stays applied.
+	CellsError string `json:"cellsError,omitempty"`
+}
+
+// newTeamResultView is the browser's view of a committed outcome, whose
+// Result is set: the result, and the declared cells that failed across every
+// team the apply applied (Outcome.CellsErr).
+func newTeamResultView(out initialize.Outcome) teamResultView {
+	res := out.Result
+	view := teamResultView{
+		Team: res.Team, Resources: res.Resources, Pruned: nonNil(res.Pruned),
+		MissingSecrets: nonNil(res.MissingSecrets), Notes: nonNil(res.Notes), Warnings: res.Warnings,
+		Cells: append([]initialize.DeclaredCell{}, res.Cells...),
+	}
+	if err := out.CellsErr(); err != nil {
+		view.CellsError = err.Error()
+	}
+	return view
 }
 
 type teamOutcomeView struct {
@@ -672,11 +695,9 @@ func (a *teamAPI) outcomeView(
 			view.Connectors, view.ConnectorNotes = &rows, notes
 		}
 	}
-	if res := outcome.Result; res != nil {
-		view.Result = &teamResultView{
-			Team: res.Team, Resources: res.Resources, Pruned: nonNil(res.Pruned),
-			MissingSecrets: nonNil(res.MissingSecrets), Notes: nonNil(res.Notes), Warnings: res.Warnings,
-		}
+	if outcome.Result != nil {
+		result := newTeamResultView(outcome)
+		view.Result = &result
 	}
 	return view, nil
 }

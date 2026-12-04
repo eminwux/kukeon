@@ -108,11 +108,20 @@ type cellOutOfSync struct {
 	// annotation on a Synced cell whose fill changed without changing the
 	// render (issue #1772).
 	ValuesHash string
+
+	// RealmDefaults, SpaceDefaults and StackDefaults, when non-empty,
+	// back-fill the cell's render <level>-defaults annotation on a Synced
+	// cell whose level's defaults changed without changing the render
+	// (issue #1898).
+	RealmDefaults string
+	SpaceDefaults string
+	StackDefaults string
 }
 
 // hasBackfill reports whether the verdict carries an annotation back-fill.
 func (o cellOutOfSync) hasBackfill() bool {
-	return o.ImageDigests != "" || o.BlueprintRevision != "" || o.ConfigRevision != "" || o.ValuesHash != ""
+	return o.ImageDigests != "" || o.BlueprintRevision != "" || o.ConfigRevision != "" || o.ValuesHash != "" ||
+		o.RealmDefaults != "" || o.SpaceDefaults != "" || o.StackDefaults != ""
 }
 
 // lineageDiff is one render of a Config-lineage cell from its lineage Config,
@@ -174,32 +183,35 @@ func renderLineageDiff(r runner.Runner, cell intmodel.Cell, configName string) (
 }
 
 // isMetadataOnlyDriftKey reports whether key is a render input whose drift is
-// only a record when the cell it renders is unchanged (issue #1772): a
-// blueprint or Config document edit, or a fill change, that leaves the render
-// as it was.
+// only a record when the cell it renders is unchanged: a blueprint or Config
+// document edit, or a fill change (issue #1772), or a realm, space or stack
+// defaults edit (issue #1898), that leaves the render as it was.
 func isMetadataOnlyDriftKey(key string) bool {
 	switch key {
 	case cellconfig.AnnotationRenderBlueprintRevision,
 		cellconfig.AnnotationRenderConfigRevision,
-		cellconfig.AnnotationRenderValuesHash:
+		cellconfig.AnnotationRenderValuesHash,
+		cellconfig.AnnotationRenderRealmDefaults,
+		cellconfig.AnnotationRenderSpaceDefaults,
+		cellconfig.AnnotationRenderStackDefaults:
 		return true
 	}
 	return false
 }
 
-// dropMetadataOnlyDrift removes blueprint, config and values drift from drift
-// when the fresh render is the cell as it runs: apply.DiffCell reports no
-// changes and the render digest (identity, labels, spec and realm image
-// digests, cellDigest) equals the live cell's. The new revisions are then
-// back-filled on the Synced cell (desiredCellOutOfSync) instead of marking it
-// OutOfSync, which only a restart would clear and which would restart a
-// workload for a change that alters nothing (issue #1772).
+// dropMetadataOnlyDrift removes blueprint, config, values and defaults drift
+// from drift when the fresh render is the cell as it runs: apply.DiffCell
+// reports no changes and the render digest (identity, labels, spec and realm
+// image digests, cellDigest) equals the live cell's. The new revisions and
+// defaults stamps are then back-filled on the Synced cell
+// (desiredCellOutOfSync) instead of marking it OutOfSync, which only a restart
+// would clear and which would restart a workload for a change that alters
+// nothing (issues #1772, #1898). A level's defaults stamp hashes the whole
+// fill, so an edit to a key this cell does not use moves it too.
 //
-// Defaults and image drift are kept: a level the cell depends on moving is
-// reported even when the render is unchanged, and a rebuilt image changes
-// the render digest anyway. A live cell without a render digest (rendered
-// before #1418) keeps all its drift, since nothing shows its render is the
-// same.
+// Image drift is kept: a rebuilt image changes the render digest anyway. A
+// live cell without a render digest (rendered before #1418) keeps all its
+// drift, since nothing shows its render is the same.
 func dropMetadataOnlyDrift(
 	drift []provenanceDrift, desired, live intmodel.Cell, diff apply.CellDiffResult,
 ) []provenanceDrift {
@@ -240,6 +252,9 @@ func desiredCellOutOfSync(r runner.Runner, cell intmodel.Cell, configName string
 			BlueprintRevision: backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderBlueprintRevision),
 			ConfigRevision:    backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderConfigRevision),
 			ValuesHash:        backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderValuesHash),
+			RealmDefaults:     backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderRealmDefaults),
+			SpaceDefaults:     backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderSpaceDefaults),
+			StackDefaults:     backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderStackDefaults),
 		}
 	}
 	return cellOutOfSync{
@@ -285,7 +300,7 @@ func backfillImageDigests(desired, live intmodel.Cell) string {
 
 // backfillStamp returns the fresh render's value of a provenance annotation
 // when the live cell records a different revision whose change left the
-// render as it was (dropMetadataOnlyDrift, issue #1772), or "" when they
+// render as it was (dropMetadataOnlyDrift, issues #1772, #1898), or "" when they
 // agree. The caller only back-fills a Synced cell, for which the drift left
 // after dropMetadataOnlyDrift is empty and apply.DiffCell reports no changes,
 // so the recorded value is the one the cell's spec actually reflects. A live
@@ -317,8 +332,8 @@ func backfillStamp(desired, live intmodel.Cell, key string) string {
 //     and git fills, after every level is folded in) differs;
 //   - "<level> defaults changed" when the content hash of a Realm, Space or
 //     Stack spec.defaults fill differs from the one the cell was rendered
-//     with — even when the change does not alter the rendered spec, so the
-//     operator sees that a level the cell depends on moved;
+//     with (dropMetadataOnlyDrift drops it again when the render is
+//     unchanged, issue #1898);
 //   - "image <name> digest changed" when a realm image the cell uses now
 //     resolves to a different digest (a rebuild under the same tag), which
 //     apply.DiffCell cannot see because the container's image reference is
@@ -765,6 +780,15 @@ func persistCellOutOfSync(
 			}
 			if desired.ValuesHash != "" {
 				annotations[cellconfig.AnnotationRenderValuesHash] = desired.ValuesHash
+			}
+			if desired.RealmDefaults != "" {
+				annotations[cellconfig.AnnotationRenderRealmDefaults] = desired.RealmDefaults
+			}
+			if desired.SpaceDefaults != "" {
+				annotations[cellconfig.AnnotationRenderSpaceDefaults] = desired.SpaceDefaults
+			}
+			if desired.StackDefaults != "" {
+				annotations[cellconfig.AnnotationRenderStackDefaults] = desired.StackDefaults
 			}
 			fresh.Metadata.Annotations = annotations
 		}

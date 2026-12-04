@@ -149,7 +149,45 @@ func (b *Exec) PreviewCellFromConfig(req CellFromConfigRequest) (CellFromConfigP
 	if req.AutoDelete {
 		rendered.Cell.Spec.AutoDelete = true
 	}
+	// A preview of a stored Config fails where the create would (issue
+	// #1897): the render checks that each connector identity's secret
+	// exists, but the container create also reads it. A draft is only
+	// rendered, so a team preview whose secrets the apply creates still
+	// renders.
+	if req.Draft == nil {
+		if err = b.checkSecretRefs(rendered.Cell); err != nil {
+			return CellFromConfigPreview{}, err
+		}
+	}
 	return CellFromConfigPreview(rendered), nil
+}
+
+// checkSecretRefs reads every daemon-managed Secret the cell's containers
+// reference, as the container create does before it starts anything
+// (ctr.readSecretRefValue): a referenced Secret must exist, its material must
+// be readable, and it must be opaque. The material is read only to check it;
+// it never leaves this function.
+func (b *Exec) checkSecretRefs(cell v1beta1.CellDoc) error {
+	for _, ctr := range cell.Spec.Containers {
+		for _, secret := range ctr.Secrets {
+			ref := secret.SecretRef
+			if ref == nil {
+				continue
+			}
+			got, err := b.runner.ReadSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{
+				Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
+			}})
+			if err != nil {
+				return fmt.Errorf("container %q secret %q: secret %q (realm=%q space=%q stack=%q): %w",
+					ctr.ID, secret.Name, ref.Name, ref.Realm, ref.Space, ref.Stack, err)
+			}
+			if got.Spec.EffectiveType() != intmodel.SecretTypeOpaque {
+				return fmt.Errorf("%w (container %q secret %q ref %q is %s)",
+					errdefs.ErrSecretTypedRef, ctr.ID, secret.Name, ref.Name, got.Spec.Type)
+			}
+		}
+	}
+	return nil
 }
 
 // draftConfig normalizes an unsaved CellConfig and checks it exactly as an

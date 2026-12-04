@@ -198,3 +198,37 @@ func TestNewTeamFormRecordsItsRepositoryFile(t *testing.T) {
 		}
 	}
 }
+
+// TestTeamResultViewReportsDeclaredCells is #1897: the result the browser
+// gets lists every declared cell with what the apply did, and carries the
+// failure the CLI reports (Outcome.CellsErr) when a declared cell failed, also
+// in a team the apply applied alongside.
+func TestTeamResultViewReportsDeclaredCells(t *testing.T) {
+	cells := []initialize.DeclaredCell{
+		{Name: "proj-dev-0", Config: "proj-dev-claude", Action: initialize.DeclaredExists},
+		{Name: "proj-dev-1", Config: "proj-dev-claude", Action: initialize.DeclaredFailed, Detail: "connector github"},
+	}
+	out := initialize.Outcome{
+		Plan:   &initialize.Plan{Command: "kuke team update proj"},
+		Result: &initialize.Result{Team: "proj", Cells: cells},
+	}
+	view := newTeamResultView(out)
+	if len(view.Cells) != 2 || view.Cells[1].Detail != "connector github" {
+		t.Fatalf("cells = %+v", view.Cells)
+	}
+	if !strings.Contains(view.CellsError, "proj-dev-1") || !strings.Contains(view.CellsError, "kuke team update proj") {
+		t.Fatalf("cellsError = %q", view.CellsError)
+	}
+
+	out.Result = &initialize.Result{Team: "proj"}
+	out.Also = []initialize.Outcome{{Result: &initialize.Result{Team: "base", Cells: cells[1:]}}}
+	if view = newTeamResultView(out); !strings.Contains(view.CellsError, "proj-dev-1") {
+		t.Fatalf("a failure in a team applied alongside is not reported: %q", view.CellsError)
+	}
+
+	out.Also = nil
+	view = newTeamResultView(out)
+	if view.CellsError != "" || view.Cells == nil {
+		t.Fatalf("no declared cell: cellsError = %q, cells = %v (want empty, non-nil)", view.CellsError, view.Cells)
+	}
+}
