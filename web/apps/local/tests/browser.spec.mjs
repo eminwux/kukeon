@@ -4352,6 +4352,9 @@ test("Images view distinguishes loading, missing image, permission, outdated dae
   await page.goto(`${server.url}#/images/dev`);
   const list = page.getByRole("region", { name: "Images list" });
   await expect(list.getByRole("status")).toHaveText("Loading images…");
+  // The view shows Loading as soon as its fetch starts, which can be before the route handler holds the
+  // request and sets release (#1928).
+  await expect.poll(() => typeof release).toBe("function");
   release();
   await expect(list.getByRole("row", { name: /alpine/ })).toBeVisible();
 
