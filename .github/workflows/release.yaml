@@ -5,8 +5,40 @@ on:
       - "v[0-9].[0-9]+.[0-9]+"
 
 jobs:
+  # Every publishing job below needs this one (#1931). npm refuses to republish
+  # a version, and a GitHub release or a pushed image is public at once, so a
+  # tag cut before the harness catalogs (team/harnesses/*/images.yaml) were
+  # regenerated must fail before any job publishes anything. The check prints
+  # the drifting paths and the command that regenerates them; see the comment
+  # on harness_images.
+  preflight:
+    name: Check Release Preflight
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY: ghcr.io/eminwux/kukeon
+      # team/harnesses/cmd/images runs through `go run` outside the root
+      # Makefile, so pin single-module resolution here (see go.work).
+      GOWORK: "off"
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check release tag and harness catalogs before publication
+        run: ./team/harnesses/release-images.sh "$GITHUB_REF_NAME" --check
+
   kukeon_binaries:
     name: Create Release
+    needs: preflight
     env:
       KUKEON_VERSION: ${{ github.ref_name }}
       KUKEON_REGISTRY: ghcr.io
@@ -95,6 +127,7 @@ jobs:
   # and attaches provenance.
   npm_packages:
     name: Publish npm packages
+    needs: preflight
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -123,6 +156,7 @@ jobs:
 
   kukeon_images:
     name: Build Images
+    needs: preflight
     env:
       KUKEON_VERSION: ${{ github.ref_name }}
       KUKEON_REGISTRY: ghcr.io
@@ -194,11 +228,13 @@ jobs:
   # reads from a harness source checked out at this tag, so they must already
   # carry this tag: before tagging, run
   #   REGISTRY=ghcr.io/eminwux/kukeon ./team/harnesses/release-images.sh <tag>
-  # and merge the result. The --check step below fails the job with the
-  # drifting paths and that command when the catalogs were not regenerated.
+  # and merge the result. The preflight job's --check step fails the release,
+  # before any job publishes, with the drifting paths and that command when
+  # the catalogs were not regenerated.
   # REGISTRY is literal (not repository_owner) because the catalogs are.
   harness_images:
     name: Publish Harness Images
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -222,9 +258,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-
-      - name: Check release tag and harness catalogs before publication
-        run: ./team/harnesses/release-images.sh "$GITHUB_REF_NAME" --check
 
       - name: Free space for the complete image set
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc

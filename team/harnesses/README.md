@@ -142,12 +142,14 @@ sequence manually:
 
 2. Commit the generated catalogs and merge the change to main.
 3. Create and push `v0.10.0` pointing to that merged commit.
-4. The release job regenerates catalogs in non-mutating `--check` mode using
-   the exact pushed tag and release registry, and fails with the drifting paths
-   and regeneration command on any difference. It then runs
-   `make test-harnesses` and builds/publishes through the same Make hierarchy,
-   passing registry, tag, both platforms and `MODE=push`. There is no
-   generated-file commit or release-asset catalog download in CI.
+4. The release workflow's preflight job regenerates catalogs in non-mutating
+   `--check` mode using the exact pushed tag and release registry, and fails
+   with the drifting paths and regeneration command on any difference. Every
+   publishing job (binaries, npm packages, the `kukeon` image and the harness
+   images) waits for it, so a drifted tag publishes nothing. The harness job
+   then runs `make test-harnesses` and builds/publishes through the same Make
+   hierarchy, passing registry, tag, both platforms and `MODE=push`. There is
+   no generated-file commit or release-asset catalog download in CI.
 
 Generation validates all definitions before writing any catalogs. It preserves
 image/capability order and rejects duplicate image names. Check mode compares

@@ -119,10 +119,21 @@ print(json.dumps({"args":args,"plan":plan}))
 
     def test_workflow_checks_before_publication(self):
         workflow = (ROOT.parent / ".github/workflows/release.yaml").read_text()
-        job = workflow[workflow.index("  harness_images:"):]
-        self.assertEqual(job.count('./team/harnesses/release-images.sh "$GITHUB_REF_NAME" --check'), 1)
-        self.assertLess(job.index("setup-go"), job.index("release-images.sh"))
-        self.assertLess(job.index("release-images.sh"), job.index("docker/login-action"))
+        jobs = dict(re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", workflow[workflow.index("\njobs:\n"):]))
+        # The catalog check runs once, in a job every publishing job needs, so a
+        # drifted tag publishes nothing: no npm version, release or image (#1931).
+        check = './team/harnesses/release-images.sh "$GITHUB_REF_NAME" --check'
+        self.assertEqual(workflow.count(check), 1)
+        preflight = jobs["preflight"]
+        self.assertIn(check, preflight)
+        self.assertLess(preflight.index("setup-go"), preflight.index("release-images.sh"))
+        self.assertIn("REGISTRY: ghcr.io/eminwux/kukeon", preflight)
+        self.assertNotIn("needs:", preflight)
+        self.assertEqual(set(jobs), {"preflight", "kukeon_binaries", "npm_packages", "kukeon_images", "harness_images"})
+        for name, body in jobs.items():
+            if name != "preflight":
+                self.assertIn("\n    needs: preflight\n", body, name)
+        job = jobs["harness_images"]
         self.assertIn('make -C team/harnesses images REGISTRY="$REGISTRY" TAG="$TAG" PLATFORMS="$PLATFORMS" MODE=push', job)
         self.assertIn("REGISTRY: ghcr.io/eminwux/kukeon", job)
         self.assertIn("TAG: ${{ github.ref_name }}", job)
