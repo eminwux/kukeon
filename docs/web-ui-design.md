@@ -47,8 +47,10 @@ sends for the same values. The full forms, From Config and Manual
 in one click, with an optional preview in its own panel; creating stopped or
 without a terminal are opt-outs. Terminal sessions belong to the app
 shell: switching cells, container tabs or views keeps inactive attachments mounted,
-and **Detach** explicitly releases one without stopping the workload. Four
-connections and eight retained terminal surfaces can coexist in one browser tab.
+and **Detach** explicitly releases one without stopping the workload. One
+browser tab holds as many live connections and retained terminal surfaces as
+the **Terminal limit** setting (20 by default; see
+[`web-server.md` § Settings](web-server.md#settings)).
 The server attach protocol cannot resend bytes lost during a disconnect or
 guarantee that a terminal process survives reconnection or page reload; those
 bytes are still in the container's recording, and **Replay** shows them.
