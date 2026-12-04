@@ -4,7 +4,7 @@ metadata:
   name: codex
 spec:
   images:
-    - image: ghcr.io/eminwux/kukeon/codex:v0.11.0
+    - image: ghcr.io/eminwux/kukeon/codex:v0.12.0
       capabilities:
         - codex
         - git
@@ -12,7 +12,7 @@ spec:
         - go
         - node
         - make
-    - image: ghcr.io/eminwux/kukeon/codex-root:v0.11.0
+    - image: ghcr.io/eminwux/kukeon/codex-root:v0.12.0
       capabilities:
         - codex
         - git
