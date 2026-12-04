@@ -729,15 +729,25 @@ env, secret slots and start modes, copied from `harness.yaml`), and the optional
 `team/components/` (`github`, `github-issues`). Everything that differs between
 two roles lives in the pair's CellConfig:
 
-| Role fact                                                                             | In the CellConfig                                                        |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Image picked for the role's `needs.image`                                             | `values.IMAGE`, plus `requires` for the capabilities                     |
-| Role source checkout, role path, start dir, project checkout                          | `values.ROLE_SOURCE_DIR`, `ROLE_PATH`, `INITIAL_PATH`, `PROJECT_DIR`     |
-| Harness settings (claude settings file, codex sandbox/approval, opencode permissions) | `values.HARNESS_SETTINGS`, `SANDBOX`, `APPROVAL`, `PERMISSIONS`          |
-| Repositories                                                                          | `repos.role-source`, `repos.project`, one slot per further cloned source |
-| Secrets                                                                               | `secrets.<slot>` → a stored Secret                                       |
-| Connectors and forges                                                                 | `components`                                                             |
-| Harness state volume                                                                  | `values.STATE_VOLUME`                                                    |
+| Role fact                                                                             | In the CellConfig                                                         |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Image picked for the role's `needs.image`                                             | `values.IMAGE`, plus `requires` for the capabilities                      |
+| Role source checkout, role path, start dir, project checkout                          | `values.ROLE_SOURCE_DIR`, `ROLE_PATH`, `INITIAL_PATH`, `PROJECT_DIR`      |
+| Harness settings (claude settings file, codex sandbox/approval, opencode permissions) | `values.HARNESS_SETTINGS`, `SANDBOX`, `APPROVAL`, `PERMISSIONS`           |
+| Repositories                                                                          | `sources`: the role's source, the project and every further cloned source |
+| Secrets                                                                               | `secrets.<slot>` → a stored Secret                                        |
+| Connectors and forges                                                                 | `components`                                                              |
+| Harness state volume                                                                  | `values.STATE_VOLUME`                                                     |
+
+A shared blueprint declares no repository slot of its own. Its container
+declares a [sources list](../manifests/blueprint.md#speccellcontainerssources-object-optional)
+rooted at `/home/user`, and each pair's CellConfig lists every source its cells
+clone in [`spec.sources`](../manifests/config.md#specsources-list-optional),
+each at its `clonePath`. So a role or team that clones one more source changes
+only its own Configs, not the blueprint every team in the realm shares. A
+`clonePath` must lie under `/home/user`: kukeond refuses the Config on apply,
+naming the source, when one does not. kukeond also refuses a Config whose
+`ROLE_SOURCE_DIR` none of its sources clones.
 
 Blueprints carry `kukeon.io/shared: "true"` and no team label. One realm has
 one copy of each shared blueprint: when a team renders different content under
@@ -1325,12 +1335,15 @@ and names `spec.sources[].clonePath`. Clone destinations must be unique. The
 `host/owner/repo` short form becomes HTTPS in runtime config fills; stored
 Sources keep their spelling.
 
-The shared blueprint declares the repository slots `role-source` (the selected
-role's source) and `project`, plus one slot per further cloned source;
-destinations, URLs and revisions are bound through `CellConfig` values and
-`spec.repos`. Branches map to `branch`; tags and
-commits map to `ref`. The harness launchers preserve this checkout: they do not
-switch branches or pull newer revisions during launch.
+Every cloned source — the selected role's source, the project and any further
+source with a `clonePath` — is one entry of the `CellConfig`'s `spec.sources`,
+named after the source and cloned at its `clonePath`, which must lie under
+`/home/user` (see [Shared blueprints](#shared-blueprints)). `ROLE_SOURCE_DIR`
+and `PROJECT_DIR` point at the role source's and the project's clone paths. The
+role's source is `required`: a cell whose role checkout fails does not start.
+Branches map to `branch`; tags and commits map to `ref`. The harness launchers
+preserve this checkout: they do not switch branches or pull newer revisions
+during launch.
 
 `TeamDefaults.spec.parameters` is a string map of declared scalar parameters.
 Each composition binds only keys its blueprint declares. Required parameters

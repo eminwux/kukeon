@@ -216,7 +216,7 @@ A self-hosted forge therefore needs either its key pinned in the secret (`--know
 
 ## 6. Give one source its own identity
 
-Any repo can state its own identity; the fields it leaves out fall back to the default. The short form names a stored identity:
+Any repo — a repo slot fill or a [`spec.sources`](../manifests/config.md#specsources-list-optional) entry — can state its own identity; the fields it leaves out fall back to the default. The short form names a stored identity:
 
 ```yaml
 repos:
@@ -237,11 +237,11 @@ kind: CellConfig
 metadata: { name: dev-claude, realm: default, space: default, stack: agents }
 spec:
   blueprint: { name: claude, realm: default }
-  repos:
-    role-source: # uses the default identity
+  sources:
+    - name: agents # uses the default identity
       url: git@github.com:acme/agents.git
       branch: main
-    project:
+    - name: project
       url: https://github.com/acme/app.git
       branch: main
       git:

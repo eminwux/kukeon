@@ -10,8 +10,8 @@ the executable; composition does not need a renderer checkout or network access.
 then executes the bundled blueprint and shared partials. That contract renders a
 **shared** blueprint — one per harness × security profile, with no role facts in
 it — and carries typed parameters, the harness / connector / forge components,
-environment entries, secret slots, mounts, state path, realm, execution profile,
-and ordered scripts. Role facts (image, role path, settings, repositories,
+environment entries, secret slots, mounts, state path, the root of its sources
+list, realm, execution profile, and ordered scripts. Role facts (image, role path, settings, repositories,
 secrets, enabled connectors) are bound in each role's CellConfig instead.
 It contains no JSON lists or shell fragments standing in for structural fields.
 The generated document uses the pinned kukeon `v1beta1` models; these are a

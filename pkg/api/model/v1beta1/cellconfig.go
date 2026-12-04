@@ -90,6 +90,10 @@ type CellConfigSpec struct {
 	Values map[string]string `json:"values,omitempty"     yaml:"values,omitempty"`
 	// Repos fills the blueprint's structural repo slots, keyed by slot name.
 	Repos map[string]CellConfigRepoFill `json:"repos,omitempty"      yaml:"repos,omitempty"`
+	// Sources lists the git sources the cell clones into the blueprint's
+	// sources list (BlueprintContainer.Sources). Only a blueprint that
+	// declares a sources list accepts it. Issue #1910.
+	Sources []CellConfigSource `json:"sources,omitempty"    yaml:"sources,omitempty"`
 	// Secrets fills the blueprint's structural secret slots, keyed by slot name.
 	Secrets map[string]CellConfigSecretFill `json:"secrets,omitempty"    yaml:"secrets,omitempty"`
 	// Requires adds image capabilities this Config's cells need on top of the
@@ -229,6 +233,35 @@ type CellConfigRepoFill struct {
 	// Git is this source's own git identity (author, committer, credential,
 	// signing). Unset fields fall back to the cell's default identity.
 	Git *RepoGit `json:"git,omitempty"    yaml:"git,omitempty"`
+}
+
+// CellConfigSource is one entry of a CellConfig's spec.sources: a git source
+// kuketty clones into every container of the cell that declares a sources
+// list. It carries the fields of CellConfigRepoFill plus its name, where it is
+// cloned and whether the cell needs it. Issue #1910.
+type CellConfigSource struct {
+	// Name identifies the source, unique within the Config. It names the
+	// checkout in the container's repo status and, without Target, the
+	// directory under the sources root. Required.
+	Name string `json:"name"               yaml:"name"`
+	// URL is the clone URL. Required.
+	URL string `json:"url"                yaml:"url"`
+	// Branch is the branch to check out. Empty clones the remote's default.
+	// Mutually exclusive with Ref.
+	Branch string `json:"branch,omitempty"   yaml:"branch,omitempty"`
+	// Ref is an immutable pin (tag or full commit SHA) — see
+	// ContainerRepo.Ref. Mutually exclusive with Branch.
+	Ref string `json:"ref,omitempty"      yaml:"ref,omitempty"`
+	// Target is where the source is cloned: an absolute path inside the
+	// sources root, or a path relative to it. Empty clones at
+	// <root>/<name>. Targets are unique within the Config.
+	Target string `json:"target,omitempty"   yaml:"target,omitempty"`
+	// Required makes a failed clone fail the container, as
+	// ContainerRepo.Required does. False logs the failure and goes on.
+	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
+	// Git is this source's own git identity (author, committer, credential,
+	// signing). Unset fields fall back to the cell's default identity.
+	Git *RepoGit `json:"git,omitempty"      yaml:"git,omitempty"`
 }
 
 // CellConfigSecretFill fills a structural secret slot the referenced blueprint

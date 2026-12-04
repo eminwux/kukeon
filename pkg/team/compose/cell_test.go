@@ -18,6 +18,7 @@ package compose_test
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,12 +98,53 @@ func renderCellAt(
 			Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
 		}}
 	}
-	doc, err := cellconfig.MaterializeWithName(cfg, flat.Doc, "cell-under-test")
+	bp := widenSourcesRoot(flat.Doc, cfg.Spec.Sources)
+	doc, err := cellconfig.MaterializeWithName(cfg, bp, "cell-under-test")
 	if err != nil {
 		t.Fatalf("materialize %s in mode %q: %v", cfg.Metadata.Name, mode, err)
 	}
 	cellblueprint.ExpandHostPaths(paths, doc.Spec.Containers)
 	return doc
+}
+
+// widenSourcesRoot moves a blueprint's sources root to / when a test clones a
+// source outside it: startup tests clone into temporary directories so the
+// rendered scripts can run on the host, and the daemon's root check is not
+// what they exercise.
+func widenSourcesRoot(bp api.CellBlueprintDoc, sources []api.CellConfigSource) api.CellBlueprintDoc {
+	outside := false
+	for _, c := range bp.Spec.Cell.Containers {
+		if c.Sources == nil {
+			continue
+		}
+		for _, src := range sources {
+			if !strings.HasPrefix(src.Target, c.Sources.Root+"/") {
+				outside = true
+			}
+		}
+	}
+	if !outside {
+		return bp
+	}
+	containers := slices.Clone(bp.Spec.Cell.Containers)
+	for i := range containers {
+		if containers[i].Sources != nil {
+			containers[i].Sources = &api.BlueprintSources{Root: "/"}
+		}
+	}
+	bp.Spec.Cell.Containers = containers
+	return bp
+}
+
+// sourceOf returns the Config's spec.sources entry named name, and whether
+// the Config lists one.
+func sourceOf(cfg *api.CellConfigDoc, name string) (api.CellConfigSource, bool) {
+	for _, src := range cfg.Spec.Sources {
+		if src.Name == name {
+			return src, true
+		}
+	}
+	return api.CellConfigSource{}, false
 }
 
 // workOf returns the agent container of a rendered cell.

@@ -467,13 +467,13 @@ func (p *pairPlan) blueprintName() string {
 }
 
 // group collects the pairs sharing one blueprint. Role-specific leftovers
-// (extra secret slots, extra parameters, extra repos) are unioned so the
-// blueprint serves every pair of the team that uses it.
+// (extra secret slots, extra parameters) are unioned so the blueprint serves
+// every pair of the team that uses it. Sources need no union: each pair's
+// Config lists its own (#1910).
 type group struct {
 	plans        []*pairPlan
 	extraSecrets []api.BlueprintSecretSlot
 	extraParams  []string
-	extraRepos   []config.Source
 }
 
 func (g *group) add(plan *pairPlan) error {
@@ -493,26 +493,7 @@ func (g *group) add(plan *pairPlan) error {
 			g.extraParams = append(g.extraParams, name)
 		}
 	}
-	for _, source := range plan.extraRepos() {
-		i := slices.IndexFunc(g.extraRepos, func(s config.Source) bool { return s.Name == source.Name })
-		if i < 0 {
-			g.extraRepos = append(g.extraRepos, source)
-		}
-	}
 	return nil
-}
-
-// extraRepos are the runtime sources beyond the two generic slots every
-// blueprint declares (role-source and project).
-func (p *pairPlan) extraRepos() []config.Source {
-	var out []config.Source
-	for _, source := range p.sources {
-		if source.Name == p.roleSource.Name || source.Name == projectSlot {
-			continue
-		}
-		out = append(out, source)
-	}
-	return out
 }
 
 // planPair reads and validates everything one selected role/harness pair

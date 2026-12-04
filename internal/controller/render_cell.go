@@ -276,7 +276,8 @@ func renderCellFromConfig(r runner.Runner, cfg intmodel.CellConfig, binding cell
 		Repos   map[string]v1beta1.CellConfigRepoFill   `json:"repos,omitempty"`
 		Secrets map[string]v1beta1.CellConfigSecretFill `json:"secrets,omitempty"`
 		Git     *v1beta1.ContainerGit                   `json:"git,omitempty"`
-	}{merged.Spec.Values, merged.Spec.Repos, merged.Spec.Secrets, merged.Spec.Git})
+		Sources []v1beta1.CellConfigSource              `json:"sources,omitempty"`
+	}{merged.Spec.Values, merged.Spec.Repos, merged.Spec.Secrets, merged.Spec.Git, merged.Spec.Sources})
 	annotations[cellconfig.AnnotationRenderOrigins] = formatOrigins(values)
 	annotations[cellconfig.AnnotationRenderKukeonVersion] = buildinfo.Version()
 	cellDoc.Metadata.Annotations = annotations
@@ -419,6 +420,7 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 	}
 	cfgDoc.Spec.Git = git.container(v1beta1.RenderOriginConfig, cfgDoc.Spec.Git)
 	cfgDoc.Spec.Repos = git.repos(v1beta1.RenderOriginConfig, cfgDoc.Spec.Repos)
+	cfgDoc.Spec.Sources = git.sources(v1beta1.RenderOriginConfig, cfgDoc.Spec.Sources)
 	if cellLayer != nil {
 		cellLayer.Git = git.container(v1beta1.RenderOriginCell, cellLayer.Git)
 	}

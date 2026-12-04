@@ -510,10 +510,12 @@ func assertRootResources(t *testing.T, result *compose.Result) {
 			t.Fatalf("role fact %q baked into the shared blueprint", fact)
 		}
 	}
-	if len(p.Config.Spec.Repos) != 1 ||
-		p.Config.Spec.Repos["role-source"].URL != "https://github.com/eminwux/kukeon" ||
-		p.Config.Spec.Repos["role-source"].Branch != "main" {
-		t.Fatalf("missing explicit role source: %+v", p.Config.Spec.Repos)
+	// The role's own source is the Config's one source, cloned at its
+	// clonePath and required (#1910).
+	if role, ok := sourceOf(p.Config, "kukeon"); len(p.Config.Spec.Sources) != 1 || !ok ||
+		role.URL != "https://github.com/eminwux/kukeon" || role.Branch != "main" ||
+		role.Target != "/home/user/kukeon-src" || !role.Required || len(p.Config.Spec.Repos) != 0 {
+		t.Fatalf("missing explicit role source: %+v", p.Config.Spec.Sources)
 	}
 	// The one component every harness Config enables is how the harness
 	// authenticates (issue #1548): with nothing chosen, the login kept in the
@@ -533,7 +535,7 @@ func assertRootResources(t *testing.T, result *compose.Result) {
 		t.Fatalf("state volume missing team ownership/ensure: %+v", state)
 	}
 	if rendered.Image != publishedCodexImage(t) || len(rendered.Repos) != 1 ||
-		rendered.Repos[0].Target != "/home/user/kukeon-src" {
+		rendered.Repos[0].Target != "/home/user/kukeon-src" || !rendered.Repos[0].Required {
 		t.Fatalf("cell image/repos = %q %+v", rendered.Image, rendered.Repos)
 	}
 	env := envOf(rendered)
@@ -580,7 +582,8 @@ func TestRenderedLaunchScriptsAndExplicitProjectRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pair := range result.Pairs {
-		if pair.Config.Spec.Repos["project"].Ref != "v2" || pair.Config.Spec.Blueprint.Realm != "ops" {
+		if project, _ := sourceOf(pair.Config, "project"); project.Ref != "v2" ||
+			project.Target != "/home/user/work/explicit-repo" || pair.Config.Spec.Blueprint.Realm != "ops" {
 			t.Fatal("repo revision or scope lost")
 		}
 		if pair.Blueprint.Metadata.Realm != "ops" || pair.Config.Metadata.Space != "agents" ||
@@ -816,9 +819,9 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 		config.Source{Name: "definitions-only", URL: "https://example.test/defs", Tag: "v1"})
 	team := selectedTeam(cfg)
 	team.Spec.Sources = []config.Source{
-		{Name: "kukeon", URL: "https://example.test/roles", Commit: "abc123", ClonePath: "/opt/roles"},
-		{Name: "extra", URL: "https://example.test/extra", Branch: "topic", ClonePath: "/opt/extra"},
-		{Name: "project", URL: "https://example.test/project", Tag: "v3", ClonePath: "/opt/project"},
+		{Name: "kukeon", URL: "https://example.test/roles", Commit: "abc123", ClonePath: "/home/user/roles"},
+		{Name: "extra", URL: "https://example.test/extra", Branch: "topic", ClonePath: "/home/user/x/extra"},
+		{Name: "project", URL: "https://example.test/project", Tag: "v3", ClonePath: "/home/user/project"},
 		{Name: "definitions-only", URL: "https://example.test/defs", Tag: "v1"},
 	}
 	result, err := compose.Compose(cfg, team, opts)
@@ -826,16 +829,19 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 		t.Fatal(err)
 	}
 	pair := result.Pairs[0]
-	// The role's own source fills role-source, the project fills project, and
-	// any other cloned source fills the slot named after it.
-	repos := pair.Config.Spec.Repos
-	if len(repos) != 3 || repos["role-source"].URL != "https://example.test/roles" ||
-		repos["role-source"].Ref != "abc123" || repos["extra"].Branch != "topic" ||
-		repos["project"].Ref != "v3" {
-		t.Fatalf("effective source clone declarations lost: %+v", repos)
+	// Every cloned source is a spec.sources entry, named after the source and
+	// cloned at its clonePath (#1910); a source without one is not cloned.
+	got := map[string]api.CellConfigSource{}
+	for _, src := range pair.Config.Spec.Sources {
+		got[src.Name] = src
 	}
-	if pair.Config.Spec.Values["ROLE_SOURCE_DIR"] != "/opt/roles" ||
-		pair.Config.Spec.Values["PROJECT_DIR"] != "/opt/project" {
+	if len(got) != 3 || got["kukeon"].URL != "https://example.test/roles" ||
+		got["kukeon"].Ref != "abc123" || !got["kukeon"].Required || got["extra"].Branch != "topic" ||
+		got["extra"].Required || got["project"].Ref != "v3" || got["project"].Target != "/home/user/project" {
+		t.Fatalf("effective source clone declarations lost: %+v", pair.Config.Spec.Sources)
+	}
+	if pair.Config.Spec.Values["ROLE_SOURCE_DIR"] != "/home/user/roles" ||
+		pair.Config.Spec.Values["PROJECT_DIR"] != "/home/user/project" {
 		t.Fatal("global source path used instead of team override")
 	}
 	for _, selected := range result.Pairs {
@@ -844,15 +850,19 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 		for _, repo := range rendered.Repos {
 			targets[repo.Name] = repo.Target
 		}
-		want := map[string]string{"role-source": "/opt/roles", "extra": "/opt/extra", "project": "/opt/project"}
-		if len(selected.Config.Spec.Repos) != 3 || !reflect.DeepEqual(targets, want) {
+		want := map[string]string{
+			"kukeon":  "/home/user/roles",
+			"extra":   "/home/user/x/extra",
+			"project": "/home/user/project",
+		}
+		if len(selected.Config.Spec.Sources) != 3 || !reflect.DeepEqual(targets, want) {
 			t.Fatalf("%s omitted explicitly requested clones: %v", selected.Harness, targets)
 		}
-		if envOf(rendered)["ROLE_SOURCE_DIR"] != "/opt/roles" {
+		if envOf(rendered)["ROLE_SOURCE_DIR"] != "/home/user/roles" {
 			t.Fatalf("%s reads the role from %q", selected.Harness, envOf(rendered)["ROLE_SOURCE_DIR"])
 		}
 		// onInit installs the project's git hooks from $PROJECT_DIR (#1642).
-		if envOf(rendered)["PROJECT_DIR"] != "/opt/project" {
+		if envOf(rendered)["PROJECT_DIR"] != "/home/user/project" {
 			t.Fatalf("%s sees the project at %q", selected.Harness, envOf(rendered)["PROJECT_DIR"])
 		}
 	}
@@ -930,7 +940,7 @@ func TestLaunchPreservesSourceRevision(t *testing.T) {
 				}
 			}
 			for _, pair := range result.Pairs {
-				fill := pair.Config.Spec.Repos["project"]
+				fill, _ := sourceOf(pair.Config, "project")
 				if fill.Branch != project.Branch || fill.Ref != project.Tag+project.Commit {
 					t.Fatalf("%s lost source revision: %+v", pair.Harness, fill)
 				}

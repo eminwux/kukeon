@@ -17,6 +17,9 @@ spec:
   repos: # structural repo slot fills, keyed by slot name
     workspace:
       url: https://github.com/example/repo
+  # sources:                # the sources a blueprint with a sources list clones
+  #   - name: agents
+  #     url: https://github.com/example/agents
   secrets: # structural secret slot fills, keyed by slot name
     anthropic-token:
       secretRef:
@@ -85,6 +88,42 @@ Structural repo slot fills, keyed by the blueprint's repo slot `name`. Each entr
 | `branch` | string | no       | The branch to check out (moving target). Empty clones the remote's default. Mutually exclusive with `ref`.                                                                                                                                       |
 | `ref`    | string | no       | Immutable pin — tag name or full commit SHA. Survives in-place restarts (see [ContainerRepo `ref`](container.md#containerrepo)). Mutually exclusive with `branch`.                                                                               |
 | `git`    | object | no       | This source's own git identity — `author`, `committer`, `credential`, `signing`, `sign`, or an `identityRef` naming a stored git identity that supplies them. Unset fields use the cell's default identity. See [RepoGit](container.md#repogit). |
+
+### `spec.sources` (list, optional)
+
+The git sources the cell clones, for a blueprint whose container declares a [sources list](blueprint.md#speccellcontainerssources-object-optional). kuketty clones each entry into every container with a sources list, after the container's own repos and in the order listed, and reports each one in the container's `status.repos` under its `name`. The Config of every harness pair `kuke team` composes lists the role's own source, the project and every other source the team clones here.
+
+| Field      | Type   | Required | Description                                                                                                                                                                |
+| ---------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | string | yes      | The source's name, unique within the Config, and a single path segment (lowercase letters, digits, `.` and `-`). Names the checkout in `status.repos`.                     |
+| `url`      | string | yes      | The clone URL.                                                                                                                                                             |
+| `branch`   | string | no       | The branch to check out. Empty clones the remote's default. Mutually exclusive with `ref`.                                                                                 |
+| `ref`      | string | no       | Immutable pin — tag name or full commit SHA (see [ContainerRepo `ref`](container.md#containerrepo)). Mutually exclusive with `branch`.                                     |
+| `target`   | string | no       | Where the source is cloned: an absolute path inside the sources root, or a path relative to it. Empty clones at `<root>/<name>`. Targets are unique within the Config.     |
+| `required` | bool   | no       | When `true`, a failed clone fails the container, as [ContainerRepo `required`](container.md#containerrepo) does. Otherwise the failure is logged and the container starts. |
+| `git`      | object | no       | This source's own git identity, as on a [repo fill](#cellconfigrepofill). Unset fields use the cell's default identity.                                                    |
+
+```yaml
+spec:
+  blueprint: { name: claude, realm: default }
+  values:
+    ROLE_SOURCE_DIR: /home/user/agents
+    PROJECT_DIR: /home/user/kukeon
+  sources:
+    - name: agents # cloned at /home/user/agents
+      url: git@github.com:example/agents
+      branch: main
+      required: true
+    - name: project
+      url: https://github.com/example/kukeon
+      ref: v1.2.0
+      target: /home/user/kukeon
+    - name: docs
+      url: https://github.com/example/docs
+      target: work/docs # cloned at /home/user/work/docs
+```
+
+kukeond refuses on apply, and on create, with an error naming the entry: a source without a `name` or `url`, a `name` that is not one path segment, both `branch` and `ref`, a duplicate `name` or target, a target outside the sources root, or a name one of the container's own repos already has. It refuses a Config with `spec.sources` whose blueprint declares no sources list, naming the blueprint, and, when the blueprint declares `ROLE_SOURCE_DIR`, a Config whose `ROLE_SOURCE_DIR` is not inside any source's target. No level default sets `spec.sources`: they come from the Config alone.
 
 ### `spec.secrets` (map[string][SecretFill](#cellconfigsecretfill), optional)
 
@@ -275,7 +314,9 @@ A `CellConfig` fills the structural slots a [`CellBlueprint`](blueprint.md) decl
 - A _required_ slot the blueprint declares that the Config leaves unfilled is an apply-time error. A slot is treated as required if **any** declaration of that name across the blueprint's containers is required.
 - Optional unfilled slots are dropped silently from the materialized container.
 
-The two channels are independent: scalar `values` are blueprint-side parameters resolved at run time (see the blueprint's [`spec.parameters[]`](blueprint.md)), while `repos:` and `secrets:` are structural slot fills validated at apply time. A `${KEY}` parameter is not a slot, and a slot is not a `${KEY}` parameter.
+The two channels are independent: scalar `values` are blueprint-side parameters resolved at run time (see the blueprint's [`spec.parameters[]`](blueprint.md)), while `repos:`, `sources:` and `secrets:` are structural fills validated at apply time. A `${KEY}` parameter is not a slot, and a slot is not a `${KEY}` parameter.
+
+A blueprint's sources list is not matched by name: the Config lists its sources in [`spec.sources`](#specsources-list-optional), and the blueprint gives only the directory they are cloned under.
 
 ## Defaults merge
 
@@ -328,7 +369,7 @@ The [`status.schedule`](#status) of a scheduled Config is stored beside the docu
 - **One Config → N cells (1:N binding).** Each `kuke run --from-config` / `kuke create cell --from-config` stamps a fresh `<prefix>-<6hex>` cell (or a `--name`-pinned one); the cell's identity is its [`CellDoc`](../concepts/cell.md), and the Config name lives on only as the `kukeon.io/config` lineage label.
 - **Lineage label.** Every stamped cell carries the `kukeon.io/config=<name>` label, so an operator can list all of a Config's cells with `kuke get cells -l kukeon.io/config=<name>`.
 - **Persisted provenance.** Every stamped cell records its binding in `Spec.Provenance` (kind, scoped ref, resolved params, `--env` and `--connector` overrides), so `kuke restart <cell>` can re-resolve it from the Config without re-supplying values.
-- **Apply-time slot validation.** A Config that fills an undeclared slot, or that leaves a required slot unfilled, errors at apply time against the referenced blueprint's current shape — not at run time.
+- **Apply-time slot validation.** A Config that fills an undeclared slot, or that leaves a required slot unfilled, errors at apply time against the referenced blueprint's current shape — not at run time. So does a Config whose `spec.sources` its blueprint has no sources list for, or does not fit that list's root.
 - **Cross-scope references.** A Config may reference a Blueprint in a different scope; the same is true of the `secretRef` inside each secret slot fill.
 - **A schedule is not part of the cell.** `spec.schedule` decides when kukeond creates cells from the Config, never what they contain: editing it leaves existing cells in sync, and a scheduled cell differs from a hand-started one only by its name, its `kukeon.io/schedule` label and being self-deleting.
 

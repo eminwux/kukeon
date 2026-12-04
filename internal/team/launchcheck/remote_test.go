@@ -338,7 +338,11 @@ func (d *remoteDriver) initialize() {
 		len(cc.Config.Spec.Secrets) != 0 {
 		d.fail("unexpected base majordomo container or secret bindings")
 	}
-	if cc.Config.Spec.Repos["kukeon"].Ref != d.report.SourceRevision {
+	pinned := false
+	for _, src := range cc.Config.Spec.Sources {
+		pinned = pinned || (src.Name == "kukeon" && src.Ref == d.report.SourceRevision)
+	}
+	if !pinned {
 		d.fail("runtime repository revision is not pinned")
 	}
 	d.blueprint = bp.Blueprint

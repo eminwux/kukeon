@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -679,5 +680,42 @@ func TestNewConfigCmd_DisplayNameColumn(t *testing.T) {
 	if plain := run("--realm", "default"); strings.Contains(plain, "DISPLAY NAME") ||
 		strings.Contains(plain, "Reviewer") {
 		t.Errorf("the default table shows the display name:\n%s", plain)
+	}
+}
+
+// TestNewConfigCmd_YAMLShowsSources: `kuke get config <name> -o yaml` shows
+// the Config's spec.sources as stored (#1910).
+func TestNewConfigCmd_YAMLShowsSources(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	sources := []v1beta1.CellConfigSource{
+		{Name: "agents", URL: "git@github.com:eminwux/agents.git", Branch: "main", Required: true},
+		{Name: "project", URL: "https://github.com/eminwux/kukeon.git", Ref: "v1", Target: "/home/user/kukeon"},
+	}
+	fake := &fakeClient{
+		getConfigFn: func(doc v1beta1.CellConfigDoc) (kukeonv1.GetConfigResult, error) {
+			return kukeonv1.GetConfigResult{
+				Config: v1beta1.CellConfigDoc{
+					Metadata: doc.Metadata,
+					Spec:     v1beta1.CellConfigSpec{Sources: sources},
+				},
+				MetadataExists: true,
+			}, nil
+		},
+	}
+	cmd := configcmd.NewConfigCmd()
+	buf := &bytes.Buffer{}
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetArgs([]string{"agent", "-o", "yaml"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var doc v1beta1.CellConfigDoc
+	if err := yaml.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatalf("-o yaml is not a CellConfig document: %v\n%s", err, buf.String())
+	}
+	if !reflect.DeepEqual(doc.Spec.Sources, sources) || !strings.Contains(buf.String(), "sources:") {
+		t.Fatalf("-o yaml sources = %+v:\n%s", doc.Spec.Sources, buf.String())
 	}
 }

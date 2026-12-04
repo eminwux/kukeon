@@ -18,8 +18,8 @@
 // CellConfig (kind: CellConfig, issue #624, phase 4b-i of #423): the
 // back-reference label a materialized cell carries, the deterministic
 // stable-name derivation, and the slot-fill validation that checks a Config's
-// repo/secret fills against the referenced blueprint's declared structural
-// slots. It is the config analog of the cellblueprint package's materialization
+// repo/secret fills and its sources against the referenced blueprint's
+// declared structural slots and sources list. It is the config analog of the cellblueprint package's materialization
 // helpers; the runtime state machine that consumes these primitives (and the
 // `kuke run -c` verb that drives it) lands in #625.
 package cellconfig
@@ -75,6 +75,12 @@ func Prefix(cfg v1beta1.CellConfigDoc) string {
 // slot the blueprint declares that the Config leaves unfilled is an error
 // (ErrConfigRequiredSlotUnfilled). A slot is treated as required if any
 // declaration of that name across the blueprint's containers is required.
+//
+// It also gates spec.sources (issue #1910): a Config that lists sources needs
+// a blueprint with a sources list (ErrConfigSourcesUndeclared), each entry
+// must fit that list's root (ErrConfigSource), and ROLE_SOURCE_DIR, when the
+// blueprint declares it, must lie inside one entry's target
+// (ErrConfigRoleSourceDir).
 func ValidateSlotFill(cfg v1beta1.CellConfigDoc, bp v1beta1.CellBlueprintDoc) error {
 	repoRequired := map[string]bool{}
 	secretRequired := map[string]bool{}
@@ -118,5 +124,5 @@ func ValidateSlotFill(cfg v1beta1.CellConfigDoc, bp v1beta1.CellBlueprintDoc) er
 		}
 	}
 
-	return nil
+	return validateSourcesAgainst(cfg, bp)
 }

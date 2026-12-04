@@ -74,18 +74,10 @@ spec:
           - path: /var/lib/containerd
             sizeBytes: 4294967296
         {{- end }}
-        repos:
-          # The Config fills each slot with a URL, a revision and, optionally,
-          # that source's own git identity.
-          - name: role-source
-            target: "${ROLE_SOURCE_DIR}"
-            required: true
-          - name: project
-            target: "${PROJECT_DIR}"
-          {{- range .ExtraRepos }}
-          - name: {{ .Name | quote }}
-            target: {{ .Target | quote }}
-          {{- end }}
+        # The Config lists every source to clone in spec.sources: the role's
+        # own source, the project and any other. Each is cloned under the root.
+        sources:
+          root: {{ .SourcesRoot | quote }}
         tty:
           prompt: {{ .Prompt | quote }}
           {{- if .OnInit }}

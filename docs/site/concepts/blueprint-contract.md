@@ -4,13 +4,13 @@
 
 A [`CellBlueprint`](../manifests/blueprint.md) describes a kind of cell and everything that may differ between two cells of that kind. A [`CellConfig`](../manifests/config.md) answers it for one use. Because the blueprint is self-describing — typed parameters, named slots, components, modes, required image capabilities — anything can build a Config for it without knowing the template body: `kuke team` does, and so does the web UI's _New config_ form.
 
-| The blueprint fixes                                                   | The config answers                                         |
-| --------------------------------------------------------------------- | ---------------------------------------------------------- |
-| The cell template: containers, commands, mounts, privileges           | `values` for the typed parameters                          |
-| Which parameters exist, their type, default and form group            | `repos` — a URL and revision per repo slot                 |
-| Which repo and secret slots exist and which are required              | `secrets` — a stored Secret per secret slot                |
-| The components it is assembled from and the modes a harness starts in | `components` to enable, `modes` to allow, extra `requires` |
-| The image capabilities it needs                                       | `git` — an override of the inherited git identity          |
+| The blueprint fixes                                                               | The config answers                                                                        |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The cell template: containers, commands, mounts, privileges                       | `values` for the typed parameters                                                         |
+| Which parameters exist, their type, default and form group                        | `repos` — a URL and revision per repo slot; `sources` — the sources a sources list clones |
+| Which repo and secret slots and sources lists exist, and which slots are required | `secrets` — a stored Secret per secret slot                                               |
+| The components it is assembled from and the modes a harness starts in             | `components` to enable, `modes` to allow, extra `requires`                                |
+| The image capabilities it needs                                                   | `git` — an override of the inherited git identity                                         |
 
 Security posture stays in the blueprint. Running as root, privileged mode and host mounts are never a Config toggle: each posture is its own blueprint (`claude`, `claude-root`, …), so choosing one is a visible choice of blueprint.
 

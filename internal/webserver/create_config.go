@@ -155,10 +155,17 @@ func draftConfig(input createFromBlueprintRequest) (v1beta1.CellConfigDoc, error
 	for _, fill := range spec.Secrets {
 		refs = append(refs, fill.SecretRef)
 	}
+	repoGits := make([]*v1beta1.RepoGit, 0, len(spec.Repos)+len(spec.Sources))
 	for _, fill := range spec.Repos {
-		if fill.Git != nil {
-			gitRefs(fill.Git.Credential, fill.Git.Signing)
-			refs = append(refs, fill.Git.IdentityRef)
+		repoGits = append(repoGits, fill.Git)
+	}
+	for _, src := range spec.Sources {
+		repoGits = append(repoGits, src.Git)
+	}
+	for _, git := range repoGits {
+		if git != nil {
+			gitRefs(git.Credential, git.Signing)
+			refs = append(refs, git.IdentityRef)
 		}
 	}
 	if spec.Git != nil {

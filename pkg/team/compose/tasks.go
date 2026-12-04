@@ -219,6 +219,7 @@ func bindTasks(plan *pairPlan, base *api.CellConfigDoc) ([]*api.CellConfigDoc, s
 				Blueprint:  base.Spec.Blueprint,
 				Values:     maps.Clone(base.Spec.Values),
 				Repos:      maps.Clone(base.Spec.Repos),
+				Sources:    slices.Clone(base.Spec.Sources),
 				Secrets:    maps.Clone(base.Spec.Secrets),
 				Requires:   slices.Clone(base.Spec.Requires),
 				Components: slices.Clone(base.Spec.Components),

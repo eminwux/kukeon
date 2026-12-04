@@ -148,6 +148,13 @@ func MergeDefaultsForCell(
 		mergedOrigins{valueOrigin, repoOrigin, secretOrigin},
 	)
 	explained = append(explained, explainGit(mergedGit, gitOrigins)...)
+	// spec.sources come from the Config alone: no level sets them (#1910).
+	for _, src := range cfg.Spec.Sources {
+		explained = append(explained, v1beta1.RenderedValue{
+			Kind: v1beta1.RenderKindRepo, Key: strings.TrimSpace(src.Name), Origin: v1beta1.RenderOriginConfig,
+			Value: describeRepoFill(v1beta1.CellConfigRepoFill{URL: src.URL, Branch: src.Branch, Ref: src.Ref}),
+		})
+	}
 	SortRenderedValues(explained)
 	return merged, explained
 }

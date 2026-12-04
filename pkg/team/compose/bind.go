@@ -306,7 +306,6 @@ func bind(
 		Spec: api.CellConfigSpec{
 			Blueprint:  api.CellConfigBlueprintRef{Name: bp.Metadata.Name, Realm: bp.Metadata.Realm},
 			Values:     map[string]string{},
-			Repos:      map[string]api.CellConfigRepoFill{},
 			Secrets:    map[string]api.CellConfigSecretFill{},
 			Components: slices.Clone(plan.components),
 		},
@@ -325,7 +324,7 @@ func bind(
 	if err := bindValues(plan, bp, cfg, cc); err != nil {
 		return Pair{}, err
 	}
-	if err := bindRepos(plan, cc, team); err != nil {
+	if err := bindSources(plan, cc, team); err != nil {
 		return Pair{}, err
 	}
 	// The identity the team chose for git goes into the Config (issue #1548).
@@ -398,7 +397,7 @@ func bindValues(plan *pairPlan, bp *api.CellBlueprintDoc, cfg *config.TeamDefaul
 	if err := bindHarnessState(plan, cc, facts); err != nil {
 		return err
 	}
-	if project, ok := runtimeSource(plan.sources, projectSlot); ok {
+	if project, ok := runtimeSource(plan.sources, projectSource); ok {
 		facts["PROJECT_DIR"] = project.ClonePath
 	}
 	// ROLE_SOURCE_REPO is a fact for role defaults to reference, not a
@@ -503,14 +502,17 @@ func (p *pairPlan) stateVolume() string {
 	return p.configName() + stateVolumeSuffix
 }
 
-// bindRepos fills the blueprint's repo slots from the team's runtime sources:
-// the role's own source into role-source, the project into project, and any
-// other cloned source into the slot named after it.
-func bindRepos(plan *pairPlan, cc *api.CellConfigDoc, team *config.Team) error {
+// bindSources lists every runtime source of the pair in the Config's
+// spec.sources (#1910): the role's own source, the project and any other
+// cloned source, each at its clonePath. kukeond refuses a clonePath outside
+// the blueprint's sources root (home) when the Config is applied. The role's
+// own source is required: its cells cannot start without the role.
+// ROLE_SOURCE_DIR and PROJECT_DIR already point at those clone paths
+// (bindValues).
+func bindSources(plan *pairPlan, cc *api.CellConfigDoc, team *config.Team) error {
 	for _, source := range plan.sources {
-		slot := source.Name
-		if source.Name == plan.roleSource.Name {
-			slot = roleSourceSlot
+		if !config.ValidName(source.Name) || !config.SafePath(source.ClonePath) {
+			return fmt.Errorf("sources: %q requires a safe name and clonePath", source.Name)
 		}
 		ref := source.Tag
 		if source.Commit != "" {
@@ -518,15 +520,17 @@ func bindRepos(plan *pairPlan, cc *api.CellConfigDoc, team *config.Team) error {
 		}
 		// Add's project declaration distinguishes a tag from a same-named
 		// branch all the way through the runtime checkout contract.
-		if source.Name == projectSlot && team.Spec.ProjectSource != nil && team.Spec.ProjectSource.Tag != "" {
+		if source.Name == projectSource && team.Spec.ProjectSource != nil && team.Spec.ProjectSource.Tag != "" {
 			ref = "refs/tags/" + team.Spec.ProjectSource.Tag
 		}
-		url := gitcred.CloneURL(source.URL)
-		cc.Spec.Repos[slot] = api.CellConfigRepoFill{
-			URL: url, Branch: source.Branch, Ref: ref, Git: repoGit(source.Git),
-		}
+		cc.Spec.Sources = append(cc.Spec.Sources, api.CellConfigSource{
+			Name: source.Name, URL: gitcred.CloneURL(source.URL), Branch: source.Branch, Ref: ref,
+			Target: source.ClonePath, Required: source.Name == plan.roleSource.Name, Git: repoGit(source.Git),
+		})
 	}
-	if _, ok := cc.Spec.Repos[roleSourceSlot]; !ok {
+	if !slices.ContainsFunc(cc.Spec.Sources, func(s api.CellConfigSource) bool {
+		return s.Name == plan.roleSource.Name
+	}) {
 		return errors.New("sources: role source is not cloned at runtime")
 	}
 	return nil
