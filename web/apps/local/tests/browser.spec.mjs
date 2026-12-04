@@ -8201,7 +8201,9 @@ test("New Cell fills a repository from a stored Source and shows its identity", 
   await page.goto(`${server.url}#/new-cell`);
   await page.getByRole("group", { name: "Cell creation method" }).getByRole("button", { name: "Manual" }).click();
   await page.getByRole("button", { name: "Add container" }).click();
-  await page.getByRole("button", { name: "Show advanced container fields" }).click();
+  const advanced = newCellSection(page, "Advanced container fields");
+  await expect(advanced.locator(".disclosure-summary")).toHaveText("Defaults");
+  await advanced.locator("summary").click();
   await page.getByRole("button", { name: "Add repository" }).click();
   await page.getByLabel("From source for Repository 1").selectOption("kukeon");
   const repo = page.locator(".schema-array-item").filter({ hasText: "Repository 1" });
@@ -8210,6 +8212,37 @@ test("New Cell fills a repository from a stored Source and shows its identity", 
   await expect(repo.getByRole("textbox", { name: /^Repository URL/ })).toHaveValue("github.com/eminwux/kukeon");
   await expect(repo.getByLabel("Tag or commit ref")).toHaveValue("v1");
   await expect(repo.getByLabel("Branch")).toHaveValue("");
+  await expect(advanced.locator(".disclosure-summary")).toHaveText("1 set");
+});
+
+// Collapsed options are disclosures with one look (#1900): a full-contrast chevron that rotates, a border while closed.
+test("Manual New Cell's advanced options are disclosures with a visible chevron", async ({ page }) => {
+  await page.goto(`${server.url}#/new-cell`);
+  await page.getByRole("group", { name: "Cell creation method" }).getByRole("button", { name: "Manual" }).click();
+  await page.getByRole("button", { name: "Add container" }).click();
+  await expect(content(page).locator("button[aria-expanded]").filter({ hasText: /advanced/i })).toHaveCount(0);
+  await expect(newCellSection(page, "Advanced container fields").locator(".disclosure-summary")).toHaveText("Defaults");
+  const cell = newCellSection(page, "Advanced Cell configuration");
+  await expect(cell.locator(".disclosure-summary")).toHaveText("Defaults");
+  const summary = cell.locator("summary");
+  const look = () => summary.evaluate(node => {
+    const chevron = getComputedStyle(node, "::before");
+    return { chevron: chevron.color, transform: chevron.transform, text: getComputedStyle(document.body).color, border: getComputedStyle(node).borderBottomColor };
+  });
+  const closed = await look();
+  expect(closed.chevron).toBe(closed.text);
+  expect(closed.transform).toBe("none");
+  expect(closed.border).not.toBe("rgba(0, 0, 0, 0)");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(cell.locator("details")).toHaveAttribute("open", "");
+  await expect.poll(async () => (await look()).transform).not.toBe("none");
+  await page.getByLabel("Nested cgroup runtime").check();
+  await expect(cell.locator(".disclosure-summary")).toHaveText("1 set");
+  await summary.focus();
+  await page.keyboard.press("Space");
+  await expect(cell.locator("details")).not.toHaveAttribute("open", "");
+  await expect(cell.locator(".disclosure-summary")).toHaveText("1 set");
 });
 
 test("a team-owned Config's page links to its team", async ({ page }) => {

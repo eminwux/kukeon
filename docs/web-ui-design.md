@@ -180,6 +180,7 @@ is not complete yet.
 - A kind the browser cannot create shows no button and one line saying where it comes from.
 - Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`, `#/new-config`, `#/new-volume`, `#/new-secret`, `#/new-realm`, `#/new-space`, `#/new-stack`, `#/new-team` and `#/new-source` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
 - Required fields come first; advanced options are collapsed. Default names contain no spaces.
+- Collapsed options use `Disclosure`: its row leads with a full-contrast chevron that rotates when open, keeps its border while closed, and carries a one-line summary of what is set. No text-button toggles (**Show advanced …**).
 - After creating, the browser opens the new entity's page, unless the person has left the form.
 - A form that reports a success as a notification reports a failure as one too when the person has left its page or dialog, and does not take them back.
 

@@ -82,3 +82,18 @@ export const cellAdvanced = [
   { key: "nestedCgroupRuntime", label: "Nested cgroup runtime", kind: "boolean" },
   { key: "ignoreDiskPressure", label: "Ignore disk pressure for this creation", kind: "boolean" },
 ];
+
+// A value counts as set once it differs from the empty form value: false, "", an empty list or map, and an
+// object whose own values are all unset are defaults.
+function isSet(value) {
+  if (value === undefined || value === null || value === "" || value === false) return false;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") return Object.values(value).some(isSet);
+  return true;
+}
+
+// setSummary is the one-line digest of a collapsed group of fields (#1900): "N set", or "Defaults".
+export function setSummary(fields, value) {
+  const set = fields.filter(field => isSet(value?.[field.key])).length;
+  return set ? `${set} set` : "Defaults";
+}
