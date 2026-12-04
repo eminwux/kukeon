@@ -189,6 +189,8 @@ func resolveClient(cmd *cobra.Command, logger *slog.Logger) kukeonv1.Client {
 	opts := controller.Options{
 		RunPath:          viper.GetString(config.KUKEON_ROOT_RUN_PATH.ViperKey),
 		ContainerdSocket: viper.GetString(config.KUKEON_ROOT_CONTAINERD_SOCKET.ViperKey),
+		// Starting kukeond's cell renders its /etc/resolv.conf (issue #1249).
+		DNS: config.ServerDNS(),
 	}
 	return local.New(cmd.Context(), logger, opts)
 }

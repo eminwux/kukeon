@@ -29,6 +29,8 @@ import (
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/netpolicy"
 	"github.com/eminwux/kukeon/internal/util/diskpressure"
+	"github.com/eminwux/kukeon/internal/util/resolvconf"
+	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
 // ReconcileOutcome describes the per-cell effect of a single reconcile pass.
@@ -458,6 +460,11 @@ type Exec struct {
 	// full volume.
 	diskSampler func(string) (diskpressure.Usage, error)
 
+	// resolvConfReader reads the host's resolver files for the per-cell
+	// /etc/resolv.conf (issue #1249). nil reads the real host files; tests
+	// inject a fake.
+	resolvConfReader *resolvconf.Reader
+
 	// restartStates holds the reconciler's in-memory restart-on-exit
 	// bookkeeping (#1233, phase 1 of the #1151 epic): per non-root container,
 	// the attempt count and last-attempt time the restart pass uses to enforce
@@ -535,6 +542,11 @@ type Options struct {
 	// set bypasses the guard. Zero (the default) disables it. Plumbed from
 	// controller.Options of the same name. Issue #1035.
 	DiskPressureBlockPercent int
+	// DNS is the ServerConfiguration `dns` block: the nameserver and search
+	// overrides and the fallback nameservers of the /etc/resolv.conf the
+	// runner renders for every cell (issue #1249). Nil inherits the host's
+	// resolver. Plumbed from controller.Options of the same name.
+	DNS *v1beta1.ServerDNSSpec
 }
 
 func NewRunner(ctx context.Context, logger *slog.Logger, opts Options) Runner {

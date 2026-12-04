@@ -134,6 +134,13 @@ type ContainerSpec struct {
 	// Empty disables the bind-mount. Same lifecycle and storage location as
 	// EtcHostsPath; not part of the persisted document.
 	EtcHostnamePath string
+	// EtcResolvConfPath is the host-side path of a kukeon-rendered
+	// /etc/resolv.conf to bind-mount at /etc/resolv.conf inside the
+	// container (issue #1249). Empty disables the bind-mount, leaving the
+	// image's file in place: a container that declares its own volume at
+	// /etc/resolv.conf gets none. Same lifecycle and storage location as
+	// EtcHostsPath; not part of the persisted document.
+	EtcResolvConfPath string
 }
 
 // ContainerTty mirrors the v1beta1 ContainerTty payload. See the v1beta1

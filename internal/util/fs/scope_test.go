@@ -50,13 +50,14 @@ func TestIsKukeonEntry(t *testing.T) {
 		filepath.Base(fs.SpaceSubnetStatePath(run, r, sp)),
 		filepath.Base(fs.CellEtcHostsPath(run, r, sp, st, c)),
 		filepath.Base(fs.CellEtcHostnamePath(run, r, sp, st, c)),
+		filepath.Base(fs.CellEtcResolvConfPath(run, r, sp, st, c)),
 	}
 	for _, name := range owned {
 		if !fs.IsKukeonEntry(name) {
 			t.Errorf("IsKukeonEntry(%q) = false, want true", name)
 		}
 	}
-	for _, name := range []string{"secrets", "default", "etc-hosts", "kukeond", "tty", "log"} {
+	for _, name := range []string{"secrets", "default", "etc-hosts", "etc-resolv.conf", "kukeond", "tty", "log"} {
 		if fs.IsKukeonEntry(name) {
 			t.Errorf("IsKukeonEntry(%q) = true, want false", name)
 		}

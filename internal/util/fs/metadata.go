@@ -149,6 +149,17 @@ func CellEtcHostnamePath(baseRunPath, realmName, spaceName, stackName, cellName 
 	)
 }
 
+// CellEtcResolvConfPath returns the host-side path of the per-cell
+// /etc/resolv.conf file kukeon renders and bind-mounts into every container
+// in the cell (issue #1249). Lives under the cell's metadata directory so
+// cell teardown cleans it up.
+func CellEtcResolvConfPath(baseRunPath, realmName, spaceName, stackName, cellName string) string {
+	return filepath.Join(
+		CellMetadataDir(baseRunPath, realmName, spaceName, stackName, cellName),
+		consts.KukeonCellEtcResolvConfFile,
+	)
+}
+
 // ContainerMetadataDir returns the per-container metadata directory inside the
 // owning cell's metadata tree. Used as the host anchor for per-container state
 // such as the sbsh control socket.

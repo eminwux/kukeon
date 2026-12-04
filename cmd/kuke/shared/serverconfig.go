@@ -94,6 +94,9 @@ func LoadServerConfigurationFromFlag(cmd *cobra.Command) (v1beta1.ServerConfigur
 		return v1beta1.ServerConfigurationSpec{}, path, fmt.Errorf("load server configuration: %w", err)
 	}
 	ApplyServerConfigurationCommonFields(cmd, doc.Spec)
+	// The `dns` block reaches the controller.Options of the verbs that
+	// create kukeond's container (issue #1249).
+	config.SetServerDNS(doc.Spec.DNS)
 	// Fall back to the in-binary defaults when viper has neither a
 	// SetDefault (e.g. unit tests that call viper.Reset before invoking the
 	// loader) nor an env / flag / YAML override — consts.ConfigureRuntime

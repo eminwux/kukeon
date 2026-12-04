@@ -149,7 +149,9 @@ func BuildRootContainerSpec(
 	// invoking this builder; an empty path here means the bind-mount is
 	// disabled (e.g. host-network root containers like kukeond, where the
 	// host's /etc/hosts is the right view).
-	if mounts := etcFileBindMounts(rootSpec.EtcHostsPath, rootSpec.EtcHostnamePath); len(mounts) > 0 {
+	if mounts := etcFileBindMounts(
+		rootSpec.EtcHostsPath, rootSpec.EtcHostnamePath, rootSpec.EtcResolvConfPath,
+	); len(mounts) > 0 {
 		specOpts = append(specOpts, oci.WithMounts(mounts))
 	}
 

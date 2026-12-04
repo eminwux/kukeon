@@ -59,6 +59,7 @@ func NewKukeondCmd() (*cobra.Command, error) {
 				return fmt.Errorf("load server configuration: %w", err)
 			}
 			applyServerConfiguration(cmd, doc.Spec)
+			config.SetServerDNS(doc.Spec.DNS)
 			if cfgErr := consts.ConfigureRuntime(
 				viper.GetString(config.KUKEON_ROOT_NAMESPACE_SUFFIX.ViperKey),
 				viper.GetString(config.KUKEON_ROOT_CGROUP_ROOT.ViperKey),

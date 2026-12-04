@@ -385,7 +385,9 @@ func BuildContainerSpec(
 	// directory and reflect the cell name (and, for /etc/hosts, the CNI-
 	// assigned cell IP) so tools that resolve the container's own hostname
 	// (sudo, getent) work without timing out on DNS.
-	if mounts := etcFileBindMounts(containerSpec.EtcHostsPath, containerSpec.EtcHostnamePath); len(mounts) > 0 {
+	if mounts := etcFileBindMounts(
+		containerSpec.EtcHostsPath, containerSpec.EtcHostnamePath, containerSpec.EtcResolvConfPath,
+	); len(mounts) > 0 {
 		specOpts = append(specOpts, oci.WithMounts(mounts))
 	}
 
@@ -536,12 +538,12 @@ func BuildContainerSpec(
 }
 
 // etcFileBindMounts returns OCI bind-mount entries for the per-cell
-// /etc/hosts and /etc/hostname files, skipping each entry whose host source
-// path is empty. Both files are bind-mounted read-only because containers
-// have no business mutating identity files the runtime owns; the runner
+// /etc/hosts, /etc/hostname and /etc/resolv.conf files, skipping each entry
+// whose host source path is empty. All are bind-mounted read-only because
+// containers have no business mutating files the runtime owns; the runner
 // re-renders the source on every cell start so updated content propagates
-// through the bind without remounting (issue #345).
-func etcFileBindMounts(hostsPath, hostnamePath string) []runtimespec.Mount {
+// through the bind without remounting (issues #345, #1249).
+func etcFileBindMounts(hostsPath, hostnamePath, resolvConfPath string) []runtimespec.Mount {
 	var mounts []runtimespec.Mount
 	if hostsPath != "" {
 		mounts = append(mounts, runtimespec.Mount{
@@ -555,6 +557,14 @@ func etcFileBindMounts(hostsPath, hostnamePath string) []runtimespec.Mount {
 		mounts = append(mounts, runtimespec.Mount{
 			Destination: "/etc/hostname",
 			Source:      hostnamePath,
+			Type:        "bind",
+			Options:     []string{"rbind", "ro"},
+		})
+	}
+	if resolvConfPath != "" {
+		mounts = append(mounts, runtimespec.Mount{
+			Destination: "/etc/resolv.conf",
+			Source:      resolvConfPath,
 			Type:        "bind",
 			Options:     []string{"rbind", "ro"},
 		})

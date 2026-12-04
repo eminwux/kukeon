@@ -54,6 +54,17 @@ Inside a cell, only the root container has a network namespace — every other c
 - Two cells in the same space can reach each other at the IP layer.
 - A cell reaches a cell in another space when its own space's [egress policy](../manifests/space.md#specnetworkegress-object-optional) admits the destination. A space with no policy admits everything; a `default: deny` space needs a `cidr` rule for the other space's subnet.
 
+## DNS inside cells
+
+kukeon renders each cell's `/etc/resolv.conf` and bind-mounts it read-only into every container of the cell, so a cell resolves names even when its image ships no resolver file. The file lives in the cell's metadata directory (`_etc-resolv.conf`) and is removed with the cell.
+
+- **Nameservers.** The host's, read from `/etc/resolv.conf` and then `/run/systemd/resolve/resolv.conf`; the first file that has a usable nameserver wins. A cell reaches neither loopback nor IPv6 addresses, so only non-loopback IPv4 nameservers are kept. On a systemd-resolved host, whose `/etc/resolv.conf` lists only the `127.0.0.53` stub, the systemd file supplies the real upstream.
+- **Search domains.** From the same file as the nameservers.
+- **Options.** None. The stub's options do not apply to an upstream resolver.
+- **Fallback.** With no usable nameserver, the file lists `1.1.1.1` and `8.8.8.8` and kukeond logs one WARN naming the files it read.
+
+The `dns` block of the server configuration overrides the nameservers, the search domains and the fallback for every cell; see [kukeond](../cli/kukeond.md#dns-dns-block). The file is rewritten when the cell is created or started, not on the reconcile loop. A container opts out by declaring its own volume at `/etc/resolv.conf`; see [Container manifest](../manifests/container.md#managed-etcresolvconf).
+
 ## Inspecting network state
 
 ```bash
