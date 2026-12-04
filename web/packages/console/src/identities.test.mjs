@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { secretStatus, secretReady, secretIncomplete, defaultLabel, filterRows, findRow, identityRows, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, roleOf, searchRows, unpinnedRows, usedBySummary, scopeDefaults, systemDefaults, usedByCount, splitPinned, unsetText } from "./identities.mjs";
+import { secretStatus, secretReady, secretIncomplete, defaultLabel, filterRows, findRow, identityRows, loginMethodOf, markDefaults, pageKind, pageLogin, pageOf, pageSecret, pinnedFor, roleOf, searchRows, unpinnedRows, usedBySummary, scopeDefaults, systemDefaults, usedByCount, splitPinned, unsetText, identityTone, identityNeedsAction, identityUnused } from "./identities.mjs";
 
 // A test-only catalog: a harness connector with a login and a token method, a git-delivered one and a
 // registry-delivered one — nothing here is a connector the UI knows by name.
@@ -170,4 +170,28 @@ test("secretStatus is Ready for a complete identity and Incomplete without a req
   // A connector's own `account` field is not the account a token was checked against.
   assert.equal(secretStatus({ name: "forge", fields: [] }, { type: "opaque", identity: { account: "gamma" } }).account, "");
   assert.equal(secretStatus(undefined, undefined).state, secretReady);
+});
+
+test("the identity page's state has the tone of the state, and its first action is primary only when it needs doing", () => {
+  const login = (status, extra = {}) => ({ kind: "login", status, exists: true, unused: false, ...extra });
+  const secret = (state, missing = []) => ({ kind: "secret", status: state, secret: { state, missing, account: "" }, unused: false });
+  assert.equal(identityTone(login("logged in")), "ok");
+  assert.equal(identityTone(login("empty")), "stopped");
+  assert.equal(identityTone(login("")), "");
+  assert.equal(identityTone(login("empty", { session: { realm: "r", space: "s", stack: "t", cell: "c" } })), "pending");
+  assert.equal(identityTone(login("logged in", { session: { realm: "r", space: "s", stack: "t", cell: "c" } })), "pending");
+  assert.equal(identityTone(secret("ready")), "ok");
+  assert.equal(identityTone(secret("incomplete", ["token"])), "warning");
+  assert.equal(identityTone(undefined), "");
+  assert.equal(identityNeedsAction(login("logged in")), false);
+  assert.equal(identityNeedsAction(login("empty")), true);
+  assert.equal(identityNeedsAction(login("")), true);
+  assert.equal(identityNeedsAction(login("empty", { exists: false })), true);
+  assert.equal(identityNeedsAction(secret("ready")), false);
+  assert.equal(identityNeedsAction(secret("incomplete", ["token"])), true);
+  assert.equal(identityNeedsAction(undefined), false);
+  // A System default it is pinned as is a use too.
+  assert.equal(identityUnused({ ...secret("ready"), unused: true }, []), true);
+  assert.equal(identityUnused({ ...secret("ready"), unused: true }, [{ key: "k" }]), false);
+  assert.equal(identityUnused(secret("ready"), []), false);
 });

@@ -46,6 +46,25 @@ for (const name of Object.keys(themes)) {
   });
 }
 
+// Issue #1918: the identity page's state zone takes the tone of the state (src/style.css .identity-card.tone-*).
+// Its state word is in the tone's text colour, its other lines in --text, and its badges sit on --panel; the
+// neutral (Unknown) zone is --muted on --code. Each must reach 4.5:1 on its background.
+function token(name, key) {
+  const value = css.match(themes[name])[0].match(new RegExp(`--${key}: (#[0-9a-f]{3,6});`));
+  assert.ok(value, `--${key} not set in the ${name} theme`);
+  return expand(value[1]);
+}
+for (const name of Object.keys(themes)) {
+  test(`identity state zone text reaches 4.5:1 on its background in every tone (${name})`, () => {
+    const pairs = [["muted", "code"], ["text", "code"], ["muted", "panel"], ["status-warning", "panel"]];
+    for (const tone of ["ok", "stopped", "warning", "pending"]) pairs.push([`status-${tone}`, `status-${tone}-bg`], ["text", `status-${tone}-bg`]);
+    for (const [fore, back] of pairs) {
+      const ratio = contrast(token(name, fore), token(name, back));
+      assert.ok(ratio >= 4.5, `${name} --${fore} is ${ratio.toFixed(2)}:1 on --${back}`);
+    }
+  });
+}
+
 test("both dark theme blocks agree on the muted and surface tokens", () => {
   assert.deepEqual(tokens("system dark"), tokens("dark"));
 });

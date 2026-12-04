@@ -1201,3 +1201,45 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .identity-mode.is-host { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); }
 .field-warning { color: var(--warning); }
 .assignment-host-refusal { display: block; flex-basis: 100%; }
+/* The identity page (#1918): the identity's card, led by its state, beside what depends on it. The two
+   columns stack, card first, when the content area (not the viewport: the sidebar and a docked Majordomo
+   panel narrow it) is under 760px. The state zone is the page's one coloured block. */
+.identity-page-body { container: identity-page / inline-size; }
+.identity-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@container identity-page (max-width: 760px) { .identity-layout { grid-template-columns: minmax(0, 1fr); } }
+/* Rotate is a link in the header row: it takes the buttons' shape, and .primary-action's colours when it leads. */
+.identity-header-action { display: inline-flex; align-items: center; min-height: var(--target-min); padding: 6px 12px; border-width: 1px; border-style: solid; border-radius: 7px; }
+.identity-header-action:not(.primary-action) { border-color: var(--line); background: var(--panel); }
+.identity-header-action:not(.primary-action):hover { background: var(--hover); }
+.identity-card { --tone-bg: var(--code); --tone-line: var(--line); --tone-text: var(--muted); }
+.identity-card.tone-ok { --tone-bg: var(--status-ok-bg); --tone-line: var(--status-ok-line); --tone-text: var(--status-ok); }
+.identity-card.tone-stopped { --tone-bg: var(--status-stopped-bg); --tone-line: var(--status-stopped-line); --tone-text: var(--status-stopped); }
+.identity-card.tone-warning { --tone-bg: var(--status-warning-bg); --tone-line: var(--status-warning-line); --tone-text: var(--status-warning); }
+.identity-card.tone-pending { --tone-bg: var(--status-pending-bg); --tone-line: var(--status-pending-line); --tone-text: var(--status-pending); }
+.identity-card-state { display: grid; gap: 6px; padding: 16px; background: var(--tone-bg); border-bottom: 1px solid var(--tone-line); }
+.identity-card-state p { margin: 0; font-size: var(--font-md); line-height: 1.5; overflow-wrap: anywhere; }
+.identity-card-state .identity-state-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.identity-state-word { display: inline-flex; align-items: center; margin-right: 4px; color: var(--tone-text); font-size: var(--font-lg); font-weight: 600; }
+.identity-state-word .state-dot { width: 8px; height: 8px; margin-right: 8px; }
+.identity-card-state .badge { background: var(--panel); }
+/* Facts: the label above the value, so a long value keeps the column's full width. */
+.identity-card .details-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.identity-card .details-grid dt { font-size: var(--font-sm); }
+.identity-card .details-grid dd { margin-bottom: 10px; }
+.identity-card .details-grid dd:last-child { margin-bottom: 0; }
+.identity-card .scope-cell, .identity-defaults .scope-cell { min-width: 0; }
+.identity-card h3 { margin: 16px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--font-md); font-weight: 550; }
+.identity-card .host-access-warning { margin: 0 0 16px; font-size: var(--font-sm); line-height: 1.5; }
+.identity-link { color: var(--accent); font-weight: 550; }
+.identity-link:hover { text-decoration: underline; }
+.identity-muted { color: var(--muted); }
+.identity-privacy { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
+/* Used by: the defaults naming the identity, then the Configs using it. */
+.identity-used .panel-heading { flex-wrap: wrap; gap: 8px 12px; }
+.identity-used .panel-heading h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.identity-used .panel-heading h2 .badge { font-weight: 400; }
+.identity-used-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.identity-defaults { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: var(--font-md); }
+.identity-defaults-label { color: var(--muted); font-size: var(--font-sm); }
+.identity-defaults ul { display: flex; flex-wrap: wrap; gap: 6px 18px; overflow-wrap: anywhere; }
+.identity-unused-line { margin: 0; color: var(--muted); font-size: var(--font-md); }
