@@ -120,6 +120,18 @@ export function configTarget(metadata, rows) {
   return { realm, space, stack };
 }
 
+// optionCount is how many of a cell's options differ from its Config's defaults (#1901): each connector,
+// method or harness state picked for the cell, each environment override, ignoring disk pressure, a
+// CLEAN_SKILLS value and a moved target. The Team agent path sums them up in its More options row.
+export function optionCount({ picked = 0, env = 0, ignoreDiskPressure = false, cleanSkills = false, target = false }) {
+  return picked + env + (ignoreDiskPressure ? 1 : 0) + (cleanSkills ? 1 : 0) + (target ? 1 : 0);
+}
+
+// optionSummary is the More options row's summary: "Defaults" until something is set.
+export function optionSummary(count) {
+  return count ? `${count} ${count === 1 ? "override" : "overrides"}` : "Defaults";
+}
+
 // defaultTarget is the realm, space and stack a cell without a Config lands in: "default" at each level
 // when it exists, else the first one. Undefined without a realm; a missing space or stack is "".
 export function defaultTarget(rows) {

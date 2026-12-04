@@ -36,9 +36,14 @@ the answers. Default names have no spaces and take the lowest unused number
 (`claude-1`, `debian-1`). kukeond pulls images inside the create request, so
 Shell reads the new cell meanwhile and shows its starting screen. The common
 images are one module (`new-entry.mjs`), which an image catalog can replace.
-The full forms, From Config and Manual (`#/new-cell`), are the advanced pages
-behind **More options** and **Full specification**, and behind **Create Cell
-from this Config**. Both create, start and attach
+Team agent's last step holds **More options** above Create (#1901): collapsed,
+summed up as "Defaults" or a count of overrides, it shows the From Config
+form's sections for the picked Config (connectors, target space and stack,
+environment overrides, Advanced and the preview), and a connector that blocks
+opens it at the connector picks. Create then sends what the From Config form
+sends for the same values. The full forms, From Config and Manual
+(`#/new-cell`), are the advanced pages behind **Full specification** and
+**Create Cell from this Config**. Both create, start and attach
 in one click, with an optional preview in its own panel; creating stopped or
 without a terminal are opt-outs. Terminal sessions belong to the app
 shell: switching cells, container tabs or views keeps inactive attachments mounted,
