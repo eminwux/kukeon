@@ -166,14 +166,14 @@ test("a Config's login identity is the one that names it", () => {
   assert.deepEqual(templateLogins([demo], [], []).map(pair => pair.login), [undefined]);
 });
 
-test("firstRun holds until Initialize and the harness login are done", () => {
+test("firstRun holds until Initialize is done, whether or not a harness is logged in", () => {
   const items = done => checklist({ teams: done.init ? systemTeams : [], connectors, templates, secrets: [], logins: done.login ? [templateLogin("demo", "logged in")] : [] });
   assert.equal(firstRun(items({})), true);
-  assert.equal(firstRun(items({ init: true })), true);
+  assert.equal(firstRun(items({ init: true })), false);
   assert.equal(firstRun(items({ login: true })), true);
   assert.equal(firstRun(items({ init: true, login: true })), false);
-  // A token is a login too.
-  assert.equal(firstRun(checklist({ teams: systemTeams, connectors, templates, secrets: [secret("demo-key", "demo")], logins: [] })), false);
+  // A token does not end it either: only Initialize does.
+  assert.equal(firstRun(checklist({ teams: [], connectors, templates, secrets: [secret("demo-key", "demo")], logins: [] })), true);
   assert.equal(firstRun(undefined), true);
 });
 

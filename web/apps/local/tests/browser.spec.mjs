@@ -10787,8 +10787,10 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   // Recommended and optional steps link to their targets.
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo");
   await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/new/standalone");
-  // Initialized but no harness logged in: still the first run, with Log in next.
-  await expect(page.locator("#cell-sidebar")).toHaveCount(0);
+  // Initialized but no harness logged in: the first run is over (#1924), so the sidebar and majordomo show,
+  // and Get started still has Log in next.
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
+  await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
   await expect(startedStep(page, "login")).toHaveAttribute("aria-current", "step");
 
   // Log in reaches the identity cell of the login the agent template uses; Use a token the connector page.
@@ -10797,11 +10799,11 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await demo.getByRole("button", { name: "Log in: Demo identity default-agent-demo-state — default / default / default" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   expect(JSON.parse(host.posts("/api/connectors/demo/login")[0].body)).toEqual({ name: "default-agent-demo-state", scope: { realm: "default", space: "default", stack: "default" }, method: "login" });
-  // The login screen keeps the first-run shell.
+  // The login screen shows the sidebar: the host is initialized.
   await expect(page.getByRole("region", { name: "Terminal workspace" })).toBeVisible();
-  await expect(page.locator("#cell-sidebar")).toHaveCount(0);
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
   // The login ends: the Workbench takes the user back to Get started, with git next and focused, and the
-  // sidebar is back.
+  // sidebar stays.
   host.endLogin("default-agent-demo-state");
   await expect(page).toHaveURL(/#\/$/, { timeout: 10000 });
   await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
@@ -10852,7 +10854,8 @@ test("Log in opens the login screen while the daemon is still creating the login
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   const start = content(page).getByRole("region", { name: "Demo login" });
   await expect(start.getByRole("status")).toHaveText("Creating the login cell…");
-  await expect(page.locator("#cell-sidebar")).toHaveCount(0);
+  // The host is initialized, so the sidebar shows (#1924).
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
   // Once the daemon lists the cell, its screen takes over.
   host.showLoginCell("default-agent-demo-state");
   await expect(page.getByRole("region", { name: "Terminal workspace" })).toBeVisible({ timeout: 10000 });
@@ -10891,7 +10894,8 @@ test("a login that ends without credentials returns to Get started and says so",
   await expect(page).toHaveURL(/#\/$/, { timeout: 10000 });
   await expect(toasts(page).filter({ hasText: "The Demo login ended without credentials." })).toBeVisible();
   await expect(startedStep(page, "login")).toHaveAttribute("aria-current", "step");
-  await expect(page.locator("#cell-sidebar")).toHaveCount(0);
+  // Still no login, but the host is initialized: the sidebar shows (#1924).
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
 });
 
 test("a set-up host shows the sidebar on the Workbench, also with Get started dismissed", async ({ page }) => {
@@ -10903,6 +10907,62 @@ test("a set-up host shows the sidebar on the Workbench, also with Get started di
   await expect(page.locator("#cell-sidebar")).toBeVisible();
   await expect(getStarted(page)).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("kukeon-first-run"))).toBe("false");
+});
+
+test("an initialized host with no harness login shows the sidebar and majordomo, on a phone and with Get started dismissed too", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  await host.install(page);
+  await page.goto(server.url);
+  // The first run ends at Initialize (#1924): Get started still has Log in next, around the usual shell.
+  await expect(startedStep(page, "login")).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
+  await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("kukeon-first-run"))).toBe("false");
+  // On a phone the sidebar is a drawer behind the toggle.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Toggle sidebar" })).toBeVisible();
+  await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
+  await page.setViewportSize({ width: 1400, height: 900 });
+  // Dismissed, Get started leaves the sidebar where it is, across a reload too.
+  await getStarted(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(getStarted(page)).toHaveCount(0);
+  await page.reload();
+  await expect(content(page).getByRole("heading", { name: "No active cells" })).toBeVisible();
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
+});
+
+test("with no harness login, New Shell creates and opens a Shell cell, and the sidebar lists it", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  await host.install(page);
+  // The realm's images, and the create and start of the Shell cell (#1924: no harness login is needed).
+  await page.route(url => url.pathname === "/api/realms/default/images", route => route.fulfill({ json: [] }));
+  await page.route(url => url.pathname === "/api/realms/default/image-inventory", route => route.fulfill({ json: { realm: "default", namespace: "default.kukeon.io", images: [] } }));
+  await page.route("**/api/cells/manual/create", route => {
+    const body = route.request().postDataJSON();
+    host.requests.push({ method: "POST", path: "/api/cells/manual/create", body: route.request().postData() });
+    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: body.annotations }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
+    host.cells.push(cell);
+    return route.fulfill({ json: cell });
+  });
+  await page.route(url => url.pathname.endsWith("/start"), route => {
+    const name = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2));
+    const cell = host.cells.find(item => item.metadata.name === name);
+    if (cell) cell.status = { state: "Ready" };
+    return route.fulfill({ json: {} });
+  });
+  await page.routeWebSocket(/\/screen\?/, socket => { socket.send(JSON.stringify({ type: "ready" })); });
+  await page.routeWebSocket("**/attach", socket => { socket.send(JSON.stringify({ type: "ready" })); });
+  await page.goto(`${server.url}#/new/shell`);
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
+  const form = newPath(page, "Shell");
+  await form.getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
+  await next(form);
+  await next(form);
+  const name = await form.getByLabel(/^Name/).inputValue();
+  await create(form).click();
+  await expect(page).toHaveURL(new RegExp(`#/workspace/default/default/default/${name}$`));
+  expect(host.posts("/api/cells/manual/create")).toHaveLength(1);
+  await expect(page.getByRole("complementary", { name: "Cell sidebar" }).getByRole("link", { name: `Open default / default / default / ${name}`, exact: true })).toBeVisible();
 });
 
 test("Log in from the Identities list comes back to the list when the login ends", async ({ page }) => {

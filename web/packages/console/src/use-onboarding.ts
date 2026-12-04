@@ -16,7 +16,7 @@ export type Onboarding = {
   ready: boolean;
   // loading: an input is being read (again); its last data stays meanwhile.
   loading: boolean;
-  // firstRun: the host is still being set up (onboarding.mjs firstRun). Until
+  // firstRun: the host is not initialized yet (onboarding.mjs firstRun). Until
   // its inputs load it is what this browser last saw, so a set-up host does
   // not flash a hidden sidebar; when an input fails it is false, so a daemon
   // error never hides the sidebar.
@@ -62,7 +62,8 @@ export function useOnboarding(revision: number, inventory: InventoryResource, co
   const items = useMemo(() => checklist({ teams: teams.data?.teams, connectors: catalog.data, secrets: secrets.data, logins: logins.data, templates: templates.data?.templates, cells, configs, majordomoCells }),
     [teams.data, catalog.data, secrets.data, logins.data, templates.data, cells, configs, majordomoCells]);
   const ready = [teams, catalog, secrets, templates, logins].every(resource => !!resource.data || !!resource.error) && !!inventory.data && !!configs;
-  // firstRun reads only what decides it: the teams, the logins (a token included) and the templates that use them.
+  // firstRun is decided by the teams (Initialize). It waits for the checklist reads it always waited for, so a
+  // failed one still shows the sidebar.
   const deciding = [teams, catalog, secrets, logins, templates];
   const known = deciding.every(resource => !!resource.data);
   const failed = deciding.some(resource => !resource.data && !!resource.error);
