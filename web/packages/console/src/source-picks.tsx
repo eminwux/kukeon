@@ -1,4 +1,5 @@
-import { pickedSources, toggleSource, type SourcePicks } from "./new-entry.mjs";
+import { useEffect } from "react";
+import { pickedSources, samePicks, toggleSource, type SourcePicks } from "./new-entry.mjs";
 import { ErrorNotice, useResource } from "./request";
 import { sourcesLink } from "./routes";
 import { refLabel, sourcesAPI, type StoredSource } from "./teams.mjs";
@@ -15,6 +16,10 @@ export function SourcePicker({ value, disabled, revision, onChange }: {
   const listed = useResource<{ sources: StoredSource[] }>(sourcesAPI(), revision);
   const stored = listed.data?.sources ?? [];
   const picks = pickedSources(value.sources, value.project, listed.data ? stored : value.sources.map(name => ({ name })));
+  // A Source deleted since it was picked shows unpicked: the answers drop it too, so Create sends the picks
+  // shown here and not a name the server no longer stores (#1944).
+  const stale = !!listed.data && !samePicks(picks, value);
+  useEffect(() => { if (stale) onChange(picks); });
   return <>
     {listed.loading && !listed.data && <p role="status">Loading Sources…</p>}
     {listed.error && <ErrorNotice error={listed.error} kind="Source" />}

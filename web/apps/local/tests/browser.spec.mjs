@@ -11069,6 +11069,30 @@ test("New agent creates a named Codex agent, opens its terminal and shows its di
   await expect(page.locator(".cell-grid-group")).toHaveCount(1);
 });
 
+test("New agent sends only the picked Sources still stored: one deleted since it was picked drops out (#1944)", async ({ page }) => {
+  const world = agentWorld();
+  await world.install(page);
+  await page.goto(`${server.url}#/new/standalone`);
+  const form = page.getByRole("region", { name: "Standalone agent" });
+  await form.getByRole("radio", { name: /Codex/ }).check();
+  await form.getByRole("button", { name: "Next" }).click();
+  await form.getByRole("checkbox", { name: /agents/ }).check();
+  await form.getByRole("checkbox", { name: /sbsh/ }).check();
+  await form.getByLabel(/^Project/).selectOption("sbsh");
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByLabel(/^Name/)).toHaveValue("codex-1");
+  // sbsh is deleted meanwhile: back on the Sources step it shows unpicked, and the request leaves it out.
+  world.sources = world.sources.filter(source => source.name !== "sbsh");
+  await form.locator(".wizard-steps").getByRole("button", { name: "2. Sources" }).click();
+  await expect(form.getByRole("checkbox")).toHaveCount(1);
+  await expect(form.getByRole("checkbox", { name: /agents/ })).toBeChecked();
+  await expect(form.getByLabel(/^Project/)).toHaveValue("");
+  await form.getByRole("button", { name: "Next" }).click();
+  await form.getByRole("button", { name: "Create" }).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/default-agent-codex-a1b2c3-d4e5f6$/);
+  expect(world.posts).toEqual([{ harness: "codex", displayName: "codex-1", sources: ["agents"] }]);
+});
+
 test("an unnamed agent copy is listed as Claude agent, and renaming the agent and an instance updates every surface without a reload", async ({ page }) => {
   const world = agentWorld();
   const copy = world.copy("default-agent-claude-0a0b0c", "claude");
@@ -11648,6 +11672,34 @@ test("Get started opens only the next step, any row opens and closes by click or
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 1400, height: 900 });
   }
+});
+
+test("Get started resets the open rows on every next-step change, also back to an earlier next step (#1939)", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.endLogin("default-agent-demo-state");
+  // A login session runs on majordomo's identity, so the logins are re-read every 3 seconds.
+  host.logins.find(entry => entry.volume.name === "kuke-majordomo-demo-state").session = { ...host.scope, cell: "login-kuke-majordomo-demo-state", container: "login" };
+  await page.clock.install();
+  await host.install(page);
+  await page.goto(server.url);
+  await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
+  await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
+  // While git is next, the user closes its row and opens majordomo's.
+  await toggleStep(page, "git-identity");
+  await toggleStep(page, "majordomo");
+  await expect.poll(() => openSteps(page)).toEqual(["majordomo"]);
+  // A re-read undoes the login: Log in is next, alone open.
+  const demo = host.logins.find(entry => entry.volume.name === "default-agent-demo-state");
+  Object.assign(demo, { exists: false, tagged: false, login: { state: "empty" } });
+  for (const config of host.configs) for (const status of config.status?.connectors ?? []) if (status.volume === demo.volume.name) status.login = { state: "empty" };
+  await page.clock.fastForward(3000);
+  await expect(startedStep(page, "login")).toHaveAttribute("aria-current", "step");
+  await expect.poll(() => openSteps(page)).toEqual(["login"]);
+  // The login is back: git is next again, and only its row is open, not the toggles of its first time.
+  host.endLogin("default-agent-demo-state");
+  await page.clock.fastForward(3000);
+  await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
+  await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
 });
 
 test("a set-up host shows the sidebar on the Workbench, also with Get started dismissed", async ({ page }) => {
@@ -12856,11 +12908,11 @@ test("Team agent's More options start over when the team, role or harness change
 const shellConfig = { name: "shell-1a2b3c", realm: "dev", space: "shared", stack: "services" };
 async function mockShell(page, { answer, cells = [] } = {}) {
   const base = "/api/realms/dev/spaces/shared/stacks/services/cells";
-  const host = { creates: [], manual: [], starts: [], screens: [], cell: undefined };
-  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: [
+  const host = { creates: [], manual: [], starts: [], screens: [], cell: undefined, sources: [
     { name: "sbsh", url: "https://github.com/eminwux/sbsh", branch: "main" },
     { name: "agents", url: "https://github.com/eminwux/agents", branch: "main" },
-  ] } }));
+  ] };
+  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: host.sources } }));
   await mock(page, (path, request) => {
     if (path === "/api/realms/dev/images") return { json: [{ name: "base", ref: "ghcr.io/acme/base:1", digest: "sha256:1" }, { name: "tools", ref: "kukeon.internal/dev/tools:latest", built: true }] };
     if (path === "/api/realms/dev/image-inventory") return { json: { realm: "dev", namespace: "dev.kukeon.io", images: [{ name: "ghcr.io/acme/base:1" }, { name: "ghcr.io/acme/my_app:2" }, { name: "docker.io/library/alpine:latest" }] } };
@@ -13100,6 +13152,29 @@ test("Shell's Sources step picks the Sources to clone, and says when the image h
   await create(form).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/ubuntu-1$/);
   expect(host.creates).toEqual([{ image: "docker.io/library/ubuntu:latest", command: "/bin/bash", name: "ubuntu-1", realm: "dev", space: "shared", stack: "services", createRequest: expect.stringMatching(/^[0-9a-f]{32}$/), sources: ["sbsh", "agents"], project: "agents" }]);
+});
+
+test("Shell sends only the picked Sources still stored: one deleted since it was picked drops out (#1944)", async ({ page }) => {
+  const host = await mockShell(page);
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await form.getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Ubuntu" });
+  await next(form); await next(form);
+  await form.getByRole("checkbox", { name: /sbsh/ }).check();
+  await form.getByRole("checkbox", { name: /agents/ }).check();
+  await form.getByLabel(/^Project/).selectOption("agents");
+  await next(form);
+  // agents is deleted meanwhile: back on the Sources step it shows unpicked, and the request leaves it out.
+  host.sources = host.sources.filter(source => source.name !== "agents");
+  await form.locator(".wizard-steps").getByRole("button", { name: "3. Sources" }).click();
+  await expect(form.getByRole("checkbox", { name: /sbsh/ })).toBeChecked();
+  await expect(form.getByRole("checkbox")).toHaveCount(1);
+  await expect(form.getByLabel(/^Project/)).toHaveValue("");
+  await next(form);
+  await create(form).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/ubuntu-1$/);
+  expect(host.creates).toEqual([expect.objectContaining({ name: "ubuntu-1", sources: ["sbsh"] })]);
+  expect(host.creates[0]).not.toHaveProperty("project");
 });
 
 test("Shell says why a pull failed, links the failed cell and moves on to the next name", async ({ page }) => {

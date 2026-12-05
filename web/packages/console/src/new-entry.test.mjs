@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentPayload, cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, lacksGit, initialTarget, manualSeed, nextName, optionCount, pickedSources, optionSummary, realmImages, resolveTeamAgent, shellPrefix, shellRequest, teamAgentTree, toggleSource } from "./new-entry.mjs";
+import { agentPayload, cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, lacksGit, initialTarget, manualSeed, nextName, optionCount, pickedSources, optionSummary, realmImages, resolveTeamAgent, samePicks, shellPrefix, shellRequest, teamAgentTree, toggleSource } from "./new-entry.mjs";
 
 test("nextName takes the lowest unused number of its prefix", () => {
   assert.equal(nextName("claude", []), "claude-1");
@@ -179,6 +179,16 @@ test("pickedSources keeps stored picks once, in order, and a picked project", ()
   // A Source no longer stored drops out, and with it the project.
   assert.deepEqual(pickedSources(["gone", "kukeon"], "gone", stored), { sources: ["kukeon"], project: "" });
   assert.deepEqual(pickedSources(undefined, undefined, undefined), { sources: [], project: "" });
+});
+
+test("samePicks compares the picked Sources in order and the project", () => {
+  assert.equal(samePicks({ sources: ["sbsh", "agents"], project: "sbsh" }, { sources: ["sbsh", "agents"], project: "sbsh" }), true);
+  assert.equal(samePicks({ sources: [], project: "" }, undefined), true);
+  assert.equal(samePicks({ sources: ["sbsh", "agents"], project: "" }, { sources: ["agents", "sbsh"], project: "" }), false);
+  // A Source deleted since it was picked: the stored answers still name it.
+  const stored = [{ name: "kukeon" }];
+  assert.equal(samePicks(pickedSources(["gone", "kukeon"], "gone", stored), { sources: ["gone", "kukeon"], project: "gone" }), false);
+  assert.equal(samePicks({ sources: ["sbsh"], project: "sbsh" }, { sources: ["sbsh"], project: "" }), false);
 });
 
 test("toggleSource adds and removes a pick, and removing the project unmarks it", () => {
