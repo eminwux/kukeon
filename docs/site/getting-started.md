@@ -58,7 +58,7 @@ See [Local web server](https://github.com/eminwux/kukeon/blob/main/docs/web-serv
 
 ## 4. Follow Get started
 
-The first page, the **Workbench**, shows a **Get started** card until its required steps are done. Each step has a button that does it or takes you to where it is done, and turns to **Done** by itself. The step to do next is marked **Next**.
+The first page, the **Workbench**, shows a **Get started** card until you dismiss it. It lists one row per step with its state. Only the step to do next is open, with a button that does it or takes you to where it is done; click any other row to open it. A step turns to **Done** by itself, folds to one line, and the next step opens.
 
 Until the host is initialized, the Workbench shows the card alone: the sidebar and majordomo appear once the host is initialized, before any harness is logged in. A Shell needs no login, and a new agent offers **Log in first** while its harness has none.
 

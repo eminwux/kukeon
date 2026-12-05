@@ -1076,25 +1076,37 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .initialize-notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: var(--font-sm); text-align: left; }
 .initialize-cli { font-size: var(--font-sm); }
 .initialize-empty { display: grid; gap: 10px; }
+/* Get started (#1694) as a focused checklist (#1921): one disclosure row per step (#1900), only the next one open.
+   The body lines up under the title: the summary's padding, the chevron (1em) and the disclosure gap (10px). */
 .get-started { margin-bottom: 20px; }
 .get-started > .panel-heading { justify-content: flex-start; gap: 10px; }
 .get-started > .panel-heading > button { margin-left: auto; }
-.get-started-complete { margin: 0 0 12px; color: var(--muted); }
-.get-started-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.get-started-step { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; align-items: start; gap: 6px 14px; padding: 12px 0; border-top: 1px solid var(--line); }
-.get-started-step:first-child { border-top: 0; padding-top: 0; }
-.get-started-step:last-child { padding-bottom: 0; }
-.get-started-step.is-next .get-started-text strong { color: var(--accent); }
-.get-started-next { margin-left: 8px; vertical-align: middle; }
-.get-started-state { justify-self: start; }
-.get-started-text strong { font-size: var(--font-md); }
-.get-started-text .description { margin: 2px 0 0; }
-.get-started-step.is-done .get-started-text strong { color: var(--muted); font-weight: 500; }
-.get-started-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 30em; }
-.get-started-actions .initialize-prompt { justify-items: end; text-align: right; }
-.get-started-harness { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.get-started-harness-name { font-weight: 600; font-size: var(--font-sm); }
-@media (max-width: 760px) { .get-started-step { grid-template-columns: minmax(0, 1fr); } .get-started-actions { justify-content: flex-start; max-width: none; } .get-started-actions .initialize-prompt { justify-items: start; text-align: left; } }
+.get-started-complete { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--font-sm); }
+.get-started-list { margin: 0; padding: 0; list-style: none; }
+.get-started-step + .get-started-step { border-top: 1px solid var(--line); }
+.get-started-step > details > summary { display: flex; align-items: center; min-height: 44px; padding: 8px 16px; }
+.get-started-title { flex: 0 1 auto; min-width: 0; font-size: var(--font-md); font-weight: 600; overflow-wrap: anywhere; }
+.get-started-step.is-next .get-started-title { color: var(--accent); }
+.get-started-step.is-done .get-started-title { color: var(--muted); font-weight: 500; }
+.get-started-glance { flex: 1; min-width: 0; color: var(--muted); font-size: var(--font-sm); overflow-wrap: anywhere; }
+.get-started-step > details > summary > .state-badge { margin-left: auto; }
+.get-started-body { display: grid; gap: 10px; justify-items: start; padding: 0 16px 14px calc(16px + 1em + 10px); }
+.get-started-body > .description { margin: 0; }
+.get-started-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* .text-link carries margin-top: 16px everywhere else. */
+.get-started-actions .text-link { margin-top: 0; font-size: var(--font-sm); }
+.get-started-harnesses { display: grid; width: 100%; max-width: 40em; }
+.get-started-harness { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 8px 0; }
+.get-started-harness + .get-started-harness { border-top: 1px solid var(--line); }
+.get-started-harness-name { font-weight: 600; font-size: var(--font-sm); overflow-wrap: anywhere; }
+.get-started-harness-name > .state-badge { font-weight: 400; }
+.get-started-harness > :not(.get-started-harness-name) { grid-column: 2; }
+@media (max-width: 760px) {
+  .get-started-body { padding-left: 16px; }
+  .get-started-harness { grid-template-columns: minmax(0, 1fr); }
+  .get-started-harness > :not(.get-started-harness-name) { grid-column: 1; }
+  .get-started-glance { display: none; }
+}
 .badge.not-set-up { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); white-space: nowrap; }
 .connector-not-set-up { color: var(--status-warning); }
 .majordomo-login { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: var(--font-sm); }

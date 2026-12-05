@@ -68,6 +68,17 @@ five steps from an installed host to a running agent. Each step's state is
 derived from data the UI already reads, and nothing about it is stored in
 kukeond.
 
+The card is a checklist with one row per step: its title, then its state
+(**To do**, **Recommended**, **Optional** or **Done**). Only the step to do
+next is open, with its description and its action; its title is in the accent
+colour. Any other row opens with a click, Enter or Space, which shows its
+description and action. Which rows are open is not stored: when a step is done
+in place, it folds to its **Done** line and the next step opens. Once the
+**Log in** step is done, its line still names each harness's state (for
+example "Claude logged in · Codex not logged in"), and opening it shows each
+harness's **Log in again** and **Use a token**. On a narrow screen that line
+is hidden.
+
 | Step                          | Kind        | Done when                                                                                                | Action                                                                                                        |
 | ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | **Initialize**                | required    | `GET /api/teams` lists the `kuke` and `default` teams.                                                   | **Initialize** (see [Initialize](#initialize)).                                                               |
@@ -85,13 +96,13 @@ says so. While a login session runs the step offers **Open login session** and
 the login identities are re-read every three seconds, so the step turns
 **Done** when the identity cell ends.
 
-The card shows while a required step is open. Recommended and optional steps
-never keep it open; they stay listed as **Recommended** and **Optional** until
-done. When the last required step is done the card hides for good.
-**Dismiss** hides it earlier. **Get started** in the [user menu](#layout-and-appearance)
-opens the Workbench and shows the card again, whatever its steps say. The
-choice is kept in this browser as `kukeon-get-started` (`auto`, `hidden` or
-`shown`); a hidden card makes no requests.
+The card shows until it is dismissed, also once every required step is done:
+it then says "You are set up." above the list, and recommended and optional
+steps stay listed as **Recommended** and **Optional** until done. **Dismiss**
+hides it. **Get started** in the [user menu](#layout-and-appearance) opens the
+Workbench and shows the card again, and Settings → Profile → **Show Get
+started** shows or hides it. The choice is one switch kept in this browser as
+`kukeon-get-started` (`true` or `false`); a hidden card makes no requests.
 
 ### Initialize
 

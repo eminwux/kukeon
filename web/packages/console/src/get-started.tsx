@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginButton, identitiesLink, newIdentityLink } from "./connector-ui";
+import { loginLoggedIn } from "./connectors.mjs";
 import { InitializePrompt } from "./initialize";
 import { homeLink, newAgentLink } from "./routes";
 import { useSettings } from "./settings";
@@ -13,16 +14,37 @@ import { harnessState, hostChoiceOffered, hostLoginFor, nextStep, progress, requ
 // use-onboarding.ts) and nothing is stored in kukeond; only whether the card
 // shows is kept, in this browser (showGetStarted, #1745). It shows until it is
 // dismissed, also once every required step is done; the Profile switch and the
-// user menu turn it back on. The step to do next is marked, and after a login
+// user menu turn it back on. It is a focused checklist (#1921): one disclosure
+// row per step (#1900), with only the step to do next open, and after a login
 // started here ends, the Workbench returns to the card with that step focused.
 
+// glanceWords words a harness state for the done Log in row's one-line glance.
+const glanceWords: Record<string, string> = { "logged-in": "logged in", token: "uses a token", unknown: "login unknown" };
+
 // keepActions keeps a done step's actions: the Log in step stays the place to log in to the other harness.
-function StepRow({ step, next, keepActions = false, children }: { step: Step; next: boolean; keepActions?: boolean; children?: ReactNode }) {
+// glance is the muted line the closed row shows beside its title.
+function StepRow({ step, next, open, onToggle, keepActions = false, glance, children }: {
+  step: Step;
+  next: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  keepActions?: boolean;
+  glance?: string;
+  children?: ReactNode;
+}) {
   const tone = step.done ? "ok" : step.kind === "required" ? "pending" : "stopped";
-  return <li className={`get-started-step${step.done ? " is-done" : ""}${next ? " is-next" : ""}`} data-step={step.id} aria-current={next ? "step" : undefined} aria-label={`${step.title}: ${stepState(step)}`}>
-    <span className={`state-badge tone-${tone} get-started-state`}><span className="state-dot" aria-hidden="true" />{stepState(step)}</span>
-    <div className="get-started-text"><strong>{step.title}</strong>{next && <span className="badge get-started-next">Next</span>}<p className="description">{step.description}</p></div>
-    {(!step.done || keepActions) && children && <div className="get-started-actions">{children}</div>}
+  return <li className={`get-started-step disclosure${step.done ? " is-done" : ""}${next ? " is-next" : ""}`} data-step={step.id} aria-current={next ? "step" : undefined} aria-label={`${step.title}: ${stepState(step)}`}>
+    <details open={open} onToggle={event => { if (event.currentTarget.open !== open) onToggle(event.currentTarget.open); }}>
+      <summary>
+        <span className="get-started-title">{step.title}</span>
+        {glance && <span className="get-started-glance">{glance}</span>}
+        <span className={`state-badge tone-${tone}`}><span className="state-dot" aria-hidden="true" />{stepState(step)}</span>
+      </summary>
+      <div className="get-started-body">
+        <p className="description">{step.description}</p>
+        {(!step.done || keepActions) && children}
+      </div>
+    </details>
   </li>;
 }
 
@@ -40,6 +62,11 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
   const initialized = items.find(item => item.id === stepInitialize)?.done ?? false;
   const shown = active && teamsLoaded && (!initialized || ready);
   const next = nextStep(items);
+  // The rows the user opened or closed, for this next step only: when the next step changes, the open set
+  // resets, so a step done in place folds to its Done line and the new next step opens. Kept in component
+  // state only, never stored.
+  const [opened, setOpened] = useState<{ next: string; rows: Record<string, boolean> }>({ next: "", rows: {} });
+  const rows = opened.next === next ? opened.rows : {};
   // Back from a login started here: bring the next step into view and focus its first action. It runs
   // once the re-read data says which step is next, and after the route change has focused the page heading,
   // so the step keeps the focus.
@@ -49,7 +76,7 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
       if (!takeReturned()) return;
       const row = card.current?.querySelector<HTMLElement>(".get-started-step.is-next");
       row?.scrollIntoView({ block: "nearest" });
-      row?.querySelector<HTMLElement>(".get-started-actions a, .get-started-actions button")?.focus();
+      row?.querySelector<HTMLElement>("details[open] > .get-started-body :is(a, button)")?.focus();
     }, 0);
     return () => window.clearTimeout(timer);
   }, [shown, loading]);
@@ -57,38 +84,43 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
   if (!shown) return null;
   const complete = ready && !requiredOpen(items).length;
   const step = (id: string) => items.find(item => item.id === id) as Step;
-  const row = (id: string, children: ReactNode, keepActions = false) => <StepRow step={step(id)} next={next === id} keepActions={keepActions}>{children}</StepRow>;
+  const row = (id: string, children: ReactNode, { keepActions = false, glance }: { keepActions?: boolean; glance?: string } = {}) =>
+    <StepRow step={step(id)} next={next === id} open={rows[id] ?? id === next} keepActions={keepActions} glance={glance}
+      onToggle={open => setOpened(old => ({ next, rows: { ...(old.next === next ? old.rows : {}), [id]: open } }))}>{children}</StepRow>;
+  const login = step(stepLogin);
+  const states = harnesses.map(entry => ({ entry, state: harnessState(entry.connector, secrets, entry.login, entry.template) }));
+  const glance = login.done ? states.map(({ entry, state }) => `${entry.connector.title || entry.connector.name} ${glanceWords[state] ?? "not logged in"}`).join(" · ") : undefined;
   const count = progress(items);
   return <section ref={card} className="panel get-started" aria-label="Get started">
     <div className="panel-heading"><h2>Get started</h2><span className="badge">{count.done} of {count.total} done</span><button type="button" className="subtle-button" onClick={() => set("showGetStarted", false)}>Dismiss</button></div>
-    <div className="panel-body">
-      {complete && <p className="get-started-complete" role="status">You are set up. Recommended steps stay listed until you set them up or dismiss this card.</p>}
-      <ol className="get-started-list">
-        {row(stepInitialize, <InitializePrompt onChanged={onChanged} />)}
-        {row(stepLogin, harnesses.map(entry => {
-          const { connector, login, template } = entry;
-          const title = connector.title || connector.name;
-          const state = harnessState(connector, secrets, login, template);
-          const found = hostLoginFor(hostLogins, connector);
-          // A login found on this host is offered beside a separate one, neither preselected (#1878).
-          const choosing = !!found && hostChoiceOffered(entry, hostLogins) && !separate[connector.name];
-          return <div className="get-started-harness" key={connector.name} role="group" aria-label={title}>
-            <span className="get-started-harness-name">{title}</span>
-            {state === "logged-in" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Logged in</span>
-              : state === "token" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Token</span>
-              : state === "unknown" && <span className="state-badge tone-unknown get-started-harness-state"><span className="state-dot" aria-hidden="true" />Unknown</span>}
-            {usesHostLogin(entry) || choosing ? <HostLoginChoice connector={connector.name} title={title} login={found} using={usesHostLogin(entry)} path={login?.hostPath} warning={hostWarning} onChanged={onChanged}
-                onSeparate={() => setSeparate(value => ({ ...value, [connector.name]: true }))} />
-              : <>
-                {login ? <LoginButton connector={connector.name} title={title} volume={login.volume} state={login.state} running={!!login.session} method={login.method || undefined} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
-                <a className="document-action" href={identitiesLink(connector.name)} aria-label={`Use a token for ${title}`}>Use a token</a>
-              </>}
-          </div>;
-        }), true)}
-        {row(stepGit, git ? <a className="document-action" href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className="document-action" href={identitiesLink()}>Identities</a>)}
-        {row(stepMajordomo, <button type="button" onClick={onOpenMajordomo}>Enable majordomo</button>)}
-        {row(stepAgent, <a className="header-action" href={newAgentLink()}>New agent</a>)}
-      </ol>
-    </div>
+    {complete && <p className="get-started-complete" role="status">You are set up. Recommended steps stay listed until you set them up or dismiss this card.</p>}
+    <ol className="get-started-list">
+      {row(stepInitialize, <div className="get-started-actions"><InitializePrompt onChanged={onChanged} /></div>)}
+      {row(stepLogin, <div className="get-started-harnesses">{states.map(({ entry, state }) => {
+        const { connector, login: identity } = entry;
+        const title = connector.title || connector.name;
+        const found = hostLoginFor(hostLogins, connector);
+        // A login found on this host is offered beside a separate one, neither preselected (#1878).
+        const choosing = !!found && hostChoiceOffered(entry, hostLogins) && !separate[connector.name];
+        const badge = state === "logged-in" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Logged in</span>
+          : state === "token" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Token</span>
+          : state === "unknown" ? <span className="state-badge tone-unknown get-started-harness-state"><span className="state-dot" aria-hidden="true" />Unknown</span>
+          : null;
+        // The step's main action is a bordered button; a harness already logged in keeps Log in again subtle.
+        const again = identity?.state === loginLoggedIn && !identity.session;
+        return <div className="get-started-harness" key={connector.name} role="group" aria-label={title}>
+          <span className="get-started-harness-name">{title}{badge && <> {badge}</>}</span>
+          {usesHostLogin(entry) || choosing ? <HostLoginChoice connector={connector.name} title={title} login={found} using={usesHostLogin(entry)} path={identity?.hostPath} warning={hostWarning} onChanged={onChanged}
+              onSeparate={() => setSeparate(value => ({ ...value, [connector.name]: true }))} />
+            : <div className="get-started-actions">
+              {identity ? <LoginButton connector={connector.name} title={title} volume={identity.volume} state={identity.state} running={!!identity.session} method={identity.method || undefined} className={again ? "subtle-button" : ""} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
+              <a className="text-link" href={identitiesLink(connector.name)} aria-label={`Use a token for ${title}`}>Use a token</a>
+            </div>}
+        </div>;
+      })}</div>, { keepActions: true, glance })}
+      {row(stepGit, <div className="get-started-actions">{git ? <a className="header-action" href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className="header-action" href={identitiesLink()}>Identities</a>}</div>)}
+      {row(stepMajordomo, <div className="get-started-actions"><button type="button" onClick={onOpenMajordomo}>Enable majordomo</button></div>)}
+      {row(stepAgent, <div className="get-started-actions"><a className="header-action" href={newAgentLink()}>New agent</a></div>)}
+    </ol>
   </section>;
 }
