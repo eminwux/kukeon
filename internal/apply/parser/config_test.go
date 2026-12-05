@@ -17,6 +17,7 @@
 package parser_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/apply/parser"
@@ -193,4 +194,41 @@ spec:
       envName: SERVICE_TOKEN
 `)
 	requireValidationErr(t, parser.ValidateDocument(doc), errdefs.ErrConfigSecretFillEnvName)
+}
+
+// spec.tmpfs is checked without the blueprint (#1717): a hand-written Config
+// with a bad entry fails at apply.
+func TestValidateDocument_Config_Tmpfs(t *testing.T) {
+	const head = `apiVersion: v1beta1
+kind: CellConfig
+metadata:
+  name: kukeon-dev
+  realm: kuke-system
+spec:
+  blueprint:
+    name: claude
+    realm: kuke-system
+`
+	doc := parseConfig(t, head+"  tmpfs:\n    - { path: /var/lib/containerd, sizeBytes: 8589934592 }\n")
+	if err := parser.ValidateDocument(doc); err != nil {
+		t.Fatalf("valid tmpfs: %v", err)
+	}
+	if got := doc.CellConfigDoc.Spec.Tmpfs; len(got) != 1 || got[0].SizeBytes != 8<<30 {
+		t.Fatalf("spec.tmpfs = %+v", got)
+	}
+	for name, body := range map[string]string{
+		"relative":  "    - { path: var/lib/containerd, sizeBytes: 1 }\n",
+		"no size":   "    - { path: /var/lib/containerd }\n",
+		"zero":      "    - { path: /var/lib/containerd, sizeBytes: 0 }\n",
+		"negative":  "    - { path: /var/lib/containerd, sizeBytes: -1 }\n",
+		"duplicate": "    - { path: /var/lib/containerd, sizeBytes: 1 }\n    - { path: /var/lib/containerd, sizeBytes: 2 }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := parser.ValidateDocument(parseConfig(t, head+"  tmpfs:\n"+body))
+			requireValidationErr(t, err, errdefs.ErrConfigTmpfs)
+			if !strings.Contains(err.Error(), "var/lib/containerd") {
+				t.Fatalf("err = %v, want it to name the path", err)
+			}
+		})
+	}
 }

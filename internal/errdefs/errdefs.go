@@ -944,6 +944,11 @@ var (
 	// ErrConfigEnv fires when a CellConfig's spec.env entry is not a
 	// `KEY=VALUE` pair with a valid name, or names a key twice (issue #1911).
 	ErrConfigEnv = errors.New("config env entry is invalid")
+	// ErrConfigTmpfs fires when a CellConfig's spec.tmpfs entry has a path
+	// that is not absolute and clean, a size that is not greater than 0, a
+	// path another entry also names, or a path the attachable container
+	// already mounts (issue #1717).
+	ErrConfigTmpfs = errors.New("config tmpfs mount is invalid")
 	// ErrConfigRequiredSlotUnfilled fires when a required structural slot the
 	// blueprint declares is not filled by the config.
 	ErrConfigRequiredSlotUnfilled = errors.New("config leaves a required blueprint slot unfilled")

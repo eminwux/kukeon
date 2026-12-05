@@ -225,6 +225,7 @@ func bindTasks(plan *pairPlan, base *api.CellConfigDoc) ([]*api.CellConfigDoc, s
 				Requires:   slices.Clone(base.Spec.Requires),
 				Components: slices.Clone(base.Spec.Components),
 				Env:        slices.Clone(base.Spec.Env),
+				Tmpfs:      slices.Clone(base.Spec.Tmpfs),
 				Modes:      &api.CellConfigModes{Enabled: []string{headlessMode}, Default: headlessMode},
 				AutoDelete: true,
 			},

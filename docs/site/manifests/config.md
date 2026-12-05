@@ -30,6 +30,8 @@ spec:
     #   envName: SERVICE_TOKEN   # delivered as this env var
   # components: [root, kukeond-socket]   # optional components, posture included
   # env: [REGION=eu-west-1]  # set on the attachable container
+  # tmpfs:                    # mounted on the attachable container
+  #   - { path: /var/lib/containerd, sizeBytes: 8589934592 }
 ```
 
 A `CellConfig` is a reusable **binding**: a [`CellBlueprint`](blueprint.md) reference plus the concrete scalar `values` filled into the blueprint's parameters and the structural repo/secret slot fills keyed by the blueprint's slot names. Where a Blueprint answers _"what does this cell look like?"_, a Config answers _"with which values and slot sources?"_. A Config is a **1:N** binding — each `kuke run --from-config <cfg>` (or `kuke create cell --from-config <cfg>`) stamps a **fresh** cell, not a singleton. The cell's identity is its own [`CellDoc`](../concepts/cell.md): it owns its name, spec, and status. The Config name is demoted to the `kukeon.io/config` lineage label every stamped cell carries (epic:cell-identity).
@@ -148,6 +150,21 @@ A fill may also name a slot the blueprint does **not** declare, when it states i
 `KEY=VALUE` entries kukeond sets on the cell's attachable container — the one `kuke create cell --env` reaches — and on no other container. The order is the blueprint's environment, then `spec.env`, then the cell's own `--env`: a later one wins for the same name, with the same merge `--env` uses. Values are literal; `${KEY}` is not substituted. A key is a letter or `_`, then letters, digits or `_`, and may appear once.
 
 `kuke team` writes a role's `needs.params` here, with the role's default or the TeamDefaults `spec.parameters` value, so the shared blueprint does not declare them.
+
+### `spec.tmpfs` (list, optional)
+
+tmpfs mounts kukeond adds to the cell's attachable container — the one [`spec.env`](#specenv-array-of-string-optional) reaches — and to no other container, after the blueprint's own mounts. Each entry has:
+
+| Field       | Type   | Description                                                 |
+| ----------- | ------ | ----------------------------------------------------------- |
+| `path`      | string | Required. The absolute, clean path the tmpfs is mounted at. |
+| `sizeBytes` | int    | Required. The size in bytes, greater than 0.                |
+
+A tmpfs needs a size: without one it would default to half the host's memory. Mount options are not supported. A path may appear once, and a path the attachable container already mounts — a volume or a tmpfs of the blueprint or of a component the Config enables — is refused, both when the Config is applied and when a cell is rendered. A hand-written Config with a relative path, a missing or non-positive size or a repeated path fails at apply.
+
+A cell renders its Config's `spec.tmpfs`, so adding, resizing or removing an entry marks the Config's existing cells OutOfSync. Because the attachable container is not the cell's root container, the change is compatible: an update recreates that container. A Config without `spec.tmpfs` renders its cells as before.
+
+`kuke team` writes a role entry's [`tmpfs`](../concepts/team.md) here, in bytes, for every Config of the entry.
 
 ### `spec.requires` (array of string, optional)
 

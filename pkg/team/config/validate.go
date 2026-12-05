@@ -70,6 +70,9 @@ func Validate(cfg *TeamDefaults) error {
 	if err := noDefaultCells(&cfg.Spec.Defaults); err != nil {
 		return err
 	}
+	if err := noDefaultTmpfs(&cfg.Spec.Defaults); err != nil {
+		return err
+	}
 	return validateDefaults(&cfg.Spec.Defaults)
 }
 
@@ -105,6 +108,9 @@ func ValidateStoredDefaults(cfg *TeamDefaults) error {
 		return err
 	}
 	if err := noDefaultCells(&cfg.Spec.Defaults); err != nil {
+		return err
+	}
+	if err := noDefaultTmpfs(&cfg.Spec.Defaults); err != nil {
 		return err
 	}
 	return checkSelections(&cfg.Spec.Defaults, nil)

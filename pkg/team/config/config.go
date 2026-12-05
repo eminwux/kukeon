@@ -252,6 +252,22 @@ type Role struct {
 	// cell. Only a team's own role entry may declare cells: not a
 	// TeamDefaults role, and not a role of a template team.
 	Cells []RoleCell `yaml:"cells,omitempty"`
+	// Tmpfs are tmpfs mounts for the attachable container of every cell of
+	// this role entry (issue #1717), for a need of the project such as a
+	// container runtime's store. Composition writes them into every Config
+	// of the entry as spec.tmpfs. Like Cells, only a team's own role entry
+	// may declare them, not a TeamDefaults role.
+	Tmpfs []RoleTmpfs `yaml:"tmpfs,omitempty"`
+}
+
+// RoleTmpfs is one tmpfs mount a role entry declares (issue #1717).
+type RoleTmpfs struct {
+	// Path is the absolute path the tmpfs is mounted at.
+	Path string `yaml:"path"`
+	// Size is required: a byte count or a binary quantity such as 512Mi,
+	// 4Gi or 8Gi (ParseSize). A tmpfs with no size would default to half
+	// the host's memory.
+	Size string `yaml:"size"`
 }
 
 // RoleCell is one cell a role entry declares (issue #1888).

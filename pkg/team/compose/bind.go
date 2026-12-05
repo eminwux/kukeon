@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/cellblueprint"
+	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/gitcred"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -352,6 +353,9 @@ func bind(
 	if err := checkConfigDestinations(plan, bp); err != nil {
 		return Pair{}, err
 	}
+	if err := bindTmpfs(plan, bp, cc); err != nil {
+		return Pair{}, err
+	}
 	// The identity the team chose for git goes into the Config (issue #1548).
 	if plan.git != nil {
 		git := *plan.git
@@ -525,6 +529,37 @@ func checkConfigDestinations(plan *pairPlan, bp *api.CellBlueprintDoc) error {
 				errdefs.ErrConfigSecretFillEnvName, slot.Name, slot.EnvName)
 		}
 	}
+	return nil
+}
+
+// bindTmpfs writes the role entry's tmpfs mounts into the Config's spec.tmpfs
+// (issue #1717). A path the blueprint's work container already mounts, once
+// the Config's components are folded in, is refused: the Config would fail at
+// apply.
+func bindTmpfs(plan *pairPlan, bp *api.CellBlueprintDoc, cc *api.CellConfigDoc) error {
+	if len(plan.selection.Tmpfs) == 0 {
+		return nil
+	}
+	where := fmt.Sprintf("team %q role entry %q", plan.team, plan.selection.Name)
+	mounts := make([]api.ContainerTmpfsMount, 0, len(plan.selection.Tmpfs))
+	for _, mount := range plan.selection.Tmpfs {
+		size, err := config.ParseSize(mount.Size)
+		if err != nil {
+			return fmt.Errorf("%w: %s: tmpfs path %q: %w", errdefs.ErrConfigTmpfs, where, mount.Path, err)
+		}
+		mounts = append(mounts, api.ContainerTmpfsMount{Path: mount.Path, SizeBytes: size})
+	}
+	if err := cellconfig.ValidateTmpfs(mounts); err != nil {
+		return fmt.Errorf("%s: %w", where, err)
+	}
+	flat, err := cellblueprint.Flatten(*bp, cellblueprint.FlattenOptions{Components: cc.Spec.Components})
+	if err != nil {
+		return err
+	}
+	if err = cellconfig.CheckTmpfsAgainstBlueprint(mounts, flat.Doc); err != nil {
+		return fmt.Errorf("%s: blueprint %s: %w", where, bp.Metadata.Name, err)
+	}
+	cc.Spec.Tmpfs = mounts
 	return nil
 }
 

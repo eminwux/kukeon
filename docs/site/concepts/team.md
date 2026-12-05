@@ -443,6 +443,45 @@ The plan (`--dry-run`) and the `kuke team update` preview list the cells the
 apply would create; the result lists the cells it created and the ones it
 skipped because they exist.
 
+## Role tmpfs mounts
+
+A role entry of a team may declare tmpfs mounts for its cells (issue #1717),
+for a need of the project such as a container runtime's store, which can't
+stack its overlay snapshotter on the cell's overlay root filesystem:
+
+```yaml
+spec:
+  roles:
+    - name: dev
+      source: agents
+      path: dev
+      needs: { image: [go, root] }
+      tmpfs:
+        - { path: /var/lib/containerd, size: 8Gi }
+```
+
+| Field  | Meaning                                                                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path` | Required. The absolute, clean path the tmpfs is mounted at; unique in the entry.                                                                              |
+| `size` | Required. A byte count (`8589934592`) or a whole number of `Ki`, `Mi`, `Gi` or `Ti` (`512Mi`, `8Gi`). A tmpfs with no size would take half the host's memory. |
+
+Composition writes the list, sizes in bytes, into every Config of the entry —
+its harness Configs and its task Configs — as
+[`spec.tmpfs`](../manifests/config.md), and kukeond mounts it on the
+attachable container of each cell and on no other container. The Configs of
+other role entries get none. Changing the list marks the entry's existing
+cells `OutOfSync`.
+
+Validation names the team, the role entry and the path, and rejects a relative
+or unclean path, a missing, zero, negative or unparseable size, a repeated
+path, and a path the harness blueprint's work container already mounts with
+the Config's components enabled (for example `/var/lib/containerd` while the
+`root` component mounts it). Like `cells`, `tmpfs` is refused on a
+`TeamDefaults` role (`spec.defaults.roles`): a runtime store is a need of one
+project. `kuke team export` writes the list back as written, and saving the
+team from the web UI's Edit team keeps it. A kuke or kukeond older than this
+field rejects a document that uses it.
+
 ## Selections and inheritance
 
 `TeamDefaults.spec.defaults` and `Team.spec` share `roles`, `harnesses` and

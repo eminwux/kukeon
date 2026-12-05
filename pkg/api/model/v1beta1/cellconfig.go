@@ -110,6 +110,11 @@ type CellConfigSpec struct {
 	// own `--env` wins over both. Values are literal: no ${PARAM}
 	// substitution. Issue #1911.
 	Env []string `json:"env,omitempty"        yaml:"env,omitempty"`
+	// Tmpfs lists tmpfs mounts kukeond adds to the cell's attachable
+	// container (the one spec.env reaches) and to no other. Each path is
+	// absolute, and the blueprint, with the Config's enabled components, must
+	// not already mount it. Options are not supported. Issue #1717.
+	Tmpfs []ContainerTmpfsMount `json:"tmpfs,omitempty"      yaml:"tmpfs,omitempty"`
 	// Modes selects which of the blueprint's harness modes this Config's
 	// cells may be created in, and the default. Unset allows every mode the
 	// blueprint declares.
