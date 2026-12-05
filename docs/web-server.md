@@ -380,6 +380,10 @@ A cell page's **Resource overview** has:
   cell of a scheduled Config — "Scheduled run of `<config>`, fired `<time>`",
   where the fire time is read from the `<config>-<unix seconds>` name, and the
   Config's cron, next fire and last fire, linking to the Config.
+- **Kind**, with how the cell changes: for a cell created from a Config,
+  "Change this cell through its Config, then restart it." with a link to the
+  Config, and, while the cell is out of sync, that a restart applies the change;
+  for a cell without a Config, that it cannot be changed.
 
 The toolbar's **New** button opens a chooser with **Standalone agent**, **Team
 agent** and **Shell** (see [New](#new)). The full form behind it, **New Cell**
@@ -951,6 +955,23 @@ A Config with the `kukeon.io/team` label has no Edit document, because the
 team's next apply would replace the edit: its page names the team and links to
 the team's **Edit team** screen. A Config's display name and connector controls
 are unchanged.
+
+A Config whose Blueprint declares a sources list (a container's
+`sources.root`) has a **Sources** section: one row per `spec.sources` entry
+with its name, address, ref (branch, or tag or commit), target and git
+identity. **Add from a Source** copies a stored Source's name, address, ref and
+identity into a new entry; the Config does not follow the Source afterwards.
+**Add by address** adds an empty entry. Each entry can be edited and removed,
+except the role source: the entry whose target holds the Config's
+`ROLE_SOURCE_DIR` is marked **Role source** and has no remove action. One entry
+can be marked **Project**: its target becomes the Config's `PROJECT_DIR`, and
+its `INITIAL_PATH` where the Blueprint declares one; unmarking it drops the
+values that pointed at it, so the Blueprint's defaults apply. **Save sources**
+applies the Config through the Edit document apply route, with the stored
+document's other fields as they are. A refusal is shown as kukeond wrote it and
+the edits are kept. Cells created from the Config take the change on their next
+start. A team's Config lists its sources read-only, with **Edit team**. A
+Config whose Blueprint has no sources list has no Sources section.
 
 **New blueprint** asks for a name and where the Blueprint is stored, and fills
 them into the metadata of a minimal document below. Changing either field
@@ -2686,6 +2707,9 @@ blueprint. A Blueprint is the form and the CellConfig is the answers (see
   source's own git identity: author, a credential (`basic-auth` or `ssh-key`
   secret) and a signing key (`ssh-key` secret). **Secret slots** pick a stored
   Secret.
+- **Sources**, for a Blueprint that declares a sources list, is the Config
+  page's Sources section: the entries go to `spec.sources`, and the one marked
+  **Project** sets `PROJECT_DIR` (and `INITIAL_PATH`).
 - The **Config** section (name, prefix, scope) is always open. Every other
   section is a disclosure whose row counts the answers set in it. Sections that
   hold a required answer come first and open by themselves while one is

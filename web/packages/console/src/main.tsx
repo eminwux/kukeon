@@ -411,8 +411,11 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, t
       {scheduleRow}
       <dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd>
       <dt>Name</dt><dd className="display-name-row"><span>{detail.data.metadata.name}</span>{cellDisplayName ? <span className="badge instance-display-name">Display name: {cellDisplayName}</span> : instanceLabel && <span className="badge instance-display-name">Listed as {instanceLabel}</span>}<RenameControl subject={`instance ${scope.join(" / ")}`} current={cellDisplayName} onSave={async value => { inventory.setCellAnnotations(scope, await renameCell(scope, value)); onChanged(); }} /></dd>
-      {/* The CRUDL guideline's reason why there is no Edit, on this row for the same height. */}
-      <dt>Kind</dt><dd>{detail.data.kind ?? "cell"} <span className="description">Cells cannot be edited here. Create a new cell to run other settings.</span></dd>
+      {/* The CRUDL guideline's reason why there is no Edit, on this row for the same height: a cell created
+          from a Config changes through it and takes the change on its next start (#1915). */}
+      <dt>Kind</dt><dd>{detail.data.kind ?? "cell"} <span className="description cell-edit-note">{sourceConfig
+        ? <>Change this cell through its Config, <a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.at(-1)}</a>, then restart it.{detail.data.status?.outOfSync && !detail.data.status.outOfSyncError ? " Its Config has changed: a restart applies the change." : ""}</>
+        : "This cell has no Config, so it cannot be changed. Create a new cell to run other settings."}</span></dd>
       <dt>Scope</dt><dd className="mono-id">{scope.join(" / ")}</dd>
       <dt>API version</dt><dd>{detail.data.apiVersion ?? "Not reported"}</dd>
     </dl></div>

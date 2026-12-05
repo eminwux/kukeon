@@ -843,8 +843,11 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   // Every overview field shown before is still there.
   // …and the IP address row (#1630), from the same network read as the Network section.
   await expect(details.locator(".resource-overview dt")).toHaveText(["Config", "IP address", "Labels", "Name", "Kind", "Scope", "API version"]);
-  // A kind that cannot be edited says so on its page (the CRUDL guideline).
-  await expect(details.locator(".resource-overview")).toContainText("Cells cannot be edited here.");
+  // A kind that cannot be edited says so on its page (the CRUDL guideline): a cell created from a Config
+  // changes through it (#1915).
+  const note = details.locator(".resource-overview .cell-edit-note");
+  await expect(note).toHaveText("Change this cell through its Config, app, then restart it.");
+  await expect(note.getByRole("link", { name: "app" })).toHaveAttribute("href", "#/configs/dev/shared/app");
   await expect(details.locator(".resource-overview dt:text-is('IP address') + dd")).toHaveText("10.88.1.5 · root container root");
 
   // Each summary is keyboard-operable: Enter opens Network, Space opens Cgroup.
@@ -1836,6 +1839,158 @@ test("config lineage lists Cells with an Open terminal action and no Workspace c
   const lineage = page.locator(".related-resources").filter({ has: page.getByRole("heading", { name: "Cells using this Config" }) });
   await expect(lineage.getByRole("link", { name: "Open terminal", exact: true })).toHaveAttribute("href", "#/workspace/prod/shared/services/api");
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/Kukeon|Workspace/);
+});
+
+// A Config's Sources section (#1915): a harness Blueprint with a sources list (#1910) and a standalone agent's
+// Config whose role source holds ROLE_SOURCE_DIR.
+const harnessBlueprint = {
+  apiVersion: "v1beta1", kind: "CellBlueprint", metadata: { name: "harness", realm: "library" },
+  spec: {
+    parameters: [{ name: "HOME", default: "/home/user" }, { name: "ROLE_SOURCE_DIR", type: "path", required: true }, { name: "INITIAL_PATH", type: "path", default: "/home/user" }, { name: "PROJECT_DIR", type: "path", default: "/home/user/project" }],
+    cell: { containers: [{ id: "agent", image: "ghcr.io/example/claude:v1", sources: { root: "${HOME}" } }] },
+  },
+};
+const storedSources = { sources: [{ name: "sbsh", url: "git@github.com:eminwux/sbsh", tag: "v0.4.0", identity: "git-ssh", usedBy: [], defaultRoles: [], defaultHarnesses: [] }], defaultRoles: [], defaultHarnesses: [] };
+async function mockConfigSources(page, { labels } = {}) {
+  const state = {
+    spec: { blueprint: { name: "harness", realm: "library" }, values: { ROLE_SOURCE_DIR: "/home/user/agents" }, sources: [{ name: "agents", url: "git@github.com:example/agents", branch: "main", required: true }] },
+    posts: [],
+  };
+  const config = () => ({ apiVersion: "v1beta1", kind: "CellConfig", metadata: { name: "agent", realm: "prod", ...(labels ? { labels } : {}) }, spec: state.spec, status: { connectors: [] } });
+  await mockCatalog(page, url => url.pathname === "/api/catalog/configs/agent" ? { json: config() }
+    : url.pathname === "/api/catalog/blueprints/harness" ? { json: harnessBlueprint }
+    : url.pathname === "/api/catalog/secrets" ? { json: [{ kind: "Secret", metadata: { name: "git-ssh", realm: "default" }, spec: { type: "ssh-key" } }] } : undefined);
+  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: storedSources }));
+  await page.route(url => url.pathname === "/api/catalog/configs/agent/apply", route => {
+    const document = JSON.parse(route.request().postDataJSON().document);
+    state.posts.push(document);
+    const names = (document.spec.sources ?? []).map(entry => entry.name);
+    const duplicate = names.find((name, index) => names.indexOf(name) !== index);
+    if (duplicate) return route.fulfill({ status: 422, json: { error: { code: "document_refused", message: `config source is invalid: spec.sources[${names.lastIndexOf(duplicate)}] "${duplicate}": duplicate name` } } });
+    state.spec = document.spec;
+    return route.fulfill({ json: { name: "agent", scope: ["prod", "", "", ""], action: "updated" } });
+  });
+  return state;
+}
+
+test("a Config's Sources section adds a stored Source, marks a Project, removes an entry and keeps the form on a refusal", async ({ page }) => {
+  const state = await mockConfigSources(page);
+  await page.goto(`${server.url}#/configs/prod/agent`);
+  const section = page.getByRole("region", { name: "Sources" });
+  const agents = section.getByRole("region", { name: "Source agents" });
+  await expect(agents.locator(".badge")).toHaveText("Role source");
+  await expect(agents.getByText("The role's own source cannot be removed.")).toBeVisible();
+  await expect(agents.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  const save = section.getByRole("button", { name: "Save sources" });
+  await expect(save).toBeDisabled();
+
+  // Add from a Source copies the stored Source's address, ref and identity.
+  await section.getByLabel("Add from a Source for this Config").selectOption("sbsh");
+  const sbsh = section.getByRole("region", { name: "Source sbsh" });
+  await expect(sbsh.getByLabel("Address of source sbsh")).toHaveValue("git@github.com:eminwux/sbsh");
+  await expect(sbsh.getByLabel("Ref of source sbsh")).toHaveValue("v0.4.0");
+  await save.click();
+  await expect(toasts(page).filter({ hasText: "Sources saved." })).toBeVisible();
+  expect(state.posts.at(-1).spec.sources).toEqual([
+    { name: "agents", url: "git@github.com:example/agents", branch: "main", required: true },
+    { name: "sbsh", url: "git@github.com:eminwux/sbsh", ref: "v0.4.0", git: { identityRef: { name: "git-ssh", realm: "default" } } },
+  ]);
+  expect(state.posts.at(-1).status).toBeUndefined();
+  await expect(save).toBeDisabled();
+
+  // An invalid entry: the daemon's refusal is shown as it wrote it and the form keeps its values.
+  await section.getByRole("button", { name: "Add by address" }).click();
+  await section.getByLabel("Name of source 3").fill("sbsh");
+  await section.getByRole("region", { name: "Source sbsh" }).last().getByLabel("Address of source sbsh").fill("https://example.test/docs");
+  await save.click();
+  const alert = section.getByRole("alert");
+  await expect(alert.locator("p")).toHaveText('config source is invalid: spec.sources[2] "sbsh": duplicate name');
+  await expect(section.getByLabel("Name of source 3")).toHaveValue("sbsh");
+  await expect(section.getByLabel("Address of source sbsh").last()).toHaveValue("https://example.test/docs");
+  expect(state.spec.sources).toHaveLength(2);
+
+  // Fixed, and sbsh marked Project: PROJECT_DIR and the starting directory point at its target.
+  await section.getByLabel("Name of source 3").fill("docs");
+  await section.getByLabel("Project: source sbsh").check();
+  await expect(section.getByRole("region", { name: "Source sbsh" }).locator(".badge")).toHaveText("Project");
+  await save.click();
+  await expect(save).toBeDisabled();
+  expect(state.spec.sources.map(entry => entry.name)).toEqual(["agents", "sbsh", "docs"]);
+  expect(state.spec.values).toEqual({ ROLE_SOURCE_DIR: "/home/user/agents", PROJECT_DIR: "/home/user/sbsh", INITIAL_PATH: "/home/user/sbsh" });
+
+  // Removing the Project drops what pointed at it; the other entries stay as stored.
+  await section.getByRole("button", { name: "Remove source sbsh" }).click();
+  await save.click();
+  await expect(save).toBeDisabled();
+  expect(state.spec.sources.map(entry => entry.name)).toEqual(["agents", "docs"]);
+  expect(state.spec.values).toEqual({ ROLE_SOURCE_DIR: "/home/user/agents" });
+  expect(state.posts).toHaveLength(4);
+});
+
+test("a team's Config shows its sources read-only with Edit team, and a Blueprint without a sources list shows none", async ({ page }) => {
+  const state = await mockConfigSources(page, { labels: { "kukeon.io/team": "web" } });
+  await page.goto(`${server.url}#/configs/prod/agent`);
+  const section = page.getByRole("region", { name: "Sources" });
+  await expect(section.getByRole("table", { name: "Sources" }).getByRole("row")).toHaveCount(2);
+  await expect(section.getByRole("table", { name: "Sources" })).toContainText("Role source");
+  await expect(section.getByRole("link", { name: "Edit team" })).toHaveAttribute("href", "#/teams/web/edit");
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await expect(section.getByRole("textbox")).toHaveCount(0);
+  expect(state.posts).toEqual([]);
+
+  await page.goto(`${server.url}#/configs/prod/shared-name`);
+  await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connectors" }).or(page.getByRole("heading", { name: "Cells using this Config" })).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Sources" })).toHaveCount(0);
+});
+
+test("a cell page says how the cell changes: through its Config and a restart, or not at all without one", async ({ page }) => {
+  let cell = doc(["prod", "shared", "services", "api"]);
+  await mock(page, path => path.endsWith("/cells/api") ? { json: cell } : undefined);
+  await page.goto(`${server.url}#/resource/prod/shared/services/api`);
+  const note = page.locator(".resource-overview .cell-edit-note");
+  await expect(note).toHaveText("This cell has no Config, so it cannot be changed. Create a new cell to run other settings.");
+  await expect(note.getByRole("link")).toHaveCount(0);
+
+  cell = { ...cell, spec: { ...cell.spec, provenance: { bindingKind: "config", bindingRef: { name: "agent", realm: "prod" } } }, status: { state: "Ready", outOfSync: true, outOfSyncReason: "spec.sources changed" } };
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(note).toHaveText("Change this cell through its Config, agent, then restart it. Its Config has changed: a restart applies the change.");
+  await expect(note.getByRole("link", { name: "agent" })).toHaveAttribute("href", "#/configs/prod/agent");
+});
+
+test("New config offers a Sources section for a harness Blueprint and stores the entries in spec.sources", async ({ page }) => {
+  await mock(page, path => path === "/api/realms" ? { json: [doc(["prod"])] } : undefined);
+  await page.route("**/api/catalog/**", async route => {
+    const [, , kind, name] = new URL(route.request().url()).pathname.split("/").filter(Boolean);
+    if (kind === "blueprints") return route.fulfill({ json: name ? harnessBlueprint : [{ kind: "CellBlueprint", metadata: harnessBlueprint.metadata }] });
+    return route.fulfill({ json: [] });
+  });
+  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: storedSources }));
+  const requests = [];
+  await page.route("**/api/configs/from-blueprint/*", async route => {
+    const input = route.request().postDataJSON();
+    requests.push({ action: route.request().url().split("/").at(-1), input });
+    const config = { apiVersion: "v1beta1", kind: "CellConfig", metadata: input.config, spec: input.spec };
+    await route.fulfill({ json: route.request().url().endsWith("create") ? config : { config, preview: "reviewed", document: { metadata: { name: "agent-abc123" }, spec: { realmId: "prod" } }, values: [] } });
+  });
+  await page.goto(`${server.url}#/new-config?blueprint=${encodeURIComponent(JSON.stringify(["library", "harness"]))}`);
+  await expect(page.getByRole("heading", { name: "Answer the harness form" })).toBeVisible();
+  await page.getByLabel("Config name").fill("agent");
+  await openSection(page, "Sources");
+  await page.getByLabel("Add from a Source for this Config").selectOption("sbsh");
+  await page.getByLabel("Project: source sbsh").check();
+  await expect(configSection(page, "Sources").locator(".disclosure-summary")).toHaveText("1 set");
+  // The entry that holds ROLE_SOURCE_DIR is marked as the role source and cannot be removed.
+  await page.getByLabel("ROLE_SOURCE_DIR").fill("/home/user/sbsh/roles");
+  const sbsh = page.getByRole("region", { name: "Source sbsh" });
+  await expect(sbsh.locator(".badge")).toHaveText(["Role source", "Project"]);
+  await expect(sbsh.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview Config" }).click();
+  await page.getByRole("button", { name: "Create Config" }).click();
+  await expect(page.getByRole("heading", { name: "Config created" })).toBeVisible();
+  const created = requests.find(request => request.action === "create").input.spec;
+  expect(created.sources).toEqual([{ name: "sbsh", url: "git@github.com:eminwux/sbsh", ref: "v0.4.0", git: { identityRef: { name: "git-ssh", realm: "default" } } }]);
+  expect(created.values).toEqual({ ROLE_SOURCE_DIR: "/home/user/sbsh/roles", PROJECT_DIR: "/home/user/sbsh", INITIAL_PATH: "/home/user/sbsh" });
 });
 
 test("explicit secret and volume references show usage and errors without ownership assumptions", async ({ page }) => {
