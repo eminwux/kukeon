@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, optionCount, optionSummary, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree } from "./new-entry.mjs";
+import { agentPayload, cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, optionCount, pickedSources, optionSummary, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree, toggleSource } from "./new-entry.mjs";
 
 test("nextName takes the lowest unused number of its prefix", () => {
   assert.equal(nextName("claude", []), "claude-1");
@@ -160,4 +160,26 @@ test("manualSeed reads an object of strings only", () => {
   assert.deepEqual(manualSeed('{"image":"alpine","command":"/bin/sh","name":"alpine-1"}'), { image: "alpine", command: "/bin/sh", name: "alpine-1" });
   assert.deepEqual(manualSeed('{"image":"alpine","other":1}'), { image: "alpine", command: "", name: "" });
   for (const raw of [null, undefined, "", "{", "null", "[]", '"x"', '{"image":1}']) assert.equal(manualSeed(raw), undefined, String(raw));
+});
+
+test("pickedSources keeps stored picks once, in order, and a picked project", () => {
+  const stored = [{ name: "sbsh" }, { name: "agents" }, { name: "kukeon" }];
+  assert.deepEqual(pickedSources(["agents", "sbsh", "agents"], "sbsh", stored), { sources: ["agents", "sbsh"], project: "sbsh" });
+  // A Source no longer stored drops out, and with it the project.
+  assert.deepEqual(pickedSources(["gone", "kukeon"], "gone", stored), { sources: ["kukeon"], project: "" });
+  assert.deepEqual(pickedSources(undefined, undefined, undefined), { sources: [], project: "" });
+});
+
+test("toggleSource adds and removes a pick, and removing the project unmarks it", () => {
+  assert.deepEqual(toggleSource([], "", "sbsh"), { sources: ["sbsh"], project: "" });
+  assert.deepEqual(toggleSource(["sbsh", "agents"], "sbsh", "agents"), { sources: ["sbsh"], project: "sbsh" });
+  assert.deepEqual(toggleSource(["sbsh", "agents"], "sbsh", "sbsh"), { sources: ["agents"], project: "" });
+});
+
+test("agentPayload sends sources and a project only when picked", () => {
+  assert.deepEqual(agentPayload({ harness: "claude", displayName: "claude-1" }), { harness: "claude", displayName: "claude-1" });
+  assert.deepEqual(agentPayload({ harness: "claude", displayName: "a", sources: ["sbsh", "agents"], project: "sbsh" }),
+    { harness: "claude", displayName: "a", sources: ["sbsh", "agents"], project: "sbsh" });
+  assert.deepEqual(agentPayload({ harness: "claude", displayName: "a", sources: ["sbsh"], project: "agents" }),
+    { harness: "claude", displayName: "a", sources: ["sbsh"] });
 });

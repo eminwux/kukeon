@@ -61,13 +61,23 @@ identity); --name stores the agent's display
 name as kukeon.io/display-name. It has no kukeon.io/team label, so applying a
 team never removes it.
 
+--source NAME (repeatable) copies a stored Source into the Config's
+spec.sources, next to the template's own entries: its address, ref and git
+identity, cloned at /home/user/<name>. The Config does not follow the Source
+afterwards. --project NAME marks one of them as the agent's project: its
+checkout becomes PROJECT_DIR and the directory the agent starts in. Without
+--project the agent starts in $HOME. An unknown Source, a Source given twice,
+one named like an entry the template has, and a --project not given with
+--source are refused before anything is stored.
+
 The command then creates the Config's first cell, with a generated name, and
 starts it. -a attaches to it as kuke run -a does; detach with ^]^].
 
 When creating or starting the cell fails, the Config is kept: the error names
 it, and kuke run --from-config <config> (or kuke start <cell>) finishes the job.`,
 		Example: `  kuke create agent --harness claude --name "Reviewer"
-  kuke create agent --harness codex -a`,
+  kuke create agent --harness codex -a
+  kuke create agent --harness claude --source sbsh --source agents --project sbsh`,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -78,6 +88,8 @@ it, and kuke run --from-config <config> (or kuke start <cell>) finishes the job.
 	cmd.Flags().String("realm", "", "Realm to store the agent's Config in (default: the template's)")
 	cmd.Flags().String("space", "", "Space to store the agent's Config in (requires --realm)")
 	cmd.Flags().String("stack", "", "Stack to store the agent's Config in (requires --space)")
+	cmd.Flags().StringArray("source", nil, "Stored Source to clone into the agent's cell (repeatable)")
+	cmd.Flags().String("project", "", "The --source that is the agent's project, where it starts")
 	cmd.Flags().BoolP("attach", "a", false, "Attach to the agent's cell once it is started")
 	_ = cmd.RegisterFlagCompletionFunc(
 		"harness",
@@ -107,6 +119,11 @@ func runCreateAgent(cmd *cobra.Command, _ []string) error {
 		Harness: harness, DisplayName: flag("name"),
 		Realm: flag("realm"), Space: flag("space"), Stack: flag("stack"),
 	}
+	sources, _ := cmd.Flags().GetStringArray("source")
+	for _, source := range sources {
+		req.Sources = append(req.Sources, strings.TrimSpace(source))
+	}
+	req.Project = flag("project")
 	attach, _ := cmd.Flags().GetBool("attach")
 
 	client, err := resolveClient(cmd)

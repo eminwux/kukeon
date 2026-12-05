@@ -651,7 +651,7 @@ kuke delete source web
 
 ### New agent (`kuke create agent`)
 
-**Intent.** Start a Claude or Codex agent that needs no project, copied from the `default` team's agent template. Guide: [`docs/site/guides/first-agent.md`](site/guides/first-agent.md).
+**Intent.** Start a Claude or Codex agent that needs no team, copied from the `default` team's agent template, optionally cloning stored Sources and starting in one of them, its project. Guide: [`docs/site/guides/first-agent.md`](site/guides/first-agent.md).
 
 **Sequence.**
 
@@ -659,6 +659,7 @@ kuke delete source web
 kuke team init                                             # stores default-agent-claude and default-agent-codex
 kuke create agent --harness claude --name "Reviewer"       # copy, create the first cell, start it
 kuke create agent --harness codex -a                       # same, then attach (detach with ^]^])
+kuke create agent --harness claude --source sbsh --source agents --project sbsh   # clone two Sources, start in sbsh
 kuke get configs -o wide                                   # DISPLAY NAME column
 kuke run --from-config default-agent-claude-<6hex>         # another instance of the same agent
 ```
@@ -668,6 +669,8 @@ kuke run --from-config default-agent-claude-<6hex>         # another instance of
 - The templates are CellConfigs in `default/default/default` labelled `kukeon.io/team: default` and `kukeon.io/template: "true"`. A copy is named `<template>-<6 hex>`, keeps the template's spec unchanged (so every agent of a harness mounts the same state volume), keeps `kukeon.io/role` and `kukeon.io/harness`, drops `kukeon.io/team` and `kukeon.io/template`, and carries the annotations `kukeon.io/agent-template: <template>` and `kukeon.io/agent-team: <template's team>` (so the copy is the template's role and may share its login identity) and, with `--name`, `kukeon.io/display-name`.
 - `--harness` is required and is `claude` or `codex`; anything else exits non-zero before contacting the daemon. A display name is at most 63 characters with no control characters.
 - A missing template exits non-zero naming it and stores nothing.
+- Each `--source NAME` (a stored Source in realm `default`) adds a `spec.sources` entry named `NAME` with the Source's address, ref and git identity, cloned at `/home/user/NAME`, after the template's own entries; the template's `role-source` entry is unchanged. `--project NAME` sets `PROJECT_DIR` and `INITIAL_PATH` to that checkout, so the agent starts there. Without `--project` the agent starts in `/home/user`; without `--source` the Config is the template's.
+- An unknown Source exits non-zero naming it and `kuke create source`, and stores nothing. A Source given twice, one named like (or cloned where) an entry of the template, and a `--project` not among the `--source` names exit non-zero naming it and store nothing.
 - Exactly one cell is created (generated name) and started. When creating or starting it fails, the Config is kept, its name is printed, and the error names the failed step; `kuke run --from-config <config>` or `kuke start <cell>` finishes the job.
 - Applying any team, `default` included (`kuke team init --reapply`), never prunes a copy or its cells.
 - A display name is an annotation: setting or clearing it never restarts, recreates or marks a cell OutOfSync, and it is not part of the Config's render revision.

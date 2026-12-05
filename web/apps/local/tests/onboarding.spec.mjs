@@ -126,6 +126,8 @@ test("a fresh host is set up from the browser: Initialize, git, a login, a first
     const agent = page.getByRole("region", { name: "Standalone agent" });
     await agent.getByRole("radio", { name: new RegExp(harnessTitle) }).check();
     await agent.getByRole("button", { name: "Next" }).click();
+    // Sources (#1916): none picked, so the agent's Config is the template's.
+    await agent.getByRole("button", { name: "Next" }).click();
     await expect(agent.getByRole("button", { name: /^Log in first/ })).toHaveCount(0);
     await agent.getByLabel(/^Name/).fill("E2E agent");
     await agent.getByRole("button", { name: "Create" }).click();

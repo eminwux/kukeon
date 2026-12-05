@@ -684,6 +684,21 @@ func repoGit(in *config.SourceGit) *api.RepoGit {
 	return out
 }
 
+// StoredSourceEntry is the spec.sources entry a Config clones a stored Source
+// with, under name: its address, ref and git identity, copied as
+// bindSources copies a team's source. It has no target, so it is cloned at
+// <sources root>/<name>, and the Config does not follow the Source
+// afterwards (issue #1916).
+func StoredSourceEntry(name string, spec config.SourceSpec) api.CellConfigSource {
+	ref := spec.Tag
+	if spec.Commit != "" {
+		ref = spec.Commit
+	}
+	return api.CellConfigSource{
+		Name: name, URL: gitcred.CloneURL(spec.URL), Branch: spec.Branch, Ref: ref, Git: repoGit(spec.Git),
+	}
+}
+
 // sshSources names every runtime-cloned source that clones over SSH and
 // states no credential of its own: its cells need a git identity with a key
 // for the host (issue #1591).

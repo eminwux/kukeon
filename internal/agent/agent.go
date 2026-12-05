@@ -126,6 +126,15 @@ type Request struct {
 	// Realm, Space and Stack place the new Config. Empty: the template's
 	// scope. A deeper coordinate requires every shallower one.
 	Realm, Space, Stack string
+	// Sources names stored Sources (realm default) to copy into the Config's
+	// spec.sources, each cloned at <sources root>/<name> next to the
+	// template's own entries (issue #1916). Empty: the template's entries
+	// only.
+	Sources []string
+	// Project names the one of Sources that is the agent's project: its
+	// checkout becomes PROJECT_DIR and the directory the agent starts in.
+	// Empty: no project, and the agent starts where the template does.
+	Project string
 }
 
 // Step names the part of New agent that failed after the Config was stored.
@@ -253,6 +262,10 @@ func StoreConfig(ctx context.Context, c kukeonv1.Client, req Request, opts Optio
 	if err != nil {
 		return empty, err
 	}
+	spec, err := agentSpec(ctx, c, template, req)
+	if err != nil {
+		return empty, err
+	}
 	generate := opts.Name
 	if generate == nil {
 		generate = GenerateName
@@ -266,6 +279,7 @@ func StoreConfig(ctx context.Context, c kukeonv1.Client, req Request, opts Optio
 			return empty, fmt.Errorf("%w: %w", errdefs.ErrConfig, err)
 		}
 		doc := NewConfig(template, name, scope, displayName)
+		doc.Spec = spec
 		created, createErr := c.CreateConfig(ctx, doc)
 		if errors.Is(createErr, errdefs.ErrConfigExists) {
 			continue
@@ -280,6 +294,28 @@ func StoreConfig(ctx context.Context, c kukeonv1.Client, req Request, opts Optio
 	}
 	return empty, fmt.Errorf("%w: no free name for a copy of %s after %d attempts",
 		errdefs.ErrConfigExists, template.Metadata.Name, maxNameAttempts)
+}
+
+// agentSpec is the template's spec with the picked sources added. Every
+// pick is checked, and every Source read, before anything is stored.
+func agentSpec(
+	ctx context.Context, c kukeonv1.Client, template v1beta1.CellConfigDoc, req Request,
+) (v1beta1.CellConfigSpec, error) {
+	if err := checkPicks(req); err != nil {
+		return v1beta1.CellConfigSpec{}, err
+	}
+	if len(req.Sources) == 0 {
+		return template.Spec, nil
+	}
+	picked, err := pickedSources(ctx, c, req.Sources)
+	if err != nil {
+		return v1beta1.CellConfigSpec{}, err
+	}
+	bp, err := templateBlueprint(ctx, c, template)
+	if err != nil {
+		return v1beta1.CellConfigSpec{}, err
+	}
+	return withSources(template.Spec, bp, picked, req.Project)
 }
 
 // targetScope is the scope the new Config is stored at: the template's,

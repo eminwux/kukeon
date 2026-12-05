@@ -175,3 +175,32 @@ export function manualSeed(raw) {
   const seed = { image: value.image ?? "", command: value.command ?? "", name: value.name ?? "" };
   return Object.values(seed).every(item => typeof item === "string") ? seed : undefined;
 }
+
+// The Sources step (#1916): stored Sources picked for a new cell, one of them maybe its project. The
+// Standalone agent path uses it, and the Shell path will. A pick is a Source's name; the order is the order
+// picked, the order the cell clones them in.
+
+// pickedSources keeps the picks that name a stored Source, each once, so a Source deleted since it was
+// picked drops out, and the project when it is still picked, else "".
+export function pickedSources(picks, project, stored) {
+  const names = new Set((Array.isArray(stored) ? stored : []).map(source => text(source?.name)).filter(Boolean));
+  const sources = [];
+  for (const pick of Array.isArray(picks) ? picks : []) if (names.has(pick) && !sources.includes(pick)) sources.push(pick);
+  return { sources, project: sources.includes(project) ? project : "" };
+}
+
+// toggleSource adds or removes a pick. Removing the project unmarks it.
+export function toggleSource(picks, project, name) {
+  const list = Array.isArray(picks) ? picks : [];
+  if (list.includes(name)) return { sources: list.filter(pick => pick !== name), project: project === name ? "" : project };
+  return { sources: [...list, name], project };
+}
+
+// agentPayload is the POST /api/agents body: sources and project only when picked, so creating with none
+// sends what it sent before.
+export function agentPayload({ harness, displayName, sources = [], project = "" }) {
+  const body = { harness, displayName };
+  if (sources.length) body.sources = [...sources];
+  if (project && sources.includes(project)) body.project = project;
+  return body;
+}

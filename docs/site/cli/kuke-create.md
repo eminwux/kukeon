@@ -748,11 +748,11 @@ Used by: default role dev, team kukeon (declared agents), team kukeon (role dev)
 ## kuke create agent
 
 ```
-kuke create agent --harness claude|codex [--name NAME] [--realm R [--space S [--stack T]]] [-a]
+kuke create agent --harness claude|codex [--name NAME] [--source NAME]... [--project NAME] [--realm R [--space S [--stack T]]] [-a]
 ```
 
 New agent from the CLI: a Claude or Codex agent that knows it runs in kukeon
-and needs no project. It copies the harness's agent template —
+and needs no team. It copies the harness's agent template —
 `default-agent-claude` or `default-agent-codex`, which
 [`kuke team init`](kuke-team-init.md#the-default-team) stores with the
 `default` team — into a CellConfig of its own, then creates and starts that
@@ -762,6 +762,8 @@ Config's first cell.
 | ---------------- | -------------- | -------------------------------------------------------------------------------- |
 | `--harness`      | _(required)_   | `claude` or `codex`                                                              |
 | `--name`         | —              | The agent's display name (`kukeon.io/display-name`, at most 63 characters)       |
+| `--source`       | —              | A stored Source (realm `default`) the agent's cell clones; repeatable            |
+| `--project`      | —              | The `--source` that is the agent's project: `PROJECT_DIR` and where it starts    |
 | `--realm`        | the template's | Realm to store the agent's Config in                                             |
 | `--space`        | the template's | Space to store it in (requires `--realm`)                                        |
 | `--stack`        | the template's | Stack to store it in (requires `--space`)                                        |
@@ -776,6 +778,19 @@ annotation `kukeon.io/agent-template`, and the template's team in
 template's login identity. Without a team label, applying a team never prunes
 it. The first cell gets a generated name.
 
+Each `--source` adds an entry named after the Source to the Config's
+`spec.sources`, next to the template's own `role-source` entry, which is
+unchanged. The entry copies the Source's address, ref and git identity, as
+team composition copies a Source; the Config does not follow the Source
+afterwards. It is cloned at `/home/user/<name>`. `--project` points
+`PROJECT_DIR` and `INITIAL_PATH` at that source's checkout, so the agent
+starts there; without it the agent starts in `/home/user`. Without
+`--source` the Config is the template's.
+
+```
+$ sudo kuke create agent --harness claude --source sbsh --source agents --project sbsh
+```
+
 ```
 $ sudo kuke create agent --harness claude --name "Reviewer"
 Config "default-agent-claude-3f9a1c" (Reviewer) stored in default/default/default, from template default-agent-claude
@@ -789,6 +804,10 @@ Errors:
   anything is stored; run `kuke team init`.
 - An unknown harness, or a display name longer than 63 characters or with
   control characters, is refused.
+- An unknown Source is refused before anything is stored, and the error names
+  it and `kuke create source`. So are a Source given twice, one named like an
+  entry the template already has (`role-source`) or cloned where one of them
+  is, and a `--project` that is not one of the `--source` names.
 - When creating or starting the cell fails, the Config is kept and the error
   names it (and the cell, when it was created): finish with
   `kuke run --from-config <config>` or `kuke start <cell>`.
