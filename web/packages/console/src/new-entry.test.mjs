@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentPayload, cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, initialTarget, manualSeed, nextName, optionCount, pickedSources, optionSummary, realmImages, resolveTeamAgent, shellPayload, shellPrefix, teamAgentTree, toggleSource } from "./new-entry.mjs";
+import { agentPayload, cellNameError, commonImages, configTarget, createdBy, defaultCommand, defaultTarget, lacksGit, initialTarget, manualSeed, nextName, optionCount, pickedSources, optionSummary, realmImages, resolveTeamAgent, shellPrefix, shellRequest, teamAgentTree, toggleSource } from "./new-entry.mjs";
 
 test("nextName takes the lowest unused number of its prefix", () => {
   assert.equal(nextName("claude", []), "claude-1");
@@ -22,6 +22,14 @@ test("the common images are the six of #1854, each with its command", () => {
   ]);
   for (const { image, command } of commonImages) assert.equal(defaultCommand(image), command);
   assert.equal(defaultCommand("docker.io/library/nginx:latest"), "");
+});
+
+test("the common-image list records which images have no git (#1917)", () => {
+  assert.deepEqual(commonImages.filter(item => item.git === false).map(item => item.label), ["Debian (slim)", "Alpine", "BusyBox"]);
+  for (const { image, git } of commonImages) assert.equal(lacksGit(image), git === false);
+  assert.equal(lacksGit(" docker.io/library/alpine:latest "), true);
+  // An image the list does not know is not known to lack git.
+  for (const image of ["docker.io/library/nginx:latest", "", undefined]) assert.equal(lacksGit(image), false);
 });
 
 test("shellPrefix is a valid cell name for every reference", () => {
@@ -141,11 +149,14 @@ test("defaultTarget prefers default at each level, else the first", () => {
   assert.equal(defaultTarget(rows()), undefined);
 });
 
-test("shellPayload is one attachable container, annotated with its request", () => {
-  assert.deepEqual(shellPayload({ image: "alpine", command: "/bin/sh", name: "alpine-1", realm: "r", space: "s", stack: "k", request: "1a2b" }), {
-    name: "alpine-1", realm: "r", space: "s", stack: "k", labels: {}, annotations: { "kukeon.io/create-request": "1a2b" },
-    spec: { containers: [{ id: "shell", image: "alpine", command: "/bin/sh", args: [], attachable: true }], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false },
-  });
+test("shellRequest is the Config and first cell of a Shell, with its request ID (#1917)", () => {
+  const base = { image: "alpine", command: "/bin/sh", name: "alpine-1", realm: "r", space: "s", stack: "k", request: "1a2b" };
+  assert.deepEqual(shellRequest(base), { image: "alpine", command: "/bin/sh", name: "alpine-1", realm: "r", space: "s", stack: "k", createRequest: "1a2b" });
+  // Sources only when picked; a project only when it is one of them.
+  assert.deepEqual(shellRequest({ ...base, sources: ["sbsh", "agents"], project: "agents" }),
+    { image: "alpine", command: "/bin/sh", name: "alpine-1", realm: "r", space: "s", stack: "k", createRequest: "1a2b", sources: ["sbsh", "agents"], project: "agents" });
+  assert.equal("project" in shellRequest({ ...base, sources: ["sbsh"], project: "agents" }), false);
+  assert.equal("sources" in shellRequest({ ...base, sources: [], project: "" }), false);
 });
 
 test("createdBy takes only a cell with the request's ID", () => {

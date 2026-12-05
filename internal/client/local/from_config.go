@@ -108,6 +108,7 @@ func cellFromConfigRequest(req kukeonv1.CellFromConfigRequest) controller.CellFr
 		State:              req.State,
 		TargetSpace:        req.TargetSpace,
 		TargetStack:        req.TargetStack,
+		CreateRequest:      req.CreateRequest,
 	}
 }
 
