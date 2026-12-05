@@ -39,6 +39,33 @@ type fakeClient struct {
 	startErr error
 }
 
+// GetSource stores sbsh and agents in realm default.
+func (f *fakeClient) GetSource(_ context.Context, ref kukeonv1.SourceRef) (kukeonv1.GetSourceResult, error) {
+	if ref.Realm != "default" || (ref.Name != "sbsh" && ref.Name != "agents") {
+		return kukeonv1.GetSourceResult{}, nil
+	}
+	doc := "apiVersion: v1beta1\nkind: Source\nmetadata:\n  name: " + ref.Name +
+		"\n  realm: default\nspec:\n  url: https://github.com/eminwux/" + ref.Name + ".git\n"
+	return kukeonv1.GetSourceResult{Exists: true, Document: []byte(doc)}, nil
+}
+
+func (f *fakeClient) GetBlueprint(
+	_ context.Context, doc v1beta1.CellBlueprintDoc,
+) (kukeonv1.GetBlueprintResult, error) {
+	initial, project := "/home/user", "/home/user/project"
+	return kukeonv1.GetBlueprintResult{MetadataExists: true, Blueprint: v1beta1.CellBlueprintDoc{
+		Metadata: doc.Metadata,
+		Spec: v1beta1.CellBlueprintSpec{
+			Parameters: []v1beta1.CellBlueprintParameter{
+				{Name: "INITIAL_PATH", Default: &initial}, {Name: "PROJECT_DIR", Default: &project},
+			},
+			Cell: v1beta1.BlueprintCellSpec{Containers: []v1beta1.BlueprintContainer{
+				{ID: "work", Sources: &v1beta1.BlueprintSources{Root: "/home/user"}},
+			}},
+		},
+	}}, nil
+}
+
 func (f *fakeClient) Close() error { return nil }
 
 func (f *fakeClient) GetConfig(_ context.Context, doc v1beta1.CellConfigDoc) (kukeonv1.GetConfigResult, error) {
@@ -155,5 +182,31 @@ func TestCreateAgentFlagsAndFailures(t *testing.T) {
 	if err == nil || len(f.created) != 1 || !strings.Contains(out, `Config "`+f.created[0].Metadata.Name+`"`) ||
 		!strings.Contains(err.Error(), "starting it failed") {
 		t.Fatalf("start failure: %v\n%s", err, out)
+	}
+}
+
+func TestCreateAgentWithSources(t *testing.T) {
+	f := &fakeClient{}
+	out, err := runCmd(t, f, nil, "--harness", "claude",
+		"--source", "sbsh", "--source", "agents", "--project", "sbsh")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	spec := f.created[0].Spec
+	if len(spec.Sources) != 2 || spec.Sources[0].Name != "sbsh" || spec.Sources[1].Name != "agents" ||
+		spec.Values["PROJECT_DIR"] != "/home/user/sbsh" || spec.Values["INITIAL_PATH"] != "/home/user/sbsh" {
+		t.Fatalf("spec = %+v", spec)
+	}
+
+	for name, args := range map[string][]string{
+		"unknown source":     {"--source", "nope"},
+		"picked twice":       {"--source", "sbsh", "--source", "sbsh"},
+		"project not picked": {"--source", "sbsh", "--project", "agents"},
+	} {
+		f = &fakeClient{}
+		_, err = runCmd(t, f, nil, append([]string{"--harness", "claude"}, args...)...)
+		if err == nil || len(f.created) != 0 {
+			t.Fatalf("%s: err = %v, stored %d", name, err, len(f.created))
+		}
 	}
 }

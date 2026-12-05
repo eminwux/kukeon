@@ -52,7 +52,7 @@ the rest; **Export** is `kuke team export`; and the **Sources** page is
 ## The default team
 
 `default` is the second system team (issue #1692). It gives a new host Claude
-and Codex agents that need no project:
+and Codex agents that need no team:
 
 ```yaml
 apiVersion: v1beta1
@@ -74,8 +74,9 @@ spec:
 ```
 
 - **The `agent` role** knows only that it runs in a kukeon cell: its home, what
-  persists across restarts and what does not, that it has no project and no
-  host access, and that operating kukeon is majordomo's job. It has no skills,
+  persists across restarts and what does not, the checkouts it may have and
+  which one is its project, that it has no host access, and that operating
+  kukeon is majordomo's job. It has no skills,
   no tasks, no image needs and no host mounts, so it uses the shared
   default-posture blueprints (`claude`, `codex`). Its instructions are read
   from the kukeon Source, cloned at `/home/user/kukeon-src` as majordomo's are.
@@ -94,6 +95,19 @@ spec:
   `kukeon.io/agent-team`. That annotation keeps the copy the role
   `default/agent`, so it may share the template's login identity, which one
   role only may use.
+- **Sources of an agent** (issue #1916). New agent may copy stored Sources
+  into the new Config's `spec.sources` (`kuke create agent --source NAME`,
+  repeatable, or the web UI's Sources step): each entry is named after its
+  Source and carries its address, ref and git identity, and the Config does
+  not follow the Source afterwards. Each is cloned at `/home/user/<name>`, next
+  to the template's `role-source` entry, which is unchanged. One of them may be
+  the agent's project (`--project NAME`): its checkout becomes `PROJECT_DIR`
+  and the directory the agent starts in (`INITIAL_PATH`). Without a project the
+  agent starts in `/home/user`, and `PROJECT_DIR` keeps the Blueprint's
+  default, `/home/user/project`, where nothing is cloned. Without sources the
+  Config is the template's. An unknown Source, a Source picked twice, one named like an
+  entry the template already has, and a project that is not among the picked
+  sources are refused before anything is stored.
 - **Display names.** The name a person gives an agent is stored in the
   annotation `kukeon.io/display-name` on its Config, and the name of one of its
   instances on that cell. It is not a label: Config labels are copied onto

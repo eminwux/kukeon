@@ -54,6 +54,11 @@ func newAgentClient(harnesses ...string) *agentClient {
 
 func (c *agentClient) Close() error { return nil }
 
+// GetSource stores no Source.
+func (c *agentClient) GetSource(context.Context, kukeonv1.SourceRef) (kukeonv1.GetSourceResult, error) {
+	return kukeonv1.GetSourceResult{}, nil
+}
+
 func (c *agentClient) GetConfig(_ context.Context, doc v1beta1.CellConfigDoc) (kukeonv1.GetConfigResult, error) {
 	for harness := range c.templates {
 		if doc.Metadata.Name == "default-agent-"+harness {
@@ -175,6 +180,14 @@ func TestCreateAgentRefusals(t *testing.T) {
 		"bad name":         {`{"harness":"claude","displayName":"a\nb"}`, http.StatusBadRequest, codeInvalidRequest},
 		"unknown field":    {`{"harness":"claude","team":"x"}`, http.StatusBadRequest, codeInvalidRequest},
 		"bad scope":        {`{"harness":"claude","scope":{"realm":"r","stack":"s"}}`, http.StatusBadRequest, codeInvalidRequest},
+		// Sources (#1916): refused before anything is stored.
+		"unknown source": {`{"harness":"claude","sources":["sbsh"]}`, http.StatusNotFound, "not_found"},
+		"source twice": {
+			`{"harness":"claude","sources":["sbsh","sbsh"]}`, http.StatusBadRequest, codeInvalidRequest,
+		},
+		"project not picked": {
+			`{"harness":"claude","sources":["sbsh"],"project":"agents"}`, http.StatusBadRequest, codeInvalidRequest,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newAgentClient("claude")

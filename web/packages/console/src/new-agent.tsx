@@ -4,7 +4,8 @@ import { loginEmpty, type Connector } from "./connectors.mjs";
 import { configLogin, harnessConnector } from "./onboarding.mjs";
 import { displayNameError, harnessTitle, ownDisplayName } from "./cells.mjs";
 import type { Doc } from "./inventory";
-import { nextName } from "./new-entry.mjs";
+import { agentPayload, nextName } from "./new-entry.mjs";
+import { SourcePicker } from "./source-picks";
 import { ChoiceCards, StepFrame } from "./new-steps";
 import { useFailureReport } from "./notifications";
 import { ErrorNotice, useResource } from "./request";
@@ -13,9 +14,10 @@ import { InitializePrompt } from "./initialize";
 import { apiFetch } from "@kukeon/api-client";
 import { hereLink } from "./router";
 
-// The Standalone agent path of the New page (#1692, #1854): pick a harness and a name, and kukeon copies
-// that harness's template Config (default-agent-<harness>, from the default team) into a new Config and
-// starts its first cell. The page then opens the cell's terminal.
+// The Standalone agent path of the New page (#1692, #1854): pick a harness, the stored Sources it clones
+// (#1916) and a name, and kukeon copies that harness's template Config (default-agent-<harness>, from the
+// default team) into a new Config, with the Sources in its spec.sources, and starts its first cell. The page
+// then opens the cell's terminal.
 
 export type AgentTemplate = { harness: string; name: string; realm: string; space?: string; stack?: string; exists: boolean };
 type Coordinates = { name: string; realm: string; space?: string; stack?: string };
@@ -23,7 +25,8 @@ export type CreatedAgent = { config: Coordinates & { labels?: Record<string, str
 // unconfirmed: the request got no answer, so the agent may have been created all the same (#1880).
 type AgentFailure = { code?: string; message?: string; step?: string; config?: Coordinates; cell?: Coordinates; unconfirmed?: boolean };
 // name is undefined until the operator types: the field then follows the default name.
-export type AgentAnswers = { step: number; harness: string; name?: string };
+// sources are the picked stored Sources, in the order picked, and project the one of them the agent starts in.
+export type AgentAnswers = { step: number; harness: string; name?: string; sources?: string[]; project?: string };
 
 const scopeOf = (c: Coordinates) => [c.realm, c.space, c.stack, c.name].filter((part): part is string => !!part);
 const failureHeading = (failure: AgentFailure) => failure.step && failure.config ? "Agent stored, but not started" : failure.code === "template_not_found" ? "Template missing" : failure.unconfirmed ? "Agent creation not confirmed" : "Agent not created";
@@ -77,7 +80,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
         () => setFailure(failed));
     };
     try {
-      const response = await apiFetch("/agents", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ harness, displayName }) });
+      const response = await apiFetch("/agents", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(agentPayload({ harness, displayName, sources: answers.sources, project: answers.project })) });
       let body: { error?: AgentFailure } & Partial<CreatedAgent> = {};
       try { body = await response.json(); } catch { /* Use the HTTP status below. */ }
       if (!response.ok) { fail(body.error ?? { message: `Request failed (HTTP ${response.status})` }); return; }
@@ -97,6 +100,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
         badge: <span className={`badge${template.exists ? "" : " needs-connector"}`}>{template.exists ? "Template ready" : "Template missing"}</span>,
       }))} />}
     </> },
+    { title: "Sources", ready: true, content: <SourcePicker revision={revision} disabled={pending} value={{ sources: answers.sources ?? [], project: answers.project ?? "" }} onChange={picks => onAnswers(picks)} /> },
     { title: "Name", ready: named && !nameError, content: <>
       <label>Name<input type="text" value={named ? name : ""} maxLength={63} placeholder={named ? defaultName : undefined} disabled={pending || !named} onChange={event => onAnswers({ name: event.target.value })} /><small>Any name, spaces included. Empty uses {named ? <code>{defaultName}</code> : "the default"}.</small></label>
       {nameError && <p className="error" role="alert">{nameError}</p>}
@@ -104,7 +108,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
     </> },
   ];
   return <StepFrame label="Standalone agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
-    intro="An agent that knows it runs in kukeon. It has no project checkout; clone one in its terminal when you need it."
+    intro="An agent that knows it runs in kukeon. Pick the stored Sources it clones and the one that is its project, or none and clone what you need in its terminal."
     actions={connector && loginFirst && <LoginButton connector={connector.name} title={connector.title || connector.name} volume={loginFirst.volume} state={loginFirst.state} running={!!loginFirst.session} method={loginFirst.method || undefined} idle="Log in first" disabled={pending} returnTo={hereLink()} />}>
     {failure && <div className="error" role="alert">
       <strong>{failureHeading(failure)}</strong>

@@ -23,7 +23,7 @@ import type { Theme } from "./terminal";
 type OnCellCreated = (cell: Doc, options: CreatedOptions) => void;
 
 const options: { option: NewOption; title: string; description: string }[] = [
-  { option: "standalone", title: "Standalone agent", description: "An agent of its own, with no team or project." },
+  { option: "standalone", title: "Standalone agent", description: "An agent of its own, with no team, cloning the Sources you pick." },
   { option: "team", title: "Team agent", description: "An agent in a role of one of your teams." },
   { option: "shell", title: "Shell", description: "A plain interactive container from any image." },
 ];

@@ -3533,6 +3533,7 @@ for (const { form, path, failed, created, open } of [
     await page.goto(`${server.url}#/new/standalone`);
     const region = newPath(page, "Standalone agent");
     await next(region);
+    await next(region);
     return { button: create(region) };
   } },
 ]) {
@@ -3568,6 +3569,7 @@ test("a Standalone agent create that gets no answer does not say the agent was n
   await page.goto(`${server.url}#/new/standalone`);
   const region = newPath(page, "Standalone agent");
   await next(region);
+  await next(region);
   await create(region).click();
   await expect(region.getByRole("alert")).toContainText("could not be confirmed");
   await expect(region.getByRole("alert").locator("strong")).toHaveText("Agent creation not confirmed");
@@ -3578,6 +3580,7 @@ test("a Standalone agent whose cell does not start after the person left names t
   await page.route(url => url.pathname === "/api/catalog/volumes", route => route.fulfill({ json: [] }));
   const held = await holdRequests(page, "/api/agents", { ...connectionLost, step: "start-cell", config: { name: "default-agent-claude-a1b2c3", realm: "dev", space: "shared", stack: "services" } });
   await page.goto(`${server.url}#/new/standalone`);
+  await next(newPath(page, "Standalone agent"));
   await next(newPath(page, "Standalone agent"));
   await create(newPath(page, "Standalone agent")).click();
   await leaveFor(page, held);
@@ -10899,6 +10902,10 @@ function agentWorld({ templates = ["claude", "codex"], configs = [], cells = [] 
     spec: { realmId: "dev", spaceId: "shared", stackId: "services", containers: [{ id: "agent", attachable: true }], provenance: { bindingKind: "config", bindingRef: { name: config.metadata.name, ...scope } } },
     status: { state: "Ready", createdAt },
   });
+  world.sources = [
+    { name: "sbsh", url: "github.com/eminwux/sbsh", branch: "main", usedBy: [], defaultRoles: [] },
+    { name: "agents", url: "github.com/eminwux/agents", tag: "v1", usedBy: [], defaultRoles: [] },
+  ];
   world.copy = (name, harness, displayName) => ({ metadata: { name, ...scope, labels: { "kukeon.io/role": "agent", "kukeon.io/harness": harness }, annotations: { "kukeon.io/agent-template": `default-agent-${harness}`, ...(displayName ? { "kukeon.io/display-name": displayName } : {}) } } });
   world.install = async page => {
     await mock(page, path => {
@@ -10915,6 +10922,7 @@ function agentWorld({ templates = ["claude", "codex"], configs = [], cells = [] 
       const config = world.configs.find(item => url.pathname === `/api/catalog/configs/${item.metadata.name}`);
       return route.fulfill(config ? { json: { apiVersion: "v1beta1", kind: "CellConfig", ...config, spec: { blueprint: { name: "codex", realm: "dev" } } } } : { status: 404, json: { error: { code: "not_found", message: "config not found" } } });
     });
+    await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: world.sources, defaultRoles: [], defaultHarnesses: [], installedHarnesses: [] } }));
     await page.route(url => url.pathname === "/api/agents/templates", route => route.fulfill({ json: { templates: ["claude", "codex"].map(harness => ({ harness, name: `default-agent-${harness}`, ...scope, exists: templates.includes(harness) })) } }));
     await page.route(url => url.pathname === "/api/agents", async route => {
       const body = route.request().postDataJSON();
@@ -10963,13 +10971,22 @@ test("New agent creates a named Codex agent, opens its terminal and shows its di
   await expect(form.locator(".agent-card")).toHaveText([/Claude.*Template ready/, /Codex.*Template ready/]);
   await form.getByRole("radio", { name: /Codex/ }).check();
   await form.getByRole("button", { name: "Next" }).click();
+  // Sources (#1916): the stored Sources, none picked; Project appears once one is.
+  await expect(form.getByRole("checkbox")).toHaveCount(2);
+  await expect(form.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(form.getByLabel(/^Project/)).toHaveCount(0);
+  await form.getByRole("checkbox", { name: /agents/ }).check();
+  await form.getByRole("checkbox", { name: /sbsh/ }).check();
+  await expect(form.getByLabel(/^Project/).locator("option")).toHaveText([/None/, "agents", "sbsh"]);
+  await form.getByLabel(/^Project/).selectOption("sbsh");
+  await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByLabel(/^Name/)).toHaveValue("codex-1");
   await form.getByLabel(/^Name/).fill("Docs bot");
   await form.getByRole("button", { name: "Create" }).click();
   // The new cell's terminal opens.
   const cell = "default-agent-codex-a1b2c3-d4e5f6";
   await expect(page).toHaveURL(new RegExp(`#/workspace/dev/shared/services/${cell}$`));
-  expect(world.posts).toEqual([{ harness: "codex", displayName: "Docs bot" }]);
+  expect(world.posts).toEqual([{ harness: "codex", displayName: "Docs bot", sources: ["agents", "sbsh"], project: "sbsh" }]);
   await expect(page.locator(".cell-page-title-row h1")).toHaveText("Docs bot #1");
   await expect(page.locator(".cell-page-title-row .cell-page-name")).toHaveText(cell);
   // Sidebar: the agent is listed by its display name, its Config name secondary.
@@ -11084,6 +11101,7 @@ test("New agent says when no template exists, and names the step that failed aft
   await page.reload();
   await expect(form.getByRole("radio", { name: /Claude/ })).toBeChecked();
   await expect(form.getByRole("radio", { name: /Codex/ })).toBeDisabled();
+  await form.getByRole("button", { name: "Next" }).click();
   await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByLabel(/^Name/)).toHaveAttribute("maxlength", "63");
   await form.getByRole("button", { name: "Create" }).click();
@@ -11434,6 +11452,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await toggleStep(page, "agent");
   await startedStep(page, "agent").getByRole("link", { name: "New agent" }).click();
   await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Next" }).click();
+  await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Next" }).click();
   await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Create" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/default-agent-demo-a1b2c3-d4e5f6$/);
   await page.locator(".view-switch").getByRole("link", { name: "Workbench" }).click();
@@ -11658,12 +11677,14 @@ test("Log in first from Standalone agent comes back to it when the login ends", 
   await page.goto(`${server.url}#/new/standalone`);
   const form = page.getByRole("region", { name: "Standalone agent" });
   await form.getByRole("button", { name: "Next" }).click();
+  await form.getByRole("button", { name: "Next" }).click();
   await form.getByRole("button", { name: /^Log in first: Demo identity/ }).click();
   await expect(page).toHaveURL(/login-default-agent-demo-state$/);
   host.endLogin("default-agent-demo-state");
   await expect(page).toHaveURL(/#\/new\/standalone$/, { timeout: 10000 });
   await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
   // The login is no longer offered once it is stored.
+  await form.getByRole("button", { name: "Next" }).click();
   await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByRole("button", { name: "Create" })).toBeEnabled();
   await expect(form.getByRole("button", { name: /Demo identity/ })).toHaveCount(0);
@@ -11763,6 +11784,9 @@ test("New agent offers Log in first while the template's login is empty, and Cre
   const form = page.getByRole("region", { name: "Standalone agent" });
   await expect(form.getByRole("radio", { name: /demo/i })).toBeChecked();
   await form.getByRole("button", { name: "Next" }).click();
+  // No Source is stored: the Sources step says so and does not hold the path back.
+  await expect(form.getByRole("note")).toContainText("No Source is stored.");
+  await form.getByRole("button", { name: "Next" }).click();
   const logIn = form.getByRole("button", { name: "Log in first: Demo identity default-agent-demo-state — default / default / default" });
   await expect(logIn).toBeVisible();
   await expect(form.getByRole("note")).toContainText("Demo is not logged in for agents yet.");
@@ -11772,6 +11796,7 @@ test("New agent offers Log in first while the template's login is empty, and Cre
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   // Back on the page while the session runs, the button reopens it; once logged in it is gone.
   await page.goto(`${server.url}#/agents/new`);
+  await form.getByRole("button", { name: "Next" }).click();
   await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByRole("button", { name: /^Open login session: Demo identity/ })).toBeVisible();
   host.endLogin("default-agent-demo-state");
@@ -11784,6 +11809,7 @@ test("New agent offers Log in first while the template's login is empty, and Cre
   await signIn(page);
   await empty.install(page);
   await page.reload();
+  await form.getByRole("button", { name: "Next" }).click();
   await form.getByRole("button", { name: "Next" }).click();
   await expect(form.getByRole("button", { name: /^Log in first/ })).toBeVisible();
   await form.getByRole("button", { name: "Create" }).click();
@@ -12513,20 +12539,29 @@ test("Standalone agent fills in the lowest unused name, follows the harness unti
   await world.install(page);
   await page.goto(`${server.url}#/new/standalone`);
   const form = newPath(page, "Standalone agent");
-  await expect(form.locator(".wizard-steps button")).toHaveText(["1. Harness", "2. Name"]);
+  await expect(form.locator(".wizard-steps button")).toHaveText(["1. Harness", "2. Sources", "3. Name"]);
+  await next(form);
   await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("claude-2");
   await back(form);
+  await back(form);
   await form.getByRole("radio", { name: /Codex/ }).check();
   await next(form);
+  await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("codex-1");
-  // A typed name survives a harness change, stepping back and the chooser.
+  // A typed name and picked Sources survive a harness change, stepping back and the chooser.
   await form.getByLabel(/^Name/).fill("Docs bot");
+  await back(form);
+  await form.getByRole("checkbox", { name: /sbsh/ }).check();
   await back(form);
   await form.getByRole("radio", { name: /Claude/ }).check();
   await form.getByRole("link", { name: "Back" }).click();
   await page.getByRole("link", { name: /^Standalone agent/ }).click();
   await expect(form.getByRole("radio", { name: /Claude/ })).toBeChecked();
+  await next(form);
+  await expect(form.getByRole("checkbox", { name: /sbsh/ })).toBeChecked();
+  // Unpicking it leaves nothing picked: the create sends no sources.
+  await form.getByRole("checkbox", { name: /sbsh/ }).uncheck();
   await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("Docs bot");
   // An emptied field submits the default.

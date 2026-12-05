@@ -40,6 +40,10 @@ type fakeClient struct {
 	started   []v1beta1.CellDoc
 	createErr error
 	startErr  error
+	// sources are the stored Sources' documents, by name, and blueprints
+	// the Blueprints, by name (sources_test.go).
+	sources    map[string]string
+	blueprints map[string]v1beta1.CellBlueprintDoc
 }
 
 func newFake(templates ...string) *fakeClient {

@@ -33,7 +33,8 @@ import (
 // New agent and display names (issue #1692).
 //
 //	GET  /api/agents/templates                 each harness's agent template, and whether it exists
-//	POST /api/agents                           copy a template into a Config, create and start its first cell
+//	POST /api/agents                           copy a template into a Config, with the picked sources,
+//	                                           create and start its first cell
 //	POST /api/configs/display-name             set or clear a Config's display name
 //	POST /api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/display-name
 //	                                           set or clear a cell's display name
@@ -98,7 +99,11 @@ func listAgentTemplates(ctx context.Context, c kukeonv1.Client, _ *http.Request)
 type createAgentRequest struct {
 	Harness     string `json:"harness"`
 	DisplayName string `json:"displayName,omitempty"`
-	Scope       *struct {
+	// Sources names stored Sources to copy into the Config's spec.sources,
+	// and Project the one of them that is the agent's project (#1916).
+	Sources []string `json:"sources,omitempty"`
+	Project string   `json:"project,omitempty"`
+	Scope   *struct {
 		Realm string `json:"realm"`
 		Space string `json:"space,omitempty"`
 		Stack string `json:"stack,omitempty"`
@@ -133,7 +138,10 @@ func createAgentHandler(dial Dial) http.HandlerFunc {
 			writeAPIError(w, err)
 			return
 		}
-		req := agent.Request{Harness: input.Harness, DisplayName: input.DisplayName}
+		req := agent.Request{
+			Harness: input.Harness, DisplayName: input.DisplayName,
+			Sources: input.Sources, Project: input.Project,
+		}
 		if input.Scope != nil {
 			req.Realm, req.Space, req.Stack = input.Scope.Realm, input.Scope.Space, input.Scope.Stack
 		}

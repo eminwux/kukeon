@@ -2,7 +2,7 @@
 
 This guide takes a host that has been through [`kuke init`](init-and-reset.md)
 to a running Claude or Codex agent: a cell with the harness's terminal open,
-which knows it runs in kukeon and needs no project. It covers the CLI and the
+which knows it runs in kukeon and needs no team. It covers the CLI and the
 web UI, which do the same thing.
 
 ## What you get
@@ -141,8 +141,10 @@ same state volume (`default-agent-claude-state` or
 `default-agent-codex-state`) at the harness's state directory. Log in once,
 in any Claude agent, and every Claude agent is logged in. The home directory
 outside that volume is the cell's own and does not survive the cell being
-recreated. The agent has no project checkout and no access to the host; clone
-what you need in its terminal.
+recreated. The agent has no access to the host. It clones only the stored
+Sources you pick when you create it (`--source NAME`, or the web UI's
+**Sources** step), each at `/home/user/<name>`, and starts in the one you mark
+as its project (`--project NAME`); clone anything else in its terminal.
 
 ### Using this host's login instead
 

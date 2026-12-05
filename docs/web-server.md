@@ -2559,7 +2559,7 @@ short sequence of steps that ends in a created, started and attached cell.
 
 | Option               | Route              | Steps                     | Creates through                      |
 | -------------------- | ------------------ | ------------------------- | ------------------------------------ |
-| **Standalone agent** | `#/new/standalone` | Harness, Name             | `POST /api/agents`                   |
+| **Standalone agent** | `#/new/standalone` | Harness, Sources, Name    | `POST /api/agents`                   |
 | **Team agent**       | `#/new/team`       | Team, Role, Harness, Name | `POST /api/cells/from-config/create` |
 | **Shell**            | `#/new/shell`      | Image, Command, Name      | `POST /api/cells/manual/create`      |
 
@@ -2568,7 +2568,8 @@ field submits the default.
 
 #### Standalone agent
 
-Starts an agent with no team. See [New agent](#new-agent).
+Starts an agent with no team, cloning the stored Sources picked on its
+**Sources** step. See [New agent](#new-agent).
 
 #### Team agent
 
@@ -2686,14 +2687,24 @@ reads daemon storage directly or introduces an independent resource store.
 The **Standalone agent** path of [New](#new) (`#/new/standalone`; `#/agents/new`
 opens it too) is `kuke create agent`: pick one of the harnesses kukeon has an
 agent template for (`GET /api/agents/templates`: **Claude** and **Codex**), give
-the agent a name (at most 63 characters, spaces allowed, no control characters),
-and **Create**. The name is prefilled with the lowest unused `<harness>-<n>`
+pick the stored Sources it clones (**Sources**), give the agent a name (at most
+63 characters, spaces allowed, no control characters), and **Create**. The name is prefilled with the lowest unused `<harness>-<n>`
 among the agents' display names. Each harness shows **Template ready** or **Template missing**;
 when no template is stored the page offers [**Initialize**](#initialize).
 While the login the chosen harness's template logs in through is empty,
 **Log in first** is shown next to **Create**, on the Name step: it opens the identity cell of
 that state volume, like **Log in** on the connector's page. **Create** works
 either way; an agent created without a login asks for it in its own terminal.
+
+**Sources** lists the stored Sources (`GET /api/sources`), each with its address
+and ref; none is picked by default, and the step is never blocking. Each picked
+Source is copied into the new Config's `spec.sources`, with its address, ref and
+git identity, next to the template's `role-source` entry, and cloned at
+`/home/user/<name>`; the Config does not follow the Source afterwards. Once one
+is picked, **Project** offers the picked Sources: the project's checkout becomes
+`PROJECT_DIR` and the directory the agent starts in. **None** starts it in
+`/home/user`. With nothing picked the Config is the template's, as before. The
+Shell path is to reuse this step.
 The server
 copies the harness's agent template (`default-agent-claude` or
 `default-agent-codex`, stored by the [`default` team](site/concepts/team.md#the-default-team))
@@ -2714,17 +2725,21 @@ annotation; it never restarts, recreates or marks a cell OutOfSync. Agent
 templates carry a **Template** badge in the Configs catalog, cannot be renamed
 and are not listed as agents.
 
-| Method | Path                                                                          | Purpose                                                                                                                                                         |
-| ------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/agents/templates`                                                       | `{ "templates": [{ "harness", "name", "realm", "space", "stack", "exists" }] }`: each harness's agent template and whether it is stored.                        |
-| `POST` | `/api/agents`                                                                 | New agent. Body `{ "harness", "displayName"?, "scope"?: { "realm", "space", "stack" } }`. Response `{ "config", "cell" }`, each with its scope and annotations. |
-| `POST` | `/api/configs/display-name`                                                   | Rename an agent. Body `{ "config": { "name", "realm", "space", "stack" }, "displayName" }`; an empty `displayName` clears it. Response `{ "config" }`.          |
-| `POST` | `/api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/display-name` | Rename an instance. Body `{ "displayName" }`. Response `{ "cell" }`.                                                                                            |
+| Method | Path                                                                          | Purpose                                                                                                                                                                                         |
+| ------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/agents/templates`                                                       | `{ "templates": [{ "harness", "name", "realm", "space", "stack", "exists" }] }`: each harness's agent template and whether it is stored.                                                        |
+| `POST` | `/api/agents`                                                                 | New agent. Body `{ "harness", "displayName"?, "sources"?: [name], "project"?, "scope"?: { "realm", "space", "stack" } }`. Response `{ "config", "cell" }`, each with its scope and annotations. |
+| `POST` | `/api/configs/display-name`                                                   | Rename an agent. Body `{ "config": { "name", "realm", "space", "stack" }, "displayName" }`; an empty `displayName` clears it. Response `{ "config" }`.                                          |
+| `POST` | `/api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/display-name` | Rename an instance. Body `{ "displayName" }`. Response `{ "cell" }`.                                                                                                                            |
 
 The routes require the same Origin and `Content-Type: application/json`, and
 decode strictly. `POST /api/agents` creates under the creation timeout and
 starts under the lifecycle timeout. A missing template is `template_not_found`
-(404) and an invalid display name `invalid_request` (400). An error after the
+(404) and an invalid display name `invalid_request` (400). A Source that is
+not stored is `not_found` (404), and its message names it and `kuke create
+source`; a Source picked twice, one named like an entry the template has, and a
+`project` not among `sources` are `invalid_request` (400). Each is refused
+before anything is stored. An error after the
 Config was stored adds `step` (`create-cell` or `start-cell`), `config` and,
 when one was created, `cell` to the error body.
 
