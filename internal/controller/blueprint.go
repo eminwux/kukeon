@@ -93,6 +93,9 @@ func (b *Exec) DeleteBlueprint(blueprint intmodel.CellBlueprint) (DeleteBlueprin
 	if err := validateBlueprintLookup(blueprint.Metadata); err != nil {
 		return res, err
 	}
+	if err := b.checkHarnessDelete(blueprint.Metadata); err != nil {
+		return res, err
+	}
 
 	if err := b.runner.DeleteBlueprint(blueprint); err != nil {
 		if errors.Is(err, errdefs.ErrBlueprintNotFound) {

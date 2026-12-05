@@ -129,12 +129,21 @@ func TestParseSourceRules(t *testing.T) {
 	}
 }
 
-// TestDeleteSource is #1643 AC7: a Source a default role or a stored team
-// references is refused, naming them; an unreferenced one goes. A default
-// harness is a name and references no Source (issue #1731).
+// TestDeleteSource is #1643 AC7: a Source a default role, a stored team or
+// an installed harness Blueprint references is refused, naming them; an
+// unreferenced one goes. A default harness is a name and references no
+// Source (issue #1731).
 func TestDeleteSource(t *testing.T) {
 	store := newTeamStoreFake()
-	exec := setupTestController(t, teamApplyRunner(store, nil))
+	runner := teamApplyRunner(store, nil)
+	// The installed claude harness was rendered from Source kukeon.
+	runner.ListBlueprintsFn = func(realm, _, _ string) ([]intmodel.CellBlueprint, error) {
+		return []intmodel.CellBlueprint{{Metadata: intmodel.CellBlueprintMetadata{
+			Name: "claude", Realm: realm,
+			Origin: &intmodel.CellBlueprintOrigin{Source: "kukeon", Path: "team/harnesses/claude"},
+		}}}, nil
+	}
+	exec := setupTestController(t, runner)
 	storeRaw(store, "Source", "agents", agentsSourceDoc)
 	storeRaw(store, "Source", "kukeon", strings.ReplaceAll(agentsSourceDoc, "agents", "kukeon"))
 	storeRaw(store, "Source", "unused", strings.ReplaceAll(agentsSourceDoc, "agents", "unused"))
@@ -146,8 +155,8 @@ func TestDeleteSource(t *testing.T) {
 		"  sources:\n    - {name: agents, branch: main, clonePath: /home/user/agents}\n")
 
 	err := exec.DeleteSource("kukeon", "")
-	if !errors.Is(err, errdefs.ErrSourceInUse) ||
-		strings.Contains(err.Error(), "harness") || !strings.Contains(err.Error(), "team kukeon") {
+	if !errors.Is(err, errdefs.ErrSourceInUse) || strings.Contains(err.Error(), "default harness") ||
+		!strings.Contains(err.Error(), "harness blueprint claude, team kukeon") {
 		t.Fatalf("delete kukeon: %v", err)
 	}
 	if err = exec.DeleteSource("agents", ""); !errors.Is(err, errdefs.ErrSourceInUse) ||

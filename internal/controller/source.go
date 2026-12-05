@@ -165,7 +165,11 @@ func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
 		}
 	}
 	slices.Sort(teamUsers)
-	return append(users, teamUsers...), nil
+	harnessUsers, err := b.harnessSourceUsers(name, realm)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(users, harnessUsers...), teamUsers...), nil
 }
 
 // TeamReferencesSource reports whether a team declaration references the
