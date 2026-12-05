@@ -271,6 +271,13 @@ export function searchTeams(teams, query) {
   return matching(teams, query, ["name", "projectUrl"]);
 }
 
+// projectLabel is a team's project address as the Teams list shows it
+// (#1925): without its scheme, its user, a trailing slash and its .git. The
+// list keeps the full address in the cell's title, and search matches it.
+export function projectLabel(url) {
+  return String(url ?? "").replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^[^@/]+@/, "").replace(/\/$/, "").replace(/\.git$/, "");
+}
+
 // inheritingNote tells the user which teams a defaults change reaches only
 // once reapplied (AC14, G4).
 export function inheritingNote(change) {
