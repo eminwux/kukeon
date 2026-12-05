@@ -33,9 +33,14 @@ views, is the one entry point for running cells (#1854). It offers **Standalone
 agent**, **Team agent** and **Shell** (`#/new/<option>`), each a short sequence
 of steps that ends in a created, started and attached cell; stepping back keeps
 the answers. Default names have no spaces and take the lowest unused number
-(`claude-1`, `debian-1`). kukeond pulls images inside the create request, so
-Shell reads the new cell meanwhile and shows its starting screen. The common
-images are one module (`new-entry.mjs`), which an image catalog can replace.
+(`claude-1`, `debian-1`). Standalone agent and Shell make a Config of their
+own and create and start its first cell from it in one request (#1917), so
+every cell they make is a Config-made cell whose page names its Config; Team
+agent runs a team's Config. Their **Sources** step is one component. kukeond
+pulls images inside the create request, so Shell reads the new cell meanwhile,
+by the request's ID, and shows its starting screen. The common images are one
+module (`new-entry.mjs`), which an image catalog can replace; it also records
+which of them have no git, for the Sources step's note.
 Team agent's last step holds **More options** above Create (#1901): collapsed,
 summed up as "Defaults" or a count of overrides, it shows the From Config
 form's sections for the picked Config (connectors, target space and stack,
@@ -43,7 +48,8 @@ environment overrides, Advanced and the preview), and a connector that blocks
 opens it at the connector picks. Create then sends what the From Config form
 sends for the same values. The full forms, From Config and Manual
 (`#/new-cell`), are the advanced pages behind **Full specification** and
-**Create Cell from this Config**. Both create, start and attach
+**Create Cell from this Config**. Manual is the one way to create a cell
+without a Config, and says so. Both create, start and attach
 in one click, with an optional preview in its own panel; creating stopped or
 without a terminal are opt-outs. Terminal sessions belong to the app
 shell: switching cells, container tabs or views keeps inactive attachments mounted,

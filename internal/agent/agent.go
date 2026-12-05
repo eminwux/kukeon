@@ -18,7 +18,8 @@
 // CellConfig of the system default team, labelled kukeon.io/template — into a
 // Config of its own and creates and starts that Config's first cell. The web
 // server (POST /api/agents) and `kuke create agent` both call it, with a
-// client they own.
+// client they own. It is also New Shell (issue #1917, shell.go): a Config
+// against the shell harness Blueprint and its first cell (POST /api/shells).
 package agent
 
 import (

@@ -25,6 +25,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -62,6 +63,23 @@ type createConfigRequest struct {
 	// true or false; empty keeps the Config's, or the value kukeond derives
 	// from the cell's login identity.
 	CleanSkills string `json:"cleanSkills,omitempty"`
+	// CreateRequest is the ID of this create request, stamped on the cell
+	// as kukeon.io/create-request (issue #1917), so the page follows only its
+	// own cell while kukeond pulls an image. A preview ignores it.
+	CreateRequest string `json:"createRequest,omitempty"`
+}
+
+// createRequestPattern is what a create request's ID may be: the random hex
+// the page picks, with room for another client's own form.
+var createRequestPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+// checkCreateRequest refuses a create request ID that is not one, so nothing
+// else lands in the cell's annotations. Empty is accepted: no ID.
+func checkCreateRequest(id string) error {
+	if id != "" && !createRequestPattern.MatchString(id) {
+		return fmt.Errorf("%w: createRequest is letters, digits, - and _, at most 128", errdefs.ErrConfig)
+	}
+	return nil
 }
 
 func registerCreateRoutes(mux *http.ServeMux, dial Dial) {
@@ -108,7 +126,11 @@ func registerCreateRoutes(mux *http.ServeMux, dial Dial) {
 				if input.Preview != "" && input.Preview != digest {
 					return nil, fmt.Errorf("%w: inputs or config changed; preview again", errdefs.ErrConfig)
 				}
+				if err = checkCreateRequest(input.CreateRequest); err != nil {
+					return nil, err
+				}
 				request := rendered.Request
+				request.CreateRequest = input.CreateRequest
 				request.IgnoreDiskPressure = input.IgnoreDiskPressure
 				request.ExpectedDigest = rendered.Digest
 				created, createErr := c.CreateCellFromConfig(ctx, request)

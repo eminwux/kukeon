@@ -77,7 +77,8 @@ function useReviewScroll(preview: Preview | undefined) {
 // warnings are risks the daemon accepted when it created the cell (#1791), such as a login identity another
 // role uses; the created-cell notice shows them.
 // shown says whether the form was still on screen when the create ended.
-export type CreatedOptions = { start: boolean; attach: boolean; shown: boolean; warnings?: string[] };
+// started: the cell is running already (the Shell path's server starts it, #1917), so start is not asked again.
+export type CreatedOptions = { start: boolean; attach: boolean; shown: boolean; warnings?: string[]; started?: boolean };
 
 // PreviewPanel holds only preview output, set apart from the form (#1603): its own heading, a "Not created
 // yet" badge and an accent border, and a control to hide it. Hiding it makes Create render afresh.
@@ -486,6 +487,7 @@ function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryRe
   const review = useReviewScroll(preview);
   return <div className="creation-layout">
     <section className="panel"><div className="panel-heading"><h2>Build a Cell specification</h2><span className="badge">No Config or Blueprint</span></div><form className="panel-body creation-form" onSubmit={event => { event.preventDefault(); void submit(false); }}>
+      <p className="description manual-no-config" role="note">This form creates a cell without a Config: nothing stores its specification to edit or create it again. New → Shell creates a cell from a Config of its own.</p>
       <div className="schema-section"><h3>Basic Cell configuration</h3><div className="schema-fields">
         <label className="schema-field" htmlFor="manual-name"><span>Cell name <b aria-label="required"> *</b></span><input id="manual-name" value={String(model.name)} disabled={pending} aria-invalid={!!errors["cell.name"]} aria-describedby={errors["cell.name"] ? "manual-name-error" : undefined} onChange={event => changeRoot("name", event.target.value)} />{errors["cell.name"] && <small id="manual-name-error" className="field-error">{errors["cell.name"]}</small>}</label>
         <label className="schema-field"><span>Realm <b aria-label="required"> *</b></span><select value={realm} disabled={pending} onChange={event => { changeRoot("realm", event.target.value); changeRoot("space", ""); changeRoot("stack", ""); }}><option value="">Select a Realm…</option>{realms.map(row => <option key={row.scope[0]}>{row.scope[0]}</option>)}</select>{errors["cell.realm"] && <small className="field-error">{errors["cell.realm"]}</small>}</label>

@@ -1279,3 +1279,41 @@ func TestPreviewCellFromConfig_AllocatesNameInTargetScope(t *testing.T) {
 		}
 	}
 }
+
+// TestCreateCellFromConfig_StampsCreateRequest: the create request's ID is on
+// the cell kukeond stores, and a preview with the same request does not carry
+// it, so the digest a client reviewed still matches (issue #1917).
+func TestCreateCellFromConfig_StampsCreateRequest(t *testing.T) {
+	mock := newRenderRunner(t, &renderScope{}, renderConfig())
+	stop := errors.New("stop after the first write")
+	var stored *intmodel.Cell
+	mock.CreateCellFn = func(c intmodel.Cell) (intmodel.Cell, error) {
+		stored = &c
+		return intmodel.Cell{}, stop
+	}
+	ctrl := setupTestController(t, mock)
+
+	req := previewRequest()
+	req.CreateRequest = "1a2b"
+	preview, err := ctrl.PreviewCellFromConfig(req)
+	if err != nil {
+		t.Fatalf("PreviewCellFromConfig: %v", err)
+	}
+	if _, ok := preview.Cell.Metadata.Annotations[ext.AnnotationCreateRequest]; ok {
+		t.Fatal("the preview carries the create request's ID")
+	}
+	plain, err := ctrl.PreviewCellFromConfig(previewRequest())
+	if err != nil {
+		t.Fatalf("PreviewCellFromConfig: %v", err)
+	}
+	if plain.Digest != preview.Digest {
+		t.Fatalf("digest moved with the create request: %s vs %s", plain.Digest, preview.Digest)
+	}
+	req.ExpectedDigest = preview.Digest
+	if _, err = ctrl.CreateCellFromConfig(req); !errors.Is(err, stop) {
+		t.Fatalf("CreateCellFromConfig error = %v, want the stop", err)
+	}
+	if stored == nil || stored.Metadata.Annotations[ext.AnnotationCreateRequest] != "1a2b" {
+		t.Fatalf("stored cell = %+v, want annotation %s=1a2b", stored, ext.AnnotationCreateRequest)
+	}
+}

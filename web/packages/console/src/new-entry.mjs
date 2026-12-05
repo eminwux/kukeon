@@ -1,7 +1,7 @@
 import { harnessLabel, isTemplate, roleLabel, taskLabel, teamLabel } from "./cells.mjs";
 
 // Pure logic of the New page (#1854): default names, the team → role → harness → Config tree, the Shell
-// path's images, its request body, and the target a cell lands in. No DOM, no network — unit-tested with
+// path's images, its request body (#1917), and the target a cell lands in. No DOM, no network — unit-tested with
 // node --test.
 
 const text = value => typeof value === "string" ? value.trim() : "";
@@ -19,18 +19,22 @@ export function nextName(prefix, taken) {
 }
 
 // The common images of the Shell path: interactive images, each with the command that opens its shell.
-// `name` is the prefix of a default cell name. An image catalog can replace this list without changing
-// the picker.
+// `name` is the prefix of a default cell name. `git: false` marks an image that has no git, so a Shell from
+// it cannot clone Sources (#1917). An image catalog can replace this list without changing the picker.
 export const commonImages = [
-  { label: "Debian (slim)", name: "debian", image: "docker.io/library/debian:stable-slim", command: "/bin/bash" },
+  { label: "Debian (slim)", name: "debian", image: "docker.io/library/debian:stable-slim", command: "/bin/bash", git: false },
   { label: "Ubuntu", name: "ubuntu", image: "docker.io/library/ubuntu:latest", command: "/bin/bash" },
-  { label: "Alpine", name: "alpine", image: "docker.io/library/alpine:latest", command: "/bin/sh" },
-  { label: "BusyBox", name: "busybox", image: "docker.io/library/busybox:latest", command: "/bin/sh" },
+  { label: "Alpine", name: "alpine", image: "docker.io/library/alpine:latest", command: "/bin/sh", git: false },
+  { label: "BusyBox", name: "busybox", image: "docker.io/library/busybox:latest", command: "/bin/sh", git: false },
   { label: "Fedora", name: "fedora", image: "docker.io/library/fedora:latest", command: "/bin/bash" },
   { label: "Kali", name: "kali", image: "docker.io/kalilinux/kali-rolling:latest", command: "/bin/bash" },
 ];
 
 const commonImage = image => commonImages.find(item => item.image === text(image));
+
+// lacksGit says whether the common-image list marks an image as having no git. Any other image is not known
+// to lack it.
+export const lacksGit = image => commonImage(image)?.git === false;
 
 // defaultCommand is the command a common image opens with, "" for any other image (its own command runs).
 export const defaultCommand = image => commonImage(image)?.command ?? "";
@@ -154,16 +158,14 @@ export const createRequestAnnotation = "kukeon.io/create-request";
 // createdBy says whether the create request with this ID made the cell.
 export const createdBy = (cell, request) => !!request && cell?.metadata?.annotations?.[createRequestAnnotation] === request;
 
-// shellPayload is the body of POST /cells/manual/create for a Shell: one attachable container. request is
-// the ID of this create request.
-export function shellPayload({ image, command, name, realm, space, stack, request }) {
-  return {
-    name, realm, space, stack, labels: {}, annotations: { [createRequestAnnotation]: request },
-    spec: {
-      containers: [{ id: shellContainer, image, command, args: [], attachable: true }],
-      autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false,
-    },
-  };
+// shellRequest is the body of POST /shells (#1917): the Config the server stores against the shell
+// Blueprint, the name of its first cell, where it goes, and the ID of this create request. sources and
+// project only when picked.
+export function shellRequest({ image, command, name, realm, space, stack, request, sources = [], project = "" }) {
+  const body = { image, command, name, realm, space, stack, createRequest: request };
+  if (sources.length) body.sources = [...sources];
+  if (project && sources.includes(project)) body.project = project;
+  return body;
 }
 
 // manualSeed reads what the Shell path carries over to the Manual form, the JSON of
@@ -177,7 +179,7 @@ export function manualSeed(raw) {
 }
 
 // The Sources step (#1916): stored Sources picked for a new cell, one of them maybe its project. The
-// Standalone agent path uses it, and the Shell path will. A pick is a Source's name; the order is the order
+// Standalone agent and Shell paths use it. A pick is a Source's name; the order is the order
 // picked, the order the cell clones them in.
 
 // pickedSources keeps the picks that name a stored Source, each once, so a Source deleted since it was

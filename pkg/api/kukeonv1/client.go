@@ -450,6 +450,10 @@ type CellFromConfigRequest struct {
 	// Config's.
 	TargetSpace string
 	TargetStack string
+	// CreateRequest is the ID of this create request, stamped on the cell as
+	// v1beta1.AnnotationCreateRequest before any image is pulled (issue
+	// #1917). Empty stamps nothing. A preview ignores it.
+	CreateRequest string
 }
 
 // PreviewCellFromConfigArgs is the wire request for PreviewCellFromConfig.

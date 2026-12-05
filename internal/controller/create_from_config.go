@@ -85,6 +85,10 @@ type CellFromConfigRequest struct {
 	// (issue #1603); see cellTargetScope. Empty keeps the Config's scope.
 	TargetSpace string
 	TargetStack string
+	// CreateRequest is the ID of the create request, stamped on the cell as
+	// v1beta1.AnnotationCreateRequest (issue #1917). The annotation is set
+	// after the render, so it changes neither the digest nor the preview.
+	CreateRequest string
 }
 
 // CellFromConfigPreview is the outcome of a render: the rendered cell, its
@@ -236,6 +240,12 @@ func (b *Exec) CreateCellFromConfig(req CellFromConfigRequest) (CellFromConfigRe
 		)
 	}
 	cell.Spec.IgnoreDiskPressure = req.IgnoreDiskPressure
+	if id := strings.TrimSpace(req.CreateRequest); id != "" {
+		if cell.Metadata.Annotations == nil {
+			cell.Metadata.Annotations = map[string]string{}
+		}
+		cell.Metadata.Annotations[v1beta1.AnnotationCreateRequest] = id
+	}
 
 	var created CreateCellResult
 	if req.Start {
