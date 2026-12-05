@@ -11097,6 +11097,9 @@ function onboardingHost({ initialized = false } = {}) {
 const getStarted = page => content(page).getByRole("region", { name: "Get started" });
 const startedStep = (page, id) => getStarted(page).locator(`[data-step="${id}"]`);
 const steps = page => getStarted(page).getByRole("listitem");
+// Each step is a disclosure row (#1921): only the next one is open, and its summary opens or closes it.
+const openSteps = page => getStarted(page).locator(".get-started-step").evaluateAll(items => items.filter(item => item.querySelector(":scope > details").open).map(item => item.dataset.step));
+const toggleStep = (page, id) => startedStep(page, id).locator("summary").click();
 // Each step is named "<title>: <state>".
 const stepNames = page => steps(page).evaluateAll(items => items.map(item => item.getAttribute("aria-label")));
 // The page was not reloaded: a mark set on window before an action is still there after it.
@@ -11190,17 +11193,25 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(page.getByRole("button", { name: "Toggle sidebar" })).toHaveCount(0);
   await expect(page.locator(".majordomo-toolbar-button")).toHaveCount(0);
   await expect(startedStep(page, "initialize")).toHaveAttribute("aria-current", "step");
+  // Only the next step's row is open (#1921); the others show their title and state.
+  await expect.poll(() => openSteps(page)).toEqual(["initialize"]);
+  await expect(startedStep(page, "initialize").getByRole("button", { name: "Initialize" })).toHaveClass("primary-action initialize-button");
+  // Recommended and optional steps link to their targets, one click away.
+  await toggleStep(page, "git-identity");
+  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo");
+  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveClass("header-action");
+  await toggleStep(page, "agent");
+  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/new/standalone");
+  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveClass("header-action");
+  await expect.poll(() => openSteps(page)).toEqual(["initialize", "git-identity", "agent"]);
   await markPage(page);
 
-  // Initialize, in place.
+  // Initialize, in place: the step folds to its Done line and the open set resets to the new next step.
   await startedStep(page, "initialize").getByRole("button", { name: "Initialize" }).click();
   await expect(startedStep(page, "initialize")).toHaveAccessibleName("Initialize: Done");
   await expect(card.locator(".panel-heading .badge")).toHaveText("1 of 3 done");
   await expect(startedStep(page, "initialize").getByRole("button")).toHaveCount(0);
-
-  // Recommended and optional steps link to their targets.
-  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo");
-  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/new/standalone");
+  await expect.poll(() => openSteps(page)).toEqual(["login"]);
   // Initialized but no harness logged in: the first run is over (#1924), so the sidebar and majordomo show,
   // and Get started still has Log in next.
   await expect(page.locator("#cell-sidebar")).toBeVisible();
@@ -11210,6 +11221,8 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   // Log in reaches the identity cell of the login the agent template uses; Use a token the connector page.
   const demo = startedStep(page, "login").getByRole("group", { name: "Demo" });
   await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toHaveAttribute("href", "#/identities?connector=demo");
+  await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toHaveClass("text-link");
+  await expect(demo.getByRole("button", { name: /^Log in: Demo identity/ })).not.toHaveClass(/subtle-button/);
   await demo.getByRole("button", { name: "Log in: Demo identity default-agent-demo-state — default / default / default" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   expect(JSON.parse(host.posts("/api/connectors/demo/login")[0].body)).toEqual({ name: "default-agent-demo-state", scope: { realm: "default", space: "default", stack: "default" }, method: "login" });
@@ -11223,14 +11236,20 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
   await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
   await expect(card.locator(".panel-heading .badge")).toHaveText("2 of 3 done");
-  // The done step keeps each harness's row: Demo says it is logged in and can log in again.
-  await expect(demo.locator(".get-started-harness-state")).toHaveText("Logged in");
-  await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toBeVisible();
-  await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toBeVisible();
   await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toBeFocused();
+  await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
+  // The done step folds to one line that still says each harness's state; opened, it keeps each harness's
+  // row: Demo says it is logged in and can log in again.
+  await expect(startedStep(page, "login").locator(".get-started-glance")).toHaveText("Demo logged in");
+  await toggleStep(page, "login");
+  await expect(demo.locator(".get-started-harness-state")).toHaveText("Logged in");
+  await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toBeVisible();
+  await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toHaveClass("subtle-button");
+  await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toBeVisible();
   await expect(page.locator("#cell-sidebar")).toBeVisible();
   await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
+  await toggleStep(page, "majordomo");
   await startedStep(page, "majordomo").getByRole("button", { name: "Enable majordomo" }).click();
   const panel = page.getByRole("complementary", { name: "Majordomo panel" });
   await expect(panel.getByRole("button", { name: "Enable majordomo" })).toBeVisible();
@@ -11238,6 +11257,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
 
   // The first agent completes the required steps. Get started is one switch (#1745): the card stays until
   // it is dismissed, and nothing is stored for it.
+  await toggleStep(page, "agent");
   await startedStep(page, "agent").getByRole("link", { name: "New agent" }).click();
   await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Next" }).click();
   await page.getByRole("region", { name: "Standalone agent" }).getByRole("button", { name: "Create" }).click();
@@ -11256,6 +11276,8 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   host.secrets.push({ metadata: { name: "repo-key", realm: "default" }, spec: { connector: "repo", type: "ssh-key" } });
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(startedStep(page, "git-identity")).toHaveAccessibleName("Set up Repo and Forge: Done");
+  // With no step left to do next, every row is closed.
+  await expect.poll(() => openSteps(page)).toEqual([]);
 });
 
 test("Log in opens the login screen while the daemon is still creating the login cell", async ({ page }) => {
@@ -11310,6 +11332,67 @@ test("a login that ends without credentials returns to Get started and says so",
   await expect(startedStep(page, "login")).toHaveAttribute("aria-current", "step");
   // Still no login, but the host is initialized: the sidebar shows (#1924).
   await expect(page.locator("#cell-sidebar")).toBeVisible();
+});
+
+test("Get started opens only the next step, any row opens and closes by click or keyboard, and the done Log in row glances at each harness", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.endLogin("default-agent-demo-state");
+  await host.install(page);
+  await page.goto(server.url);
+  const card = getStarted(page);
+  // Only the next step's row is open (#1921). The open row, its accent title and aria-current mark it: no Next badge.
+  await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
+  await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
+  await expect(card.getByText("Next", { exact: true })).toHaveCount(0);
+  const title = id => startedStep(page, id).locator(".get-started-title");
+  expect(await title("git-identity").evaluate(node => getComputedStyle(node).color)).not.toBe(await title("agent").evaluate(node => getComputedStyle(node).color));
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-disclosures"))).toBeNull();
+
+  // A closed row opens on click, and closes again.
+  const enable = startedStep(page, "majordomo").getByRole("button", { name: "Enable majordomo" });
+  await expect(enable).toBeHidden();
+  await toggleStep(page, "majordomo");
+  await expect(enable).toBeVisible();
+  await expect(startedStep(page, "majordomo").locator(".description")).toBeVisible();
+  await toggleStep(page, "majordomo");
+  await expect(enable).toBeHidden();
+  // Enter and Space on its summary do the same.
+  const newAgent = startedStep(page, "agent").getByRole("link", { name: "New agent" });
+  await startedStep(page, "agent").locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(newAgent).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(newAgent).toBeHidden();
+  // The next step's row closes like any other.
+  await toggleStep(page, "git-identity");
+  await expect.poll(() => openSteps(page)).toEqual([]);
+  // Open rows are not stored: a reload opens the next step alone again.
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-disclosures"))).toBeNull();
+  await page.reload();
+  await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
+
+  // The done Log in row says each harness's state on its line; opened, it shows each harness's actions.
+  const glance = startedStep(page, "login").locator(".get-started-glance");
+  await expect(glance).toHaveText("Demo logged in");
+  await expect(glance).toBeVisible();
+  await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
+  await toggleStep(page, "login");
+  await expect(loginRow(page).getByRole("button", { name: /^Log in again: Demo identity/ })).toBeVisible();
+
+  // On a phone the glance gives way to the title and badge, each harness's name sits above its controls, and
+  // nothing overflows sideways, in either theme.
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(value => localStorage.setItem("kukeon-theme", value), theme);
+    await page.reload();
+    await toggleStep(page, "login");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(glance).toBeHidden();
+    const name = await loginRow(page).locator(".get-started-harness-name").boundingBox();
+    const again = await loginRow(page).getByRole("button", { name: /^Log in again: Demo identity/ }).boundingBox();
+    expect(again.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1400, height: 900 });
+  }
 });
 
 test("a set-up host shows the sidebar on the Workbench, also with Get started dismissed", async ({ page }) => {
@@ -12737,8 +12820,10 @@ test("Get started offers this host's login beside a separate login, and host nee
   await accept.click();
   await expect.poll(() => host.posts("/api/teams/host-login").length).toBe(1);
   expect(JSON.parse(host.posts("/api/teams/host-login")[0].body)).toEqual({ connector: "demo", mode: "host", accept: true });
-  // Both system teams now use the host login, which holds a login: the step is done in place.
+  // Both system teams now use the host login, which holds a login: the step is done in place and folds.
   await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
+  await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
+  await toggleStep(page, "login");
   await expect(row).toContainText("Uses this host's login in /home/me/.demo.");
   await expect(row.getByRole("button", { name: "Use this host's login" })).toHaveCount(0);
 });
@@ -12779,6 +12864,9 @@ test("a host choice that reached only one team says what changed and retries", a
   const dialog = page.getByRole("dialog", { name: "Use this host's Demo login" });
   await dialog.getByRole("checkbox", { name: /I accept/ }).check();
   await dialog.getByRole("button", { name: "Use this host's login" }).click();
+  // The agent template already uses the host login, so the step is done and folds; opened, it keeps the report.
+  await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
+  await toggleStep(page, "login");
   const alert = row.getByRole("alert");
   await expect(alert).toContainText("The choice reached only part of the teams");
   await expect(alert).toContainText("default-agent-demo: changed");
