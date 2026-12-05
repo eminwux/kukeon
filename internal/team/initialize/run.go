@@ -29,6 +29,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
+	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/team/compose"
@@ -180,7 +182,7 @@ func initKuke(ctx context.Context, opts *InitOptions) (Outcome, error) {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
 	opts.installed, opts.cleanup = installedOf(rendered), cleanup
-	return run(ctx, opts.Options, request{
+	out, err := run(ctx, opts.Options, request{
 		command:     "kuke team init",
 		origin:      Origin{Kind: OriginInitial},
 		defaults:    defaults,
@@ -192,6 +194,38 @@ func initKuke(ctx context.Context, opts *InitOptions) (Outcome, error) {
 		installed:   opts.installed,
 		write:       rendered,
 	})
+	note := installedNote(rendered, opts.DryRun)
+	if out.Plan != nil {
+		out.Plan.Notes = append([]string{note}, out.Plan.Notes...)
+	}
+	if out.Result != nil {
+		out.Result.Notes = append([]string{note}, out.Result.Notes...)
+	}
+	return out, err
+}
+
+// shortCommitLen is the length a commit is printed at in a note.
+const shortCommitLen = 12
+
+// installedNote names the harness Blueprints init renders from Source
+// kukeon and the commit they record (issue #1731).
+func installedNote(rendered []RenderedHarness, dryRun bool) string {
+	names := make([]string, 0, len(rendered))
+	commit := ""
+	for _, h := range rendered {
+		names = append(names, h.Name)
+		commit = h.Blueprint.Metadata.Origin.Commit
+	}
+	slices.Sort(names)
+	verb := "installed"
+	if dryRun {
+		verb = "would install"
+	}
+	if len(commit) > shortCommitLen {
+		commit = commit[:shortCommitLen]
+	}
+	return fmt.Sprintf("%s harnesses %s from Source kukeon at %s; kuke harness update NAME renders one again",
+		verb, strings.Join(names, ", "), commit)
 }
 
 // InitialDefaults is the TeamDefaults init creates in a realm that has none:

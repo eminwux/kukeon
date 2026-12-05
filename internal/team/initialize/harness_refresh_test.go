@@ -155,3 +155,18 @@ func TestUpgradeWithTheSourceUnreachable(t *testing.T) {
 		t.Fatalf("err = %v, writes = %v", err, g.f.writes[writes:])
 	}
 }
+
+// TestInitNamesTheInstalledHarnesses: kuke team init says which harness
+// Blueprints it installed, from which commit, and how to render one again.
+func TestInitNamesTheInstalledHarnesses(t *testing.T) {
+	g := setupGitTeams(t)
+	out, err := Init(t.Context(), InitOptions{Options: g.opts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "installed harnesses claude, codex, opencode, script, shell from Source kukeon at " +
+		g.head(g.kukeon)[:12] + "; kuke harness update NAME renders one again"
+	if out.Result == nil || !slices.Contains(out.Result.Notes, want) {
+		t.Fatalf("notes = %v", out.Result)
+	}
+}
