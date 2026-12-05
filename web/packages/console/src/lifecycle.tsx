@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { availableLifecycleActions, canConfirmDestructiveAction } from "./lifecycle-policy.js";
-import { DocumentRowLink, Icon, RowAction, RowActions } from "@kukeon/ui";
+import { Button, DocumentRowLink, Icon, RowAction, RowActions } from "@kukeon/ui";
 import { resourceLink, workspaceLink } from "./routes";
 import { useModalDialog } from "@kukeon/ui";
 
@@ -79,14 +79,20 @@ function CellActionConfirmation({
   </dialog>;
 }
 
+// A "more" menu entry beyond the cell's operations (#1951): the toolbar's actions that fold into the menu when
+// the toolbar is narrow (the session group, Ask majordomo, Restart and the view switch). They show only then.
+export type MoreItem = { id: string; label: string; disabled?: boolean; onSelect: () => void };
+
 function AdvancedCellActions({
   scope,
   operation,
   onAction,
+  folded = [],
 }: {
   scope: string[];
   operation?: LifecycleFeedback;
   onAction: (scope: string[], action: LifecycleAction, state?: string, options?: PurgeOptions) => void;
+  folded?: MoreItem[];
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const [confirming, setConfirming] = useState<DestructiveAction | null>(null);
@@ -143,8 +149,12 @@ function AdvancedCellActions({
 
   return <>
     <details className="cell-advanced-actions" ref={menu} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary aria-label={`Advanced actions for ${scope.join(" / ")}`}>Advanced actions</summary>
+      <summary aria-label={`More actions for ${scope.join(" / ")}`} data-tooltip="More actions"><Icon name="more" /></summary>
       <div className="cell-advanced-menu">
+        {folded.length > 0 && <section className="cell-folded-actions" aria-labelledby="cell-folded-actions-title">
+          <h2 id="cell-folded-actions-title">Session</h2>
+          {folded.map(item => <button key={item.id} type="button" className={`cell-folded-${item.id}`} disabled={item.disabled} onClick={() => { if (menu.current) menu.current.open = false; item.onSelect(); }}>{item.label}</button>)}
+        </section>}
         <section aria-labelledby="cell-advanced-operations">
           <h2 id="cell-advanced-operations">Operations</h2>
           <button className="danger-action" type="button" disabled={pending} onClick={() => request("kill")}>Kill cell…</button>
@@ -205,33 +215,42 @@ export function CellRowActions({
   </>;
 }
 
-// Start leads, Restart is secondary and Stop shares the danger style with the destructive menu actions.
-const actionVariant: Record<LifecycleAction, string> = { start: "primary-action", restart: "", stop: "danger-action", kill: "danger-action", delete: "danger-action", purge: "danger-action" };
-
+// The cell toolbar's lifecycle group (#1951): Start or Stop, Restart and the "more" menu. Stop is neutral;
+// red is kept for the confirmation of a destructive action. Start is labelled. With startInNotice the cell's
+// terminal shows an unavailable cell's one Start in its notice, so the group has none; the caller sets it
+// only for the states that show that notice. folded are the toolbar's
+// other actions, which the "more" menu lists when the toolbar is too narrow to show them.
 export function CellLifecycleControls({
   scope,
   state,
   operation,
   onAction,
   compact = false,
+  startInNotice = false,
+  folded = [],
 }: {
   scope: string[];
   state?: string;
   operation?: LifecycleFeedback;
   onAction: (scope: string[], action: LifecycleAction, state?: string, options?: PurgeOptions) => void;
   compact?: boolean;
+  startInNotice?: boolean;
+  folded?: MoreItem[];
 }) {
-  const actions = availableLifecycleActions(state);
-  return <div className={`cell-lifecycle${compact ? " is-compact" : ""}`} aria-label={`Lifecycle actions for ${scope.join(" / ")}`}>
+  const actions = availableLifecycleActions(state).filter(action => !(startInNotice && action === "start"));
+  const pending = operation?.phase === "pending";
+  const label = (action: LifecycleAction) => pending && operation?.action === action ? `${actionTitle[action]}…` : actionTitle[action];
+  // Restart folds into the menu with the rest when the toolbar is narrow.
+  const restart: MoreItem[] = actions.includes("restart") ? [{ id: "restart", label: label("restart"), disabled: pending, onSelect: () => onAction(scope, "restart", state) }] : [];
+  return <div className={`cell-lifecycle${compact ? " is-compact" : ""}`} role="group" aria-label={`Lifecycle actions for ${scope.join(" / ")}`}>
     <div className="cell-lifecycle-buttons">
-      {actions.map(action => {
-        const label = operation?.phase === "pending" && operation.action === action ? `${action[0].toUpperCase()}${action.slice(1)}…` : action[0].toUpperCase() + action.slice(1);
-        return <button key={action} className={`icon-button ${actionVariant[action]}`} type="button" aria-label={label} data-tooltip={label} disabled={operation?.phase === "pending"} onClick={() => onAction(scope, action, state)}>
-          <Icon name={action === "start" ? "start" : action === "stop" ? "stop" : "restart"} />
-        </button>;
-      })}
-      {!actions.length && operation?.phase !== "pending" && <span className="cell-lifecycle-unavailable">No lifecycle action in this state</span>}
+      {actions.map(action => action === "start"
+        ? <Button key={action} icon="start" className="cell-lifecycle-start" busy={pending && operation?.action === action} disabled={pending} onClick={() => onAction(scope, action, state)}>{label(action)}</Button>
+        : <button key={action} className={`icon-button cell-lifecycle-${action}`} type="button" aria-label={label(action)} data-tooltip={label(action)} disabled={pending} onClick={() => onAction(scope, action, state)}>
+          <Icon name={action === "stop" ? "stop" : "restart"} />
+        </button>)}
+      {!actions.length && !pending && !startInNotice && <span className="cell-lifecycle-unavailable">No lifecycle action in this state</span>}
     </div>
-    <AdvancedCellActions scope={scope} operation={operation} onAction={onAction} />
+    <AdvancedCellActions scope={scope} operation={operation} onAction={onAction} folded={[...folded, ...restart]} />
   </div>;
 }

@@ -11,14 +11,17 @@ bar's **Workbench | Manage** switch is two links, to the grid (`#/`) and to the
 Overview (`#/resources`), and does not remember the last page of a view. The
 logo always opens the grid.
 
-The Workbench home (`#/`) is a grid with one tile per active cell: name,
-scope, state, drift and a plain-text thumbnail of the terminal's last rows,
+The Workbench home (`#/`) is one grid with one tile per active cell: name,
+state dot and unread dot on one line, scope under it, drift and a plain-text
+thumbnail of the terminal's last rows on the well's surface,
 read through the server's screenshot route only for tiles on screen and only
 while the grid is the visible page. Attention comes first inside each group.
 The Workbench sidebar lists active cells (every state except Stopped and
 Exited, plus the open cell); a **Stopped · N** link opens the rest in the Cells
-table. Each entry shows its full parent scope and daemon-reported state; full
-scoped coordinates identify the selected cell even when names repeat. Search
+table. Each entry is one line, its name, state dot and unread dot; a list shows
+the scope its cells share once and a row its own only when it differs, and full
+scoped coordinates in each link's name identify the selected cell even when
+names repeat (#1951). Search
 matches names and scope, and the search and grouping are shared by the sidebar
 and the grid. Grouping defaults to **None** and can use any label key present
 in the current cell inventory. Cells missing that label appear under

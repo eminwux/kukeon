@@ -76,7 +76,7 @@ export function NetworkPanel({ scope, revision, detail: shared }: { scope: strin
   const own = useResource<NetworkDetail>(shared ? null : `${apiPath(scope)}/network`, revision);
   const detail = shared ?? own;
   const data = detail.data && !Array.isArray(detail.data) ? detail.data : undefined;
-  const badge = <span className="badge">{detail.error ? "Stale values" : detail.loading ? "Refreshing values" : "Read by kukeond"}</span>;
+  const badge = <span className="source-note">{detail.error ? "Stale values" : detail.loading ? "Refreshing values" : "Read by kukeond"}</span>;
   const body = <div className="panel-body">
     {detail.loading && !data && <p role="status">Loading network details…</p>}
     {detail.error && <ErrorNotice error={detail.error} kind={kind} />}

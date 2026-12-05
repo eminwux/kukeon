@@ -172,6 +172,10 @@ export function catalogQuestion(kind: string, scope: string[], state: string): s
 type Ask = (question: string) => void;
 const AskContext = createContext<Ask | null>(null);
 export const AskProvider = AskContext.Provider;
+// useAsk is the ask action AskMajordomo runs, or null where no majordomo panel is mounted.
+export function useAsk(): Ask | null {
+  return useContext(AskContext);
+}
 
 // Opens the majordomo panel and pastes the question into its terminal without submitting it.
 export function AskMajordomo({ question, subject, prominent = false }: { question: string; subject: string; prominent?: boolean }) {

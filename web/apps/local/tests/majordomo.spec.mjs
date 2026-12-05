@@ -353,10 +353,10 @@ test("Majordomo dock never squeezes main below its floor and overlays the conten
   await expect(resizer).toHaveAttribute("aria-valuemax", String(1440 - 264 - 800));
   expect(await page.evaluate(() => localStorage.getItem("kukeon-majordomo-width"))).toBe("480");
   // Docked, the expanded terminal and the toasts keep clear of the panel.
-  await page.locator(".cell-terminal-tools").getByRole("button", { name: "Expand terminal" }).click();
+  await cellAction(page, "Expand terminal");
   await expect.poll(async () => { const box = await page.locator(".terminal-workspace.is-expanded").boundingBox(); return Math.round(box.x + box.width); }).toBe(1440 - 376 - 12);
   expect(await page.locator(".toast-stack").evaluate(el => getComputedStyle(el).right)).toBe(`${376 + 16}px`);
-  await page.locator(".cell-terminal-tools").getByRole("button", { name: "Collapse terminal" }).click();
+  await cellAction(page, "Collapse terminal");
   await expect(page.locator(".terminal-workspace.is-expanded")).toHaveCount(0);
 
   // A stored width wider than the viewport allows is clamped on load and on window resize, and stays stored.
@@ -380,9 +380,9 @@ test("Majordomo dock never squeezes main below its floor and overlays the conten
     expect(await page.locator(".toast-stack").evaluate(el => getComputedStyle(el).right)).toBe("16px");
     expect(await page.locator(".cell-page-title-row h1").evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(40);
     // The overlaid panel covers the title row's right end, so its controls are used from the keyboard here.
-    await page.locator(".cell-terminal-tools").getByRole("button", { name: "Expand terminal" }).press("Enter");
+    await cellAction(page, "Expand terminal", "Expand terminal", { keyboard: true });
     await expect.poll(async () => { const box = await page.locator(".terminal-workspace.is-expanded").boundingBox(); return Math.round(box.x + box.width); }).toBe(viewport - 12);
-    await page.locator(".cell-terminal-tools").getByRole("button", { name: "Collapse terminal" }).press("Enter");
+    await cellAction(page, "Collapse terminal", "Collapse terminal", { keyboard: true });
     await page.goto(`${server.url}#/cells`);
     await expect(page.locator(".workspace table")).toBeVisible();
     expect(await width(".workspace table")).toBeGreaterThan(400);
@@ -394,6 +394,19 @@ test("Majordomo dock never squeezes main below its floor and overlays the conten
 // #1777, A: a cell in the panel also opens in the main view, each view over its own WebSocket.
 const resizes = socket => socket.messages.filter(message => typeof message === "string" && JSON.parse(message).type === "resize");
 const mainTools = page => page.locator(".cell-terminal-tools");
+// A cell toolbar action, from the toolbar when it fits or from More actions when the docked panel
+// narrows the heading enough to fold it (#1951). keyboard presses Enter instead of clicking, for an
+// overlaid panel that covers the row's right end.
+async function cellAction(page, name, folded = name, { keyboard = false } = {}) {
+  const use = locator => keyboard ? locator.press("Enter") : locator.click();
+  const row = page.locator(".cell-page-title-row");
+  const more = row.locator(".cell-advanced-actions > summary");
+  await expect(more).toBeVisible();
+  const direct = row.getByRole("button", { name, exact: true });
+  if (await direct.isVisible()) return use(direct);
+  await use(more);
+  await use(page.locator(".cell-folded-actions").getByRole("button", { name: folded, exact: true }));
+}
 test("majordomo's own cell screen attaches it too: two sessions, each detached, reconnected and sized on its own", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => localStorage.setItem("kukeon-majordomo-open", "true"));
@@ -406,8 +419,8 @@ test("majordomo's own cell screen attaches it too: two sessions, each detached, 
   await expect(workspace.locator(".xterm")).toBeVisible();
   await expect.poll(() => state.sockets.map(socket => socket.url)).toEqual([attachPath("majordomo"), attachPath("majordomo")]);
   // The cell is in the panel already: its screen offers no Open in side panel, and keeps Exec and its lifecycle controls.
-  await expect(mainTools(page).getByRole("button", { name: "Open in side panel" })).toHaveCount(0);
-  await expect(mainTools(page).getByRole("button", { name: "Exec", exact: true })).toBeVisible();
+  await expect(mainTools(page).getByRole("button", { name: "Open in side panel", includeHidden: true })).toHaveCount(0);
+  await expect(mainTools(page).getByRole("button", { name: "Exec", exact: true, includeHidden: true })).toHaveCount(1);
   // Each view sends its size when it attaches.
   await expect.poll(() => state.sockets.every(socket => resizes(socket).length > 0)).toBe(true);
 
@@ -423,11 +436,11 @@ test("majordomo's own cell screen attaches it too: two sessions, each detached, 
   const side = state.sockets[2];
   expect(main.closed).toBe(false);
   // Detach in the main view leaves the panel's session alone.
-  await mainTools(page).getByRole("button", { name: "Detach" }).click();
+  await cellAction(page, "Detach");
   await expect.poll(() => main.closed).toBe(true);
   expect(side.closed).toBe(false);
   await expect(connection(page)).toContainText("Attached");
-  await mainTools(page).getByRole("button", { name: "Attach" }).click();
+  await cellAction(page, "Attach");
   await expect.poll(() => state.sockets).toHaveLength(4);
   const mainAgain = state.sockets[3];
   await expect(mainTools(page).locator(".terminal-connection-state")).toHaveClass(/attached/);
@@ -487,7 +500,7 @@ test("Ask majordomo pastes one unsubmitted bracketed paste carrying the cell's s
 
 const askAbout = async (page, name) => {
   await page.goto(`${server.url}#/resource/default/default/default/${name}`);
-  await page.locator(".cell-page-title-row").getByRole("button", { name: `Ask majordomo about cell default / default / default / ${name}` }).click();
+  await cellAction(page, `Ask majordomo about cell default / default / default / ${name}`, "Ask majordomo");
   await expect(panel(page)).toBeVisible();
   await expect(connection(page)).toContainText("Attached");
 };
@@ -642,7 +655,7 @@ test("each majordomo cell is a tab ordered by creation; switching keeps every se
 
   // Ask pastes into the active tab's session only.
   await page.goto(`${server.url}#/resource/default/default/default/api`);
-  await page.locator(".cell-page-title-row").getByRole("button", { name: "Ask majordomo about cell default / default / default / api" }).click();
+  await cellAction(page, "Ask majordomo about cell default / default / default / api", "Ask majordomo");
   await expect.poll(() => bracketed(state.sockets[0]).length).toBe(1);
   expect(bracketed(state.sockets[1])).toHaveLength(0);
   expect(state.sockets).toHaveLength(2);
@@ -805,7 +818,7 @@ test("Open in side panel adds a cell from its screen; Ask majordomo pastes only 
   await page.goto(`${server.url}#/workspace/default/default/default/api`);
   await expect(mainTools(page).locator(".terminal-connection-state")).toHaveClass(/attached/);
   await expect(panel(page)).toBeHidden();
-  await mainTools(page).getByRole("button", { name: "Open in side panel" }).click();
+  await cellAction(page, "Open in side panel");
   await expect(panel(page)).toBeVisible();
   await expect(tabs(page)).toHaveText([/^kuke-majordomo-claude/, /^api/]);
   await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
@@ -815,8 +828,7 @@ test("Open in side panel adds a cell from its screen; Ask majordomo pastes only 
 
   // With another cell's tab active, Ask switches to the majordomo tab and pastes there only.
   await page.goto(`${server.url}#/resource/default/default/default/api`);
-  const ask = page.locator(".cell-page-title-row").getByRole("button", { name: "Ask majordomo about cell default / default / default / api" });
-  await ask.click();
+  await cellAction(page, "Ask majordomo about cell default / default / default / api", "Ask majordomo");
   await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => socketsOf("majordomo").flatMap(bracketed)).toHaveLength(1);
   expect(socketsOf("api").flatMap(bracketed)).toHaveLength(0);
@@ -825,7 +837,7 @@ test("Open in side panel adds a cell from its screen; Ask majordomo pastes only 
   await panel(page).getByRole("button", { name: "Remove majordomo from the side panel" }).click();
   await expect(tabs(page)).toHaveText([/^api/]);
   await expect(panel(page).getByRole("status").filter({ hasText: "Waiting to paste" })).toHaveCount(0);
-  await ask.click();
+  await cellAction(page, "Ask majordomo about cell default / default / default / api", "Ask majordomo");
   await expect(tabs(page)).toHaveText([/^kuke-majordomo-claude/, /^api/]);
   await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => socketsOf("majordomo").at(-1) && bracketed(socketsOf("majordomo").at(-1)).length).toBe(1);

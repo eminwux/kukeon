@@ -1,36 +1,42 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { InventoryResource, Row } from "./inventory";
 import type { CellFilter } from "./cell-filter";
 import { activeCells, agentGroups, attentionFirst, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, rollupState, screenTail } from "./cells.mjs";
 import type { CellListStyle } from "./settings";
 import { Icon } from "@kukeon/ui";
 import { newLink, workspaceLink } from "./routes";
-import { DriftBadge, RollupDot, ScopePath, StateBadge } from "@kukeon/ui";
+import { DriftBadge, RollupDot, ScopePath, StateBadge, hasDrift } from "@kukeon/ui";
 import { unavailableStates, type TerminalState } from "./terminal";
 import { useCellScreens, type Screen } from "./screens";
-import { StoppedCellsLink } from "./cell-sidebar";
+import { StoppedCellsLink, TerminalMark } from "./cell-sidebar";
 import { unreadAmount, unreadLabel } from "./unread.mjs";
 import type { Unread } from "./use-unread";
 
 const key = (scope: string[]) => JSON.stringify(scope);
 
-// A cell with unread terminal output (#1696) shows an Unread badge in the foot: "Unread · <amount>" with
-// Show unread bytes on.
-function CellTile({ row, label, screen, terminalState, unreadBytes = 0, showUnreadBytes = false }: { row: Row; label?: string; screen?: Screen; terminalState?: TerminalState; unreadBytes?: number; showUnreadBytes?: boolean }) {
+// The rows a tile's thumbnail shows (#1951): enough to read where a session is, few enough that twelve
+// tiles fit a 1440×900 screen.
+export const tileRows = 8;
+
+// A tile (#1951) has a fixed header: the name, the state dot and the unread dot on one line, the scope on the
+// next. group names the tile's group when the group has no heading of its own (a group of one tile). The
+// thumbnail is the well's surface; a tile without a screen shows the cell's state instead. A cell with unread
+// terminal output (#1696) carries the unread dot, and "Unread · <amount>" in its name with Show unread bytes on.
+function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, showUnreadBytes = false }: { row: Row; label?: string; group?: ReactNode; screen?: Screen; terminalState?: TerminalState; unreadBytes?: number; showUnreadBytes?: boolean }) {
   const state = row.doc.status?.state;
   const unreadSuffix = unreadLabel(unreadBytes, showUnreadBytes);
   const fullName = row.scope.join(" / ");
   // A cell with no live terminal never gets a screenshot request; it and an unavailable screen read as state only.
-  const text = !unavailableStates.has(state ?? "") && !screen?.unavailable ? screenTail(screen?.text ?? "") : "";
+  const text = !unavailableStates.has(state ?? "") && !screen?.unavailable ? screenTail(screen?.text ?? "", tileRows) : "";
   const body = <>
-    <span className="cell-tile-head"><strong className="cell-tile-name">{label ?? row.doc.metadata.name}</strong>{label && <span className="cell-tile-cell mono-id">{row.doc.metadata.name}</span>}<StateBadge state={state} /><DriftBadge status={row.doc.status} /></span>
-    <span className="cell-tile-scope mono-id"><ScopePath parts={row.scope.slice(0, 3)} /></span>
+    <span className="cell-tile-head"><strong className="cell-tile-name">{label ?? row.doc.metadata.name}</strong>{label && <span className="cell-tile-cell mono-id">{row.doc.metadata.name}</span>}<RollupDot state={state} />{unreadBytes > 0 && <span className="cell-tile-unread" title={showUnreadBytes ? `Unread · ${unreadAmount(unreadBytes)}` : "Unread"}><span className="unread-dot" aria-hidden="true" /><span className="sr-only">{showUnreadBytes ? `Unread · ${unreadAmount(unreadBytes)}` : "Unread"}</span></span>}</span>
+    <span className="cell-tile-scope mono-id">{group && <span className="cell-tile-group">{group}</span>}<ScopePath parts={row.scope.slice(0, 3)} /></span>
     {/* Terminal text is rendered as a text node, never as HTML. */}
-    {text ? <pre className="cell-tile-screen" aria-hidden="true">{text}</pre> : <span className="cell-tile-screen cell-tile-empty">{screen || unavailableStates.has(state ?? "") ? "No terminal screen" : "Reading terminal screen…"}</span>}
-    {(screen?.stale || terminalState || unreadBytes > 0) && <span className="cell-tile-foot">{unreadBytes > 0 && <span className="badge cell-tile-unread"><span className="unread-dot" aria-hidden="true" />{showUnreadBytes ? `Unread · ${unreadAmount(unreadBytes)}` : "Unread"}</span>}{screen?.stale && <span className="badge cell-tile-stale" title="The last screen refresh failed">Stale</span>}{terminalState && <span className={`cell-terminal-state ${terminalState}`}>Terminal {terminalState}</span>}</span>}
+    {text ? <pre className="cell-tile-screen" aria-hidden="true">{text}</pre> : <span className="cell-tile-screen cell-tile-empty"><StateBadge state={state} /></span>}
+    {(hasDrift(row.doc.status) || screen?.stale || terminalState) && <span className="cell-tile-foot"><DriftBadge status={row.doc.status} />{screen?.stale && <span className="badge cell-tile-stale" title="The last screen refresh failed">Stale</span>}{terminalState && <TerminalMark state={terminalState} />}</span>}
   </>;
   // A tile always opens the cell screen, also for a cell that is in the side panel (#1777).
-  return <a className="cell-tile panel" data-scope={key(row.scope)} href={workspaceLink(row.scope)} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadSuffix}`} title={fullName}>{body}</a>;
+  return <a className="cell-tile" data-scope={key(row.scope)} href={workspaceLink(row.scope)} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadSuffix}`} title={fullName}>{body}</a>;
 }
 
 // The grid's own search field and Group by select (#1686), separate from the sidebar's. Each is rendered
@@ -107,15 +113,22 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
     {!!cells.length && <GridControls filter={filter} keys={keys} showSearch={showSearch} showGroupBy={showGroupBy && !agentStyle} />}
     <div className="workbench-status" aria-live="polite">
       {inventory.loading && !inventory.data && <p role="status">Loading cells…</p>}
-      {incomplete && <p className="cell-inventory-warning">{inventory.data ? "Inventory incomplete or stale. Refresh to retry." : "Cells unavailable. Refresh to retry."}</p>}
+      {/* With the daemon down the page's daemon notice says why (#1951); the grid adds no second one. */}
+      {incomplete && !inventory.daemon.error && <p className="cell-inventory-warning">{inventory.data ? "Inventory incomplete or stale. Refresh to retry." : "Cells unavailable. Refresh to retry."}</p>}
       {!!cells.length && !filtered.length && <p>No matching cells.</p>}
     </div>
-    {inventory.data && !cells.length && <div className="empty-state"><h3>No active cells</h3><p>{hidden ? "Every cell is stopped or exited." : "Create a cell to see its terminal here."}</p><div className="empty-state-actions"><a className="header-action" href={newLink()}>New</a></div></div>}
+    {inventory.data && !cells.length && <div className="empty-state"><h3>No active cells</h3><p>{hidden ? "Every cell is stopped or exited." : "Create a cell to see its terminal here."}</p><div className="empty-state-actions"><a className="button button-secondary button-md" href={newLink()}>New</a></div></div>}
+    {/* One grid for the page (#1951): a group's heading spans the row only when the group has more than one
+        tile; a group of one names itself in its tile's header. The group sections and lists take no box of
+        their own (display: contents), so every tile flows in the one grid. */}
     <div ref={grid} className="cell-grid-groups">
-      {sections.filter(section => section.rows.length).map(section => <section className="cell-grid-group" key={section.id} aria-label={section.heading ? section.name : undefined}>
-        {section.heading && <h2 className="cell-grid-heading">{section.heading} <small>{section.rows.length}{section.rollup && <span className="sr-only"> {section.rows.length === 1 ? "instance" : "instances"}</span>}</small>{section.rollup && <RollupDot state={section.state} />}</h2>}
-        <ul className="cell-grid">{section.rows.map(row => <li key={key(row.scope)}><CellTile row={row} label={labels.get(key(row.scope))} screen={screens[key(row.scope)]} terminalState={terminalStates[key(row.scope)]} unreadBytes={unread[key(row.scope)]?.unreadBytes} showUnreadBytes={showUnreadBytes} /></li>)}</ul>
-      </section>)}
+      {sections.filter(section => section.rows.length).map(section => {
+        const headed = !!section.heading && section.rows.length > 1;
+        return <section className="cell-grid-group" key={section.id} aria-label={section.heading ? section.name : undefined}>
+          {headed && <h2 className="cell-grid-heading">{section.heading} <small>{section.rows.length}{section.rollup && <span className="sr-only"> {section.rows.length === 1 ? "instance" : "instances"}</span>}</small>{section.rollup && <RollupDot state={section.state} />}</h2>}
+          <ul className="cell-grid">{section.rows.map(row => <li key={key(row.scope)}><CellTile row={row} label={labels.get(key(row.scope))} group={!headed && section.heading ? section.heading : undefined} screen={screens[key(row.scope)]} terminalState={terminalStates[key(row.scope)]} unreadBytes={unread[key(row.scope)]?.unreadBytes} showUnreadBytes={showUnreadBytes} /></li>)}</ul>
+        </section>;
+      })}
     </div>
     <StoppedCellsLink hidden={hidden} />
   </section>;

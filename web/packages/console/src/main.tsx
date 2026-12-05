@@ -1,13 +1,13 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
-import { useResource, ErrorNotice, failureTitle, type Resource } from "./request";
+import { useResource, ErrorNotice, failureTitle, type Failure, type Resource } from "./request";
 import { CatalogPage, RelatedResources, catalogLink, type CatalogCount } from "./catalog";
 import { configForCell, scheduledRun } from "./relationships.mjs";
 import { catalogAPI, referenceScope } from "./catalog-url.mjs";
 import { scheduleText, type Schedule, type ScheduleStatus } from "./schedule-format.mjs";
 import { when } from "./schedule";
-import { TerminalWorkspace, cellId, useTerminalSessions, type TerminalManager } from "./terminal";
+import { TerminalWorkspace, cellId, unavailableStates, useTerminalSessions, type SessionAction, type TerminalManager } from "./terminal";
 import { CellSidebar } from "./cell-sidebar";
 import { auth, configureAuth, useSession, type AuthAdapter } from "./auth";
 import { useSettings } from "./settings";
@@ -29,9 +29,9 @@ import { GetStarted } from "./get-started";
 import { useOnboarding } from "./use-onboarding";
 import { finishLogin, useLoginRecord } from "./login-return";
 import { LoginStartPanel, useLoginSession, type LoginEnd } from "./login-session";
-import { BrandMark, SidebarRail, SidebarResizer, SidebarToggle, VersionRows, railWidth, useSidebarLayout, versionInfo } from "./sidebar-shell";
-import { DriftBadge, ScopePath, SocketPath, StateBadge, driftReason, hasDrift } from "@kukeon/ui";
-import { DocumentRowLink, Icon } from "@kukeon/ui";
+import { BrandMark, ConnectionFooter, SidebarRail, SidebarResizer, SidebarToggle, railWidth, useSidebarLayout, versionInfo } from "./sidebar-shell";
+import { DriftBadge, ScopePath, StateBadge, driftReason, hasDrift } from "@kukeon/ui";
+import { Button, DocumentRowLink, FactList, Icon, Notice, Tag, buttonClass, type Fact } from "@kukeon/ui";
 import { CgroupPanel } from "./cgroup";
 import { RealmImagesPanel } from "./images";
 import { registryEntries } from "./connectors.mjs";
@@ -40,13 +40,13 @@ import { NetworkPanel, networkKinds, type NetworkDetail } from "./network";
 import { formatIPv4, formatSubnet, type SpaceNetwork } from "./network-format.js";
 import { useSpaceSubnets } from "./space-subnets";
 import { DaemonHealthPage, DaemonLogsPage } from "./daemon";
-import { CellLifecycleControls, CellRowActions, type LifecycleAction, type LifecycleFeedback, type PurgeOptions } from "./lifecycle";
+import { CellLifecycleControls, CellRowActions, type MoreItem, type LifecycleAction, type LifecycleFeedback, type PurgeOptions } from "./lifecycle";
 import { InventoryIndicator, NotificationProvider, useNotify } from "./notifications";
 import { SystemNotices } from "./system-notice-toasts";
 import { availableLifecycleActions, cellRemovalConfirmed, cellsWithin, deleteOperationComplete, descendantCounts, pageAfterRemoval, parentActionsAllowed, purgeOperationComplete, requestedPurgeOptions } from "./lifecycle-policy.js";
 import { BulkActions, SelectAllBox, SelectRowBox, countNoun, useSelection, type BulkAction, type BulkRow } from "./bulk-ui";
 import { ParentPageActions, ParentRowActions, type ParentAction } from "./scope-actions";
-import { AskMajordomo, AskProvider, MajordomoPanel, MajordomoRailButton, MajordomoSidebarEntry, MajordomoToolbarButton, cellQuestion, mobileMaxWidth, useMajordomo, useMajordomoDock, useViewportWidth } from "./majordomo";
+import { AskMajordomo, AskProvider, useAsk, MajordomoPanel, MajordomoRailButton, MajordomoSidebarEntry, MajordomoToolbarButton, cellQuestion, mobileMaxWidth, useMajordomo, useMajordomoDock, useViewportWidth } from "./majordomo";
 import { HealthPage, storedHealthSeen, type Summary } from "./health";
 import { connectorCatalogLink, identitiesLink } from "./connector-ui";
 import { NewSecretPage } from "./secret-form";
@@ -73,33 +73,43 @@ const NewTeamPage = lazy(async () => ({ default: (await import("./teams-page")).
 const SourcesPage = lazy(async () => ({ default: (await import("./sources-page")).SourcesPage }));
 const NewSourcePage = lazy(async () => ({ default: (await import("./sources-page")).NewSourcePage }));
 
+// The page-level daemon notice (#1951): what failed and Try again, which refreshes every read.
+function DaemonNotice({ error, onRetry }: { error: Failure; onRetry: () => void }) {
+  return <div className="daemon-notice">
+    <Notice tone="danger" title={error.code === "permission_denied" ? "kukeond refused the request" : "kukeond is unavailable"} action={<Button onClick={onRetry}>Try again</Button>}>
+      <p>{failureTitle(error)}: {error.message}</p>
+    </Notice>
+  </div>;
+}
 function validTime(value?: string): value is string {
   return !!value && !value.startsWith("0001-") && Number.isFinite(Date.parse(value));
 }
 // The drift check's reason for a cell whose Config was deleted: there is nothing to render, so no diff (#1768).
 const configDeletedReason = "lineage Config deleted";
+// Runtime status (#1951): one row of facts, State and what the daemon counts (Restarts, or the cgroup and
+// container observations of a cell) and the times it reports, instead of a card per value.
 function StatusSummary({ status, kind, scope, revision = 0 }: { status?: RuntimeStatus; kind: string; scope?: string[]; revision?: number }) {
   const container = kind === "container";
   const observations = status?.containers ?? [];
   const finished = validTime(status?.finishTime) && ["Stopped", "Failed", "Exited", "Error"].includes(status?.state ?? "");
   const times = container ? [["Started", status?.startTime], ["Finished", status?.finishTime], ["Last restart", status?.restartTime]] : [["Created", status?.createdAt], ["Updated", status?.updatedAt]];
+  const facts: Fact[] = [
+    { term: "State", value: <StateBadge state={status?.state} /> },
+    ...container ? [{ term: "Restarts", value: status?.restartCount ?? "Not reported" }] : [
+      { term: "Cgroup readiness", value: <StateBadge state={status?.cgroupReady === undefined ? undefined : status.cgroupReady ? "Ready" : "Not ready"} /> },
+      { term: "Container observations", value: status?.containers ? <>{observations.length} <span className="description">· {observations.filter(item => ["Ready", "Running"].includes(item.state ?? "")).length} ready · {observations.filter(item => ["Failed", "Error"].includes(item.state ?? "")).length} failed</span></> : "Not reported" },
+    ],
+    ...finished && status?.exitCode !== undefined ? [{ term: "Exit code", value: <>{status.exitCode}{status.exitSignal && <span className="description"> · Signal: {status.exitSignal}</span>}</> }] : [],
+    ...times.filter(([, value]) => validTime(value)).map(([label, value]) => ({ term: label!, value: <time dateTime={value}>{new Date(value!).toLocaleString()}</time> })),
+  ];
   return <section className="panel runtime-status" aria-label={`${container ? "Container" : "Cell"} status`}>
-    <div className="panel-heading"><h2>Runtime status</h2><span className="badge">Daemon observation</span></div>
+    <div className="panel-heading"><h2>Runtime status</h2><span className="source-note">Daemon observation</span></div>
     <div className="panel-body">
-      <div className="status-grid">
-        <div className="status-card"><span>State</span><StateBadge state={status?.state} /></div>
-        {container ? <div className="status-card"><span>Restarts</span><strong>{status?.restartCount ?? "Not reported"}</strong></div> : <>
-          <div className="status-card"><span>Cgroup readiness</span><StateBadge state={status?.cgroupReady === undefined ? undefined : status.cgroupReady ? "Ready" : "Not ready"} /></div>
-          <div className="status-card"><span>Container observations</span><strong>{status?.containers ? observations.length : "Not reported"}</strong>{status?.containers && <small>{observations.filter(item => ["Ready", "Running"].includes(item.state ?? "")).length} ready · {observations.filter(item => ["Failed", "Error"].includes(item.state ?? "")).length} failed</small>}</div>
-        </>}
-        {finished && status?.exitCode !== undefined && <div className="status-card"><span>Exit code</span><strong>{status.exitCode}</strong>{status.exitSignal && <small>Signal: {status.exitSignal}</small>}</div>}
-      </div>
+      {status ? <FactList className="status-facts" facts={facts} /> : <p className="description">The daemon has not reported status for this resource.</p>}
       {(status?.reason || status?.message) && <div className="status-message"><strong>{status.reason || "Status message"}</strong>{status.message && <p>{status.message}</p>}</div>}
       {scope?.length === 4 && failureStates.includes(status?.state ?? "") && <div className="status-ask"><span>This cell is {status?.state}.</span><AskMajordomo prominent question={cellQuestion(scope, status)} subject={`cell ${scope.join(" / ")}`} /></div>}
       {(status?.outOfSync || status?.outOfSyncError) && <div className="error"><strong>{status.outOfSyncError ? "Configuration comparison failed" : "Configuration out of sync"}</strong><p>{status.outOfSyncError || status.outOfSyncReason || "The daemon reports a configuration mismatch."}</p>{scope?.length === 4 && status.outOfSync && !status.outOfSyncError && status.outOfSyncReason !== configDeletedReason && <DriftDiff scope={scope} revision={revision} />}</div>}
-      {times.some(([, value]) => validTime(value)) && <dl className="status-times">{times.filter(([, value]) => validTime(value)).map(([label, value]) => <div key={label}><dt>{label}</dt><dd><time dateTime={value}>{new Date(value!).toLocaleString()}</time></dd></div>)}</dl>}
       {container && ([ ["Repository setup", status?.repos], ["Create stages", status?.stages] ] as const).map(([label, items]) => !!items?.length && <div className="setup-status" key={label}><h3>{label}</h3><ul className="state-list">{items.map((item, i) => <li key={i}><div><strong>{item.name ?? `Stage ${item.index ?? i}`}</strong>{item.error && <p className="setup-error">{item.error}</p>}</div><StateBadge state={item.state} /></li>)}</ul></div>)}
-      {!status && <p className="description">The daemon has not reported status for this resource.</p>}
     </div>
   </section>;
 }
@@ -250,14 +260,15 @@ function ResourceDetails({ route, revision, inventory, operations, onParentActio
   const detail = useResource<Doc>(apiPath(route.scope), revision);
   const containers = useResource<{ id: string; attachable?: boolean; root?: boolean }[]>(depth === 3 ? `${apiPath(route.scope)}/containers` : null, revision);
   const status = detail.data && (depth === 3 || depth === 4) && !route.document && <StatusSummary status={detail.data.status} kind={kind} />;
-  const overview = detail.data && <section className="panel resource-overview"><div className="panel-heading"><h2>{route.document ? "API document" : "Resource overview"}</h2><StateBadge state={detail.data.status?.state} /></div>{route.document ? <pre tabIndex={0} aria-label={`Complete ${kind} JSON`}>{JSON.stringify(detail.data, null, 2)}</pre> : <div className="panel-body"><dl className="details-grid"><dt>Name</dt><dd>{detail.data.metadata.name}</dd><dt>Kind</dt><dd>{detail.data.kind ?? kind}</dd><dt>Scope</dt><dd className="mono-id">{route.scope.join(" / ")}</dd><dt>API version</dt><dd>{detail.data.apiVersion ?? "Not reported"}</dd><dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd></dl>{depth < 3 && <a className="text-link" href={listLink(depth + 1, route.scope)}>View {titles[depth + 1].toLowerCase()} in this {kind} →</a>}</div>}</section>;
+  const overview = detail.data && <section className="panel resource-overview"><div className="panel-heading"><h2>{route.document ? "API document" : "Resource overview"}</h2><StateBadge state={detail.data.status?.state} /></div>{route.document ? <pre tabIndex={0} aria-label={`Complete ${kind} JSON`}>{JSON.stringify(detail.data, null, 2)}</pre> : <div className="panel-body"><dl className="details-grid"><dt>Name</dt><dd>{detail.data.metadata.name}</dd><dt>Kind</dt><dd>{detail.data.kind ?? kind}</dd><dt>Scope</dt><dd className="mono-id">{route.scope.join(" / ")}</dd><dt>API version</dt><dd>{detail.data.apiVersion ?? "Not reported"}</dd><dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd></dl>{depth < 3 && <a className="text-link" href={listLink(depth + 1, route.scope)}>View {titles[depth + 1].toLowerCase()} in this {kind} →</a>}</div>}</section>;
   const related = detail.data && !route.document && <RelatedResources doc={detail.data} revision={revision} />;
-  const containerPanel = depth === 3 && <section className="panel container-panel"><div className="panel-heading"><h2>Containers</h2><span className="badge">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span></div><div className="panel-body">{containers.loading && <p>Loading containers…</p>}{containers.error && <ErrorNotice error={containers.error} />}{containers.error && containers.data && <p className="stale">Stale container list — refresh failed.</p>}{!containers.loading && !containers.error && !containers.data?.length && <p>No containers found.</p>}<ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...route.scope, container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...route.scope, container.id], true)} label={container.id} /></li>)}</ul></div></section>;
+  const containerPanel = depth === 3 && <section className="panel container-panel"><div className="panel-heading"><h2>Containers</h2><span className="source-note">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span></div><div className="panel-body">{containers.loading && <p>Loading containers…</p>}{containers.error && <ErrorNotice error={containers.error} />}{containers.error && containers.data && <p className="stale">Stale container list — refresh failed.</p>}{!containers.loading && !containers.error && !containers.data?.length && <p>No containers found.</p>}<ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...route.scope, container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...route.scope, container.id], true)} label={container.id} /></li>)}</ul></div></section>;
   const editing = isParent && !!detail.data && !!route.edit && !route.document;
   const removable = parentActionsAllowed(route.scope);
   return <>
     {/* The page's actions in the guideline's order: Back, Edit, the kind's own, Delete. */}
-    <div className="detail-actions"><a href={listLink(Math.min(depth, 3))}>← Back to {titles[Math.min(depth, 3)].toLowerCase()}</a><div>
+    {/* A container's page goes back to its cell (#1951): its breadcrumb no longer lists the scope its header shows. */}
+    <div className="detail-actions">{depth === 4 ? <a href={resourceLink(route.scope.slice(0, 4))}>← Back to {route.scope[3]}</a> : <a href={listLink(Math.min(depth, 3))}>← Back to {titles[Math.min(depth, 3)].toLowerCase()}</a>}<div>
       {isParent && detail.data && !editing && <a className="document-action" href={resourceLink(route.scope, false, true)}>Edit document</a>}
       <a className="document-action" href={resourceLink(route.scope, !route.document)}>{route.document ? "Show overview" : "View document"}</a>
       {isParent && detail.data && <ParentPageActions scope={route.scope} counts={descendantCounts(inventory.data?.rows ?? [], route.scope)} allowed={removable} operation={operations[JSON.stringify(route.scope)]} onAction={onParentAction} />}
@@ -331,6 +342,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
 }) {
   const [terminalExpanded, setTerminalExpanded] = useState(false);
   const [terminalToolsHost, setTerminalToolsHost] = useState<HTMLDivElement | null>(null);
+  const [sessionActions, setSessionActions] = useState<SessionAction[]>([]);
   const screen = useRef<HTMLDivElement>(null);
   const terminalBar = useRef<HTMLDivElement>(null);
   const scopeKey = JSON.stringify(scope ?? []);
@@ -408,7 +420,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
       <dt>Config</dt><dd className={sourceConfig ? "display-name-row" : undefined}>{sourceConfig ? <><a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.join(" / ")}</a>{agentName && <span className="badge agent-display-name">Agent: {agentName}</span>}<RenameControl subject={`agent ${sourceConfigScope.join(" / ")}`} current={ownDisplayName(agentConfig)} onSave={async value => { const ref = { name: sourceConfig.name ?? "", realm: sourceConfig.realm ?? scope[0], space: sourceConfig.space, stack: sourceConfig.stack }; inventory.setConfigAnnotations(ref, await renameConfig(ref, value)); onChanged(); }} /></> : "Not created from a Config"}</dd>
       {ipRow}
       {scheduleRow}
-      <dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd>
+      <dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd>
       <dt>Name</dt><dd className="display-name-row"><span>{detail.data.metadata.name}</span>{cellDisplayName ? <span className="badge instance-display-name">Display name: {cellDisplayName}</span> : instanceLabel && <span className="badge instance-display-name">Listed as {instanceLabel}</span>}<RenameControl subject={`instance ${scope.join(" / ")}`} current={cellDisplayName} onSave={async value => { inventory.setCellAnnotations(scope, await renameCell(scope, value)); onChanged(); }} /></dd>
       {/* The CRUDL guideline's reason why there is no Edit, on this row for the same height: a cell created
           from a Config changes through it and takes the change on its next start (#1915). */}
@@ -421,7 +433,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
   </section>;
 
   const containerPanel = <section className="panel container-panel">
-    <div className="panel-heading"><h2>Containers</h2><span className="badge">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span></div>
+    <div className="panel-heading"><h2>Containers</h2><span className="source-note">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span></div>
     <div className="panel-body">
       {containers.loading && <p>Loading containers…</p>}
       {containers.error && <ErrorNotice error={containers.error} />}
@@ -432,6 +444,14 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
   </section>;
 
   const switchLabel = scope ? `${terminalView ? "View details for" : "Open terminal for"} ${scope.join(" / ")}` : "";
+  // What the "more" menu lists when the toolbar folds (#1951): the view switch, the terminal's session
+  // actions and Ask majordomo, in the toolbar's order.
+  const ask = useAsk();
+  const folded: MoreItem[] = scope ? [
+    { id: "view", label: terminalView ? "View cell details" : "Open cell terminal", onSelect: () => navigate(terminalView ? resourceLink(scope) : workspaceLink(scope)) },
+    ...(terminalView ? sessionActions : []),
+    ...(ask ? [{ id: "ask", label: "Ask majordomo", onSelect: () => ask(cellQuestion(scope, detail.data?.status ?? { state: cellState })) }] : []),
+  ] : [];
   return <div className="cell-detail-screen" ref={screen} hidden={!scope}>
     {scope && <div className="page-heading cell-page-heading">
       {/* cellTerminal keeps one action row: title, view switch, terminal tools, then lifecycle actions. */}
@@ -439,18 +459,27 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
         <h1 tabIndex={-1} title={instanceLabel ? scope.join(" / ") : title}>{instanceLabel ?? title}</h1>
         {instanceLabel && <span className="cell-page-name mono-id" title={scope.join(" / ")}>{scope[3]}</span>}
         <span className={`cell-detail-state ${detailState?.tone ?? "is-idle"}`} aria-hidden={!detailState} tabIndex={detailState ? 0 : -1} aria-label={detailState ? `Cell details: ${detailState.label}` : undefined} data-tooltip={detailState?.label}><span className="dot" aria-hidden="true" /></span>
-        <a className="icon-button cell-view-switch" href={terminalView ? resourceLink(scope) : workspaceLink(scope)} aria-label={switchLabel} title={terminalView ? "View cell details" : "Open cell terminal"}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            {terminalView ? <><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></> : <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 2.5-3 2.5" /><path d="M12.5 15H17" /></>}
-          </svg>
-        </a>
-        <div className="cell-terminal-tools" ref={setTerminalToolsHost} hidden={!terminalView} />
-        <AskMajordomo prominent={failureStates.includes(cellState ?? "")} question={cellQuestion(scope, detail.data?.status ?? { state: cellState })} subject={`cell ${scope.join(" / ")}`} />
-        <CellLifecycleControls scope={scope} state={cellState} operation={operation} onAction={onLifecycleAction} />
+        {/* The toolbar (#1951): the session group (view switch, container, attach, replay, exec, side panel,
+            expand, Ask majordomo), a separator, then the lifecycle group (Start or Stop, Restart, more). When
+            the row is too narrow for both, the container query in style.css keeps the container picker, Start
+            or Stop and "more", and the menu lists the rest, so the title is never what gives way. */}
+        <div className="cell-toolbar">
+          <div className="cell-toolbar-session" role="group" aria-label="Session">
+            <a className="icon-button cell-view-switch" href={terminalView ? resourceLink(scope) : workspaceLink(scope)} aria-label={switchLabel} title={terminalView ? "View cell details" : "Open cell terminal"}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                {terminalView ? <><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></> : <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 2.5-3 2.5" /><path d="M12.5 15H17" /></>}
+              </svg>
+            </a>
+            <div className="cell-terminal-tools" ref={setTerminalToolsHost} hidden={!terminalView} />
+            <AskMajordomo prominent={failureStates.includes(cellState ?? "")} question={cellQuestion(scope, detail.data?.status ?? { state: cellState })} subject={`cell ${scope.join(" / ")}`} />
+          </div>
+          <span className="cell-toolbar-separator" aria-hidden="true" />
+          <CellLifecycleControls scope={scope} state={cellState} operation={operation} onAction={onLifecycleAction} startInNotice={terminalView && unavailableStates.has(cellState ?? "")} folded={folded} />
+        </div>
       </div>
     </div>}
     <section className="cell-terminal-view" aria-label="Cell terminal" hidden={!terminalView}>
-      <TerminalWorkspace scope={scope} revision={revision} inventory={inventory} manager={manager} autoAttach={autoAttach} visible={terminalView && !!scope} controlsHost={terminalToolsHost} onExpandedChange={setTerminalExpanded} inPanel={inPanel} onOpenInPanel={onOpenInPanel} operation={operation} onLifecycleAction={onLifecycleAction} />
+      <TerminalWorkspace scope={scope} revision={revision} inventory={inventory} manager={manager} autoAttach={autoAttach} visible={terminalView && !!scope} controlsHost={terminalToolsHost} onExpandedChange={setTerminalExpanded} inPanel={inPanel} onOpenInPanel={onOpenInPanel} operation={operation} onLifecycleAction={onLifecycleAction} onSessionActions={setSessionActions} />
     </section>
     <section className="cell-overview-content" aria-label="Cell details" hidden={terminalView}><CellDetailsTabs scope={scope ?? []} active={!!scope && !terminalView}>{detail.error && <ErrorNotice error={detail.error} kind="Cell" />}{detail.error && detail.data && <p className="stale">Stale resource details — refresh failed.</p>}{status}{containerPanel}{overview}{scope && !terminalView && <NetworkPanel scope={scope} revision={revision} detail={network} />}{scope && !terminalView && <CgroupPanel scope={scope} revision={revision} />}</CellDetailsTabs></section>
   </div>;
@@ -902,6 +931,9 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
   const daemonStatus = inventory.daemon.error?.code === "permission_denied" ? "Permission denied" : inventory.daemon.error ? "Unavailable" : inventory.daemon.loading ? "Checking…" : "Connected";
   const daemonTone = inventory.daemon.error ? "failed" : inventory.daemon.loading ? "checking" : "";
   const versions = versionInfo(connection.data?.version, connection.data?.daemonVersion);
+  // A daemon the inventory cannot reach is one notice on the Workbench (#1951), with the cause and Try
+  // again; the sidebar footer only names the state, and other pages keep the toolbar's indicator.
+  const daemonFailure = route.view === "workbench" ? inventory.daemon.error : undefined;
   // Why the Manage side of the switch shows a dot; empty means no dot.
   const attention = manageAttention({ daemonError: inventory.daemon.error, versionMismatch: versions.mismatch, reports: reports.data, seenId });
   // The breadcrumb root names the view: Workbench pages start at the grid, Manage pages at the Overview.
@@ -931,15 +963,7 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
         </div>
         <MajordomoSidebarEntry major={major} dock={dock} onChanged={refresh} />
         {view === "workbench" ? <CellSidebar inventory={inventory} selectedScope={cellScreenScope ?? []} terminalStates={terminals.cellStates} filter={sidebarFilter} listStyle={settings.cellListStyle} showSearch={settings.showSidebarSearch} showGroupBy={settings.showSidebarGroupBy} showScope={settings.showCellScope} showTerminalStatus={settings.showTerminalStatus} unread={unread} showUnreadBytes={settings.showUnreadBytes} showStopped={settings.showStoppedCells} groupByTeam={settings.groupAgentsByTeam} /> : view === "settings" ? <SettingsNav route={route} onNavigate={() => setMenuOpen(false)} /> : <ManageNav route={route} />}
-        <section className="connection" aria-label="Daemon connection">
-          <div className="connection-heading">
-            <p className="status" role="status"><span className={`dot ${daemonTone}`} aria-hidden="true" />{daemonStatus}</p>
-            <a className="connection-action" href={daemonLink()} aria-label="Daemon details" title="Daemon details"><Icon name="info" /></a>
-          </div>
-          <code>{connection.data?.endpoint ? <SocketPath path={connection.data.endpoint} /> : connection.loading ? "Loading socket…" : "Socket unknown"}</code>
-          {connection.data && <VersionRows info={versions} />}
-          {connection.error && <ErrorNotice error={connection.error} />}
-        </section>
+        <ConnectionFooter status={daemonStatus} tone={daemonTone} endpoint={connection.data?.endpoint} info={versions} loaded={!!connection.data} />
       </div>
       {sidebar.collapsed && <SidebarRail view={view} listStyle={settings.cellListStyle} unread={unread} showUnreadBytes={settings.showUnreadBytes} showStopped={settings.showStoppedCells} inventory={inventory} selectedScope={cellScreenScope ?? []} connection={{ status: daemonStatus, tone: daemonTone, info: versions }} onExpand={() => sidebar.setCollapsed(false)} majordomo={<MajordomoRailButton major={major} dock={dock} />} />}
       {!sidebar.collapsed && <SidebarResizer width={sidebar.width} onResize={sidebar.setWidth} />}
@@ -957,9 +981,10 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
           <a href={homeLink()} aria-current={view === "workbench" ? "true" : undefined}><Icon name="terminal" /><span className="view-switch-label">Workbench</span></a>
           <a href={overviewLink()} aria-current={view === "manage" ? "true" : undefined} aria-label={attention.length ? `Manage: ${attention.join("; ")}` : undefined} title={attention.length ? attention.join("; ") : undefined}><Icon name="manage" /><span className="view-switch-label">Manage</span>{attention.length > 0 && <span className="view-switch-dot" aria-hidden="true" />}</a>
         </nav>
-        <nav className="breadcrumbs" aria-label="Resource scope">{route.view === "settings" ? <><a href={settingsLink()}>Settings</a><span>Profile</span></> : extensionView && view === "settings" ? <><a href={settingsLink()}>Settings</a><span>{heading}</span></> : isWorkspace || route.view === "resource" ? <>{crumbRoot}{route.scope.map((name, i) => <a key={i} aria-label={`${kinds[i]}: ${name}`} href={resourceLink(route.scope.slice(0, i + 1))}>{name}</a>)}</> : <>{crumbRoot}{identitiesView ? identityWizard ? <><a href={identitiesLink()}>Identities</a><span>New identity</span></> : identityAction ? <><a href={identitiesLink()}>Identities</a><a href={identitiesLink(route.scope[0])}>{identityConnectorTitle}</a><span>{identityAction}</span></> : route.section === "assignments" || route.section === "defaults" ? <><a href={identitiesLink()}>Identities</a><span>{route.section === "assignments" ? "Assignments" : "Defaults"}</span></> : route.connector ? <><a href={identitiesLink()}>Identities</a><span>{identityConnectorTitle}</span></> : <span>Identities</span> : connectorsView ? <><a href={daemonLink()}>Daemon</a>{route.scope[0] ? <><a href={connectorCatalogLink()}>Connectors</a><span>{route.scope[0]}</span></> : <span>Connectors</span>}</> : teamsView ? route.scope[0] ? <><a href={teamsLink()}>Teams</a>{teamAction ? <><a href={teamsLink(route.scope[0])}>{route.scope[0]}</a><span>{teamAction}</span></> : <span>{route.scope[0]}</span>}</> : <span>Teams</span> : route.view === "new-team" ? <><a href={teamsLink()}>Teams</a><span>New team</span></> : route.view === "new-source" ? <><a href={sourcesLink()}>Sources</a><span>New source</span></> : sourcesView ? route.scope[0] ? <><a href={sourcesLink()}>Sources</a>{sourceAction ? <><a href={sourcesLink(route.scope[0])}>{route.scope[0]}</a><span>{sourceAction}</span></> : <span>{route.scope[0]}</span>}</> : <span>Sources</span> : route.view === "health" ? <><a href={daemonLink()}>Daemon</a><span>Health</span></> : daemonView ? route.view === "daemon" ? <span>Daemon</span> : <><a href={daemonLink()}>Daemon</a><span>Logs</span></> : images ? <><a href={imagesLink()}>Images</a>{route.scope[0] && (route.scope[1] ? <a href={imagesLink(route.scope[0])}>{route.scope[0]}</a> : <span>{route.scope[0]}</span>)}{route.scope[1] && <span>{route.scope[1]}</span>}</> : catalog ? <><a href={routeHref(`/${route.view}`)}>{catalogTitles[route.view]}</a>{route.scope.slice(0, -1).map((name, i) => <a key={i} href={resourceLink(route.scope.slice(0, i + 1))}>{name}</a>)}{route.scope.length > 0 && <span>{route.scope.at(-1)}</span>}</> : route.view !== "dashboard" && route.view !== "workbench" && <span>{heading}</span>}</>}</nav>
+        <nav className="breadcrumbs" aria-label="Resource scope">{route.view === "settings" ? <><a href={settingsLink()}>Settings</a><span>Profile</span></> : extensionView && view === "settings" ? <><a href={settingsLink()}>Settings</a><span>{heading}</span></> : route.view === "resource" && route.scope.length === 5 ? <>{crumbRoot}<span>Container</span></> : isWorkspace || route.view === "resource" ? <>{crumbRoot}{route.scope.map((name, i) => <a key={i} aria-label={`${kinds[i]}: ${name}`} href={resourceLink(route.scope.slice(0, i + 1))}>{name}</a>)}</> : <>{crumbRoot}{identitiesView ? identityWizard ? <><a href={identitiesLink()}>Identities</a><span>New identity</span></> : identityAction ? <><a href={identitiesLink()}>Identities</a><a href={identitiesLink(route.scope[0])}>{identityConnectorTitle}</a><span>{identityAction}</span></> : route.section === "assignments" || route.section === "defaults" ? <><a href={identitiesLink()}>Identities</a><span>{route.section === "assignments" ? "Assignments" : "Defaults"}</span></> : route.connector ? <><a href={identitiesLink()}>Identities</a><span>{identityConnectorTitle}</span></> : <span>Identities</span> : connectorsView ? <><a href={daemonLink()}>Daemon</a>{route.scope[0] ? <><a href={connectorCatalogLink()}>Connectors</a><span>{route.scope[0]}</span></> : <span>Connectors</span>}</> : teamsView ? route.scope[0] ? <><a href={teamsLink()}>Teams</a>{teamAction ? <><a href={teamsLink(route.scope[0])}>{route.scope[0]}</a><span>{teamAction}</span></> : <span>{route.scope[0]}</span>}</> : <span>Teams</span> : route.view === "new-team" ? <><a href={teamsLink()}>Teams</a><span>New team</span></> : route.view === "new-source" ? <><a href={sourcesLink()}>Sources</a><span>New source</span></> : sourcesView ? route.scope[0] ? <><a href={sourcesLink()}>Sources</a>{sourceAction ? <><a href={sourcesLink(route.scope[0])}>{route.scope[0]}</a><span>{sourceAction}</span></> : <span>{route.scope[0]}</span>}</> : <span>Sources</span> : route.view === "health" ? <><a href={daemonLink()}>Daemon</a><span>Health</span></> : daemonView ? route.view === "daemon" ? <span>Daemon</span> : <><a href={daemonLink()}>Daemon</a><span>Logs</span></> : images ? <><a href={imagesLink()}>Images</a>{route.scope[0] && (route.scope[1] ? <a href={imagesLink(route.scope[0])}>{route.scope[0]}</a> : <span>{route.scope[0]}</span>)}{route.scope[1] && <span>{route.scope[1]}</span>}</> : catalog ? <><a href={routeHref(`/${route.view}`)}>{catalogTitles[route.view]}</a>{route.scope.slice(0, -1).map((name, i) => <a key={i} href={resourceLink(route.scope.slice(0, i + 1))}>{name}</a>)}{route.scope.length > 0 && <span>{route.scope.at(-1)}</span>}</> : route.view !== "dashboard" && route.view !== "workbench" && <span>{heading}</span>}</>}</nav>
         <div className="toolbar-actions">
-          <a className="header-action new-cell-toolbar-action" href={newLink()}>New</a>
+          {/* The shell's one primary action (#1951): the only filled button in the shell. */}
+          <a className={buttonClass({ variant: "primary", className: "new-cell-toolbar-action" })} href={newLink()}>New</a>
           {!firstRunShell && <MajordomoToolbarButton dock={dock} />}
           <button className="icon-button refresh-button" type="button" aria-label="Refresh" title={inventory.loading ? "Refreshing…" : "Refresh"} aria-busy={inventory.loading} onClick={() => setRevision(value => value + 1)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8.1 8.1 0 0 0-14.9-4L3 10" /><path d="M3 4v6h6" /><path d="M4 13a8.1 8.1 0 0 0 14.9 4L21 14" /><path d="M21 20v-6h-6" /></svg>
@@ -967,12 +992,13 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
           <UserMenu user={user} items={extensionMenuItems} onGetStarted={() => setSetting("showGetStarted", true)} onSignOut={onSignOut} />
         </div>
       </header>
+      {/* Above the page's content, so it is the page's one daemon notice and never one of the page's own alerts. */}
+      {daemonFailure && <DaemonNotice error={daemonFailure} onRetry={refresh} />}
       <div className={`workspace-content ${isWorkspace ? "cell-workspace-content" : ""}${cellTerminalActive ? " cell-screen-content" : ""}`}>
         {!cellScreenScope && <PageHeading title={heading} context={headingContext} count={listCount?.kind === route.view && !route.scope.length ? listCount.count : undefined} route={route.parent.length || !realmFilter ? route : { ...route, parent: [realmFilter] }} />}
         {/* Until the daemon lists the login cell, or when it failed to start, the login screen says so. */}
         {onLoginScreen && (!loginRecord!.seen || loginRecord!.error) ? <LoginStartPanel record={loginRecord!} /> : <CellDetailsScreen title={heading ?? "Cell"} view={cellView} scope={cellScreenScope} revision={revision} inventory={inventory} manager={terminals} autoAttach={settings.autoAttach} operations={operations} onLifecycleAction={runCellLifecycle} inPanel={!!cellScreenScope && panelCells.includes(cellId(cellScreenScope))} onOpenInPanel={openInPanel} onChanged={() => setRevision(value => value + 1)} />}
         {isWorkspace ? null : extensionView ? <ExtensionPage id={route.extension} path={route.extensionPath} /> : route.view === "settings" ? <SettingsPage inventory={inventory} /> : route.view === "new-cell" ? <Suspense fallback={<p role="status">Loading Cell creation form…</p>}><NewCellPage key={JSON.stringify([route.config, route.manual])} revision={revision} inventory={inventory} configScope={route.config} manual={route.manual} onCreated={handleCellCreated} /></Suspense> : route.view === "new" ? <Suspense fallback={<p role="status">Loading the New page…</p>}><NewPage revision={revision} inventory={inventory} option={route.action} onCellCreated={handleCellCreated} onAgentCreated={handleAgentCreated} onChanged={refresh} /></Suspense> : route.view === "new-config" ? <Suspense fallback={<p role="status">Loading Config creation form…</p>}><NewConfigPage key={JSON.stringify(route.blueprint ?? [])} revision={revision} inventory={inventory} blueprintScope={route.blueprint} onCreated={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-blueprint" ? <NewBlueprintPage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : route.view === "new-volume" ? <NewVolumePage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : route.view === "new-secret" ? <NewSecretPage inventory={inventory} onChanged={() => setRevision(value => value + 1)} /> : newScopeDepth >= 0 ? <NewScopePage key={route.view + JSON.stringify(route.parent)} depth={newScopeDepth} parent={route.parent} inventory={inventory} onChanged={refresh} /> : identitiesView ? <Suspense fallback={<p role="status">Loading identities…</p>}><IdentitiesPage key={route.section ?? ""} connector={route.scope[0] ?? route.connector} section={route.section} target={route.target} action={route.action} identity={route.identity} identityType={route.identityType} revision={revision} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onTitle={setConnectorTitle} /></Suspense> : connectorsView ? <Suspense fallback={<p role="status">Loading connectors…</p>}><ConnectorCatalogPage name={route.scope[0]} revision={revision} onTitle={setConnectorTitle} /></Suspense> : teamsView ? <Suspense fallback={<p role="status">Loading teams…</p>}><TeamsPage name={route.scope[0]} section={route.action} revision={revision} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-team" ? <Suspense fallback={<p role="status">Loading the team wizard…</p>}><NewTeamPage key={newTeamLink()} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "new-source" ? <Suspense fallback={<p role="status">Loading the Source form…</p>}><NewSourcePage onChanged={() => setRevision(value => value + 1)} /></Suspense> : sourcesView ? <Suspense fallback={<p role="status">Loading sources…</p>}><SourcesPage name={route.scope[0]} action={route.action} revision={revision} onChanged={() => setRevision(value => value + 1)} /></Suspense> : route.view === "health" ? <HealthPage revision={revision} major={major} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onSeen={markReportSeen} /> : route.view === "daemon" ? <DaemonHealthPage revision={revision} inventory={inventory} /> : route.view === "daemon-logs" ? <DaemonLogsPage revision={revision} /> : images ? <ImagesPage scope={route.scope} revision={revision} /> : catalog ? <CatalogPage kind={route.view} scope={route.scope} document={route.document} edit={!!route.edit} revision={revision} inventory={inventory} onChanged={() => setRevision(value => value + 1)} onCount={setListCount} /> : route.view === "resource" ? route.scope.length === 4 && !route.document ? null : <ResourceDetails key={JSON.stringify(route.scope)} route={route} revision={revision} inventory={inventory} operations={operations} onParentAction={runParentAction} onChanged={refresh} /> : route.view === "workbench" ? <><GetStarted onboarding={onboarding} onOpenMajordomo={() => dock.setOpen(true)} onChanged={refresh} /><WorkbenchGrid inventory={inventory} filter={gridFilter} listStyle={settings.cellListStyle} showSearch={settings.showGridSearch} showGroupBy={settings.showGridGroupBy} terminalStates={terminals.cellStates} unread={unread} showUnreadBytes={settings.showUnreadBytes} screenSeconds={settings.gridScreenSeconds} /></> : depth >= 0 ? <ResourceList key={route.view + JSON.stringify(route.parent) + (route.state ?? "") + "\n" + (route.sync ?? "")} depth={depth} inventory={inventory} parent={route.parent} state={route.state} sync={route.sync} operations={operations} onRealmFilter={setRealmFilter} onLifecycleAction={runCellLifecycle} onParentAction={runParentAction} /> : <Dashboard inventory={inventory} reports={reports} />}
-        <footer>Daemon inventory · {inventory.data ? <>Last refreshed <time dateTime={inventory.data.updatedAt}>{new Date(inventory.data.updatedAt).toLocaleTimeString()}</time></> : "Not refreshed yet"} · Refreshes every {settings.refreshSeconds} s.</footer>
       </div>
     </main>
     {!firstRunShell && <MajordomoPanel major={major} dock={dock} inventory={inventory} manager={terminals} revision={revision} onChanged={() => setRevision(value => value + 1)} />}

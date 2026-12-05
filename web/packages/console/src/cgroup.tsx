@@ -80,7 +80,7 @@ export function CgroupPanel({ scope, revision }: { scope: string[]; revision: nu
   const detail = useResource<CgroupDetail>(`${apiPath(scope)}/cgroup`, revision);
   const data = detail.data && !Array.isArray(detail.data) ? detail.data : undefined;
   const live = data?.exists ? data.live : undefined;
-  const badge = <span className="badge">{detail.error ? "Stale values" : detail.loading ? "Refreshing values" : "Read by kukeond"}</span>;
+  const badge = <span className="source-note">{detail.error ? "Stale values" : detail.loading ? "Refreshing values" : "Read by kukeond"}</span>;
   const body = <div className="panel-body">
       {detail.loading && !data && <p role="status">Loading cgroup details…</p>}
       {detail.error && <ErrorNotice error={detail.error} kind={kind} />}
