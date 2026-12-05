@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { darkAnsi, darkTerminalBackground, lightAnsi, lightTerminalBackground } from "../src/terminal-palette.js";
+import { darkAnsi, darkTerminalBackground } from "../src/terminal-palette.js";
 
 // WCAG 2.x relative luminance and contrast ratio.
 function luminance(hex) {
@@ -16,22 +16,9 @@ function contrast(a, b) {
 const keys = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
   "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"];
 
-test("both palettes define exactly the 16 ANSI colours", () => {
+test("the palette defines exactly the 16 ANSI colours", () => {
   assert.deepEqual(Object.keys(darkAnsi), keys);
-  assert.deepEqual(Object.keys(lightAnsi), keys);
-  for (const value of [...Object.values(darkAnsi), ...Object.values(lightAnsi)]) assert.match(value, /^#[0-9a-f]{6}$/);
-});
-
-test("every light ANSI colour reaches 3:1 contrast against the light terminal background", () => {
-  assert.equal(lightTerminalBackground, "#f8fafc");
-  for (const key of keys) {
-    const ratio = contrast(lightAnsi[key], lightTerminalBackground);
-    assert.ok(ratio >= 3, `${key} ${lightAnsi[key]} is ${ratio.toFixed(2)}:1 against ${lightTerminalBackground}`);
-  }
-});
-
-test("the light default foreground reaches 4.5:1 against the light terminal background", () => {
-  assert.ok(contrast("#20232b", lightTerminalBackground) >= 4.5);
+  for (const value of Object.values(darkAnsi)) assert.match(value, /^#[0-9a-f]{6}$/);
 });
 
 test("the dark palette is the one restored in #1401, unchanged", () => {

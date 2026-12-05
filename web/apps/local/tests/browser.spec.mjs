@@ -41,7 +41,7 @@ const toasts = page => page.getByRole("region", { name: "Notifications" }).locat
 const content = page => page.locator(".workspace-content");
 // Cell and container pages keep Network and Cgroup collapsed (#1568); a test opens one by its region name.
 const expand = (page, name) => page.getByRole("region", { name }).locator("summary").click();
-// Appearance and the Profile settings live on the Settings page, linked from the user menu (#1686).
+// The Profile settings live on the Settings page, linked from the user menu (#1686).
 const userButton = page => page.locator(".toolbar").getByRole("button", { name: /^User menu/ });
 const settingsPage = page => content(page).locator(".settings-page");
 const settingsNav = page => page.getByRole("navigation", { name: "Settings navigation" });
@@ -53,12 +53,11 @@ async function openSettings(page) {
   await expect(settingsPage(page).getByRole("heading", { name: "Profile", level: 2 })).toBeVisible();
   return settingsPage(page);
 }
-// Sets the appearance on the Settings page and returns to the page the test was on. From a URL with a
-// hash both moves change only the hash, so the app and its terminals stay mounted.
-async function setAppearance(page, label) {
+// Opens the Settings page and returns to the page the test was on. From a URL with a hash both moves
+// change only the hash, so the app and its terminals stay mounted.
+async function visitSettings(page) {
   const from = page.url();
-  const settings = await openSettings(page);
-  await settings.getByRole("radio", { name: label }).check();
+  await openSettings(page);
   await page.goto(from);
 }
 // seed stores preferences before the app first loads. It writes once per tab, so a later reload keeps
@@ -118,8 +117,8 @@ test("terminal selects eligible containers, forwards input and resize, and detac
   await expect(terminalTools(page).locator(".terminal-connection-state")).toHaveAttribute("title", /waiting for container output/);
   sendOutput();
   await expect(terminalTools(page).locator(".terminal-connection-state")).toHaveText("Attached");
-  // The page follows the (light) system appearance, so bright magenta uses the light ANSI palette.
-  await expect.poll(() => panel.locator(".xterm-fg-13").evaluate(el => getComputedStyle(el).color)).toBe("rgb(166, 38, 164)");
+  // The console is dark only (#1950): bright magenta is the dark ANSI palette's, whatever the system prefers.
+  await expect.poll(() => panel.locator(".xterm-fg-13").evaluate(el => getComputedStyle(el).color)).toBe("rgb(255, 0, 255)");
   await expect.poll(() => panel.locator(".xterm-rows").first().evaluate(el => getComputedStyle(el).fontFamily)).toContain("monospace");
   await expect(panel.locator(".xterm-cursor.xterm-cursor-blink")).toHaveClass(/xterm-cursor-underline/);
   await expect.poll(() => panel.locator(".xterm-cursor.xterm-cursor-blink").evaluate(el => getComputedStyle(el).animationName)).not.toBe("none");
@@ -199,7 +198,7 @@ test("refreshing keeps the cell terminal size and sends no resize", async ({ pag
   expect(resizes()).toBe(sent);
 });
 
-test("expanded terminal keeps its session, resizes, and follows the appearance setting", async ({ page }) => {
+test("expanded terminal keeps its session and resizes, in the dark ANSI palette", async ({ page }) => {
   await mock(page, path => path.endsWith("/containers") ? { json: [{ id: "shell", attachable: true }] } : undefined);
   let connections = 0;
   const messages = [];
@@ -213,12 +212,11 @@ test("expanded terminal keeps its session, resizes, and follows the appearance s
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   const panel = page.getByRole("region", { name: "Terminal workspace" });
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
-  // ANSI white and bright yellow follow the theme: readable greys/amber on the light background,
-  // the unchanged dark palette after switching to dark (asserted below).
+  // ANSI white and bright yellow are the unchanged dark palette (#1401).
   sendOutput("\x1b[37mwhite\x1b[93mbright-yellow\x1b[0m $ ");
   const ansiColor = index => panel.locator(`.terminal-session:not([hidden]) .xterm-fg-${index}`).first().evaluate(el => getComputedStyle(el).color);
-  await expect.poll(() => ansiColor(7)).toBe("rgb(110, 119, 129)");
-  await expect.poll(() => ansiColor(11)).toBe("rgb(154, 103, 0)");
+  await expect.poll(() => ansiColor(7)).toBe("rgb(229, 229, 229)");
+  await expect.poll(() => ansiColor(11)).toBe("rgb(255, 255, 0)");
   const screen = panel.locator(".terminal-screen");
   const screenHandle = await screen.elementHandle();
   await page.getByRole("link", { name: "View details for dev / shared / services / api" }).click();
@@ -242,8 +240,8 @@ test("expanded terminal keeps its session, resizes, and follows the appearance s
   await expect.poll(async () => (await screen.boundingBox())?.height).toBeGreaterThan(initial.height);
   await expect.poll(() => messages.filter(message => typeof message === "string" && JSON.parse(message).type === "resize").length).toBeGreaterThan(initialResizeCount);
   expect(connections).toBe(1);
-  // Appearance is set on the Settings page (#1686); leaving the cell screen ends the expansion, not the session.
-  await setAppearance(page, "Dark");
+  // Leaving the cell screen for Settings ends the expansion, not the session.
+  await visitSettings(page);
   await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
   await expect(panel).toHaveClass(/is-expanded/);
   await expect.poll(() => screen.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(13, 20, 33)");
@@ -770,20 +768,17 @@ test("a container with no output yet shows a neutral message", async ({ page }) 
   await expect(terminalTools(page).locator(".terminal-connection-state")).toHaveText("Logs");
 });
 
-for (const theme of ["light", "dark"]) {
-  test(`the log view follows the ${theme} theme`, async ({ page }) => {
-    await page.addInitScript(value => localStorage.setItem("kukeon-theme", value), theme);
-    await mock(page, (path, request) => path.endsWith("/containers/web/log") ? logStream(request, "ready\n") : undefined);
-    await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
-    await expect(logScreen(page)).toContainText("ready");
-    await expect.poll(() => logScreen(page).evaluate(el => getComputedStyle(el).color)).toBe(theme === "dark" ? "rgb(229, 230, 236)" : "rgb(32, 35, 43)");
-  });
-}
+// The console is dark only (#1950).
+test("the log view uses the dark terminal palette", async ({ page }) => {
+  await mock(page, (path, request) => path.endsWith("/containers/web/log") ? logStream(request, "ready\n") : undefined);
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  await expect(logScreen(page)).toContainText("ready");
+  await expect.poll(() => logScreen(page).evaluate(el => getComputedStyle(el).color)).toBe("rgb(229, 230, 236)");
+});
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
-  for (const theme of ["light", "dark"]) {
-    test(`cellRead panels render at full content height and the page scrolls at ${width}x${height} (${theme})`, async ({ page }) => {
-      await page.addInitScript(value => localStorage.setItem("kukeon-theme", value), theme);
+  {
+    test(`cellRead panels render at full content height and the page scrolls at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await mock(page, path => path.endsWith("/cells/api/cgroup") ? { json: { cgroupPath: "/kukeon/dev/shared/services/api", absolutePath: "/sys/fs/cgroup/kukeon/dev/shared/services/api", exists: true, ready: true, nestedCgroupRuntime: true, subtreeControllers: ["cpu", "io", "memory", "pids"], live: { memory: { max: { state: "set", raw: "1073741824", value: 1073741824 } }, io: { state: "set", entries: [] } } } }
         : path.endsWith("/containers") ? { json: [{ id: "root", root: true }, { id: "web" }, { id: "shell", attachable: true }] } : undefined);
@@ -798,7 +793,6 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await expect(page.getByRole("region", { name: "cell network" })).toBeVisible();
       const sizes = await panels.evaluateAll(items => items.map(item => ({ client: item.clientHeight, scroll: item.scrollHeight })));
       for (const size of sizes) expect(size.client).toBeGreaterThanOrEqual(size.scroll);
-      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
       expect(await page.evaluate(() => document.scrollingElement.scrollHeight > innerHeight)).toBe(true);
       await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
       expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
@@ -1349,31 +1343,75 @@ test("old resource bookmarks work and replaced requests cannot overwrite another
   await expect(page.getByLabel("Complete space JSON")).not.toContainText('"dev"');
 });
 
-test("Settings switches the appearance between system, light, and dark preferences", async ({ page }) => {
+// The console is dark only (#1950): no Appearance setting, a light system preference or a stored
+// kukeon-theme of light changes nothing, and the stored key is removed.
+test("the console is dark with a light system preference and a stored light theme, and Settings has no Appearance", async ({ page }) => {
   await mock(page);
-  await page.emulateMedia({ colorScheme: "dark" });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => { if (!sessionStorage.getItem("light-preference-seeded")) { sessionStorage.setItem("light-preference-seeded", "1"); localStorage.setItem("kukeon-theme", "light"); } });
   await page.goto(server.url);
   const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   await expect.poll(scheme).toBe("dark");
-  // The appearance control moved out of the top bar.
+  expect(await page.evaluate(() => "theme" in document.documentElement.dataset)).toBe(false);
+  const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const [r, g, b] = background.match(/\d+/g).map(Number);
+  expect(Math.max(r, g, b)).toBeLessThan(48);
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-theme"))).toBeNull();
   await expect(page.locator(".toolbar").getByRole("button", { name: /Appearance/ })).toHaveCount(0);
-  // Settings is a page, not a dialog (#1686).
+  // Settings is a page, not a dialog (#1686), and holds no theme control.
   const settings = await openSettings(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".page-heading h1")).toHaveText("Settings");
   await expect(settings).toContainText("Stored in this browser only.");
-  await expect(settings.getByRole("radio", { name: "System" })).toBeChecked();
-  await settings.getByRole("radio", { name: "Light" }).check();
-  await expect.poll(scheme).toBe("light");
+  await expect(settings.getByRole("region", { name: "Appearance" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /^(System|Light|Dark)$/ })).toHaveCount(0);
+  await expect(page.getByText(/Appearance|Theme/)).toHaveCount(0);
   await page.reload();
-  await expect.poll(scheme).toBe("light");
-  await expect(settings.getByRole("radio", { name: "Light" })).toBeChecked();
-  await settings.getByRole("radio", { name: "Dark" }).check();
   await expect.poll(scheme).toBe("dark");
+});
+
+// No light flash (#1950): the page declares a dark colour scheme before any stylesheet, so with a light system
+// preference the canvas the browser paints before the stylesheet arrives is dark. A render-blocking stylesheet
+// that is only delayed paints nothing to capture, so the stylesheet is first held (the canvas colour is read
+// while it is pending) and then refused, and the page is captured as it paints without it.
+test("the first paint is dark while the stylesheet is delayed under a light colour scheme", async ({ page }) => {
+  await mock(page);
   await page.emulateMedia({ colorScheme: "light" });
-  await settings.getByRole("radio", { name: "System" }).check();
-  await expect.poll(scheme).toBe("light");
-  expect(await page.evaluate(() => localStorage.getItem("kukeon-theme"))).toBe("system");
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let stylesheets = 0;
+  await page.route(/\.css(\?|$)/, async route => { stylesheets++; await held; await route.abort(); });
+  await page.goto(server.url, { waitUntil: "commit" });
+  await expect.poll(() => stylesheets).toBeGreaterThan(0);
+  // The meta tag, not a stylesheet, sets the scheme of the canvas: the system Canvas colour resolves dark.
+  expect(await page.evaluate(() => document.querySelector('meta[name="color-scheme"]')?.getAttribute("content"))).toBe("dark");
+  const canvas = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "Canvas";
+    document.documentElement.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour.match(/\d+/g).slice(0, 3).map(Number);
+  });
+  expect(Math.max(...canvas)).toBeLessThan(64);
+  release();
+  await page.waitForLoadState("load");
+  const shot = await page.screenshot();
+  // Decode the screenshot in a blank page and read its brightest corner pixel.
+  const probe = await page.context().newPage();
+  const brightest = await probe.evaluate(async data => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const points = [[2, 2], [image.width - 3, 2], [2, image.height - 3], [image.width - 3, image.height - 3], [image.width >> 1, image.height >> 1]];
+    return Math.max(...points.flatMap(([x, y]) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3)));
+  }, shot.toString("base64"));
+  await probe.close();
+  expect(brightest).toBeLessThan(64);
 });
 
 test("without a session only the login screen renders and no inventory, screenshot or terminal request is made", async ({ page }) => {
@@ -4364,18 +4402,16 @@ test("stale and incomplete inventory use a toolbar indicator with a failure popo
   await expect(page.locator(".inventory-indicator")).toHaveCount(0);
 });
 
-test("toasts stay under the toolbar at desktop and mobile widths in light and dark themes", async ({ page }) => {
+test("toasts stay under the toolbar at desktop and mobile widths", async ({ page }) => {
   await mock(page, async (path, request) => {
     if (request.method() === "POST") await new Promise(() => {});
   });
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   await page.locator(".cell-page-title-row").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(toasts(page)).toHaveClass(/pending/);
-  const backgrounds = new Set();
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+    {
       const toolbar = await page.locator(".toolbar").boundingBox();
       await expect.poll(async () => (await toasts(page).boundingBox()).y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
       const box = await toasts(page).boundingBox();
@@ -4386,10 +4422,8 @@ test("toasts stay under the toolbar at desktop and mobile widths in light and da
         expect(Math.round(box.x)).toBe(16);
         expect(Math.round(box.width)).toBe(width - 32);
       }
-      backgrounds.add(await toasts(page).evaluate(el => getComputedStyle(el).backgroundColor));
     }
   }
-  expect(backgrounds.size).toBe(2);
 });
 
 test("terminal unavailable and limit messages leave the cellTerminal title row height unchanged", async ({ page }) => {
@@ -4819,10 +4853,8 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   expect(await page.locator("tbody button").evaluateAll(els => els.filter(el => el.textContent.trim()).length)).toBe(0);
   const quick = rows.first().locator(".row-actions");
   for (const name of ["Kill", "Delete", "Purge"]) await expect(quick.getByRole("button", { name: new RegExp(`^${name} cell `) })).toHaveClass(/is-danger/);
-  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   expect(await quick.getByRole("button", { name: /^Delete cell / }).evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--status-error)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
   for (const box of await rows.evaluateAll(els => els.map(el => el.getBoundingClientRect().height))) expect(box).toBeLessThanOrEqual(44);
-  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
   await expect(page.locator("tbody").getByText("View document")).toHaveCount(0);
   expect(await page.locator(".scope-cell").first().evaluate(el => getComputedStyle(el).fontFamily)).toContain("monospace");
   const action = rows.first().getByRole("link", { name: /^View document for / });
@@ -4850,13 +4882,8 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   for (const name of ["Kill cell…", "Delete cell…", "Purge cell…"]) await expect(page.getByRole("button", { name })).toHaveClass(/danger-action/);
 
   const tokens = () => page.evaluate(() => ["ok", "stopped", "warning", "error", "pending"].map(tone => getComputedStyle(document.documentElement).getPropertyValue(`--status-${tone}`).trim()));
-  const light = await tokens();
-  expect(light.every(Boolean)).toBe(true);
+  expect((await tokens()).every(Boolean)).toBe(true);
   expect(await page.locator(".state-badge.tone-ok").first().evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--status-ok)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
-  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
-  const dark = await tokens();
-  expect(dark.every(Boolean)).toBe(true);
-  expect(dark).not.toEqual(light);
 });
 
 test("Overview shows an explicit all-Ready state when no cell needs attention", async ({ page }) => {
@@ -9783,8 +9810,7 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(settings).toContainText("Stored in this browser only.");
   // One section, Profile (#1745): the former General settings lead it.
   await expect(settings.getByRole("heading", { level: 2 })).toHaveText(["Profile"]);
-  await expect(settings.getByRole("heading", { level: 3 })).toHaveText(["Appearance", "Terminal", "Refresh", "Workbench", "Cell list", "Sidebar", "Workbench grid"]);
-  await expect(settings.getByRole("region", { name: "Appearance" }).getByRole("radio", { name: "System" })).toBeChecked();
+  await expect(settings.getByRole("heading", { level: 3 })).toHaveText(["Terminal", "Refresh", "Workbench", "Cell list", "Sidebar", "Workbench grid"]);
   await expect(settings.getByLabel("Refresh interval", { exact: true })).toHaveValue("10");
   await expect(settings.getByLabel("Refresh interval", { exact: true }).locator("option")).toHaveText(["5 s", "10 s", "30 s", "60 s"]);
   // Every Workbench timer sits in Refresh (#1770), each with its own values and default.
@@ -11659,9 +11685,8 @@ test("Get started opens only the next step, any row opens and closes by click or
   await expect(loginRow(page).getByRole("button", { name: /^Log in again: Demo identity/ })).toBeVisible();
 
   // On a phone the glance gives way to the title and badge, each harness's name sits above its controls, and
-  // nothing overflows sideways, in either theme.
-  for (const theme of ["light", "dark"]) {
-    await page.evaluate(value => localStorage.setItem("kukeon-theme", value), theme);
+  // nothing overflows sideways.
+  {
     await page.reload();
     await toggleStep(page, "login");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -12012,17 +12037,16 @@ test("unread output marks a cell in the sidebar, rail and grid once quiet, and r
   await expect(devTile).toHaveAccessibleName("Open dev / shared / services / api, unread output");
   await expect(prodRow).not.toHaveClass(/has-unread/);
   await expect(page.locator(".cell-unread-count")).toHaveCount(0);
-  // Not colour alone: the dot is a shape and the name is bolder, in both themes.
+  // Not colour alone: the dot is a shape and the name is bolder.
   const weight = locator => locator.locator(".cell-link-name").evaluate(element => Number(getComputedStyle(element).fontWeight));
   expect(await weight(devRow)).toBeGreaterThan(await weight(prodRow));
-  for (const colorScheme of ["light", "dark"]) {
-    await page.emulateMedia({ colorScheme });
+  {
+    const colorScheme = "dark";
     const [dot, accent, ground] = await devRow.locator(".unread-dot").evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), getComputedStyle(document.body).backgroundColor]);
     expect(dot, colorScheme).not.toBe(ground);
     expect(accent, colorScheme).not.toBe("");
     await expect(devTile.locator(".cell-tile-unread")).toBeVisible();
   }
-  await page.emulateMedia({ colorScheme: "light" });
 
   // The collapsed rail rings the cell's dot.
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
@@ -12479,7 +12503,7 @@ test("Replay shows a raw recording without a timeline, and an old kukeond keeps 
   expect(opened).toBe(1);
 });
 
-test("Replay is offered only for attachable containers, in every cell state, and follows theme and Expand", async ({ page }) => {
+test("Replay is offered only for attachable containers, in every cell state, and follows Expand", async ({ page }) => {
   await mockRecording(page, { segments: castSegments(), live: 4, containers: [{ id: "shell", attachable: true }, { id: "web" }] });
   await page.routeWebSocket("**/attach", socket => socket.send(JSON.stringify({ type: "ready" })));
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
@@ -12506,8 +12530,6 @@ test("Replay is offered only for attachable containers, in every cell state, and
   const xterm = await panel.locator(".xterm-screen").boundingBox();
   expect(xterm.x + xterm.width).toBeLessThanOrEqual(screen.x + screen.width + 1);
   expect(xterm.y + xterm.height).toBeLessThanOrEqual(screen.y + screen.height + 1);
-  await setAppearance(page, "Dark");
-  await expect.poll(() => panel.locator(".xterm-viewport").evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe("rgb(248, 250, 252)");
 });
 
 // #1815: on the cell screen Replay takes all of the live terminal's space, keeps its terminal at the
@@ -12541,8 +12563,6 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   }, [area.x + area.width - 20, area.y + area.height - 20]);
   const distance = ({ outside, terminal }) => outside.reduce((sum, value, index) => sum + Math.abs(value - terminal[index]), 0);
   await expect.poll(async () => distance(await colours())).toBeGreaterThan(30);
-  await setAppearance(page, "Dark");
-  await expect.poll(() => panel.locator(".xterm-viewport").evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe("rgb(248, 250, 252)");
   await expect.poll(async () => distance(await colours())).toBeGreaterThan(30);
 
   // A recording larger than the area is scaled until it reaches the bottom or the right edge, still at the top-left.

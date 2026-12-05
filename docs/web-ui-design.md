@@ -75,8 +75,8 @@ pasted or resized in Replay reaches the container. **Download** saves the
 recording as one asciicast v2 file. A recording made before asciicast
 (`capture.raw`) has no timing, so Replay shows its output without a timeline,
 and against a kukeond without the recording routes Replay says kukeond must be
-upgraded while the terminal and log keep working. Replay follows the theme,
-resizes with the panel and works with Expand terminal.
+upgraded while the terminal and log keep working. Replay uses the terminal's
+dark palette, resizes with the panel and works with Expand terminal.
 
 Manage replaces the cell list in the sidebar with one flat vertical list:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
@@ -321,8 +321,8 @@ refresh retains the previous snapshot with a stale warning. A successful root
 realm read reports daemon connectivity separately from scoped inventory failures.
 This is a read-only inventory, not a separate resource database.
 
-Light and dark palettes share semantic tokens. System follows browser preference;
-explicit choices persist locally when storage is available. Keyboard-accessible
+The console is dark only, with no appearance setting: it renders dark whatever
+the browser prefers, and paints dark before its stylesheet loads. Keyboard-accessible
 links, labeled controls, semantic tables, visible focus, and responsive panels
 apply to every screen. The panel shell was inspired by Paperclip's sidebar:
 https://github.com/paperclipai/paperclip/blob/master/ui/src/components/Sidebar.tsx

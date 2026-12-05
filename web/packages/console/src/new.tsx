@@ -14,7 +14,6 @@ import { catalogPageLink, manualCellLink, newLink, resourceLink, teamsLink } fro
 import { SourcePicker } from "./source-picks";
 import { useSettings } from "./settings";
 import { StartingScreen } from "./starting-screen";
-import type { Theme } from "./terminal";
 
 // The New page (#1854): the one entry point for running cells. #/new is the chooser, #/new/<option> one
 // path, each a short sequence of steps that ends in a created, started and attached cell. The full forms
@@ -146,8 +145,8 @@ const shellStepText: Record<string, string> = { "create-cell": "creating its cel
 const shellFailureTitle = (failure: ShellCreateFailure) => failure.step && failure.config ? "Shell stored, but not started" : failure.cell ? "Cell creation failed" : createFailureTitle(failure.unconfirmed);
 const shellFailureText = (failure: ShellCreateFailure) => failure.step && failure.config ? `Config ${failure.config.name} was stored; ${shellStepText[failure.step] ?? failure.step} failed: ${failure.message}` : failure.message;
 
-function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onChanged }: {
-  revision: number; inventory: InventoryResource; theme: Theme; answers: ShellAnswers;
+function Shell({ revision, inventory, answers, onAnswers, onCreated, onChanged }: {
+  revision: number; inventory: InventoryResource; answers: ShellAnswers;
   onAnswers: (patch: Partial<ShellAnswers>) => void; onCreated: OnCellCreated; onChanged: () => void;
 }) {
   const [settings] = useSettings();
@@ -256,7 +255,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
   return <StepFrame label="Shell" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
     intro="A cell with one interactive container, from a Config of its own you can edit and create again from.">
     {creating && screen && (settings.attachScreens
-      ? <StartingScreen scope={creating.scope} container={shellContainer} theme={theme} skipBoot={false} active onDone={() => setScreen(false)} />
+      ? <StartingScreen scope={creating.scope} container={shellContainer} skipBoot={false} active onDone={() => setScreen(false)} />
       : <p role="status">kukeond is creating the cell. An image that is not stored yet is being pulled.</p>)}
     {failure && <div className="error" role="alert"><strong>{shellFailureTitle(failure)}</strong>
       <p>{failure.step && failure.config ? <>Config <a className="resource-name" href={catalogPageLink("configs", configScope(failure.config))}>{failure.config.name}</a> was stored; {shellStepText[failure.step] ?? failure.step} failed: {failure.message}</> : failure.message}</p>
@@ -265,10 +264,9 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
   </StepFrame>;
 }
 
-export function NewPage({ revision, inventory, theme, option, onCellCreated, onAgentCreated, onChanged }: {
+export function NewPage({ revision, inventory, option, onCellCreated, onAgentCreated, onChanged }: {
   revision: number;
   inventory: InventoryResource;
-  theme: Theme;
   option?: string;
   onCellCreated: OnCellCreated;
   onAgentCreated: (agent: CreatedAgent, shown: boolean) => void;
@@ -280,6 +278,6 @@ export function NewPage({ revision, inventory, theme, option, onCellCreated, onA
   const [shell, setShell] = useState<ShellAnswers>({ step: 0, source: commonImages[0].image, typed: "" });
   if (option === "standalone") return <NewAgentPage revision={revision} answers={agent} onAnswers={patch => setAgent(old => ({ ...old, ...patch }))} onCreated={onAgentCreated} onChanged={onChanged} />;
   if (option === "team") return <TeamAgent revision={revision} inventory={inventory} answers={team} onAnswers={patch => setTeam(old => ({ ...old, ...patch }))} onCreated={onCellCreated} onChanged={onChanged} />;
-  if (option === "shell") return <Shell revision={revision} inventory={inventory} theme={theme} answers={shell} onAnswers={patch => setShell(old => ({ ...old, ...patch }))} onCreated={onCellCreated} onChanged={onChanged} />;
+  if (option === "shell") return <Shell revision={revision} inventory={inventory} answers={shell} onAnswers={patch => setShell(old => ({ ...old, ...patch }))} onCreated={onCellCreated} onChanged={onChanged} />;
   return <Chooser />;
 }

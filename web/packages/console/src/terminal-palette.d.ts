@@ -3,6 +3,4 @@ export type AnsiPalette = {
   brightBlack: string; brightRed: string; brightGreen: string; brightYellow: string; brightBlue: string; brightMagenta: string; brightCyan: string; brightWhite: string;
 };
 export const darkTerminalBackground: string;
-export const lightTerminalBackground: string;
 export const darkAnsi: AnsiPalette;
-export const lightAnsi: AnsiPalette;

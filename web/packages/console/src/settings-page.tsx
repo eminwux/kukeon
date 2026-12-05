@@ -1,7 +1,7 @@
 import type { InventoryResource } from "./inventory";
 import { clearGroupings } from "./cell-filter";
 import { configLabel, groupingKeys } from "./cells.mjs";
-import { cellListStyleLabels, cellListStyles, profileGroups, settingDefinitions, themeLabels, themes, useSettings, type SettingName, type Settings, type SwitchName } from "./settings";
+import { cellListStyleLabels, cellListStyles, profileGroups, settingDefinitions, useSettings, type SettingName, type Settings, type SwitchName } from "./settings";
 import {
   gridScreenIntervals, parseGridScreenSeconds, parseRefreshSeconds, parseTerminalLimit, parseUnreadPollSeconds, parseUnreadQuietSeconds,
   refreshIntervals, terminalLimits, unreadPollIntervals, unreadQuietOptions,
@@ -46,13 +46,6 @@ export function SettingsPage({ inventory }: { inventory: InventoryResource }) {
   };
   const control = (name: SettingName) => {
     switch (name) {
-      case "theme": return <fieldset className="settings-choice settings-appearance" key={name}>
-        <legend>{settingDefinitions.theme.label}</legend>
-        {themes.map(theme => <label key={theme}>
-          <input type="radio" name="appearance" value={theme} checked={settings.theme === theme} onChange={() => set("theme", theme)} />
-          {themeLabels[theme]}
-        </label>)}
-      </fieldset>;
       case "cellListStyle": return <fieldset className="settings-choice" key={name}>
         <legend>{settingDefinitions.cellListStyle.label}</legend>
         {cellListStyles.map(style => <label key={style}>

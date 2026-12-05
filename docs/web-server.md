@@ -2138,10 +2138,9 @@ Settings are per-browser preferences, applied at once and stored in this
 browser only (they survive a reload when local storage is available); a missing
 or unreadable value reads as the default. Nothing is stored in kukeond.
 
-**General**
-
-- **Appearance** (`kukeon-theme`): **System**, **Light**, or **Dark**. System
-  follows the device preference, including changes while the page is open.
+The console is dark only: it renders dark whatever the browser or device
+prefers, and Settings has no appearance or theme control. A light or system
+choice stored by an older console (`kukeon-theme`) is ignored and removed.
 
 **Profile**
 
@@ -2846,7 +2845,7 @@ selected container's output instead (the log view):
 | any                | Stopped, Stopping, Exited, Error, Failed, … | log view of the last output, with **Start**         |
 
 The log view is a read-only terminal: it accepts no keyboard input, sends
-nothing to the container, follows the light/dark theme, resizes with the panel
+nothing to the container, uses the terminal's dark palette, resizes with the panel
 and works with **Expand terminal**. It replays the newest 256 KiB of the
 stream, so a stopped attachable container looks like its last screen and ANSI
 colors are kept; **Earlier output is not shown.** marks a longer stream. A tail

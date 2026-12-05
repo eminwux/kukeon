@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ErrorNotice, toFailure, type Failure } from "./request";
 import { apiPath } from "./routes";
-import { terminalThemeFor, type Theme } from "./terminal";
+import { terminalThemeFor } from "./terminal";
 import { apiFetch } from "@kukeon/api-client";
 
 // One chunk of GET …/containers/{name}/log (issue #1620). data is base64 of the output: the bytes as
@@ -30,7 +30,7 @@ const decode = (data?: string | null) => data ? Uint8Array.from(atob(data), ch =
 // A read-only view of a container's output stream, shown in the terminal area when no live terminal is
 // available: a non-attachable container, or any container of a dead cell. It never opens a socket and
 // never sends anything to the container, so a resize here cannot reach its process.
-export function ContainerLog({ scope, container, attachable, live, cellState, revision, theme, expanded }: { scope: string[]; container: string; attachable: boolean; live: boolean; cellState?: string; revision: number; theme: Theme; expanded: boolean }) {
+export function ContainerLog({ scope, container, attachable, live, cellState, revision, expanded }: { scope: string[]; container: string; attachable: boolean; live: boolean; cellState?: string; revision: number; expanded: boolean }) {
   const mount = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const fitNow = useRef<() => void>(() => {});
@@ -83,7 +83,7 @@ export function ContainerLog({ scope, container, attachable, live, cellState, re
     if (!mount.current) return;
     const terminal = new Terminal({ disableStdin: true, cursorBlink: false, cursorStyle: "underline", cursorInactiveStyle: "none", convertEol: !attachable,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace", fontSize: 14, scrollback: 10000,
-      theme: terminalThemeFor(theme) });
+      theme: terminalThemeFor() });
     const fit = new FitAddon();
     term.current = terminal;
     controller.current = new AbortController();
@@ -114,15 +114,6 @@ export function ContainerLog({ scope, container, attachable, live, cellState, re
       fitNow.current = () => {};
     };
   }, []);
-
-  useEffect(() => {
-    const applyTheme = () => { if (term.current) term.current.options.theme = terminalThemeFor(theme); };
-    applyTheme();
-    if (theme !== "system") return;
-    const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
-    colorScheme.addEventListener("change", applyTheme);
-    return () => colorScheme.removeEventListener("change", applyTheme);
-  }, [theme]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => fitNow.current());

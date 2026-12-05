@@ -14,7 +14,7 @@ import { ExecButton, ExecPanel } from "./exec";
 import { ReplayButton, ReplayPanel } from "./replay";
 import { availableLifecycleActions } from "./lifecycle-policy.js";
 import type { LifecycleAction, LifecycleFeedback } from "./lifecycle";
-import { darkAnsi, darkTerminalBackground, lightAnsi, lightTerminalBackground } from "./terminal-palette.js";
+import { darkAnsi, darkTerminalBackground } from "./terminal-palette.js";
 import { useSettings } from "./settings";
 import { StartingScreen, settingUp } from "./starting-screen";
 import { registerAttach } from "./attach-registry";
@@ -47,10 +47,9 @@ const isLive = (session: Session) => session.state === "attached" || session.sta
 const liveConnections = (sessions: readonly Session[]) => sessions.filter(isLive).length;
 export const unavailableStates = new Set(["Stopped", "Stopping", "Exited", "Deleted", "Failed", "Error", "Pending", "Unknown"]);
 const terminalTheme = { cursorAccent: "#000000", selectionBackground: "#4d4d4d" };
-export type Theme = "system" | "light" | "dark";
-export function terminalThemeFor(theme: Theme) {
-  const dark = theme === "dark" || theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  return { ...terminalTheme, ...(dark ? darkAnsi : lightAnsi), background: dark ? darkTerminalBackground : lightTerminalBackground, foreground: dark ? "#e5e6ec" : "#20232b", cursor: dark ? "#e5e6ec" : "#20232b" };
+// The console is dark only (#1950): one terminal palette.
+export function terminalThemeFor() {
+  return { ...terminalTheme, ...darkAnsi, background: darkTerminalBackground, foreground: "#e5e6ec", cursor: "#e5e6ec" };
 }
 
 // This hook lives in App, above both the cell terminal and Resources routes.
@@ -217,7 +216,7 @@ export function useReattach(current: Session | undefined, enabled: boolean, atta
 // with the exit code and nothing offers to reconnect to it.
 export type SessionEndpoint = { path: string; label: string };
 
-export function TerminalSession({ session, active, expanded, theme, update, pending, onPasted, endpoint }: { session: Session; active: boolean; expanded: boolean; theme: Theme; update: Manager["update"]; pending?: PendingPaste; onPasted?: Manager["pasteDelivered"]; endpoint?: SessionEndpoint }) {
+export function TerminalSession({ session, active, expanded, update, pending, onPasted, endpoint }: { session: Session; active: boolean; expanded: boolean; update: Manager["update"]; pending?: PendingPaste; onPasted?: Manager["pasteDelivered"]; endpoint?: SessionEndpoint }) {
   const mount = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const socket = useRef<WebSocket | null>(null);
@@ -238,7 +237,7 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
     if (!mount.current) return;
     const term = new Terminal({ cursorBlink: true, cursorStyle: "underline", cursorInactiveStyle: "outline", convertEol: false,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace", fontSize: 14, scrollback: 2000,
-      theme: terminalThemeFor(theme) });
+      theme: terminalThemeFor() });
     const fit = new FitAddon();
     terminal.current = term;
     term.loadAddon(fit);
@@ -284,15 +283,6 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
       fitNow.current = () => {};
     };
   }, []);
-
-  useEffect(() => {
-    const applyTheme = () => { if (terminal.current) terminal.current.options.theme = terminalThemeFor(theme); };
-    applyTheme();
-    if (theme !== "system") return;
-    const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
-    colorScheme.addEventListener("change", applyTheme);
-    return () => colorScheme.removeEventListener("change", applyTheme);
-  }, [theme]);
 
   useEffect(() => {
     if (session.state === "interrupted") {
@@ -422,7 +412,7 @@ export function TerminalSession({ session, active, expanded, theme, update, pend
 // attaches whenever the cell is started and nothing is attached or connecting; off, only Attach does.
 // inPanel says whether the cell is in the side panel; onOpenInPanel, when given, offers Open in side panel
 // for a cell that is not.
-export function TerminalWorkspace({ scope, revision, inventory, manager, theme, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; theme: Theme; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void }) {
+export function TerminalWorkspace({ scope, revision, inventory, manager, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [{ attachScreens, skipBootScreen, terminalLimit }] = useSettings();
   const [skipAutoAttachFor, setSkipAutoAttachFor] = useState("");
@@ -567,14 +557,14 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, theme, 
         {availableLifecycleActions(cellState).includes("start") && <button type="button" disabled={operation?.phase === "pending"} onClick={() => onLifecycleAction?.(scope!, "start", cellState)}>Start</button>}
       </div>}
       <div className="terminal-screens" id="terminal-screens" ref={screens}>
-        {mainSessions.map(session => <TerminalSession key={session.id} session={session} active={!!scope && visible && !logs && !panelOpen && session.id === currentId} expanded={expanded} theme={theme} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
-        {starting && visible && <StartingScreen key={currentId} scope={scope!} container={selected} theme={theme} skipBoot={skipBootScreen} active={!panelOpen} onDone={cell => inventory.upsertCell(cell)} />}
+        {mainSessions.map(session => <TerminalSession key={session.id} session={session} active={!!scope && visible && !logs && !panelOpen && session.id === currentId} expanded={expanded} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
+        {starting && visible && <StartingScreen key={currentId} scope={scope!} container={selected} skipBoot={skipBootScreen} active={!panelOpen} onDone={cell => inventory.upsertCell(cell)} />}
         {/* Not mounting the log while hidden is what keeps cellRead free of log requests (#1566). */}
-        {visible && logs && !panelOpen && <ContainerLog key={sessionId(scope!, selected)} scope={scope!} container={selected} attachable={selectedEligible} live={!unavailable} cellState={cellState} revision={revision} theme={theme} expanded={expanded} />}
+        {visible && logs && !panelOpen && <ContainerLog key={sessionId(scope!, selected)} scope={scope!} container={selected} attachable={selectedEligible} live={!unavailable} cellState={cellState} revision={revision} expanded={expanded} />}
         {/* Unmounting the panel closes its terminal's WebSocket, which is what kills the exec process. */}
-        {execOpen && <ExecPanel key={currentId} scope={scope!} container={selected} theme={theme} visible={visible} expanded={expanded} onClose={() => setExecFor("")} />}
+        {execOpen && <ExecPanel key={currentId} scope={scope!} container={selected} visible={visible} expanded={expanded} onClose={() => setExecFor("")} />}
         {/* Replay reads the recording over HTTP only; hidden while the workspace is, so cellRead stays request-free. */}
-        {replayOpen && visible && <ReplayPanel key={currentId} scope={scope!} container={selected} live={!unavailable} theme={theme} expanded={expanded} onClose={() => setReplayFor("")} />}
+        {replayOpen && visible && <ReplayPanel key={currentId} scope={scope!} container={selected} live={!unavailable} expanded={expanded} onClose={() => setReplayFor("")} />}
       </div>
     </section>
   </>;

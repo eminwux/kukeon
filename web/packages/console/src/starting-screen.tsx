@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { apiPath } from "./routes";
 import type { Doc } from "./inventory";
-import { terminalThemeFor, type Theme } from "./terminal";
+import { terminalThemeFor } from "./terminal";
 
 // The supervisor phases before a container's workload starts (#1786).
 const setupPhases = new Set(["Config", "Repos", "Stages"]);
@@ -23,18 +23,17 @@ export function prefersReducedMotion() {
 // container is still starting, or, with skipBoot, while its setup runs. It takes the terminal session's
 // place and classes, so the terminal area keeps its size. When the server reports the container no
 // longer waits, onDone receives the cell it read and the workspace attaches as usual.
-export function StartingScreen({ scope, container, theme, skipBoot, active, onDone }: { scope: string[]; container: string; theme: Theme; skipBoot: boolean; active: boolean; onDone: (cell: Doc) => void }) {
+export function StartingScreen({ scope, container, skipBoot, active, onDone }: { scope: string[]; container: string; skipBoot: boolean; active: boolean; onDone: (cell: Doc) => void }) {
   const mount = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
   const [message, setMessage] = useState("");
   const terminal = useRef<Terminal | null>(null);
-  useEffect(() => { if (terminal.current) terminal.current.options.theme = terminalThemeFor(theme); }, [theme]);
   useEffect(() => {
     if (!mount.current) return;
     const term = new Terminal({ disableStdin: true, cursorBlink: false, convertEol: false, scrollback: 0,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace", fontSize: 14,
-      theme: terminalThemeFor(theme) });
+      theme: terminalThemeFor() });
     const fit = new FitAddon();
     terminal.current = term;
     term.loadAddon(fit);

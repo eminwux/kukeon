@@ -19,10 +19,9 @@ function expand(hex) {
   return hex.length === 4 ? `#${[...hex.slice(1)].map(c => c + c).join("")}` : hex;
 }
 
+// The console is dark only (#1950): one token block.
 const themes = {
-  light: /^:root \{ color-scheme: light;[^}]*\}/m,
-  dark: /^:root\[data-theme="dark"\] \{[^}]*\}/m,
-  "system dark": /^@media \(prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \{[^}]*\}/m,
+  dark: /^:root \{ color-scheme: dark;[^}]*\}/m,
 };
 
 function tokens(name) {
@@ -64,10 +63,6 @@ for (const name of Object.keys(themes)) {
     }
   });
 }
-
-test("both dark theme blocks agree on the muted and surface tokens", () => {
-  assert.deepEqual(tokens("system dark"), tokens("dark"));
-});
 
 test("no literal font-size is below 11px, and 11px is only the uppercase eyebrow token", () => {
   assert.doesNotMatch(css, /font-size:\s*(?:[0-9]|10|11)(?:\.\d+)?px/);
