@@ -490,7 +490,7 @@ func TestBlueprintIsASelfDescribingForm(t *testing.T) {
 			t.Fatalf("posture component %s = %+v", name, c)
 		}
 	}
-	if root := byName["root"]; !root.Privileged || !root.NestedCgroupRuntime || len(root.Tmpfs) != 2 ||
+	if root := byName["root"]; !root.Privileged || !root.NestedCgroupRuntime || len(root.Tmpfs) != 0 ||
 		!slices.Equal(root.Requires, []string{"root"}) {
 		t.Fatalf("root component = %+v", root)
 	}

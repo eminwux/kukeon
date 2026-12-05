@@ -176,7 +176,7 @@ The blueprint's **optional** components to enable, by name. A component that is 
 
 A `connector` component makes its [connector](../concepts/connectors.md) a requirement of the Config's cells. Which identity fills it is resolved at render time: a per-cell `--connector`, else this Config's `spec.secrets` fill (or `spec.git.identityRef`), else the Stack, Space and Realm defaults.
 
-A `posture` component is part of the cell's security posture: running as root with a nested container runtime, or a host mount. The blueprints `kuke team` renders declare four, all optional: `root` (privileged, the nested container runtime, its tmpfs mounts and `/opt/cni`; it requires the `root` capability), `kuke-binary`, `kukeon-install` and `kukeond-socket`. A Config that enables none of them creates an unprivileged cell with no host mount. See [Security posture](../concepts/blueprint-contract.md#security-posture).
+A `posture` component is part of the cell's security posture: running as root with a nested container runtime, or a host mount. The blueprints `kuke team` renders declare four, all optional: `root` (privileged, the nested container runtime and `/opt/cni`; it requires the `root` capability, and the runtime's store comes from [`spec.tmpfs`](#spectmpfs-list-optional)), `kuke-binary`, `kukeon-install` and `kukeond-socket`. A Config that enables none of them creates an unprivileged cell with no host mount. See [Security posture](../concepts/blueprint-contract.md#security-posture).
 
 ### `spec.modes` (object, optional)
 

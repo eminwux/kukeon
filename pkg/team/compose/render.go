@@ -658,10 +658,6 @@ func blueprintInputs(
 	return input, nil
 }
 
-// dockerTmpfsBytes sizes each tmpfs a root cell's inner runtime keeps its
-// state in.
-const dockerTmpfsBytes = 4 << 30
-
 // postureComponents are the optional components every shared blueprint
 // declares for the security posture (issue #1911): `root` and one per host
 // mount. A Config enables the ones its role needs; one that enables none
@@ -678,20 +674,17 @@ func postureComponents() []api.BlueprintComponent {
 	return []api.BlueprintComponent{
 		{
 			Kind: api.ComponentKindPosture, Name: rootComponent, Optional: true,
-			Description: "Run as root, privileged, with a nested container runtime (docker or " +
-				"containerd in the cell). Needs a root-capable image.",
+			Description: "Run as root, privileged, with a nested container runtime. The team " +
+				"declares the runtime's store as a role tmpfs. Needs a root-capable image.",
 			Requires: []string{"root"}, Privileged: true, NestedCgroupRuntime: true,
 			Env: []string{"IS_SANDBOX=1"},
 			// CNI plugin binaries and conflists for the inner runtime's
 			// networking; the daemon's own /opt/cni binds target the
 			// kukeond cell, not workload cells.
+			// The runtime's store is not here: the cell's root filesystem is
+			// an overlay an inner runtime cannot stack its snapshotter on, so
+			// a team declares a tmpfs for it on the role entry (#1947).
 			Volumes: []api.VolumeMount{{Source: "/opt/cni", Target: "/opt/cni"}},
-			// The host rootfs is an overlay on sandboxed dev hosts: an inner
-			// runtime cannot stack its overlay driver on a host bind.
-			Tmpfs: []api.ContainerTmpfsMount{
-				{Path: "/var/lib/docker", SizeBytes: dockerTmpfsBytes},
-				{Path: "/var/lib/containerd", SizeBytes: dockerTmpfsBytes},
-			},
 		},
 		{
 			Kind: api.ComponentKindPosture, Name: "kuke-binary", Optional: true,
