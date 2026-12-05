@@ -13,6 +13,9 @@ most four pieces of work. It changes no application code.
 - **Colours stay themeable.** Every colour is a semantic token defined in one
   place. Future themes will be added by supplying alternative values for these
   tokens; no switcher, registry or second palette is built now.
+- **The UI uses the system font.** One system UI font stack, no shipped font
+  files, and the unused "Inter" reference is removed. Numbers in tables,
+  metrics and IDs use `font-variant-numeric: tabular-nums`.
 - **Earlier UI decisions stand unless this audit names them.** The audit of
   `7ff79a57` (#1564, steps #1565–#1568) and the density pass (#1435) already
   fixed contrast, focus, the skip link, row density and the Workbench | Manage
@@ -40,6 +43,12 @@ taken from the repository and should be corrected if wrong:
   and 390×844, full page, for 67 routes plus interactive and failure states.
   They are in `/tmp/ui-audit/` and are not committed. Files are named
   `<page>-<desktop|mobile>-dark.png` and `state-<name>-<desktop|mobile>-dark.png`.
+- **Every per-page finding was re-checked against the dark screenshots.**
+  Findings first written from the light theme were kept, reworded or removed
+  to match what the dark captures show, and four states were captured again
+  in dark: the bulk bar with running cells selected, a focused row in the
+  middle of a table, the delete dialog with its confirmation ticked, and the
+  Secret "Replace value" form.
 - **Measurements** (font sizes, control heights, hit targets, row heights,
   text contrast) were read from the rendered DOM of 25 representative pages.
   Stylesheet counts come from `web/packages/console/src/style.css`.
@@ -109,23 +118,19 @@ impact:
    accent-coloured control in the shell, **New**, is an outline. **New
    identity**, **Create Secret** and every list's **New \<kind\>** are drawn as
    secondary buttons, so **Create Secret** and **Cancel** look identical
-   (`new-secret-desktop-dark.png`). The cell toolbar has nine icon-only
-   controls of equal weight, and a stopped cell offers **Start** twice. The
-   bulk bar puts four red buttons side by side
-   (`state-bulk-select-desktop-dark.png`).
+   (`new-secret-desktop-dark.png`). The cell toolbar has ten controls of equal weight, eight of them icon-only, and a stopped cell offers **Start** twice. The
+   bulk bar puts four red buttons side by side (`state-bulk-select-ready-desktop-dark.png`).
 3. **Loading, empty and failure states say little and offer no way forward.**
    A loading list shows "0 results" twice and a disabled pagination bar
-   around an empty table (`state-loading-configs-desktop-dark.png`). An empty list has no create
-   action (`state-empty-volumes-desktop-dark.png`). When the daemon is down,
+   around an empty table (`state-loading-configs-desktop-dark.png`). An empty Volumes list has no create action (`state-empty-volumes-desktop-dark.png`). When the daemon is down,
    pages say "Refresh to retry" without a button, and the actual error wraps
    inside the 264px sidebar footer
    (`state-daemon-down-workbench-desktop-dark.png`).
 4. **The Workbench, the screen operators look at most, wastes its space.**
-   With five active cells it is 2,519px tall at 1440px wide, because each
+   With five active cells it is about 2,500px tall at 1440px wide, because each
    group lays out its own grid and most groups hold one tile: the page is one
    357px column with two thirds of the width empty
-   (`workbench-desktop-dark.png`). Sidebar rows are two or three lines tall
-   because `default / default / default` wraps under every cell name. The
+   (`workbench-desktop-dark.png`). Sidebar rows are three lines tall because `default / default / default` wraps under every cell name. The
    terminal is navy while the rest of the UI is neutral grey.
 5. **Several pages do not work at 390px.** The Identities list, the identity
    page, the team page, Daemon health and the connector catalog keep desktop
@@ -192,8 +197,7 @@ What does not:
 - **Reading copy is under the 7:1 comfort target.** `.description` is used
   277 times and carries most explanatory text. It is `--muted` (`#9a9eaf`):
   6.3:1 on a panel, 6.85:1 on the canvas, 4.76:1 on a selected row. That
-  passes AA but long paragraphs in it are tiring (`identities-desktop-dark.png`
-  has four full-width lines of it).
+  passes AA but long paragraphs in it are tiring (`identities-desktop-dark.png` opens with three full-width lines of it).
 - **The terminal is a different colour family.** `--terminal-bg` is `#0d1421`
   (navy); every other surface is neutral (`#141519`, `#1c1d24`). The largest
   thing on the most-used screen looks pasted in (`cell-running-desktop-dark.png`).
@@ -252,7 +256,7 @@ the 16 values. Two facts for whoever revisits that decision: ANSI blue
   headings `style.css:322,959,984`), muted sentence case (`.details-grid dt`,
   `style.css:196`), and label-above-value on the identity page.
 - **Lines run too long.** Descriptions span the full 1,096px content column,
-  about 170 characters a line (`identities-desktop-dark.png`,
+  170–190 characters a line (`identities-desktop-dark.png`,
   `daemon-connectors-desktop-dark.png`).
 - **One broken leading.** "What this check covers" on the Daemon status page
   renders at roughly 2.7 line-height (`daemon-desktop-dark.png`, `daemon.tsx`).
@@ -291,7 +295,7 @@ depending on the page.
   fill, inputs beside them use the code fill
   (`identities-desktop-dark.png`: the Connector select and the Search input).
 - **Native checkboxes and radios are unstyled** outside the bulk column:
-  13×13px, in the browser's blue rather than the accent
+  13×13px, in the browser's pale blue when checked rather than the accent
   (`new-standalone-desktop-dark.png`, `blueprint-desktop-dark.png`).
   `accent-color` is set on three selectors only (`style.css:285,338,471`).
 - **Labels are inconsistent.** Title case and sentence case mix on the same
@@ -311,9 +315,7 @@ rest. What still needs work:
 
 - **The stacking behaviour is opt-in.** `table.stackable` (`style.css:452`)
   turns rows into blocks at 640px. Scope and catalog lists have it. The
-  Identities list, identity "Used by", the team roles table, the Daemon health
-  history and the connector catalog do not, and scroll sideways inside
-  `.table-scroll` at 390px.
+  Identities list, identity "Used by", the team page's Connectors table, the Daemon health history, the connector catalog and the Claude table on Defaults do not, and scroll sideways inside `.table-scroll` at 390px.
 - **Tables are drawn three ways**: edge to edge inside a panel (Cells,
   Configs), inset inside a padded panel (Identities, Defaults, Config
   sources), and as a definition list styled to look like rows (Source "Used
@@ -338,9 +340,7 @@ rest. What still needs work:
 
 - **Four tab looks.** The view switch (a pill, `main.tsx`), page tabs (an
   underline, `.daemon-tabs`, `style.css:600`), the From Config | Manual switch
-  on New Cell (a segmented control), and wizard steps (underlined text links,
-  `.wizard-steps`, `style.css:880`). Wizard steps look like links to unrelated
-  pages rather than progress (`new-shell-desktop-dark.png`).
+  on New Cell (a segmented control), and wizard steps (plain muted text, the current one an underlined accent link, `.wizard-steps`, `style.css:880`). Nothing shows which steps are done (`new-shell-desktop-dark.png`).
 - **The page title follows the tab.** Under Identities the `h1` reads
   "Identities", "Assignments" or "Defaults"; under Daemon it reads "Daemon",
   "Health", "Daemon logs" or "Connectors". On the Defaults tab the word
@@ -354,7 +354,7 @@ default` appears in the breadcrumb, beside the title, and under every cell
   in the sidebar, where it wraps raggedly next to the state badge. With the
   Majordomo panel docked, a sidebar row breaks a cell name mid-word
   (`state-majordomo-panel-with-terminal-desktop-dark.png`).
-- **A footer line on every page** reads "Daemon inventory · Last refreshed
+- **A footer line on every page except the cell terminal** reads "Daemon inventory · Last refreshed
   6:17:51 PM · Refreshes every 10 s." (`main.tsx`). The sidebar already shows
   the connection.
 
@@ -366,9 +366,7 @@ default` appears in the breadcrumb, beside the title, and under every cell
   The Workbench shows "Reading terminal screen…" in every tile
   (`state-loading-workbench-desktop-dark.png`).
 - **Empty** is a 240px block with a 19px heading ("No volumes found") under a
-  full table header, a "0" beside the title and two more zero counters. It
-  offers no action (`state-empty-volumes-desktop-dark.png`,
-  `state-empty-sources-desktop-dark.png`). No-results after a search looks the
+  full table header, a "0" beside the title and two more zero counters. Volumes offers no action (`state-empty-volumes-desktop-dark.png`); Sources is the exception, with an **Initialize** button (`state-empty-sources-desktop-dark.png`). No-results after a search looks the
   same and has no "clear search" (`state-no-results-desktop-dark.png`).
 - **Failure** is split across the screen. With the daemon down, a list says
   "Resources could not be fully loaded / Refresh to retrieve the latest
@@ -382,14 +380,10 @@ default` appears in the breadcrumb, beside the title, and under every cell
   with "Checking session…" under it (`state-session-check-a-desktop-dark.png`,
   `auth.tsx`).
 - **Notices come in four looks**: a red box (`.error`, `style.css:109`),
-  amber text (`.stale`, `:113`), a grey box used for explanations on Config
-  and Sources pages, and a yellow box on Daemon health. Two identical
+  amber text (`.stale`, `:113`), a bordered box slightly darker than the panel for explanations on Config and Sources pages, and an amber-tinted box on Daemon health. Two identical
   "GitHub access is off" boxes stack on Daemon health
   (`daemon-health-desktop-dark.png`).
-- **Confirmation dialogs** use a third label style (uppercase facts), title
-  case ("Confirm Delete") and an outline for the destructive button, so the
-  confirm and cancel buttons carry the same weight
-  (`state-delete-dialog-desktop-dark.png`, `lifecycle.tsx`, `scope-actions.tsx`).
+- **Confirmation dialogs** use a third label style (uppercase facts), title case ("Confirm Delete") and a red outline for the destructive button, so the confirm and cancel buttons carry the same weight (`state-delete-dialog-enabled-desktop-dark.png`, `lifecycle.tsx`, `scope-actions.tsx`).
 
 ### Accessibility
 
@@ -405,10 +399,8 @@ Measured on 25 pages in the dark theme:
   `.text-button` is 21–23px tall, and block links such as "← Back to configs"
   are 15px tall.
 - **Focus is visible everywhere** (`--focus-ring`, `style.css:9`), but the
-  ring on a table row's name link is drawn with an offset that overlaps the
-  rows above and below (`state-focus-row-desktop-dark.png`).
-- **Icon-only controls depend on tooltips.** The cell toolbar (nine controls)
-  and the top bar (three) have accessible names but no visible ones; on touch
+  ring on a table row's name link is as tall as the row and covers the separators above and below (`state-focus-row-middle-desktop-dark.png`).
+- **Icon-only controls depend on tooltips.** The cell toolbar (eight icon-only controls) and the top bar (three) have accessible names but no visible ones; on touch
   there is no hover to reveal them.
 - **Keyboard**: the skip link is first in tab order
   (`state-focus-skiplink-desktop-dark.png`) and dialogs close on Escape. Row
@@ -500,19 +492,27 @@ values are today's dark values under role names.
 | `--text-xl`                                              | 20px / 1.3                                                                                                    | page title, the one large number on a status tile |
 | `--weight-regular`, `--weight-medium`, `--weight-strong` | 400, 500, 600                                                                                                 | three weights; 550, 650, 700 and 800 go           |
 
-The recommendation is to stop naming Inter and use the system face on purpose:
-the console sits beside the operator's own terminal and should look like part
-of the same machine, it costs no bytes in the binary, and every weight used
-exists in every system face. Negative tracking goes with it. The alternative
-is to ship Inter as a self-hosted variable font; that gives identical
-rendering everywhere at the cost of roughly 100–350 KB in the embedded UI.
-Either is fine. What must end is asking for a face that is not there.
+**Decided: the system UI font.** The console uses the `--font-sans` stack
+above and ships no font files. The "Inter" name is removed from `style.css`,
+and the negative tracking and the 550 and 650 weights that were tuned for it
+go with it. The console sits beside the operator's own terminal and should
+look like part of the same machine, it costs no bytes in the binary, and every
+weight used exists in every system face.
+
+**Numbers are tabular.** `font-variant-numeric: tabular-nums` applies wherever
+numbers appear in tables, metrics or IDs: every `DataTable` cell and header
+count, metric tiles and summary numbers, counts beside headings and in the
+sidebar, pagination, timestamps, versions, digests and other identifiers.
+Today it is set rule by rule on 14 selectors (`table` among them,
+`style.css:163`), and numbers such as the Daemon status tiles
+(`.status-card strong`, `style.css:231`) do not have it. It becomes one
+utility that `DataTable`, `FactList`, `Tile`, `Badge` counts and `ScopePath`
+apply, not a per-page rule.
 
 Other type rules: nothing below 12px; `small`, `code` and `.mono-id` inherit
 the size around them; table headers become sentence case at `--text-sm` in
 `--color-text-muted` (this replaces the uppercase 11px eyebrow that #1567
-kept); prose is capped at 72 characters a line; numbers that change use
-`font-variant-numeric: tabular-nums`.
+kept); prose is capped at 72 characters a line.
 
 **Spacing, size and shape**
 
@@ -543,7 +543,7 @@ To create in `web/packages/ui` (today it has `status.tsx`, `disclosure.tsx`,
 | `PageHeader`                                                          | `h1`, scope text, back link and action rows on each page                                     | title, `ScopePath`, back link, at most one primary action                                                                                   |
 | `Section`                                                             | `.panel`, `.panel-heading`, `.panel-body`                                                    | heading, optional source note as plain muted text, hairline, body                                                                           |
 | `FactList`                                                            | `.details-grid`, dialog facts, identity facts                                                | one label style, label column sized to content                                                                                              |
-| `Notice`                                                              | `.error`, `.stale`, the grey and yellow boxes                                                | info, warning and danger tones, optional action                                                                                             |
+| `Notice`                                                              | `.error`, `.stale`, the inset and amber boxes                                                | info, warning and danger tones, optional action                                                                                             |
 | `CollectionState`                                                     | `.empty-state`, loading text, failure text                                                   | loading (skeleton rows, no counters), empty (what this is and a create action), no results (clear search), failed (cause and **Try again**) |
 | `Badge` and `Tag`                                                     | `.badge`                                                                                     | `Badge` is state only and never wraps; `Tag` is a label on a resource                                                                       |
 | `Dialog`, `Menu`, `Toolbar`, `Toast`                                  | `.cell-action-dialog`, `.cell-advanced-menu`, the cell tool row, `.toast`                    | raised surface, one shadow, grouped toolbar with separators                                                                                 |
@@ -569,27 +569,27 @@ polish. Paths are under `web/packages/console/src/`.
 Screenshots: every page; `state-sidebar-rail-desktop-dark.png`,
 `state-drawer-workbench-mobile-dark.png`, `state-user-menu-desktop-dark.png`.
 
-| Problem                                                                                                                     | Change                                                                                                                           | Files                                   | Severity |
-| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------- |
-| **New** is the shell's main action and is an outline; no list or create form has a filled main action                       | **New** becomes the shell's primary `Button`; a page's own create action is primary on that page                                 | `main.tsx`                              | high     |
-| Sidebar cell rows are 2–3 lines: the scope wraps under each name beside the badge                                           | One line per cell: name, state dot, unread dot. Show the scope once per group, or on a row only when it differs from the group's | `cell-sidebar.tsx`, `style.css:362-370` | high     |
-| The same information three times per group: rollup dot, count and each row's badge                                          | Keep the count and the rollup dot on the group, a dot on the row                                                                 | `cell-sidebar.tsx`                      | med      |
-| Connection footer wraps the socket path and stacks two versions in monospace; with the daemon down it holds the whole error | One line ("Connected") with details behind the info button; failures move to a page-level `Notice`                               | `sidebar-shell.tsx`, `style.css:63-76`  | med      |
-| Top-bar icon buttons have no visible names; the breadcrumb repeats the scope already shown beside the title                 | Keep icons, add labels at 1440px for Majordomo; drop the scope from the breadcrumb on pages whose header shows it                | `main.tsx`                              | low      |
-| "Daemon inventory · Last refreshed … · Refreshes every 10 s." under every page                                              | Remove; show staleness only when a refresh fails                                                                                 | `main.tsx`                              | low      |
+| Problem                                                                                                                                                                                                                               | Change                                                                                                                           | Files                                   | Severity |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------- |
+| **New** is the shell's main action and is an outline. List **New \<kind\>** buttons and most create forms are neutral outlines too, while **Create Cell**, a wizard's **Next** and the empty Sources list's **Initialize** are filled | **New** becomes the shell's primary `Button`; a page's own main action is primary on that page, on every page                    | `main.tsx`                              | high     |
+| Sidebar cell rows are three lines, four when a terminal is attached: the scope wraps onto two lines under each name beside the badge                                                                                                  | One line per cell: name, state dot, unread dot. Show the scope once per group, or on a row only when it differs from the group's | `cell-sidebar.tsx`, `style.css:362-370` | high     |
+| The same information three times per group: rollup dot, count and each row's badge. The rollup dot is green on a group where two of three cells are Stopped                                                                           | Keep the count and the rollup dot on the group, a dot on the row                                                                 | `cell-sidebar.tsx`                      | med      |
+| Connection footer wraps the socket path and stacks two versions in monospace; with the daemon down it holds the whole error                                                                                                           | One line ("Connected") with details behind the info button; failures move to a page-level `Notice`                               | `sidebar-shell.tsx`, `style.css:63-76`  | med      |
+| Top-bar icon buttons have no visible names; the breadcrumb repeats the scope already shown beside the title                                                                                                                           | Keep icons, add labels at 1440px for Majordomo; drop the scope from the breadcrumb on pages whose header shows it                | `main.tsx`                              | low      |
+| "Daemon inventory · Last refreshed … · Refreshes every 10 s." under every page except the cell terminal                                                                                                                               | Remove; show staleness only when a refresh fails                                                                                 | `main.tsx`                              | low      |
 
 ### Workbench
 
-Screenshots: `workbench-desktop-dark.png` (2,519px tall, one column),
+Screenshots: `workbench-desktop-dark.png` (about 2,500px tall, one column),
 `workbench-mobile-dark.png`, `state-loading-workbench-desktop-dark.png`,
 `state-first-run-desktop-dark.png`.
 
-| Problem                                                                                                                                        | Change                                                                                                                                                                                | Files                                | Severity |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------- |
-| Each group has its own grid (`style.css:918-921`), so five groups of one cell make five rows of one 357px tile                                 | One grid for the page; a group heading spans the row only when a group has more than one tile, otherwise the group name sits in the tile header. Target: 12 tiles visible at 1440×900 | `workbench.tsx`, `style.css:918-932` | high     |
-| Thumbnails are the panel colour with a line of text, or "Reading terminal screen…"                                                             | Thumbnails use `Well`; a tile without a screen shows its state, not a sentence                                                                                                        | `workbench.tsx`                      | med      |
-| Tile headers differ: the badge is beside the name on some tiles and on its own line on others; "Unread" is a lone badge under the tile         | Fixed header: name, state dot, unread dot on one line; scope under it in muted monospace, one line                                                                                    | `workbench.tsx`, `style.css:923-932` | med      |
-| Get started stays above the grid on a working host and reads "2 of 3 done" over five rows (the count is of required steps, as #1921 specifies) | Say "2 of 3 required"; once required steps are done, collapse the card to its one-line strip                                                                                          | `get-started.tsx`                    | low      |
+| Problem                                                                                                                                           | Change                                                                                                                                                                                | Files                                | Severity |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------- |
+| Each group has its own grid (`style.css:918-921`), so five groups of one cell make five rows of one 357px tile                                    | One grid for the page; a group heading spans the row only when a group has more than one tile, otherwise the group name sits in the tile header. Target: 12 tiles visible at 1440×900 | `workbench.tsx`, `style.css:918-932` | high     |
+| Thumbnails are navy like the terminal and hold a few lines of terminal text clipped at the right edge, or the sentence "Reading terminal screen…" | Thumbnails use `Well` (neutral); a tile without a screen shows its state, not a sentence                                                                                              | `workbench.tsx`                      | med      |
+| Tile headers differ: the badge is beside the name on most tiles and on its own line on one; "Unread" is a lone badge under the thumbnail          | Fixed header: name, state dot, unread dot on one line; scope under it in muted monospace, one line                                                                                    | `workbench.tsx`, `style.css:923-932` | med      |
+| Get started stays above the grid on a working host and reads "2 of 3 done" over five rows (the count is of required steps, as #1921 specifies)    | Say "2 of 3 required"; once required steps are done, collapse the card to its one-line strip                                                                                          | `get-started.tsx`                    | low      |
 
 ### Cell: terminal and details
 
@@ -597,15 +597,15 @@ Screenshots: `cell-running-desktop-dark.png`, `cell-stopped-desktop-dark.png`,
 `cell-running-mobile-dark.png`, `state-advanced-actions-desktop-dark.png`,
 `cell-resource-desktop-dark.png`, `container-desktop-dark.png`.
 
-| Problem                                                                                                                             | Change                                                                                                                                                                                              | Files                                                | Severity |
-| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------- |
-| Nine toolbar controls of equal weight; terminal tools and lifecycle actions are not separated; Stop is a red outline beside Restart | `Toolbar` with two groups and a separator: session (container, detach, replay, exec, side panel, expand) and lifecycle (Start or Stop, Restart, more). Stop is neutral; red is for the confirm step | `terminal.tsx`, `lifecycle.tsx`, `style.css:382-386` | high     |
-| A stopped cell has a filled icon-only Start in the toolbar and a second **Start** in the notice under it                            | One Start, labelled, in the notice                                                                                                                                                                  | `terminal.tsx`                                       | med      |
-| The terminal is navy (`#0d1421`) on a neutral UI                                                                                    | Terminal background becomes `--color-bg-well`; ANSI values unchanged                                                                                                                                | `terminal-palette.js`, `terminal.tsx:49-53`          | med      |
-| At 390px the toolbar wraps to three rows and the terminal is about 40 columns                                                       | One row: container, Start or Stop, and a "more" menu holding the rest                                                                                                                               | `terminal.tsx`, `style.css`                          | high     |
-| Runtime status is three 128px cards each holding one badge or number                                                                | One `FactList` row: State, Restarts, Started                                                                                                                                                        | `main.tsx`, `style.css:228-231`                      | med      |
-| Panel headings carry grey notes that look like state ("Daemon observation", "Read by kukeond", "Available")                         | Source notes become plain muted text in the `Section` heading; "Available" becomes a `Badge` with a state tone                                                                                      | `main.tsx`, `network.tsx`, `cgroup.tsx`              | med      |
-| Labels render as bordered chips identical to state badges                                                                           | `Tag`                                                                                                                                                                                               | `main.tsx`, `catalog.tsx`                            | low      |
+| Problem                                                                                                                                                                                                        | Change                                                                                                                                                                                              | Files                                                | Severity |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------- |
+| Ten toolbar controls of equal weight, eight of them icon-only; terminal tools and lifecycle actions are not separated (**Ask majordomo** sits between them); Stop is a red-outlined icon beside a grey Restart | `Toolbar` with two groups and a separator: session (container, detach, replay, exec, side panel, expand) and lifecycle (Start or Stop, Restart, more). Stop is neutral; red is for the confirm step | `terminal.tsx`, `lifecycle.tsx`, `style.css:382-386` | high     |
+| A stopped cell has a filled icon-only Start in the toolbar and a second **Start** in the notice under it                                                                                                       | One Start, labelled, in the notice                                                                                                                                                                  | `terminal.tsx`                                       | med      |
+| The terminal is navy (`#0d1421`) on a neutral UI                                                                                                                                                               | Terminal background becomes `--color-bg-well`; ANSI values unchanged                                                                                                                                | `terminal-palette.js`, `terminal.tsx:49-53`          | med      |
+| At 390px the toolbar wraps to three rows and the terminal is about 40 columns                                                                                                                                  | One row: container, Start or Stop, and a "more" menu holding the rest                                                                                                                               | `terminal.tsx`, `style.css`                          | high     |
+| Runtime status is three 128px cards on the cell page and two on the container page, each holding one badge or number                                                                                           | One `FactList` row: State, Restarts, Started                                                                                                                                                        | `main.tsx`, `style.css:228-231`                      | med      |
+| Panel headings and reference rows carry grey bordered notes that have the shape of a state badge ("Daemon observation", "Cell observations", "Read by kukeond", "Available")                                   | Source notes become plain muted text in the `Section` heading; "Available" becomes a `Badge` with a state tone                                                                                      | `main.tsx`, `network.tsx`, `cgroup.tsx`              | med      |
+| Labels render as bordered chips identical to those grey notes and the same shape as state badges                                                                                                               | `Tag`                                                                                                                                                                                               | `main.tsx`, `catalog.tsx`                            | low      |
 
 ### Majordomo panel
 
@@ -616,7 +616,7 @@ Screenshots: `state-majordomo-panel-desktop-dark.png`,
 | Problem                                                                                              | Change                                                                                                  | Files                                            | Severity |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------- |
 | Docking the panel removes the page title from the cell screen and truncates the status text to "At…" | The page keeps its `PageHeader`; the toolbar collapses into the "more" menu before the title is dropped | `majordomo.tsx`, `main.tsx`, `style.css:694-702` | high     |
-| The panel has its own five icon buttons in a different size from the page toolbar                    | Same `Toolbar` and `Button` sizes                                                                       | `majordomo.tsx`                                  | low      |
+| The panel has its own five icon buttons, a second toolbar beside the page's                          | One `Toolbar` pattern; panel actions used rarely move into a "more" menu                                | `majordomo.tsx`                                  | low      |
 
 ### New: chooser, wizards, New Cell
 
@@ -626,56 +626,54 @@ Screenshots: `new-desktop-dark.png`, `new-standalone-desktop-dark.png`,
 
 | Problem                                                                                                                                                                                                                 | Change                                                                           | Files                                             | Severity |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| Wizard steps are underlined text links; the current step is an underlined accent link                                                                                                                                   | `Stepper`                                                                        | `new-steps.tsx`, `new-agent.tsx`, `style.css:880` | med      |
+| Wizard steps are plain muted text with no step markers; only the current step is marked, as an underlined accent link                                                                                                   | `Stepper`                                                                        | `new-steps.tsx`, `new-agent.tsx`, `style.css:880` | med      |
 | **Next** is 36px with 14px text, **Back** 33px with 12px text                                                                                                                                                           | `Button` at one size; **Next** primary, **Back** secondary                       | `new-steps.tsx`                                   | med      |
 | The chooser is three 232px cards in the top-left of an empty page                                                                                                                                                       | Three full-width rows, each a title, one sentence and what it creates            | `new.tsx`                                         | low      |
 | New Cell: title case ("New Cell", "Preview Cell", "Create Cell"); the form grid leaves Realm as static text beside a select and Target stack alone on a row; inputs are 1,060px wide; disclosure headings are two sizes | Sentence case; one `Field` grid capped at `--form-max`; `Disclosure` at one size | `new-cell.tsx`, `style.css:495-544,598`           | med      |
-| Radios and checkboxes are browser blue                                                                                                                                                                                  | `Radio`, `Checkbox`                                                              | `new-agent.tsx`, `new-cell.tsx`                   | low      |
+| Radios and checkboxes are the browser's own: pale blue when checked, grey when not, never the accent                                                                                                                    | `Radio`, `Checkbox`                                                              | `new-agent.tsx`, `new-cell.tsx`                   | low      |
 
 ### Overview
 
 Screenshot: `overview-desktop-dark.png`, `state-loading-overview-desktop-dark.png`.
 
-| Problem                                                                                                          | Change                                                                                              | Files                           | Severity |
-| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------- | -------- |
-| Summary numbers are 26px in four small cards and one full-width card; Health shows "—"                           | One row of equal tiles with `--text-xl` numbers; Health says what it is waiting for                 | `main.tsx`, `style.css:128-144` | low      |
-| "Needs attention" lists every Stopped cell, including spare team instances (non-Ready cells, as #1435 specifies) | No change proposed here. Worth a product decision: 7 of 12 cells "need attention" on a healthy host | `main.tsx`                      | low      |
+| Problem                                                                                                                 | Change                                                                                                 | Files                           | Severity |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------- | -------- |
+| Summary numbers are 26px in four small cards and one full-width card; Health shows a large "—" above "No report stored" | One row of equal tiles with `--text-xl` numbers; Health shows "No report yet" as its value, not a dash | `main.tsx`, `style.css:128-144` | low      |
+| "Needs attention" lists every Stopped cell, including spare team instances (non-Ready cells, as #1435 specifies)        | No change proposed here. Worth a product decision: 7 of 12 cells "need attention" on a healthy host    | `main.tsx`                      | low      |
 
 ### Lists: Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets, Sources, Teams, Images
 
 Screenshots: `cells-desktop-dark.png`, `configs-desktop-dark.png`,
 `cells-mobile-dark.png`, `teams-desktop-dark.png`, `images-desktop-dark.png`,
-`images-mobile-dark.png`, `state-bulk-select-desktop-dark.png`,
-`state-row-actions-tooltip-desktop-dark.png`, `state-focus-row-desktop-dark.png`.
+`images-mobile-dark.png`, `state-bulk-select-desktop-dark.png`, `state-bulk-select-ready-desktop-dark.png`, `state-row-actions-tooltip-desktop-dark.png`, `state-focus-row-middle-desktop-dark.png`.
 
-| Problem                                                                                                          | Change                                                                                        | Files                                                                 | Severity |
-| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------- |
-| **New \<kind\>** is a secondary button                                                                           | Primary                                                                                       | `main.tsx`, `catalog.tsx`, `teams-page.tsx`, `sources-page.tsx`       | high     |
-| Loading shows "0 results"; empty has no action; failure has no retry                                             | `CollectionState`                                                                             | `main.tsx`, `catalog.tsx`, `image-inventory.tsx`                      | high     |
-| Bulk bar: **Stop…**, **Kill…**, **Delete…** and **Purge…** are four red outlines at 14px beside a 12px **Clear** | One size; destructive actions neutral in the bar, red in the confirm dialog                   | `bulk-ui.tsx`, `style.css:472`                                        | med      |
-| Row actions: three red icons, two bin-shaped                                                                     | Distinct glyphs; red only on hover or focus of that action                                    | `packages/ui/src/icons.tsx`, `scope-actions.tsx`, `style.css:170-183` | med      |
-| The count appears three times; pagination shows for one page                                                     | `Pagination`                                                                                  | `main.tsx`, `catalog.tsx`, `style.css:160,188`                        | low      |
-| The search field and the filter selects have different fills and heights                                         | `Input` and `Select` at `--control-md`                                                        | `main.tsx`, `style.css:77,158`                                        | low      |
-| The row focus ring overlaps neighbouring rows                                                                    | Inset ring on the row link                                                                    | `style.css`                                                           | low      |
-| Teams: a 40-character commit hash, untruncated, in the list and the header                                       | 10 characters, full value as the title and on copy                                            | `teams-page.tsx`                                                      | low      |
-| Images: ISO timestamps, and each stacked row is 239–256px tall at 390px (2,978px for nine images)                | One date format across the console; at 390px show name, size and age, the rest behind the row | `image-inventory.tsx`                                                 | med      |
+| Problem                                                                                                                                                                                                                             | Change                                                                                        | Files                                                                 | Severity |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------- |
+| **New \<kind\>** is a secondary button                                                                                                                                                                                              | Primary                                                                                       | `main.tsx`, `catalog.tsx`, `teams-page.tsx`, `sources-page.tsx`       | high     |
+| Loading and failure both show "0 results" twice; an empty Volumes list has no action (an empty Sources list does offer **Initialize**); failure has no retry                                                                        | `CollectionState`                                                                             | `main.tsx`, `catalog.tsx`, `image-inventory.tsx`                      | high     |
+| Bulk bar: with running cells selected, **Stop…**, **Kill…**, **Delete…** and **Purge…** are four red outlines at 14px beside a neutral **Restart…** and a 12px **Clear**; with stopped cells, three red beside a neutral **Start…** | One size; destructive actions neutral in the bar, red in the confirm dialog                   | `bulk-ui.tsx`, `style.css:472`                                        | med      |
+| Row actions: three red icons, two bin-shaped                                                                                                                                                                                        | Distinct glyphs; red only on hover or focus of that action                                    | `packages/ui/src/icons.tsx`, `scope-actions.tsx`, `style.css:170-183` | med      |
+| The count appears two or three times (a badge by the title on Blueprints, Configs, Volumes and Secrets, then "N results", then "1–N of N"); disabled **Previous** and **Next** show for one page                                    | `Pagination`                                                                                  | `main.tsx`, `catalog.tsx`, `style.css:160,188`                        | low      |
+| The search field and the filter selects differ slightly in fill and height (a darker fill at 32px against the panel fill at 33px)                                                                                                   | `Input` and `Select` at `--control-md`                                                        | `main.tsx`, `style.css:77,158`                                        | low      |
+| The focus ring on a row's name link is as tall as the row (a 2px outline at a 3px offset on a 24px link in a 33px row), so it covers the separators above and below                                                                 | Ring inset within the row                                                                     | `style.css`                                                           | low      |
+| Teams: a 40-character commit hash, untruncated, in the list and in the team page's summary                                                                                                                                          | 10 characters, full value as the title and on copy                                            | `teams-page.tsx`                                                      | low      |
+| Images: ISO timestamps, and each stacked row is 239–256px tall at 390px (the page is 2,978px tall for nine images)                                                                                                                  | One date format across the console; at 390px show name, size and age, the rest behind the row | `image-inventory.tsx`                                                 | med      |
 
 ### Resource pages: realm, space, stack, Blueprint, Config, Volume, Secret, Source, image, document and edit views
 
 Screenshots: `config-desktop-dark.png` (2,012px), `blueprint-desktop-dark.png`,
 `source-desktop-dark.png`, `volume-desktop-dark.png`,
-`blueprint-document-desktop-dark.png`, `config-edit-desktop-dark.png`,
-`state-delete-dialog-desktop-dark.png`.
+`blueprint-document-desktop-dark.png`, `state-delete-dialog-desktop-dark.png`, `state-delete-dialog-enabled-desktop-dark.png`.
 
 | Problem                                                                                                                                                                                                               | Change                                                                                      | Files                                                      | Severity |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------- |
 | Header actions mix four looks: a 12px muted **Ask majordomo**, a secondary **View document**, a filled title-case **Create Cell from this Config →**, a red-outline **Delete**                                        | `PageHeader` with one primary; sentence case, no arrow; **Delete** moves into a "more" menu | `catalog.tsx`                                              | high     |
 | A Blueprint that cannot be deleted or edited explains why in two loose paragraphs above the first section, with the disabled buttons far to the right                                                                 | Put the reason in the disabled button's tooltip and one `Notice`                            | `catalog.tsx`                                              | med      |
-| Config page: five kinds of box (panel, grey note, chips, inset table, nested rows); connector headings are 15px bold inside a panel whose own heading is 13px                                                         | `Section`, `Notice`, `FactList`, `DataTable`; headings follow the type scale                | `catalog.tsx`, `connector-ui.tsx`, `config-sources-ui.tsx` | med      |
-| The label column of `.details-grid` is fixed at 120px, with **Rename** buttons floating beside values                                                                                                                 | `FactList`; row actions align right                                                         | `catalog.tsx`, `main.tsx`, `style.css:195-198`             | low      |
+| Config page: five kinds of box (panel, darker inset note, chips, inset table, nested rows); connector headings are 15px bold inside a panel whose own heading is 13px                                                 | `Section`, `Notice`, `FactList`, `DataTable`; headings follow the type scale                | `catalog.tsx`, `connector-ui.tsx`, `config-sources-ui.tsx` | med      |
+| The label column of `.details-grid` is fixed at 120px; on the Config page a **Rename** and an **Edit team** button sit inline beside values                                                                           | `FactList`; row actions align right                                                         | `catalog.tsx`, `main.tsx`, `style.css:195-198`             | low      |
 | Blueprint "Update": the Ref field is 1,060px wide, **Preview update** and **Update** are 36px with 14px text under header buttons of 26–35px with 12px text, and the Defaults checkbox floats centred above its label | `Field` at `--form-max`, `Button`, `Checkbox`                                               | `catalog.tsx`                                              | med      |
-| Source "Used by" is a definition list drawn as six rows with the role right-aligned in brackets                                                                                                                       | `DataTable` with Team and Role columns                                                      | `sources-page.tsx`                                         | low      |
-| Delete dialog: uppercase fact labels, title-case **Confirm Delete**, and the destructive button is an outline the same weight as **Cancel**                                                                           | `Dialog` with `FactList`; "Delete volume" as a filled danger button                         | `scope-actions.tsx`, `lifecycle.tsx`, `style.css:328-346`  | med      |
+| Source "Used by" is a definition list drawn as six rows, with the role (or "declared agents") right-aligned in brackets                                                                                               | `DataTable` with Team and Role columns                                                      | `sources-page.tsx`                                         | low      |
+| Delete dialog: uppercase fact labels, title-case **Confirm Delete**, and the destructive button is a red outline no heavier than **Cancel**                                                                           | `Dialog` with `FactList`; "Delete volume" as a filled danger button                         | `scope-actions.tsx`, `lifecycle.tsx`, `style.css:328-346`  | med      |
 
 ### Daemon: status, health, logs, connectors
 
@@ -683,14 +681,14 @@ Screenshots: `daemon-desktop-dark.png`, `daemon-health-desktop-dark.png`
 (1,836px), `daemon-logs-desktop-dark.png`, `daemon-connectors-desktop-dark.png`,
 `daemon-health-mobile-dark.png`, `state-daemon-down-daemon-desktop-dark.png`.
 
-| Problem                                                                                                                                                                    | Change                                                                                | Files                                             | Severity |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| Versions are 24px bold monospace and break mid-string (`v0.12.0-9-` / `g66971f6f`)                                                                                         | `--text-md` monospace in a `FactList`; no break                                       | `daemon.tsx`, `style.css:229-231`                 | med      |
-| "What this check covers" has broken leading; **Check again** is 14px beside a 12px **Ask majordomo**                                                                       | Type scale; `Button`                                                                  | `daemon.tsx`                                      | low      |
-| Health: a yellow notice touches the next row; two identical "GitHub access is off" boxes; lists of "—"; an empty History table with headers above a 240px "No reports yet" | One `Notice`; hide facts with no value; `CollectionState` in place of the empty table | `health.tsx`, `style.css:751`                     | med      |
-| Logs: the source line joins four facts with middle dots; "Earlier output is not shown." overlaps the first log line; the log is the panel colour                           | `Well`; facts in a `FactList` behind a disclosure                                     | `daemon.tsx`, `container-log.tsx`                 | med      |
-| Connector catalog: 95–137px rows, three-line cells in a 1,096px table; sideways scroll at 390px                                                                            | One row per connector with the delivery methods behind a disclosure                   | `connectors-page.tsx`                             | med      |
-| The page title changes with the tab                                                                                                                                        | Title stays "Daemon"                                                                  | `daemon.tsx`, `health.tsx`, `connectors-page.tsx` | low      |
+| Problem                                                                                                                                                                                             | Change                                                                                | Files                                             | Severity |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| Versions are 24px bold monospace and break mid-string (`v0.12.0-9-` / `g66971f6f`)                                                                                                                  | `--text-md` monospace in a `FactList`; no break                                       | `daemon.tsx`, `style.css:229-231`                 | med      |
+| "What this check covers" has broken leading; **Check again** is 14px beside a 12px **Ask majordomo**                                                                                                | Type scale; `Button`                                                                  | `daemon.tsx`                                      | low      |
+| Health: an amber notice touches the button under it; two identical "GitHub access is off" boxes; lists of "—"; an empty History table with headers above a 240px "No reports yet"                   | One `Notice`; hide facts with no value; `CollectionState` in place of the empty table | `health.tsx`, `style.css:751`                     | med      |
+| Logs: the source line joins four facts with middle dots; "Earlier output is not shown." sits flush against a half-clipped first log line; the log is barely darker than the panel and has no border | `Well`; facts in a `FactList` behind a disclosure                                     | `daemon.tsx`, `container-log.tsx`                 | med      |
+| Connector catalog: 95–137px rows, three-line cells in a 1,096px table; sideways scroll at 390px                                                                                                     | One row per connector with the delivery methods behind a disclosure                   | `connectors-page.tsx`                             | med      |
+| The page title changes with the tab                                                                                                                                                                 | Title stays "Daemon"                                                                  | `daemon.tsx`, `health.tsx`, `connectors-page.tsx` | low      |
 
 ### Identities
 
@@ -699,18 +697,18 @@ Screenshots: `identities-desktop-dark.png`, `identities-mobile-dark.png`,
 `identity-login-desktop-dark.png`, `identity-new-desktop-dark.png`,
 `identity-rotate-desktop-dark.png`, `state-loading-identities-desktop-dark.png`.
 
-| Problem                                                                                                                                                                                            | Change                                                                                                                                              | Files                                      | Severity |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------- |
-| At 390px the list shows Name and Connector only; Status, Used by and **Log in** are off-screen                                                                                                     | `DataTable` stacking: name, status and the action stay visible                                                                                      | `identities-page.tsx`                      | high     |
-| Four full-width lines of muted description (about 170 characters a line) open the page                                                                                                             | Two sentences at `--prose-max`; the rest behind "How identities work"                                                                               | `identities-page.tsx`                      | med      |
-| "Identities" three times (title, tab, panel heading); the table is inset in a padded panel                                                                                                         | Drop the panel heading; edge-to-edge table                                                                                                          | `identities-page.tsx`                      | low      |
-| Rows are 34–65px: "Not created yet" breaks across lines with open borders; "System default", "Host" and "Standalone" stack under the status; "9 Configs · 1 team · 1 default" wraps to three lines | `Badge` never wraps; "Not created yet" is the Status value, not a badge beside the name; Used by becomes one number with the breakdown in a tooltip | `identities-page.tsx`                      | med      |
-| Some rows have a checkbox and some do not, with no explanation                                                                                                                                     | Disabled checkbox with a reason, or no selection column                                                                                             | `identities-page.tsx`                      | low      |
-| An underlined full-width row in the middle of the table says four methods have no system default                                                                                                   | `Notice` above the table with a link to Defaults                                                                                                    | `identities-page.tsx`                      | low      |
-| Defaults: four small tables with the same three columns at different widths                                                                                                                        | One `DataTable` grouped by connector                                                                                                                | `identities-page.tsx`                      | low      |
-| Assignments: **Change** and **Log in** sit inline on some cards and under the text on others                                                                                                       | `Button` sm, always at the card's end                                                                                                               | `assignments-tab.tsx`, `style.css:821-860` | med      |
-| New identity: thirteen cards in rows of four, then a lone full-width card for GitHub; titles mix sentences ("Use this host's login") and raw method names (`api-key`)                              | A list grouped by connector, each row a plain name with the method in monospace beside it                                                           | `new-identity.tsx`                         | med      |
-| Identity page: works well (state zone and two columns from #1918), and is one of the few pages with a filled main action (**Log in**)                                                              | Keep; move to the shared components                                                                                                                 | `identity-page.tsx`                        | low      |
+| Problem                                                                                                                                                                                                                                                                                 | Change                                                                                                                                              | Files                                      | Severity |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------- |
+| At 390px the list shows Name and Connector only; Status, Used by and **Log in** are off-screen                                                                                                                                                                                          | `DataTable` stacking: name, status and the action stay visible                                                                                      | `identities-page.tsx`                      | high     |
+| Three full-width lines of muted description (about 190 characters a line) and a short fourth open the page                                                                                                                                                                              | Two sentences at `--prose-max`; the rest behind "How identities work"                                                                               | `identities-page.tsx`                      | med      |
+| "Identities" three times (title, tab, panel heading); the table is inset in a padded panel                                                                                                                                                                                              | Drop the panel heading; edge-to-edge table                                                                                                          | `identities-page.tsx`                      | low      |
+| Rows are 34–65px: "Not created yet" is a badge beside the name that breaks across two lines with open borders; "System default" sits beside the name too; "Standalone" stacks under the status badge while "Host" sits beside it; "9 Configs · 1 team · 1 default" wraps to three lines | `Badge` never wraps; "Not created yet" is the Status value, not a badge beside the name; Used by becomes one number with the breakdown in a tooltip | `identities-page.tsx`                      | med      |
+| Some rows have a checkbox and some do not, with no explanation                                                                                                                                                                                                                          | Disabled checkbox with a reason, or no selection column                                                                                             | `identities-page.tsx`                      | low      |
+| An underlined full-width row in the middle of the table says four methods have no system default                                                                                                                                                                                        | `Notice` above the table with a link to Defaults                                                                                                    | `identities-page.tsx`                      | low      |
+| Defaults: four small tables with the same three columns at different widths; at 390px the Claude table scrolls sideways                                                                                                                                                                 | One `DataTable` grouped by connector                                                                                                                | `identities-page.tsx`                      | low      |
+| Assignments: **Log in** sits under its sentence on most lines and inline at the end of others in the same card; **Change** is a larger button in the card heading                                                                                                                       | `Button` sm; an action always sits at the end of its line                                                                                           | `assignments-tab.tsx`, `style.css:821-860` | med      |
+| New identity: thirteen cards, three rows of four and then a lone full-width card for GitHub; titles mix sentences ("Use this host's login") and raw method names (`api-key`)                                                                                                            | A list grouped by connector, each row a plain name with the method in monospace beside it                                                           | `new-identity.tsx`                         | med      |
+| Identity page: works well (state zone and two columns from #1918), and is one of the few pages with a filled main action (**Log in**)                                                                                                                                                   | Keep; move to the shared components                                                                                                                 | `identity-page.tsx`                        | low      |
 
 ### Teams
 
@@ -718,12 +716,12 @@ Screenshots: `team-desktop-dark.png`, `team-mobile-dark.png`,
 `team-edit-desktop-dark.png`, `new-team-desktop-dark.png`,
 `team-export-desktop-dark.png`, `state-loading-team-desktop-dark.png`.
 
-| Problem                                                                                                                                                       | Change                                                               | Files                             | Severity |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------- | -------- |
-| The roles table scrolls sideways at 390px; rows reach 224px                                                                                                   | `DataTable` stacking                                                 | `teams-page.tsx`                  | high     |
-| Wizard: a select sits directly on an input (Project ref and Ref); **Add** and **Back** look like placeholders when disabled; **Next** is larger than **Back** | `Field` grid, `Button`, `Stepper`                                    | `team-wizard.tsx`                 | med      |
-| `declared` and `inherited` are an accent outline and a grey chip                                                                                              | `Tag` in one style; say "declared here" or "inherited from defaults" | `teams-page.tsx`, `team-plan.tsx` | low      |
-| The team page is otherwise the best-structured page in the console                                                                                            | Use it as the model for `Section` and `DataTable`                    |                                   |          |
+| Problem                                                                                                                                                                               | Change                                                                  | Files                             | Severity |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------- | -------- |
+| At 390px the Connectors table scrolls sideways with 260px hidden. The Roles table stacks, but each role is 210–225px tall and second lines fall under the label ("FROM agents / dev") | `DataTable` stacking on every table; stacked values align in one column | `teams-page.tsx`                  | high     |
+| Wizard: a select sits directly on an input (Project ref and Ref); **Add** and **Back** look like placeholders when disabled; **Next** is larger than **Back**                         | `Field` grid, `Button`, `Stepper`                                       | `team-wizard.tsx`                 | med      |
+| `declared` and `inherited` are an accent outline and a grey chip                                                                                                                      | `Tag` in one style; say "declared here" or "inherited from defaults"    | `teams-page.tsx`, `team-plan.tsx` | low      |
+| The team page is otherwise the best-structured page in the console                                                                                                                    | Use it as the model for `Section` and `DataTable`                       |                                   |          |
 
 ### Create forms: Blueprint, Config, Volume, Secret, Realm, Space, Stack, Source
 
@@ -731,12 +729,12 @@ Screenshots: `new-secret-desktop-dark.png`, `new-config-desktop-dark.png`,
 `new-volume-desktop-dark.png`, `new-realm-desktop-dark.png`,
 `new-source-desktop-dark.png`, `secret-replace-desktop-dark.png`.
 
-| Problem                                                                                      | Change                                                           | Files                                                                                       | Severity |
-| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------- |
-| The submit button is secondary, identical to **Cancel**                                      | Primary, sentence case ("Create secret")                         | `secret-form.tsx`, `new-volume.tsx`, `new-scope.tsx`, `new-config.tsx`, `new-blueprint.tsx` | high     |
-| A panel inside a panel inside the page: two grey boxes in an empty white panel               | `Section` per group, no outer box                                | `secret-form.tsx`, `new-scope.tsx`                                                          | low      |
-| Two-column grids leave a third field alone on a row (Stack under Realm and Space)            | Realm, Space and Stack on one row; fields capped at `--form-max` | `secret-form.tsx`, `identities-page.tsx`, `style.css:495-511`                               | low      |
-| Disabled selects ("Realm level", "Space level") look like placeholders, with no reason given | Hint under the field: "Pick a realm first"                       | `secret-form.tsx`                                                                           | low      |
+| Problem                                                                                                                                                                                                           | Change                                                                  | Files                                                                                       | Severity |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------- |
+| On Secret (create and Replace value), Volume, Realm, Space, Stack and Source the submit button is secondary, identical to **Cancel**. Blueprint and Config use a filled button, in a different position and order | Primary, sentence case ("Create secret"), in one position on every form | `secret-form.tsx`, `new-volume.tsx`, `new-scope.tsx`, `new-config.tsx`, `new-blueprint.tsx` | high     |
+| A panel inside a panel inside the page: bordered boxes, darker than the panel, inside a panel with no heading (two on New secret, one elsewhere)                                                                  | `Section` per group, no outer box                                       | `secret-form.tsx`, `new-scope.tsx`                                                          | low      |
+| Two-column grids leave a third field alone on a row (Stack under Realm and Space)                                                                                                                                 | Realm, Space and Stack on one row; fields capped at `--form-max`        | `secret-form.tsx`, `identities-page.tsx`, `style.css:495-511`                               | low      |
+| Disabled selects ("Realm level", "Space level") look like placeholders, with no reason given                                                                                                                      | Hint under the field: "Pick a realm first"                              | `secret-form.tsx`                                                                           | low      |
 
 ### Settings
 
@@ -755,11 +753,11 @@ Screenshots: `state-signin-desktop-dark.png`, `state-signin-mobile-dark.png`,
 `state-session-check-a-desktop-dark.png`, `state-daemon-down-signin-desktop-dark.png`,
 `state-first-run-desktop-dark.png`.
 
-| Problem                                                            | Change                                                     | Files                           | Severity |
-| ------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------- | -------- |
-| The form is shown and editable while the session is checked        | Show the brand and "Checking session…" only; then the form | `auth.tsx`                      | med      |
-| The password hint command wraps in monospace inside the 380px card | `Well` with a copy button, one line, scrolls sideways      | `auth.tsx`, `style.css:936-941` | low      |
-| `theme-color` is `#162d29`, matching nothing                       | `--color-bg` value                                         | `web/apps/local/index.html:6`   | low      |
+| Problem                                                                                              | Change                                                     | Files                           | Severity |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- | -------- |
+| The form is shown and editable while the session is checked                                          | Show the brand and "Checking session…" only; then the form | `auth.tsx`                      | med      |
+| The password hint command wraps in monospace inside the 380px card                                   | `Well` with a copy button, one line, scrolls sideways      | `auth.tsx`, `style.css:936-941` | low      |
+| `theme-color` is `#162d29`, matching nothing (from source; browser chrome is not in the screenshots) | `--color-bg` value                                         | `web/apps/local/index.html:6`   | low      |
 
 ## Implementation plan
 
@@ -803,7 +801,9 @@ slightly tidier afterwards.
    token stands out. None of this ships in the built UI.
 4. **Base styles.** `body`, headings, `small`, `code`, links, `button`,
    `input`, `select`, `textarea`, `table` and `:focus-visible` use the tokens.
-   One sans stack, one monospace stack, three weights, nothing under 12px.
+   The system UI font stack with no "Inter" reference, one monospace stack,
+   three weights, nothing under 12px, and tabular numbers in tables, metrics
+   and IDs.
 5. **Components.** Build the components in
    [Shared components](#shared-components) in `web/packages/ui`, each with the
    states it needs (hover, focus, disabled, busy, invalid).
