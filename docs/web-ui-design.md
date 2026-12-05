@@ -349,6 +349,21 @@ Three guards keep it that way, none of which ships in a build:
   token a loud value, so a colour that is not a token stands out. Open the dev
   server (`npm run dev` in `web/apps/local`) with `?palette=debug` to use it.
 
+### Shared components
+
+`@kukeon/ui` holds the shared components: `Button` (primary, secondary and
+danger; sm, md and lg; an icon-only form whose required label is its tooltip),
+`Field`, `Input`, `Select`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `Tabs`,
+`Segmented`, `Stepper`, `DataTable`, `PageHeader`, `Section`, `FactList`,
+`Notice`, `CollectionState`, `Badge`, `Tag`, `Dialog`, `Menu`, `Toolbar`,
+`Toast`, `Well`, `Tile` and `Pagination`. Their styles are in
+`web/packages/console/src/components.css`, on tokens only. Every control is at
+least `--target-min` (24px, 40px on touch screens) and shows the focus ring.
+The dev server's gallery, `/dev/components.html`, shows each one in its
+states; `web/apps/local/tests/components.spec.mjs` checks them there. A scope
+path stays on one line, losing its left end when it is too long, with the full
+path as its title.
+
 ## Future work
 
 Consider a paginated daemon inventory API if browser aggregation becomes too

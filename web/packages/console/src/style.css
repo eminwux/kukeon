@@ -1,4 +1,5 @@
 @import "./tokens.css";
+@import "./components.css";
 /* Every colour, size, weight, spacing, radius, shadow and layer below is a token from tokens.css (#1950). */
 :root { font-family: var(--font-sans); font-synthesis: none; text-rendering: optimizeLegibility; }
 * { box-sizing: border-box; }
@@ -13,7 +14,7 @@ small { font-size: inherit; }
 button, select { font: inherit; color: inherit; cursor: pointer; }
 button, input, select, textarea { font-size: var(--text-md); }
 button { min-height: var(--control-md); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); padding: var(--space-2) var(--space-4); }
-input:not([type="checkbox"], [type="radio"], [type="range"]), select { min-height: var(--control-lg); }
+input:not([type="checkbox"], [type="radio"], [type="range"]), select { min-height: max(var(--control-lg), var(--target-min)); }
 /* Checkboxes and radios: a --color-border-strong outline unchecked, the accent when checked. */
 input[type="checkbox"], input[type="radio"] { appearance: none; display: inline-grid; place-content: center; flex: none; width: var(--space-5); height: var(--space-5); min-height: 0; margin: 0; padding: 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); vertical-align: middle; cursor: pointer; }
 input[type="radio"] { border-radius: var(--radius-full); }
@@ -223,7 +224,9 @@ button:disabled { cursor: default; opacity: .4; }
 .disclosure > details > summary:hover { background: var(--color-fill-hover); }
 .disclosure > details > summary:focus-visible { outline-offset: -2px; }
 .disclosure > details > summary > h2, .disclosure > details > summary > h3 { flex: 0 0 auto; }
-.disclosure-summary { flex: 1; min-width: 0; color: var(--color-text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+/* One size across the summary row (#1950): the heading, its digest and its badges. */
+.disclosure > details > summary, .disclosure > details > summary > :is(h2, h3, .disclosure-summary, .badge, .state-badge) { font-size: var(--text-md); }
+.disclosure-summary { flex: 1; min-width: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
 /* The -1px margin keeps a body-level live region (notifications.tsx) from adding 1px of scroll below the shell. */
 /* Inline-block path segments (status.tsx PathText): no percentage max-width, which would collapse a table
    column to its narrowest segment; shrink-to-fit plus overflow-wrap already keeps a segment within the line. */
@@ -462,7 +465,8 @@ button:disabled { cursor: default; opacity: .4; }
   table.stackable td:not(:first-child):not(.row-actions) { grid-column: 1 / -1; }
   table.stackable td:first-child .resource-name { white-space: normal; overflow-wrap: anywhere; }
   table.stackable td[data-label]:not(:first-child)::before { content: attr(data-label) " "; margin-right: var(--space-2); color: var(--color-text-muted); font-family: inherit; font-size: var(--text-sm); }
-  table.stackable .scope-cell { min-width: 0; }
+  table.stackable .scope-cell { display: flex; align-items: baseline; min-width: 0; }
+  table.stackable .scope-cell .scope-path { flex: 1 1 0; width: auto; min-width: 0; }
   table.stackable .image-ref, table.stackable .image-media-type { max-width: none; white-space: normal; overflow-wrap: anywhere; }
 }
 

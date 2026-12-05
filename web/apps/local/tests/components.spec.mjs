@@ -1,0 +1,153 @@
+import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+
+// The shared components of @kukeon/ui (#1950), checked in the development-only gallery (dev/components.html)
+// that the Vite dev server serves: each one renders at 390px without widening the page, shows a focus ring and
+// has a hit target of at least 24px, 40px on a touch screen.
+const components = ["Button", "Field", "Input", "Select", "Textarea", "Checkbox", "Radio", "Switch", "Tabs", "Segmented", "Stepper", "DataTable",
+  "PageHeader", "Section", "FactList", "Notice", "CollectionState", "Badge", "Tag", "Dialog", "Menu", "Toolbar", "Toast", "Well", "Tile", "Pagination"];
+
+let server, url;
+test.beforeAll(async () => {
+  // createServer sets NODE_ENV to development in this worker when it is unset. Put it back once the server has
+  // resolved its config: mount.spec.mjs and extension.spec.mjs build the console with Vite in the same worker
+  // processes, and a development build of React runs StrictMode's effects twice.
+  const nodeEnv = process.env.NODE_ENV;
+  server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)), logLevel: "error", server: { host: "127.0.0.1", port: 0 } });
+  if (nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = nodeEnv;
+  await server.listen();
+  url = server.resolvedUrls.local[0];
+});
+test.afterAll(async () => { await server?.close(); });
+
+async function openGallery(page, query = "") {
+  await page.goto(`${url}dev/components.html${query}`);
+  await expect(page.locator('[data-component="Pagination"]')).toBeVisible();
+}
+
+// The interactive elements of the gallery, without the in-page anchor links of examples.
+const controls = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+
+test("every component is in @kukeon/ui and renders at 390px without widening the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openGallery(page);
+  for (const name of components) await expect(page.locator(`[data-component="${name}"]`), name).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+for (const [device, min] of [["a pointer", 24], ["a touch screen", 40]]) test(`every control is at least ${min}px on ${device} and shows a focus ring`, async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...min === 40 ? { hasTouch: true, isMobile: true } : {} });
+  const page = await context.newPage();
+  await openGallery(page);
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(min === 40);
+  const small = await page.locator(controls).evaluateAll((elements, min) => elements
+    // A checkbox or radio is hit through its label, which is the target.
+    .map(element => [element, element.closest(".choice, .table-check") ?? element])
+    .filter(([, target]) => target.getClientRects().length)
+    .map(([element, target]) => ({ element, box: target.getBoundingClientRect() }))
+    .filter(({ box }) => box.width < min - .5 || box.height < min - .5)
+    .map(({ element, box }) => `${element.closest("[data-component]")?.dataset.component} ${element.outerHTML.slice(0, 80)} ${box.width}x${box.height}`), min);
+  expect(small).toEqual([]);
+  // Tab through every control: each shows an outline or a focus box-shadow ring.
+  const count = await page.locator(controls).count();
+  const unringed = [], reached = new Set();
+  await page.locator("body").focus();
+  for (let i = 0; i < count + 5; i++) {
+    await page.keyboard.press("Tab");
+    const ring = await page.evaluate(() => {
+      const element = document.activeElement;
+      if (!element || element === document.body) return null;
+      const style = getComputedStyle(element);
+      return { name: `${element.closest("[data-component]")?.dataset.component} ${element.outerHTML.slice(0, 60)}`, ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2 || style.boxShadow !== "none" };
+    });
+    if (ring) reached.add(ring.name);
+    if (ring && !ring.ring) unringed.push(ring.name);
+  }
+  expect(reached.size).toBeGreaterThan(40);
+  expect(unringed).toEqual([]);
+  await context.close();
+});
+
+test("an icon-only button has its label as its name and its tooltip", async ({ page }) => {
+  await openGallery(page);
+  const kill = page.getByRole("button", { name: "Kill cell api" });
+  await expect(kill).toHaveAttribute("data-tooltip", "Kill cell api");
+  await kill.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  expect(await kill.evaluate(element => getComputedStyle(element, "::after").content)).toBe('"Kill cell api"');
+});
+
+test("kill, delete and purge have distinct glyphs", async ({ page }) => {
+  await openGallery(page);
+  const glyphs = await page.locator('[data-component="Icon"] svg').evaluateAll(svgs => svgs.map(svg => svg.innerHTML));
+  expect(new Set(glyphs).size).toBe(3);
+});
+
+test("a scope path stays on one line, loses its left end when it is too long, and has the full path as its title", async ({ page }) => {
+  await openGallery(page);
+  const path = page.locator('[data-component="ScopePath"] .scope-path');
+  await expect(path).toHaveAttribute("title", "kuke-system / a-very-long-space-name / a-very-long-stack-name");
+  const box = await path.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect(), own = element.getBoundingClientRect();
+    return { lines: element.getClientRects().length, height: own.height, lineHeight: parseFloat(getComputedStyle(element).lineHeight) || parseFloat(getComputedStyle(element).fontSize) * 1.5, overflows: element.scrollWidth > element.clientWidth, textRight: text.right, ownRight: own.right, textLeft: text.left, ownLeft: own.left };
+  });
+  expect(box.overflows).toBe(true);
+  expect(box.height).toBeLessThanOrEqual(box.lineHeight + 1);
+  // The right end (the stack) stays in view; the left end (the realm) is cut.
+  expect(box.textRight).toBeLessThanOrEqual(box.ownRight + 1);
+  expect(box.textLeft).toBeLessThan(box.ownLeft);
+  // In a stacked table at 390px the path shares the Scope label's line and fits the row.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cell = page.locator('[data-component="DataTable"] td[data-label="Scope"]').nth(1);
+  const scope = cell.locator(".scope-path");
+  expect(await scope.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect((await cell.boundingBox()).height).toBeLessThanOrEqual(32);
+});
+
+test("a disclosure summary row is one size", async ({ page }) => {
+  await openGallery(page);
+  const sizes = await page.locator('[data-component="Disclosure"] summary, [data-component="Disclosure"] summary *').evaluateAll(elements => [...new Set(elements.filter(element => element.textContent.trim()).map(element => getComputedStyle(element).fontSize))]);
+  expect(sizes).toEqual(["13px"]);
+});
+
+test("a Menu opens with its button, moves with the arrow keys and closes on Escape back to its button", async ({ page }) => {
+  await openGallery(page);
+  const trigger = page.locator('[data-component="Menu"]').getByRole("button", { name: "Cell menu" });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("menuitem", { name: "Attach" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("a Dialog is modal, named by its title, and closes on Escape", async ({ page }) => {
+  await openGallery(page);
+  await page.locator('[data-component="Dialog"]').getByRole("button", { name: "Delete…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete cell api?" });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(element => element.matches(":modal"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("a Field's control is labelled, described by its hint and error, and marked invalid and required", async ({ page }) => {
+  await openGallery(page);
+  const name = page.getByRole("textbox", { name: /^Name/ });
+  await expect(name).toHaveAttribute("required", "");
+  await expect(name).toHaveAccessibleDescription("Lowercase letters, digits and dashes.");
+  const port = page.getByRole("textbox", { name: "Port" });
+  await expect(port).toHaveAttribute("aria-invalid", "true");
+  await expect(port).toHaveAccessibleDescription("Enter a port between 1 and 65535.");
+});
+
+test("the gallery takes the test palette like the console", async ({ page }) => {
+  await openGallery(page, "?palette=debug");
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 0, 255)");
+});

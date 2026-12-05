@@ -7812,7 +7812,7 @@ test("route changes focus the new page heading and title the document; the first
 });
 
 // Issue #1567, item C: lists, the Images table and the cell title row fit tablet and phone widths.
-test("lists fit tablet and phone widths, Realms omit Scope, short pages have no phantom scroll and paths wrap at separators", async ({ page }) => {
+test("lists fit tablet and phone widths, Realms omit Scope, short pages have no phantom scroll, socket paths wrap at separators and scope paths stay on one line", async ({ page }) => {
   const longImages = [...inventoryImages, { name: "ghcr.io/eminwux/kukeon-very-long-repository-name/kukeond:v0.10.0-56-ge85ed8c0", size: 123400000, createdAt: "2026-01-02T03:04:05Z", digest: "sha256:fedcba9876543210fedcba9876543210", mediaType: "application/vnd.docker.distribution.manifest.v2+json", labels: {} }];
   await mockCatalog(page);
   await mock(page, path => path === "/api/realms/dev/image-inventory" ? { json: { realm: "dev", namespace: "dev.kukeon.io", images: longImages } } : undefined);
@@ -7849,12 +7849,15 @@ test("lists fit tablet and phone widths, Realms omit Scope, short pages have no 
   await expect(page.getByRole("heading", { name: "No volumes found" })).toBeVisible();
   expect(await page.evaluate(() => document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight)).toBe(0);
 
-  // Socket and scope paths are segments that each end at a separator, so lines break only there.
+  // Socket paths are segments that each end at a separator, so lines break only there. A scope path (#1950)
+  // keeps the same segments on one line, with the full path as its title.
   const socket = page.locator(".connection code .path-segment");
   expect((await socket.allTextContents()).slice(0, -1).every(segment => segment.endsWith("/"))).toBe(true);
   await page.goto(`${server.url}#/cells`);
   const scope = page.locator("tbody tr").first().locator(".scope-cell .path-segment");
   await expect(scope).toHaveText(["dev /", "shared /", "services"]);
+  await expect(page.locator("tbody tr").first().locator(".scope-path")).toHaveAttribute("title", "dev / shared / services");
+  expect(await page.locator("tbody tr").first().locator(".scope-path").evaluate(element => getComputedStyle(element).whiteSpace)).toBe("nowrap");
 });
 
 test("the cell title row stays on one line at 1024 and 768, truncating the name", async ({ page }) => {

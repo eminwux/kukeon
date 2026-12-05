@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 
-// Inline stroke glyphs drawn on the same 24px grid as the toolbar refresh and appearance icons.
+// Inline stroke glyphs drawn on the same 24px grid as the toolbar refresh icon.
 const glyphs = {
   attach: <><path d="M9 15 15 9" /><path d="M11 6.5 13 4.5a4 4 0 0 1 5.66 5.66L16.5 12.3" /><path d="M13 17.5 11 19.5a4 4 0 0 1-5.66-5.66L7.5 11.7" /></>,
   detach: <><path d="M11 6.5 13 4.5a4 4 0 0 1 5.66 5.66L16.5 12.3" /><path d="M13 17.5 11 19.5a4 4 0 0 1-5.66-5.66L7.5 11.7" /><path d="M4 4l16 16" /></>,
@@ -20,7 +20,8 @@ const glyphs = {
   // Row quick-action glyphs (#1494).
   kill: <path d="M13 3 5.5 13.5h5.5L10 21l7.5-10.5H12Z" />,
   delete: <><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="m6.5 7 1 12a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12" /></>,
-  purge: <><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="m6.5 7 1 12a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12" /><path d="m10 11.5 4 4m0-4-4 4" /></>,
+  // Kill is a lightning bolt, delete a bin and purge a flame (#1950): three outlines, not one with a mark.
+  purge: <><path d="M12 21a6 6 0 0 0 6-6c0-3.5-2.5-5.5-3.5-9-1.5 2-2 3.5-2 5.5-1-.8-1.5-2-1.5-3.5C8.5 10 6 12.5 6 15a6 6 0 0 0 6 6Z" /><path d="M12 21a2.5 2.5 0 0 1-2.5-2.5c0-1.5 1.5-2.5 2.5-4 1 1.5 2.5 2.5 2.5 4A2.5 2.5 0 0 1 12 21Z" /></>,
   edit: <><path d="M4.5 19.5h4l10-10a2.83 2.83 0 0 0-4-4l-10 10Z" /><path d="m13 7 4 4" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 2.5-3 2.5" /><path d="M12.5 15H17" /></>,
   // Exec (#1432): a bare shell prompt, without the terminal glyph's window frame.
