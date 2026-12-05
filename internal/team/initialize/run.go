@@ -130,7 +130,7 @@ func initKuke(ctx context.Context, opts *InitOptions) (Outcome, error) {
 		return Outcome{}, err
 	}
 	if opts.Upgrade {
-		return upgrade(ctx, *opts)
+		return upgrade(ctx, opts)
 	}
 	if opts.Reapply {
 		if opts.Force {

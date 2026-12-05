@@ -199,6 +199,13 @@ func loadInstalled(
 		}
 		bp := got.Blueprint
 		origin := *bp.Metadata.Origin
+		// A Blueprint another kuke rendered may not fit what this one
+		// composes: the team waits for it to be rendered again.
+		if origin.KukeVersion != buildinfo.Version() {
+			return nil, fmt.Errorf("%w: harness %s was rendered by kuke %s, and this is kuke %s; "+
+				"run kuke harness update %s (kuke team init --upgrade renders every harness again)",
+				errdefs.ErrHarnessStale, name, origin.KukeVersion, buildinfo.Version(), name)
+		}
 		tree, err := trees.at(ctx, origin)
 		if err != nil {
 			return nil, fmt.Errorf("harness %s: read it at its origin: %w", name, err)
@@ -317,12 +324,12 @@ func installedOf(rendered []RenderedHarness) map[string]compose.Installed {
 	return out
 }
 
-// fetchKukeon fetches Source kukeon at the running kuke's revision, or
-// takes the injected tree from have. A stored Source kukeon gives the
-// address and access, so the origin recorded resolves through it later; the
-// revision is the binary's. cleanup removes the fetched tree.
+// fetchKukeon fetches Source kukeon at pin's revision (the running kuke's,
+// config.KukeonSource), or takes the injected tree from have. A stored
+// Source kukeon gives the address and access, so the origin recorded
+// resolves through it later. cleanup removes the fetched tree.
 func fetchKukeon(
-	ctx context.Context, client Client, have *fetched, stored map[string]config.SourceSpec,
+	ctx context.Context, client Client, have *fetched, stored map[string]config.SourceSpec, pin config.Source,
 ) (fs.FS, string, func(), error) {
 	if have != nil && have.trees[config.KukeonSourceName] != nil {
 		return have.trees[config.KukeonSourceName], have.commits[config.KukeonSourceName], func() {}, nil
@@ -332,11 +339,10 @@ func fetchKukeon(
 		return nil, "", nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(root) }
-	source := config.KukeonSource()
+	source := pin
 	if spec, ok := stored[config.KukeonSourceName]; ok {
-		binary := source
 		source = sourceOf(config.KukeonSourceName, spec)
-		source.Branch, source.Tag, source.Commit = binary.Branch, binary.Tag, binary.Commit
+		source.Branch, source.Tag, source.Commit = pin.Branch, pin.Tag, pin.Commit
 	}
 	commit, err := fetchStaged(ctx, identityOf(client, config.DefaultRealm), source, "", root)
 	if err != nil {
@@ -348,13 +354,14 @@ func fetchKukeon(
 
 // renderShipped renders every harness kukeon ships, from Source kukeon at
 // the running kuke's revision (issue #1731); the request that composes
-// against them writes them (request.write). have, when it holds the kukeon tree, is read instead of fetching.
+// against them writes them (request.write). have, when it holds the kukeon
+// tree, is read instead of fetching.
 // cleanup removes the tree the rendered harnesses' definitions are read
 // from; call it once nothing composes against them.
 func renderShipped(
 	ctx context.Context, client Client, have *fetched, stored map[string]config.SourceSpec,
 ) ([]RenderedHarness, func(), error) {
-	tree, commit, cleanup, err := fetchKukeon(ctx, client, have, stored)
+	tree, commit, cleanup, err := fetchKukeon(ctx, client, have, stored, config.KukeonSource())
 	if err != nil {
 		return nil, nil, fmt.Errorf("render harnesses: %w", err)
 	}
