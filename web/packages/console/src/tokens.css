@@ -1,0 +1,117 @@
+/* The console's design tokens (#1950): every colour, type, spacing, size, shape, layer and motion value, in one
+   :root block. Components and style.css use these and nothing else; Stylelint (web/stylelint.config.mjs) allows a
+   colour literal in this file only. Contrast is tested in tests/tokens-contrast.test.mjs.
+   Future themes supply alternative values for these tokens. */
+:root {
+  color-scheme: dark;
+
+  /* Colour, by role. */
+  --color-bg: #15161b;
+  --color-bg-well: #0f1014;
+  --color-surface: #1c1d24;
+  --color-surface-raised: #25262f;
+  --color-fill-hover: #272932;
+  --color-fill-selected: #32304a;
+  --color-border: #2e303b;
+  --color-border-strong: #787c90;
+  --color-text: #dfe1e8;
+  --color-text-muted: #a9adbc;
+  --color-text-subtle: #979bad;
+  --color-text-on-accent: #15161b;
+  --color-accent: #b1a6ff;
+  --color-success: #8ed8af;
+  --color-success-bg: #21362c;
+  --color-success-border: #375b48;
+  --color-neutral: #a9aebb;
+  --color-neutral-bg: #262832;
+  --color-neutral-border: #3a3d4a;
+  --color-warning: #ebc479;
+  --color-warning-bg: #372f20;
+  --color-warning-border: #615035;
+  --color-danger: #f4a6a4;
+  --color-danger-bg: #3b2629;
+  --color-danger-border: #694046;
+  --color-info: #a5c0f5;
+  --color-info-bg: #222c40;
+  --color-info-border: #3a4c70;
+  --color-scrim: #080b12a8;
+  --color-shadow: #00000080;
+
+  /* The terminal reads these when it starts (terminal-palette.js). The 16 ANSI values are the palette restored in
+     #1401 and stay unchanged. */
+  --color-terminal-fg: #dfe1e8;
+  --color-terminal-cursor: #dfe1e8;
+  --color-terminal-selection: #4d4d4d;
+  --color-ansi-black: #000000;
+  --color-ansi-red: #cd0000;
+  --color-ansi-green: #00cd00;
+  --color-ansi-yellow: #cdcd00;
+  --color-ansi-blue: #0000ee;
+  --color-ansi-magenta: #cd00cd;
+  --color-ansi-cyan: #00cdcd;
+  --color-ansi-white: #e5e5e5;
+  --color-ansi-bright-black: #7f7f7f;
+  --color-ansi-bright-red: #ff0000;
+  --color-ansi-bright-green: #00ff00;
+  --color-ansi-bright-yellow: #ffff00;
+  --color-ansi-bright-blue: #5c5cff;
+  --color-ansi-bright-magenta: #ff00ff;
+  --color-ansi-bright-cyan: #00ffff;
+  --color-ansi-bright-white: #ffffff;
+
+  /* Type: the system UI face (the console ships no font files), one monospace stack, four sizes, three weights. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --leading-sm: 1.4;
+  --leading-md: 1.5;
+  --leading-lg: 1.35;
+  --leading-xl: 1.3;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* Spacing and size. */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --control-sm: 24px;
+  --control-md: 28px;
+  --control-lg: 32px;
+  --target-min: 24px;
+  --row-height: 32px;
+  --content-max: 1200px;
+  --form-max: 640px;
+  --prose-max: 72ch;
+  /* The collapsed sidebar's icon rail (railWidth in sidebar-shell.tsx). */
+  --rail-width: 56px;
+
+  /* Shape and layers. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+  --shadow-raised: 0 8px 24px var(--color-shadow);
+  --shadow-overlay: 0 16px 48px var(--color-shadow);
+  --z-sticky: 10;
+  --z-sidebar: 20;
+  --z-panel: 30;
+  --z-overlay: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+  --motion-fast: 120ms;
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+}
+
+/* Touch screens get the larger hit area. */
+@media (pointer: coarse) {
+  :root { --target-min: 40px; }
+}

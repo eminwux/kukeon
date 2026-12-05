@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Icon, rememberFocus } from "@kukeon/ui";
-import { terminalThemeFor } from "./terminal";
+import { terminalFontFamily, terminalThemeFor } from "./terminal";
 import { RecordingSource, type RecordingFormat, type SourceError } from "./recording-source";
 import { addLines, createRecording, duration, exportCast, opsDue, positionOf, runMarks, sizeAt, wallClockAt, writesBetween, type Recording } from "./recording.mjs";
 
@@ -17,7 +17,6 @@ const SEEK_STEP = 5;
 const SEEK_WRITE_CHARS = 256 * 1024;
 // Writes allowed in flight during playback before the player waits for xterm to catch up.
 const MAX_PENDING_WRITES = 2;
-const fontFamily = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 
 export function ReplayButton({ container, open, onToggle }: { container: string; open: boolean; onToggle: () => void }) {
   const tooltip = open ? `Close Replay for ${container}` : `Replay the recorded terminal of ${container}`;
@@ -66,7 +65,10 @@ export function ReplayPanel({ scope, container, live, expanded, onClose }: { sco
     const width = element.offsetWidth, height = element.offsetHeight;
     const room = screen.current.getBoundingClientRect();
     if (!width || !height || !room.width || !room.height) return;
-    const factor = Math.min(1, (room.width - 20) / width, (room.height - 20) / height);
+    // The screen's padding (a spacing token) frames the terminal on every side.
+    const style = getComputedStyle(screen.current);
+    const insetX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), insetY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const factor = Math.min(1, (room.width - insetX) / width, (room.height - insetY) / height);
     mount.current.style.transform = `scale(${factor})`;
   }, []);
 
@@ -128,7 +130,7 @@ export function ReplayPanel({ scope, container, live, expanded, onClose }: { sco
   // The terminal, created once at the recording's first size; disableStdin keeps it read-only.
   useEffect(() => {
     if (!mount.current) return;
-    const terminal = new Terminal({ disableStdin: true, cursorBlink: false, cursorStyle: "underline", cursorInactiveStyle: "none", fontFamily, fontSize: 14, scrollback: 1000, cols: 80, rows: 24, theme: terminalThemeFor() });
+    const terminal = new Terminal({ disableStdin: true, cursorBlink: false, cursorStyle: "underline", cursorInactiveStyle: "none", fontFamily: terminalFontFamily(), fontSize: 14, scrollback: 1000, cols: 80, rows: 24, theme: terminalThemeFor() });
     term.current = terminal;
     terminal.open(mount.current);
     const observer = new ResizeObserver(() => requestAnimationFrame(scale));

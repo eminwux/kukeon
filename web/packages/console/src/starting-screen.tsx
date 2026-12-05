@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { apiPath } from "./routes";
 import type { Doc } from "./inventory";
-import { terminalThemeFor } from "./terminal";
+import { terminalFontFamily, terminalThemeFor } from "./terminal";
 
 // The supervisor phases before a container's workload starts (#1786).
 const setupPhases = new Set(["Config", "Repos", "Stages"]);
@@ -32,7 +32,7 @@ export function StartingScreen({ scope, container, skipBoot, active, onDone }: {
   useEffect(() => {
     if (!mount.current) return;
     const term = new Terminal({ disableStdin: true, cursorBlink: false, convertEol: false, scrollback: 0,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace", fontSize: 14,
+      fontFamily: terminalFontFamily(), fontSize: 14,
       theme: terminalThemeFor() });
     const fit = new FitAddon();
     terminal.current = term;

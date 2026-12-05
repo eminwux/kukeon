@@ -237,14 +237,15 @@ test("expanded terminal keeps its session and resizes, in the dark ANSI palette"
   await page.keyboard.press("Escape");
   await expect(panel).toHaveClass(/is-expanded/);
   await expect.poll(() => messages.some(message => Buffer.isBuffer(message) && message.includes(0x1b))).toBe(true);
-  await expect.poll(async () => (await screen.boundingBox())?.height).toBeGreaterThan(initial.height);
+  // Expanding takes the page width the sidebar gutter and the page padding held, and the full height below the bar.
+  await expect.poll(async () => { const box = await screen.boundingBox(); return box ? box.width * box.height : 0; }).toBeGreaterThan(initial.width * initial.height);
   await expect.poll(() => messages.filter(message => typeof message === "string" && JSON.parse(message).type === "resize").length).toBeGreaterThan(initialResizeCount);
   expect(connections).toBe(1);
   // Leaving the cell screen for Settings ends the expansion, not the session.
   await visitSettings(page);
   await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
   await expect(panel).toHaveClass(/is-expanded/);
-  await expect.poll(() => screen.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(13, 20, 33)");
+  await expect.poll(() => screen.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(15, 16, 20)");
   await expect.poll(() => ansiColor(7)).toBe("rgb(229, 229, 229)");
   await expect.poll(() => ansiColor(11)).toBe("rgb(255, 255, 0)");
   await terminalTools(page).getByRole("button", { name: "Collapse terminal" }).focus();
@@ -689,7 +690,7 @@ test("a live cell with no attachable container follows its log", async ({ page }
   const before = await page.locator("#cell-terminal .terminal-log .terminal-screen").boundingBox();
   await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
   await expect(page.locator("#cell-terminal")).toHaveClass(/is-expanded/);
-  await expect.poll(async () => (await page.locator("#cell-terminal .terminal-log .terminal-screen").boundingBox())?.height).toBeGreaterThan(before.height);
+  await expect.poll(async () => { const box = await page.locator("#cell-terminal .terminal-log .terminal-screen").boundingBox(); return box ? box.width * box.height : 0; }).toBeGreaterThan(before.width * before.height);
   await expect(logScreen(page)).toContainText("listening on :8080");
 });
 
@@ -773,7 +774,7 @@ test("the log view uses the dark terminal palette", async ({ page }) => {
   await mock(page, (path, request) => path.endsWith("/containers/web/log") ? logStream(request, "ready\n") : undefined);
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect(logScreen(page)).toContainText("ready");
-  await expect.poll(() => logScreen(page).evaluate(el => getComputedStyle(el).color)).toBe("rgb(229, 230, 236)");
+  await expect.poll(() => logScreen(page).evaluate(el => getComputedStyle(el).color)).toBe("rgb(223, 225, 232)");
 });
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
@@ -4853,7 +4854,7 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   expect(await page.locator("tbody button").evaluateAll(els => els.filter(el => el.textContent.trim()).length)).toBe(0);
   const quick = rows.first().locator(".row-actions");
   for (const name of ["Kill", "Delete", "Purge"]) await expect(quick.getByRole("button", { name: new RegExp(`^${name} cell `) })).toHaveClass(/is-danger/);
-  expect(await quick.getByRole("button", { name: /^Delete cell / }).evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--status-error)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
+  expect(await quick.getByRole("button", { name: /^Delete cell / }).evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--color-danger)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
   for (const box of await rows.evaluateAll(els => els.map(el => el.getBoundingClientRect().height))) expect(box).toBeLessThanOrEqual(44);
   await expect(page.locator("tbody").getByText("View document")).toHaveCount(0);
   expect(await page.locator(".scope-cell").first().evaluate(el => getComputedStyle(el).fontFamily)).toContain("monospace");
@@ -4881,9 +4882,9 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   await page.getByText("Advanced actions", { exact: true }).click();
   for (const name of ["Kill cell…", "Delete cell…", "Purge cell…"]) await expect(page.getByRole("button", { name })).toHaveClass(/danger-action/);
 
-  const tokens = () => page.evaluate(() => ["ok", "stopped", "warning", "error", "pending"].map(tone => getComputedStyle(document.documentElement).getPropertyValue(`--status-${tone}`).trim()));
+  const tokens = () => page.evaluate(() => ["success", "neutral", "warning", "danger", "info"].map(tone => getComputedStyle(document.documentElement).getPropertyValue(`--color-${tone}`).trim()));
   expect((await tokens()).every(Boolean)).toBe(true);
-  expect(await page.locator(".state-badge.tone-ok").first().evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--status-ok)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
+  expect(await page.locator(".state-badge.tone-ok").first().evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--color-success)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
 });
 
 test("Overview shows an explicit all-Ready state when no cell needs attention", async ({ page }) => {
@@ -12042,7 +12043,7 @@ test("unread output marks a cell in the sidebar, rail and grid once quiet, and r
   expect(await weight(devRow)).toBeGreaterThan(await weight(prodRow));
   {
     const colorScheme = "dark";
-    const [dot, accent, ground] = await devRow.locator(".unread-dot").evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(), getComputedStyle(document.body).backgroundColor]);
+    const [dot, accent, ground] = await devRow.locator(".unread-dot").evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim(), getComputedStyle(document.body).backgroundColor]);
     expect(dot, colorScheme).not.toBe(ground);
     expect(accent, colorScheme).not.toBe("");
     await expect(devTile.locator(".cell-tile-unread")).toBeVisible();
@@ -12524,7 +12525,7 @@ test("Replay is offered only for attachable containers, in every cell state, and
   const before = await panel.locator(".replay-screen").boundingBox();
   await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
   await expect(page.locator("#cell-terminal")).toHaveClass(/is-expanded/);
-  await expect.poll(async () => (await panel.locator(".replay-screen").boundingBox())?.height).toBeGreaterThan(before.height);
+  await expect.poll(async () => { const box = await panel.locator(".replay-screen").boundingBox(); return box ? box.width * box.height : 0; }).toBeGreaterThan(before.width * before.height);
   // The scaled terminal stays inside the panel.
   const screen = await panel.locator(".replay-screen").boundingBox();
   const xterm = await panel.locator(".xterm-screen").boundingBox();
@@ -12554,8 +12555,9 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   expect(area.height).toBeGreaterThan(680);
   // The 90x20 terminal sits at the top-left, inside the padding.
   const xterm = await panel.locator(".xterm").boundingBox();
-  expect(Math.abs(xterm.x - (area.x + 10))).toBeLessThanOrEqual(1);
-  expect(Math.abs(xterm.y - (area.y + 10))).toBeLessThanOrEqual(1);
+  const inset = await screen.evaluate(el => [parseFloat(getComputedStyle(el).paddingLeft), parseFloat(getComputedStyle(el).paddingTop)]);
+  expect(Math.abs(xterm.x - (area.x + inset[0]))).toBeLessThanOrEqual(1);
+  expect(Math.abs(xterm.y - (area.y + inset[1]))).toBeLessThanOrEqual(1);
   // Each colour resolved to pixels, so color-mix() and rgb() compare.
   const colours = () => page.evaluate(([x, y]) => {
     const pixel = css => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 1; const context = canvas.getContext("2d"); context.fillStyle = css; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
@@ -12578,8 +12580,8 @@ test("Replay fills the cell screen's workspace and leaves the area outside its t
   const large = await screen.boundingBox();
   await expect.poll(async () => {
     const box = await panel.locator(".xterm").boundingBox();
-    const right = large.x + large.width - 10 - (box.x + box.width), bottom = large.y + large.height - 10 - (box.y + box.height);
-    return right >= -1 && bottom >= -1 && Math.min(right, bottom) <= 1 && Math.abs(box.x - (large.x + 10)) <= 1 && Math.abs(box.y - (large.y + 10)) <= 1;
+    const right = large.x + large.width - inset[0] - (box.x + box.width), bottom = large.y + large.height - inset[1] - (box.y + box.height);
+    return right >= -1 && bottom >= -1 && Math.min(right, bottom) <= 1 && Math.abs(box.x - (large.x + inset[0])) <= 1 && Math.abs(box.y - (large.y + inset[1])) <= 1;
   }).toBe(true);
 });
 

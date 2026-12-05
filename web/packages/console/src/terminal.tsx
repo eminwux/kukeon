@@ -14,7 +14,7 @@ import { ExecButton, ExecPanel } from "./exec";
 import { ReplayButton, ReplayPanel } from "./replay";
 import { availableLifecycleActions } from "./lifecycle-policy.js";
 import type { LifecycleAction, LifecycleFeedback } from "./lifecycle";
-import { darkAnsi, darkTerminalBackground } from "./terminal-palette.js";
+import { terminalFont, terminalPalette } from "./terminal-palette.js";
 import { useSettings } from "./settings";
 import { StartingScreen, settingUp } from "./starting-screen";
 import { registerAttach } from "./attach-registry";
@@ -46,10 +46,12 @@ export const sessionId = (scope: string[], container: string, view: TerminalView
 const isLive = (session: Session) => session.state === "attached" || session.state === "connecting";
 const liveConnections = (sessions: readonly Session[]) => sessions.filter(isLive).length;
 export const unavailableStates = new Set(["Stopped", "Stopping", "Exited", "Deleted", "Failed", "Error", "Pending", "Unknown"]);
-const terminalTheme = { cursorAccent: "#000000", selectionBackground: "#4d4d4d" };
-// The console is dark only (#1950): one terminal palette.
+// The terminal's palette and font are tokens (tokens.css, #1950), read when a terminal starts.
 export function terminalThemeFor() {
-  return { ...terminalTheme, ...darkAnsi, background: darkTerminalBackground, foreground: "#e5e6ec", cursor: "#e5e6ec" };
+  return terminalPalette(getComputedStyle(document.documentElement));
+}
+export function terminalFontFamily() {
+  return terminalFont(getComputedStyle(document.documentElement));
 }
 
 // This hook lives in App, above both the cell terminal and Resources routes.
@@ -236,7 +238,7 @@ export function TerminalSession({ session, active, expanded, update, pending, on
   useEffect(() => {
     if (!mount.current) return;
     const term = new Terminal({ cursorBlink: true, cursorStyle: "underline", cursorInactiveStyle: "outline", convertEol: false,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace", fontSize: 14, scrollback: 2000,
+      fontFamily: terminalFontFamily(), fontSize: 14, scrollback: 2000,
       theme: terminalThemeFor() });
     const fit = new FitAddon();
     terminal.current = term;

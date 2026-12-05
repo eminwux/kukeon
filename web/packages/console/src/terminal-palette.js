@@ -1,8 +1,26 @@
-// The terminal's ANSI palette (issue #1566). darkAnsi is the palette restored
-// in #1401 and must stay unchanged. The console is dark only (#1950).
-export const darkTerminalBackground = "#0d1421";
+// The terminal's colours and font (#1566, #1950). They live in tokens.css with every other colour; a terminal
+// reads them from the document's computed style when it starts, so this file holds no colour literal. The 16 ANSI
+// values are the palette restored in #1401 and must stay unchanged (tests/terminal-palette.test.mjs).
+export const ansiKeys = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+  "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"];
 
-export const darkAnsi = {
-  black: "#000000", red: "#cd0000", green: "#00cd00", yellow: "#cdcd00", blue: "#0000ee", magenta: "#cd00cd", cyan: "#00cdcd", white: "#e5e5e5",
-  brightBlack: "#7f7f7f", brightRed: "#ff0000", brightGreen: "#00ff00", brightYellow: "#ffff00", brightBlue: "#5c5cff", brightMagenta: "#ff00ff", brightCyan: "#00ffff", brightWhite: "#ffffff",
-};
+// brightBlack -> --color-ansi-bright-black
+export const ansiToken = key => `--color-ansi-${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`;
+
+// The xterm theme from a computed style (getComputedStyle(document.documentElement) in the browser).
+export function terminalPalette(style) {
+  const read = name => style.getPropertyValue(name).trim();
+  return {
+    background: read("--color-bg-well"),
+    foreground: read("--color-terminal-fg"),
+    cursor: read("--color-terminal-cursor"),
+    cursorAccent: read("--color-bg-well"),
+    selectionBackground: read("--color-terminal-selection"),
+    ...Object.fromEntries(ansiKeys.map(key => [key, read(ansiToken(key))])),
+  };
+}
+
+// The one monospace stack, --font-mono.
+export function terminalFont(style) {
+  return style.getPropertyValue("--font-mono").trim();
+}

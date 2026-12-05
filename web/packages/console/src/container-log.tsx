@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ErrorNotice, toFailure, type Failure } from "./request";
 import { apiPath } from "./routes";
-import { terminalThemeFor } from "./terminal";
+import { terminalFontFamily, terminalThemeFor } from "./terminal";
 import { apiFetch } from "@kukeon/api-client";
 
 // One chunk of GET …/containers/{name}/log (issue #1620). data is base64 of the output: the bytes as
@@ -82,7 +82,7 @@ export function ContainerLog({ scope, container, attachable, live, cellState, re
   useEffect(() => {
     if (!mount.current) return;
     const terminal = new Terminal({ disableStdin: true, cursorBlink: false, cursorStyle: "underline", cursorInactiveStyle: "none", convertEol: !attachable,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace", fontSize: 14, scrollback: 10000,
+      fontFamily: terminalFontFamily(), fontSize: 14, scrollback: 10000,
       theme: terminalThemeFor() });
     const fit = new FitAddon();
     term.current = terminal;

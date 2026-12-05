@@ -1,6 +1,10 @@
-export type AnsiPalette = {
-  black: string; red: string; green: string; yellow: string; blue: string; magenta: string; cyan: string; white: string;
-  brightBlack: string; brightRed: string; brightGreen: string; brightYellow: string; brightBlue: string; brightMagenta: string; brightCyan: string; brightWhite: string;
+export type AnsiKey = "black" | "red" | "green" | "yellow" | "blue" | "magenta" | "cyan" | "white"
+  | "brightBlack" | "brightRed" | "brightGreen" | "brightYellow" | "brightBlue" | "brightMagenta" | "brightCyan" | "brightWhite";
+export type TerminalPalette = { [K in AnsiKey]: string } & {
+  background: string; foreground: string; cursor: string; cursorAccent: string; selectionBackground: string;
 };
-export const darkTerminalBackground: string;
-export const darkAnsi: AnsiPalette;
+type ComputedStyle = { getPropertyValue(name: string): string };
+export const ansiKeys: readonly AnsiKey[];
+export function ansiToken(key: AnsiKey): string;
+export function terminalPalette(style: ComputedStyle): TerminalPalette;
+export function terminalFont(style: ComputedStyle): string;
