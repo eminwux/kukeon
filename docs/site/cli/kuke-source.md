@@ -32,8 +32,10 @@ pm           pm           -             -                        no
 HARNESS  PATH  DEFAULT
 ```
 
-A role or harness listed here is named `SOURCE:PATH` in `--role` and
-`--harness` of [`kuke create team`](kuke-create.md#kuke-create-team) and
+A role listed here is named `SOURCE:PATH` in `--role` of
+[`kuke create team`](kuke-create.md#kuke-create-team) and
 [`kuke team defaults set`](kuke-team.md#kuke-team-defaults-set)
-(`agents:dev`). A name no Source stores fails and names
+(`agents:dev`). A harness is selected by the name of an installed harness
+Blueprint, never from a Source: `kuke team init` installs the ones kukeon
+ships. A name no Source stores fails and names
 `kuke create source NAME --url ADDRESS`.

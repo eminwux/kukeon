@@ -363,7 +363,7 @@ first. To recompose a team that is already stored, use
 | `--identity`      | —       | The stored git identity (a Secret in realm `default`) of the project's Source, when this command creates it.            |
 | `--name`          | —       | Override the team name (default: `NAME`; in directory mode the local `metadata.name`, then basename).                   |
 | `--role`          | —       | Replace the roles: a default role's `NAME` or `[NAME=]SOURCE:PATH`. Repeatable.                                         |
-| `--harness`       | —       | Replace the harnesses: a default harness's `NAME` or `[NAME=]SOURCE:PATH`. Repeatable.                                  |
+| `--harness`       | —       | Replace the harnesses: the `NAME` of an installed harness. Repeatable.                                                  |
 | `-f`, `--file`    | —       | Use the Team document in FILE as the whole declaration.                                                                 |
 | `--no-repo-file`  | `false` | Ignore the repository's `kuketeam.yaml`.                                                                                |
 | `--force`         | `false` | Replace a stored team of the same name.                                                                                 |
@@ -472,10 +472,7 @@ spec:
         harness: script,
         tasks: [{ name: tick, suspend: true }],
       }
-  harnesses:
-    - { name: claude, source: project, path: team/harnesses/claude }
-    - { name: codex, source: project, path: team/harnesses/codex }
-    - { name: script, source: project, path: team/harnesses/script }
+  harnesses: [claude, codex, script] # installed harnesses, by name
 ```
 
 One of `--branch`, `--tag`, or `--commit` replaces the entire local revision
@@ -520,10 +517,12 @@ the stored one.
 3. An empty declaration that inherits every list from the defaults.
 
 `--role` and `--harness` then replace the corresponding list of that
-declaration: a bare `NAME` picks the default role or harness of that name, and
-`[NAME=]SOURCE:PATH` names any role or harness in a source the team lists or a
-stored Source, named after the path's last element without `NAME=` (see
-[`kuke source show`](kuke-source.md)). The stored Team is what was applied,
+declaration. For `--role`, a bare `NAME` picks the default role of that name,
+and `[NAME=]SOURCE:PATH` names any role in a source the team lists or a stored
+Source, named after the path's last element without `NAME=` (see
+[`kuke source show`](kuke-source.md)). `--harness` takes only the `NAME` of an
+installed harness (`kuke get blueprints`); `--harness NAME=SOURCE:PATH` is
+rejected. The stored Team is what was applied,
 overrides included.
 
 ```sh
@@ -585,8 +584,9 @@ lists replace them, and an explicit `[]` selects none. The `kuke` team's own
 selections do not become defaults for project teams.
 
 The project is the source `project`, with the clone destination
-`/home/user/<team-name>`. Roles and harnesses may reference `source: project`
-to load definitions from the project itself. Any other source named `project`
+`/home/user/<team-name>`. Roles may reference `source: project` to load
+definitions from the project itself; harnesses are installed harness
+Blueprints, selected by name. Any other source named `project`
 is an error, and duplicate clone destinations fail rather than replacing
 another checkout.
 

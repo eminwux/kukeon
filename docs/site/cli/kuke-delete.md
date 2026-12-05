@@ -53,6 +53,13 @@ kuke delete blueprint <name> --realm <r> [--space <s>] [--stack <t>] [--force]
 
 Removes the daemon-stored CellBlueprint document bound to the named scope. Cells previously materialised from this blueprint are independent copies and are **not** affected. `--cascade` does not apply — a Blueprint has no children in the resource hierarchy.
 
+A [harness Blueprint](../concepts/team.md#shared-blueprints) (one with `metadata.origin`, which `kuke team init` installs) is refused while a Config uses it, and the error names the Configs; nothing is deleted. Delete or recompose those Configs first. `kuke harness update NAME` renders one again in place.
+
+```bash
+$ kuke delete blueprint claude --realm default
+Error: harness blueprint: blueprint claude is the installed harness claude, and configs kuke-majordomo-claude, default-agent-claude use it; delete or recompose them first
+```
+
 ### kuke delete config
 
 ```
@@ -76,12 +83,11 @@ kuke delete team <name> [--realm <r>]
 ```
 
 <a id="teams"></a>
-Deletes a stored [team](../concepts/team.md): its Configs, the shared blueprints no other Config references, and the `Team` document. It leaves cells and volumes: it prints each Config and blueprint it removed, the cells still running from a removed Config, and the state volumes (`<config>-state`) it kept. `--realm` defaults to `default`. It refuses the `kuke` system team — reset that with `kuke team init --force`.
+Deletes a stored [team](../concepts/team.md): its Configs, any shared blueprint an earlier team apply wrote that no other Config references, and the `Team` document. A harness Blueprint is never deleted with a team: `kuke team init` installed it, and every team shares it. It leaves cells and volumes: it prints each Config and blueprint it removed, the cells still running from a removed Config, and the state volumes (`<config>-state`) it kept. `--realm` defaults to `default`. It refuses the `kuke` system team — reset that with `kuke team init --force`.
 
 ```bash
 $ kuke delete team web
 Deleted CellConfig web-dev-claude
-Deleted CellBlueprint claude-root
 Deleted team web
 Still running from a deleted config: cell default/default/default/web-dev-claude-1 (kuke delete cell to remove it)
 Kept state volume default/default/default/web-dev-claude-state (kuke delete volume to remove it)
@@ -96,11 +102,13 @@ kuke delete source <name> [--realm <r>]
 ```
 
 <a id="sources"></a>
-Deletes a stored [Source](../manifests/source.md). kukeond refuses it while a default role or harness of the realm's `TeamDefaults`, or a stored team — its project, a `spec.sources` entry, or a role or harness of its own — references it, and names each; nothing is deleted. `--realm` defaults to `default`. A name no Source stores fails with `source not found`.
+Deletes a stored [Source](../manifests/source.md). kukeond refuses it while a harness Blueprint was rendered from it (its `metadata.origin` names the Source), a default role of the realm's `TeamDefaults`, or a stored team — its project, a `spec.sources` entry, or a role of its own — references it, and names each; nothing is deleted. `--realm` defaults to `default`. A name no Source stores fails with `source not found`.
 
 ```bash
 $ kuke delete source agents
 Error: source is in use: source agents is referenced by default role dev, team kukeon
+$ kuke delete source kukeon
+Error: source is in use: source kukeon is referenced by harness blueprint claude, harness blueprint codex, ...
 $ kuke delete source old-fork
 Deleted source old-fork
 ```

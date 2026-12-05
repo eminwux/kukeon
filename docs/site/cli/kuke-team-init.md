@@ -62,30 +62,49 @@ init: already initialized (team kuke is stored); use --force to reset or --reapp
 declaration. Recorded secret bindings are not kept by `--force`: it starts
 again from the initial declaration.
 
+Before any team, init renders one **harness Blueprint** for each harness
+kukeon ships — `claude`, `codex`, `opencode`, `script` and `shell`, from
+`team/harnesses/<name>/harness.yaml` of Source `kukeon` at the revision below —
+and stores it in realm `default` under the harness name. Each records where it
+was rendered from in `metadata.origin`: the Source, the path, the commit and
+the `kuke` version. `kuke get blueprints` shows them:
+
+```
+NAME      REALM    SPACE  STACK  SOURCE  PATH                     COMMIT        KUKE
+claude    default  -      -      kukeon  team/harnesses/claude    3f9c2d1e8a7b  v0.13.0
+codex     default  -      -      kukeon  team/harnesses/codex     3f9c2d1e8a7b  v0.13.0
+...
+```
+
+Teams select these harnesses by name and compose against them; a team apply
+never writes a harness Blueprint. Only init, `kuke team init --upgrade` and
+[`kuke harness update NAME`](kuke-harness.md) do. See
+[Harness Blueprints](../concepts/team.md#shared-blueprints).
+
 In the same apply, init stores the [Source](../manifests/source.md) `kukeon`
 (`github.com/eminwux/kukeon` at the revision below) unless one of that name is
 stored, and, when the `default` realm has no `TeamDefaults`, creates one with
-the `codex`, `claude` and `script` harnesses of that Source and no default
-roles, so a project team needs only roles. An agent role pairs only with the
-harnesses it declares, so it skips `script`; a program role (one that declares
-only `script`) runs on it. The `TeamDefaults` holds no sources: the sources
-its harnesses name are stored Sources (`kuke get sources`). An existing
+the harnesses `codex`, `claude` and `script` and no default roles, so a
+project team needs only roles. An agent role pairs only with the harnesses it
+declares, so it skips `script`; a program role (one that declares only
+`script`) runs on it. `shell` is never a team's harness: it runs a Shell,
+which has no role. The `TeamDefaults` holds no sources: the sources its
+default roles name are stored Sources (`kuke get sources`). An existing
 `TeamDefaults` is never changed, with or without `--force`, except by
 `--upgrade`. See
 [Sources and defaults](../concepts/team.md#sources-and-defaults).
 
-The command fetches only the sources used by the selected role/harness
-definitions into temporary Git checkouts, and composes the kuke team's
-blueprints and configs. Git must be installed and able to read those sources
+The command fetches Source `kukeon` and the sources the selected roles use into
+temporary Git checkouts, and composes the kuke team's configs. Git must be installed and able to read those sources
 without a terminal prompt. `branch`, `tag`, and `commit` selectors are fetched
 explicitly; no checkout in the current directory is used. Fetched definitions
 are removed after the invocation.
 
 The initial declaration contains the majordomo selections directly, so the
-`kuke` team does not depend on the defaults. The majordomo role and both
-harnesses come from the kukeon repository (`team/roles/` and `team/harnesses/`),
-which the team names by its stored Source: the entry carries no address and
-no ref, so it reads the Source's. `kuke get team kuke -o yaml` prints it:
+`kuke` team does not depend on the defaults. The majordomo role comes from the
+kukeon repository (`team/roles/`), which the team names by its stored Source:
+the entry carries no address and no ref, so it reads the Source's. Its two
+harnesses are installed harnesses, listed by name. `kuke get team kuke -o yaml` prints it:
 
 ```yaml
 apiVersion: v1beta1
@@ -104,13 +123,7 @@ spec:
       initialPath: $HOME
       needs:
         image: [go]
-  harnesses:
-    - name: codex
-      source: kukeon
-      path: team/harnesses/codex
-    - name: claude
-      source: kukeon
-      path: team/harnesses/claude
+  harnesses: [codex, claude] # installed harness Blueprints, by name
 ```
 
 `kuke get source kukeon -o yaml` prints the Source it reads:
@@ -141,10 +154,10 @@ Source at a revision other than the binary's, the error says so and names the
 fix: `run kuke team init --upgrade to re-pin Source kukeon to this binary's
 <revision>, then rerun kuke team init`.
 
-This applies the shared blueprints `codex` and `claude` — one per harness,
-realm-wide, see [Teams](../concepts/team.md#shared-blueprints) —
-and the CellConfigs `kuke-majordomo-codex` and `kuke-majordomo-claude`, labelled
-`kukeon.io/team: kuke`, that reference them. Init does not start them.
+This applies the CellConfigs `kuke-majordomo-codex` and
+`kuke-majordomo-claude`, labelled `kukeon.io/team: kuke`, that reference the
+harness Blueprints `codex` and `claude` — one per harness, realm-wide, see
+[Teams](../concepts/team.md#shared-blueprints). Init does not start them.
 
 ## The default team
 
@@ -411,6 +424,15 @@ back, and the one-line installer runs it on a host that already has a daemon.
   is the operator's: it is left alone and named in a note.
 - A stored `TeamDefaults` that lists `spec.defaults.sources` is refused with
   an error naming `kuke create source`, and nothing is written.
+- Before it recomposes a team, it renders every installed harness Blueprint
+  again: each harness kukeon ships at the new revision of Source `kukeon`
+  (installing one this revision adds), and any other at the commit it
+  records. Each then records this `kuke`'s version, and the notes say which
+  were rendered (`harnesses rendered again: claude, codex, ...`). A harness
+  that does not render — Source `kukeon` unreachable, say — is left as it is,
+  with a warning that names it and `kuke harness update NAME`. A team that
+  selects a harness Blueprint another `kuke` version rendered stops before
+  writing anything, naming `kuke harness update NAME`.
 - It composes both system teams from what their source refs point to now, and
   records those commits. `--reapply` then keeps reading them.
 - When nothing changes, it prints `Source kukeon already at <revision>` and
@@ -458,12 +480,14 @@ health sweep, for one — in the stored Team. See
 ## Output
 
 ```
-Applied 6 resources; stored team kuke.
+Applied 4 resources; stored team kuke.
 No cells created or started.
 Applied <n> resources; stored team default.
 No cells created or started.
 ```
 
+The `kuke` team's notes start with the harnesses init installed:
+`installed harnesses claude, codex, opencode, script, shell from Source kukeon at <commit>; kuke harness update NAME renders one again`.
 Each team's report is printed in turn, `kuke` first; a `default` team init
 kept or left untouched is reported as a note instead. Pruned configs, missing runtime secrets and notes follow when there are any:
 
@@ -481,8 +505,8 @@ with the `--connector git` form, since a cell renders only with a Secret tagged
 for the git connector; replace the example host and author with your own. A
 credential named directly keeps the plain `--type ssh-key` form.
 
-The resource count is the shared blueprints plus the CellConfigs, plus the
-`Team` document, plus one when the Realm's secret defaults were written, one
+The resource count is the CellConfigs, plus the `Team` document (the harness
+Blueprints are installed beforehand and not counted), plus one when the Realm's secret defaults were written, one
 for the `kukeon` Source and one for a `TeamDefaults` init created.
 
 ## Validation
