@@ -2559,11 +2559,11 @@ of every page and on the empty Workbench, and the Cells list in Manage has a
 short sequence of steps that ends in a created, started and attached cell.
 **Back** and the step bar keep every answer, as does going back to the chooser.
 
-| Option               | Route              | Steps                     | Creates through                      |
-| -------------------- | ------------------ | ------------------------- | ------------------------------------ |
-| **Standalone agent** | `#/new/standalone` | Harness, Sources, Name    | `POST /api/agents`                   |
-| **Team agent**       | `#/new/team`       | Team, Role, Harness, Name | `POST /api/cells/from-config/create` |
-| **Shell**            | `#/new/shell`      | Image, Command, Name      | `POST /api/cells/manual/create`      |
+| Option               | Route              | Steps                         | Creates through                      |
+| -------------------- | ------------------ | ----------------------------- | ------------------------------------ |
+| **Standalone agent** | `#/new/standalone` | Harness, Sources, Name        | `POST /api/agents`                   |
+| **Team agent**       | `#/new/team`       | Team, Role, Harness, Name     | `POST /api/cells/from-config/create` |
+| **Shell**            | `#/new/shell`      | Image, Command, Sources, Name | `POST /api/shells`                   |
 
 Default names have no spaces: the lowest unused `<prefix>-<n>`. An emptied name
 field submits the default.
@@ -2592,8 +2592,10 @@ opens **More options** at the connector picks.
 
 #### Shell
 
-Creates a cell with one attachable container, `shell`, in the `default` realm,
-space and stack (the first of each where there is no `default`).
+Stores a Config against the [`shell` harness Blueprint](site/concepts/team.md#the-shell-harness)
+and creates and starts its first cell from it, with one attachable container,
+`shell`, in the `default` realm, space and stack (the first of each where there
+is no `default`).
 
 - **Image** offers the common images (Debian, Ubuntu, Alpine, BusyBox, Fedora
   and Kali), the images of the realm, and a typed reference. The realm's images
@@ -2603,26 +2605,45 @@ space and stack (the first of each where there is no `default`).
 - **Command** is the program to run, without arguments. A common image fills in
   its shell, and choosing another image resets it. Empty runs the image's own
   command.
+- **Sources** is the [Standalone agent's step](#new-agent): the stored Sources
+  to clone under `/home/user`, and the one the shell starts in. When the image
+  is one the common-image list marks as having no git (Debian (slim), Alpine and
+  BusyBox), the step says Sources cannot be cloned in it.
 - **Name** starts on the image's short name (`debian-1`, `kali-1`), made a valid
-  cell name (`my_app` gives `my-app-1`).
+  cell name (`my_app` gives `my-app-1`). It names the cell and is the Config's
+  display name.
+
+`POST /api/shells` takes `image`, `command`, `name`, `realm`, `space`, `stack`,
+`createRequest` and, when picked, `sources` and `project`. In one request the
+server stores the Config (`shell-<6 hex>`, at the cell's realm, space and stack)
+with `IMAGE`, `COMMAND`, the Sources' entries and the display name, creates the
+cell from it and starts it, and returns `config` and `cell`. A name that is
+taken is refused before anything is stored. When creating or starting the cell
+fails after the Config was stored, the error names the Config and the `step`
+that failed (`create-cell`, `start-cell`), and the page shows **Shell stored,
+but not started** with a link to the Config. The cell's page names its Config
+like any Config-made cell: edit `COMMAND` there and restart the cell to run the
+new command. Deleting the cell keeps the Config.
 
 **Full specification** opens the Manual form with the image, command and name
 (`#/new-cell?manual=<JSON>`, an object with the strings `image`, `command` and
-`name`).
+`name`). The Manual form creates a cell without a Config, and says so.
 
 kukeond pulls an image that is not stored inside the create request. While that
 request runs the page reads the new cell, and once it is **Pending** shows its
 [starting screen](#starting-screen-and-boot-screen) with the pull's progress (a line of text with
 **Show starting screens** off). The web server waits two minutes for a create.
 When a pull takes longer, kukeond finishes it, and the page follows the cell
-until it leaves **Pending**, then starts and attaches it. When the creation
+until it leaves **Pending**, then starts it (the server stopped waiting before
+its start) and attaches it. When the creation
 failed, the page shows the cell's reason and links the cell, which keeps its
 name until it is deleted.
 
 Each create request puts a random ID on its cell, the
-`kukeon.io/create-request` annotation. The page checks it in the response and on
-every read, so it never follows, starts or reports another client's cell of the
-same name.
+`kukeon.io/create-request` annotation, which kukeond stores before it pulls the
+image. The page checks it in the response and on every read, so it never
+follows, starts or reports another client's cell of the same name; the server
+refuses to start a cell that carries another request's ID.
 
 ### Create a Cell
 
@@ -2670,7 +2691,8 @@ The JSON POST endpoints `/api/cells/from-config/preview` and
 `/api/cells/from-config/create` accept a scoped config reference, optional name,
 environment overrides, disk-pressure choice, and an optional `targetSpace` and
 `targetStack`: the space and stack the cell lands in when the Config leaves them
-open (empty keeps the Config's scope; a different coordinate than one the Config
+open, and on create an optional `createRequest`, the ID stamped on the cell as
+`kukeon.io/create-request` (letters, digits, `-` and `_`, at most 128) (empty keeps the Config's scope; a different coordinate than one the Config
 pins is refused). The endpoints require the exact same Origin and
 `Content-Type: application/json`. Preview is read only. The `preview` token is
 optional on create: without it the server renders and creates in one request;
@@ -2706,7 +2728,7 @@ git identity, next to the template's `role-source` entry, and cloned at
 is picked, **Project** offers the picked Sources: the project's checkout becomes
 `PROJECT_DIR` and the directory the agent starts in. **None** starts it in
 `/home/user`. With nothing picked the Config is the template's, as before. The
-Shell path is to reuse this step.
+[Shell](#shell) path uses the same step.
 The server
 copies the harness's agent template (`default-agent-claude` or
 `default-agent-codex`, stored by the [`default` team](site/concepts/team.md#the-default-team))

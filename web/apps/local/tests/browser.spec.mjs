@@ -3519,14 +3519,16 @@ for (const { form, path, failed, created, open } of [
     await next(region);
     return { starts, button: create(region) };
   } },
-  { form: "Shell", path: "/api/cells/manual/create", failed: "Cell creation not confirmed: alpine-1", created: /started\./, open: async page => {
-    const { starts } = await mockShell(page);
+  { form: "Shell", path: "/api/shells", failed: "Cell creation not confirmed: alpine-1", created: /started\./, open: async page => {
+    await mockShell(page);
     await page.goto(`${server.url}#/new/shell`);
     const region = newPath(page, "Shell");
     await region.getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
     await next(region);
     await next(region);
-    return { starts, button: create(region) };
+    await next(region);
+    // The server starts a Shell's cell itself (#1917).
+    return { button: create(region) };
   } },
   { form: "Standalone agent", path: "/api/agents", failed: "Agent not created: claude-1", created: /Agent claude-1 created/, open: async page => {
     await agentWorld().install(page);
@@ -11687,12 +11689,12 @@ test("with no harness login, New Shell creates and opens a Shell cell, and the s
   // The realm's images, and the create and start of the Shell cell (#1924: no harness login is needed).
   await page.route(url => url.pathname === "/api/realms/default/images", route => route.fulfill({ json: [] }));
   await page.route(url => url.pathname === "/api/realms/default/image-inventory", route => route.fulfill({ json: { realm: "default", namespace: "default.kukeon.io", images: [] } }));
-  await page.route("**/api/cells/manual/create", route => {
+  await page.route("**/api/shells", route => {
     const body = route.request().postDataJSON();
-    host.requests.push({ method: "POST", path: "/api/cells/manual/create", body: route.request().postData() });
-    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: body.annotations }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
+    host.requests.push({ method: "POST", path: "/api/shells", body: route.request().postData() });
+    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: { "kukeon.io/create-request": body.createRequest } }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: [{ id: "shell", image: body.image, command: body.command, attachable: true }] }, status: { state: "Ready" } };
     host.cells.push(cell);
-    return route.fulfill({ json: cell });
+    return route.fulfill({ json: { config: { name: "shell-1a2b3c", realm: body.realm, space: body.space, stack: body.stack }, cell } });
   });
   await page.route(url => url.pathname.endsWith("/start"), route => {
     const name = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2));
@@ -11708,10 +11710,11 @@ test("with no harness login, New Shell creates and opens a Shell cell, and the s
   await form.getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
   await next(form);
   await next(form);
+  await next(form);
   const name = await form.getByLabel(/^Name/).inputValue();
   await create(form).click();
   await expect(page).toHaveURL(new RegExp(`#/workspace/default/default/default/${name}$`));
-  expect(host.posts("/api/cells/manual/create")).toHaveLength(1);
+  expect(host.posts("/api/shells")).toHaveLength(1);
   await expect(page.getByRole("complementary", { name: "Cell sidebar" }).getByRole("link", { name: `Open default / default / default / ${name}`, exact: true })).toBeVisible();
 });
 
@@ -12847,10 +12850,17 @@ test("Team agent's More options start over when the team, role or harness change
   expect(calls.creates[0]).toEqual({ config: { name: "web-dev-codex", realm: "dev" }, name: "", env: [], ignoreDiskPressure: false, targetSpace: "shared", targetStack: "services" });
 });
 
-// A host whose first stack is dev / shared / services. `answer` replies to the create, given the cell.
+// A host whose first stack is dev / shared / services, with the stored Sources sbsh and agents. `answer`
+// replies to a Shell's create (POST /api/shells, #1917), given the cell; without it the server stores the
+// Config, creates the cell and starts it. creates are the Shell requests, manual the Manual form's creates.
+const shellConfig = { name: "shell-1a2b3c", realm: "dev", space: "shared", stack: "services" };
 async function mockShell(page, { answer, cells = [] } = {}) {
   const base = "/api/realms/dev/spaces/shared/stacks/services/cells";
-  const host = { creates: [], starts: [], screens: [], cell: undefined };
+  const host = { creates: [], manual: [], starts: [], screens: [], cell: undefined };
+  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: [
+    { name: "sbsh", url: "https://github.com/eminwux/sbsh", branch: "main" },
+    { name: "agents", url: "https://github.com/eminwux/agents", branch: "main" },
+  ] } }));
   await mock(page, (path, request) => {
     if (path === "/api/realms/dev/images") return { json: [{ name: "base", ref: "ghcr.io/acme/base:1", digest: "sha256:1" }, { name: "tools", ref: "kukeon.internal/dev/tools:latest", built: true }] };
     if (path === "/api/realms/dev/image-inventory") return { json: { realm: "dev", namespace: "dev.kukeon.io", images: [{ name: "ghcr.io/acme/base:1" }, { name: "ghcr.io/acme/my_app:2" }, { name: "docker.io/library/alpine:latest" }] } };
@@ -12860,13 +12870,19 @@ async function mockShell(page, { answer, cells = [] } = {}) {
     if (request.method() === "GET" && path.startsWith(`${base}/`) && path.split("/").length === base.split("/").length + 1) return host.cell && path.endsWith(`/${host.cell.metadata.name}`) ? { json: host.cell } : { status: 404, json: { error: { code: "not_found", message: "cell not found" } } };
     return undefined;
   });
-  await page.route("**/api/cells/manual/create", async route => {
+  await page.route("**/api/shells", async route => {
     const body = route.request().postDataJSON();
     host.creates.push(body);
-    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: body.annotations }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
+    const cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, labels: { "kukeon.io/config": shellConfig.name }, annotations: { "kukeon.io/create-request": body.createRequest } }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: [{ id: "shell", image: body.image, command: body.command, attachable: true }] }, status: { state: "Stopped" } };
     if (answer) return answer(route, host, cell);
-    host.cell = cell;
-    return route.fulfill({ json: cell });
+    host.cell = { ...cell, status: { state: "Ready" } };
+    return route.fulfill({ json: { config: { ...shellConfig, annotations: { "kukeon.io/display-name": body.name } }, cell: host.cell } });
+  });
+  await page.route("**/api/cells/manual/create", async route => {
+    const body = route.request().postDataJSON();
+    host.manual.push(body);
+    host.cell = { apiVersion: "v1beta1", kind: "Cell", metadata: { name: body.name, annotations: body.annotations }, spec: { realmId: body.realm, spaceId: body.space, stackId: body.stack, containers: body.spec.containers }, status: { state: "Stopped" } };
+    return route.fulfill({ json: host.cell });
   });
   await page.routeWebSocket(/\/screen\?/, socket => { host.screens.push(new URL(socket.url()).pathname); socket.send(JSON.stringify({ type: "ready" })); });
   await page.routeWebSocket("**/attach", socket => { socket.send(JSON.stringify({ type: "ready" })); });
@@ -12887,7 +12903,7 @@ test("Shell offers common, realm and typed images, prefills command and name, an
   await image.selectOption("ghcr.io/acme/my_app:2");
   await next(form);
   await expect(form.getByLabel(/^Command/)).toHaveValue("");
-  await next(form);
+  await next(form); await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("my-app-1");
   // A typed reference is required before the next step.
   await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
@@ -12905,16 +12921,17 @@ test("Shell offers common, realm and typed images, prefills command and name, an
   await image.selectOption({ label: "Kali" });
   await next(form);
   await expect(form.getByLabel(/^Command/)).toHaveValue("/bin/bash");
-  await next(form);
+  await next(form); await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("kali-2");
   await form.getByLabel(/^Name/).fill("my shell");
   await expect(create(form)).toBeDisabled();
   await form.getByLabel(/^Name/).fill("");
   await create(form).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/kali-2$/);
-  expect(host.creates).toEqual([{ name: "kali-2", realm: "dev", space: "shared", stack: "services", labels: {}, annotations: { "kukeon.io/create-request": expect.stringMatching(/^[0-9a-f]{32}$/) }, spec: { containers: [{ id: "shell", image: "docker.io/kalilinux/kali-rolling:latest", command: "/bin/bash", args: [], attachable: true }], autoDelete: false, nestedCgroupRuntime: false, ignoreDiskPressure: false } }]);
-  await expect.poll(() => host.starts).toEqual(["/api/realms/dev/spaces/shared/stacks/services/cells/kali-2/start"]);
+  // One request stores the Config and creates and starts its cell (#1917): the page starts nothing itself.
+  expect(host.creates).toEqual([{ image: "docker.io/kalilinux/kali-rolling:latest", command: "/bin/bash", name: "kali-2", realm: "dev", space: "shared", stack: "services", createRequest: expect.stringMatching(/^[0-9a-f]{32}$/) }]);
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
+  expect(host.starts).toEqual([]);
 });
 
 test("Full specification opens the Manual form with the Shell's values", async ({ page }) => {
@@ -12930,9 +12947,12 @@ test("Full specification opens the Manual form with the Shell's values", async (
   await expect(page.getByLabel(/^OCI image/)).toHaveValue("docker.io/library/alpine:latest");
   await expect(page.getByLabel("Command", { exact: true })).toHaveValue("/bin/sh");
   await expect(page.getByLabel("Attachable terminal")).toBeChecked();
+  // The Manual form says it creates a cell without a Config (#1917).
+  await expect(page.getByRole("note").filter({ hasText: "creates a cell without a Config" })).toBeVisible();
   await page.getByRole("button", { name: "Create Cell", exact: true }).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/alpine-1$/);
-  expect(host.creates[0]).toMatchObject({ name: "alpine-1", realm: "dev", space: "shared", stack: "services" });
+  expect(host.manual[0]).toMatchObject({ name: "alpine-1", realm: "dev", space: "shared", stack: "services" });
+  expect(host.creates).toEqual([]);
   // A malformed value opens the form as without one.
   await page.goto(`${server.url}#/new-cell?manual=%7B`);
   await expect(page.getByRole("button", { name: "From Config", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -12943,12 +12963,12 @@ test("Shell shows the starting screen while the create request pulls the image, 
   const host = await mockShell(page, { answer: async (route, world, cell) => {
     world.cell = { ...cell, status: { state: "Pending" } };
     await new Promise(resolve => { pulled = resolve; });
-    world.cell = cell;
-    return route.fulfill({ json: cell });
+    world.cell = { ...cell, status: { state: "Ready" } };
+    return route.fulfill({ json: { config: shellConfig, cell: world.cell } });
   } });
   await page.goto(`${server.url}#/new/shell`);
   const form = newPath(page, "Shell");
-  await next(form); await next(form);
+  await next(form); await next(form); await next(form);
   await create(form).click();
   await expect(form.getByRole("status", { name: "Starting screen for dev / shared / services / debian-1 / shell" })).toBeVisible();
   expect(host.screens[0]).toBe("/api/realms/dev/spaces/shared/stacks/services/cells/debian-1/containers/shell/screen");
@@ -12956,7 +12976,9 @@ test("Shell shows the starting screen while the create request pulls the image, 
   await expect(page).toHaveURL(/#\/new\/shell$/);
   pulled();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/debian-1$/);
-  await expect.poll(() => host.starts.length).toBe(1);
+  // The server started the cell.
+  await page.waitForTimeout(300);
+  expect(host.starts).toEqual([]);
 });
 
 test("Shell follows a cell whose pull outlasts the web server's deadline to its outcome", async ({ page }) => {
@@ -12964,21 +12986,22 @@ test("Shell follows a cell whose pull outlasts the web server's deadline to its 
   const host = await mockShell(page, { answer: async (route, world, cell) => {
     world.cell = { ...cell, status: { state: "Pending" } };
     await new Promise(resolve => { timeOut = resolve; });
-    return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "context deadline exceeded" } } });
+    return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "context deadline exceeded", step: "create-cell", config: shellConfig } } });
   } });
   await page.goto(`${server.url}#/new/shell`);
   const form = newPath(page, "Shell");
   const screen = form.getByRole("status", { name: /^Starting screen for/ });
-  await next(form); await next(form);
+  await next(form); await next(form); await next(form);
   await create(form).click();
   await expect(screen).toBeVisible();
-  const answered = page.waitForResponse("**/api/cells/manual/create");
+  const answered = page.waitForResponse("**/api/shells");
   timeOut();
   await answered;
   // Still pulling: no error, and the screen stays.
   await page.waitForTimeout(1500);
   await expect(screen).toBeVisible();
   await expect(form.getByRole("alert")).toHaveCount(0);
+  // The server stopped waiting before it could start the cell, so the page starts it.
   host.cell = { ...host.cell, status: { state: "Stopped" } };
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/debian-1$/);
   await expect.poll(() => host.starts.length).toBe(1);
@@ -13000,7 +13023,7 @@ test("Shell never follows or starts another client's Pending cell when its own c
   await page.goto(`${server.url}#/new/shell`);
   const form = newPath(page, "Shell");
   const screen = form.getByRole("status", { name: /^Starting screen for/ });
-  await next(form); await next(form);
+  await next(form); await next(form); await next(form);
   await create(form).click();
   // The page has read the other cell more than once, and shows nothing of it.
   await expect.poll(() => reads).toBeGreaterThan(1);
@@ -13021,11 +13044,11 @@ test("Shell never follows or starts another client's Pending cell when its own c
 test("Shell does not start another client's cell that answers its create request", async ({ page }) => {
   const host = await mockShell(page, { answer: (route, world, cell) => {
     world.cell = anotherClients(cell, "Stopped");
-    return route.fulfill({ json: world.cell });
+    return route.fulfill({ json: { config: shellConfig, cell: world.cell } });
   } });
   await page.goto(`${server.url}#/new/shell`);
   const form = newPath(page, "Shell");
-  await next(form); await next(form);
+  await next(form); await next(form); await next(form);
   await create(form).click();
   await expect(form.getByRole("alert")).toContainText("Another client created cell debian-1 at the same time.");
   await expect(form.getByRole("alert").locator("strong")).toHaveText("Cell not created");
@@ -13035,16 +13058,62 @@ test("Shell does not start another client's cell that answers its create request
   expect(host.starts).toEqual([]);
 });
 
-test("Shell says why a pull failed, links the failed cell and moves on to the next name", async ({ page }) => {
-  const host = await mockShell(page, { answer: (route, world, cell) => {
-    world.cell = { ...cell, status: { state: "Failed", reason: "CreateCellFailed", message: "pull docker.io/library/debian:stable-slim: not found" } };
-    return route.fulfill({ status: 500, json: { error: { code: "internal", message: "create failed" } } });
+test("Shell reports the stored Config and the step that failed, with a link to it (#1917)", async ({ page }) => {
+  const host = await mockShell(page, { answer: (route, world) => {
+    world.cell = undefined;
+    return route.fulfill({ status: 409, json: { error: { code: "already_exists", message: "config shell-1a2b3c stored, but creating its first cell failed: another client created cell debian-1 at the same time", step: "create-cell", config: shellConfig } } });
   } });
   await page.goto(`${server.url}#/new/shell`);
   const form = newPath(page, "Shell");
-  await next(form); await next(form);
+  await next(form); await next(form); await next(form);
   await create(form).click();
-  await expect(form.getByRole("alert")).toContainText("Cell creation failed");
+  const alert = form.getByRole("alert");
+  await expect(alert.locator("strong")).toHaveText("Shell stored, but not started");
+  await expect(alert).toContainText("was stored; creating its cell failed:");
+  await expect(alert.getByRole("link", { name: "shell-1a2b3c" })).toHaveAttribute("href", "#/configs/dev/shared/services/shell-1a2b3c");
+  await expect(page).toHaveURL(/#\/new\/shell$/);
+  expect(host.starts).toEqual([]);
+});
+
+test("Shell's Sources step picks the Sources to clone, and says when the image has no git (#1917)", async ({ page }) => {
+  const host = await mockShell(page);
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  const image = form.getByRole("combobox", { name: /^Image/ });
+  // Debian (slim) is the first common image, and has no git.
+  await next(form); await next(form);
+  const note = form.getByRole("note").filter({ hasText: "has no git" });
+  await expect(note).toContainText("Debian (slim) has no git: Sources cannot be cloned in it.");
+  await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
+  await image.selectOption({ label: "Alpine" });
+  await next(form); await next(form);
+  await expect(note).toContainText("Alpine has no git");
+  await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
+  await image.selectOption({ label: "Ubuntu" });
+  await next(form); await next(form);
+  await expect(note).toHaveCount(0);
+  await form.getByRole("checkbox", { name: /sbsh/ }).check();
+  await form.getByRole("checkbox", { name: /agents/ }).check();
+  await form.getByLabel(/^Project/).selectOption("agents");
+  await next(form);
+  await expect(form.getByLabel(/^Name/)).toHaveValue("ubuntu-1");
+  await create(form).click();
+  await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/ubuntu-1$/);
+  expect(host.creates).toEqual([{ image: "docker.io/library/ubuntu:latest", command: "/bin/bash", name: "ubuntu-1", realm: "dev", space: "shared", stack: "services", createRequest: expect.stringMatching(/^[0-9a-f]{32}$/), sources: ["sbsh", "agents"], project: "agents" }]);
+});
+
+test("Shell says why a pull failed, links the failed cell and moves on to the next name", async ({ page }) => {
+  const host = await mockShell(page, { answer: (route, world, cell) => {
+    world.cell = { ...cell, status: { state: "Failed", reason: "CreateCellFailed", message: "pull docker.io/library/debian:stable-slim: not found" } };
+    return route.fulfill({ status: 500, json: { error: { code: "internal", message: "create failed", step: "create-cell", config: shellConfig } } });
+  } });
+  await page.goto(`${server.url}#/new/shell`);
+  const form = newPath(page, "Shell");
+  await next(form); await next(form); await next(form);
+  await create(form).click();
+  // The Config is kept and linked, beside the failed cell.
+  await expect(form.getByRole("alert").locator("strong")).toHaveText("Shell stored, but not started");
+  await expect(form.getByRole("alert").getByRole("link", { name: "shell-1a2b3c" })).toBeVisible();
   await expect(form.getByRole("alert")).toContainText("stable-slim: not found");
   await expect(form.getByRole("alert")).not.toContainText("could not be confirmed");
   await expect(form.getByRole("alert").getByRole("link", { name: "View cell debian-1" })).toHaveAttribute("href", "#/resource/dev/shared/services/debian-1");

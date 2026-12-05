@@ -818,10 +818,13 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
     if (options.warnings?.length) notify({ key: `${key}:warning`, tone: "warning", title: `Cell ${scope.join(" / ")} was created with a warning`, message: options.warnings.join(" "), link });
     if (!start) return;
     try {
-      const response = await apiFetch(`${apiPath(scope)}/start`, { method: "POST", headers: { Accept: "application/json" } });
-      let body: { error?: { message?: string } } = {};
-      try { body = await response.json(); } catch { /* Use the HTTP status below. */ }
-      if (!response.ok) throw new Error(body.error?.message ?? `HTTP ${response.status}`);
+      // A Shell's cell is started by the server already (#1917).
+      if (!options.started) {
+        const response = await apiFetch(`${apiPath(scope)}/start`, { method: "POST", headers: { Accept: "application/json" } });
+        let body: { error?: { message?: string } } = {};
+        try { body = await response.json(); } catch { /* Use the HTTP status below. */ }
+        if (!response.ok) throw new Error(body.error?.message ?? `HTTP ${response.status}`);
+      }
       // The cell screen attaches by itself only with Auto-attach terminals on (#1745); Attach a terminal
       // asked for one, so it attaches here otherwise.
       if (openTerminal && !settings.autoAttach) terminals.attach(scope, selected.id as string);

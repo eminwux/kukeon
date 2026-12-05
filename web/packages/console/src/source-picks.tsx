@@ -4,8 +4,7 @@ import { sourcesLink } from "./routes";
 import { refLabel, sourcesAPI, type StoredSource } from "./teams.mjs";
 
 // SourcePicker is the Sources step of the New page (#1916): pick stored Sources for a new cell to clone, and
-// mark one as its project, where the cell starts. The Standalone agent path uses it; the Shell path is to
-// reuse it. It copies: the Config takes each Source's address, ref and git identity, and does not follow the
+// mark one as its project, where the cell starts. The Standalone agent and Shell (#1917) paths use it. It copies: the Config takes each Source's address, ref and git identity, and does not follow the
 // Source afterwards. Nothing is picked by default.
 export function SourcePicker({ value, disabled, revision, onChange }: {
   value: SourcePicks;

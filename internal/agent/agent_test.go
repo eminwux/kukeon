@@ -44,6 +44,18 @@ type fakeClient struct {
 	// the Blueprints, by name (sources_test.go).
 	sources    map[string]string
 	blueprints map[string]v1beta1.CellBlueprintDoc
+	// otherRequest is the create request ID of another client's cell that
+	// kukeond answers a create with.
+	otherRequest string
+	// taken are the names of the cells that exist.
+	taken map[string]bool
+}
+
+func (f *fakeClient) GetCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.GetCellResult, error) {
+	if !f.taken[doc.Metadata.Name] {
+		return kukeonv1.GetCellResult{}, errdefs.ErrCellNotFound
+	}
+	return kukeonv1.GetCellResult{Cell: doc, MetadataExists: true}, nil
 }
 
 func newFake(templates ...string) *fakeClient {
@@ -102,11 +114,25 @@ func (f *fakeClient) CreateCellFromConfig(
 	if f.createErr != nil {
 		return kukeonv1.CreateCellFromConfigResult{}, f.createErr
 	}
+	name := req.Name
+	if name == "" {
+		name = req.Config.Name + "-4d5e6f"
+	}
 	cell := v1beta1.CellDoc{
-		Metadata: v1beta1.CellMetadata{Name: req.Config.Name + "-4d5e6f"},
+		Metadata: v1beta1.CellMetadata{Name: name},
 		Spec:     v1beta1.CellSpec{RealmID: req.Config.Realm, SpaceID: req.Config.Space, StackID: req.Config.Stack},
 	}
-	return kukeonv1.CreateCellFromConfigResult{CreateCellResult: kukeonv1.CreateCellResult{Cell: cell}}, nil
+	// The create request's ID, or another client's that created the name
+	// at the same moment (shell_test.go).
+	if id := req.CreateRequest; id != "" {
+		if f.otherRequest != "" {
+			id = f.otherRequest
+		}
+		cell.Metadata.Annotations = map[string]string{v1beta1.AnnotationCreateRequest: id}
+	}
+	return kukeonv1.CreateCellFromConfigResult{
+		CreateCellResult: kukeonv1.CreateCellResult{Cell: cell, Created: true},
+	}, nil
 }
 
 func (f *fakeClient) StartCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1.StartCellResult, error) {

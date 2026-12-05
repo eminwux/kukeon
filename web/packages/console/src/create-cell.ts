@@ -65,3 +65,26 @@ export async function settledCell(creation: Creation): Promise<Doc | undefined> 
   }
   return undefined;
 }
+
+// A Config's or a cell's coordinates, as POST /shells and POST /agents return them.
+export type Coordinates = { name: string; realm: string; space?: string; stack?: string; annotations?: Record<string, string> };
+// ShellFailure is a failed Shell create (#1917). step and config: the Config was stored and that step failed.
+export type ShellFailure = CreateFailure & { step?: string; config?: Coordinates };
+export type CreatedShell = { config: Coordinates; cell: Doc };
+
+// postShell stores a Shell's Config and creates and starts its first cell, in one request (POST /shells).
+// It throws a ShellFailure; `unconfirmed` says, as for postCell, that the cell may exist all the same.
+export async function postShell(payload: unknown): Promise<CreatedShell> {
+  const unconfirmed = (failure: Partial<ShellFailure>, message: string): ShellFailure => ({ ...failure, code: failure.code ?? "unavailable", message: `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}`.trim(), unconfirmed: true });
+  let response: Response;
+  let body: { error?: Partial<ShellFailure> } & Partial<CreatedShell>;
+  try {
+    response = await apiFetch("/shells", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) });
+  } catch (error) { throw unconfirmed({}, error instanceof Error ? error.message : ""); }
+  try { body = await response.json(); } catch { body = {}; }
+  if (response.ok && body.config && body.cell?.metadata) return body as CreatedShell;
+  const error = body.error ?? {};
+  const message = error.message ?? `Request failed (HTTP ${response.status})`;
+  if (response.ok || error.code === "unavailable" || response.status >= 500) throw unconfirmed(error, message);
+  throw { ...error, code: error.code ?? "http_error", message, unconfirmed: false } satisfies ShellFailure;
+}

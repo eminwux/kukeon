@@ -215,6 +215,12 @@ const (
 	// team never prunes it, yet it runs the team's role: it shares the
 	// template's login identity as one role (issue #1692).
 	AnnotationAgentTeam = "kukeon.io/agent-team"
+	// AnnotationCreateRequest ties a cell to the create request that made
+	// it: a random ID the client picks per request (issues #1845, #1917).
+	// A name does not, as another client can create a cell of the same name
+	// at the same time. kukeond stores it before it pulls an image, so a
+	// client can follow its cell while the create request runs.
+	AnnotationCreateRequest = "kukeon.io/create-request"
 )
 
 // MaxDisplayNameLength is the most characters (runes) a display name may
