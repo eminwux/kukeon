@@ -278,6 +278,9 @@ func validateRoleCells(team *Team) error {
 			if cell.Harness != "" && !ValidName(cell.Harness) {
 				return fmt.Errorf("%s.harness: invalid harness name %q", field, cell.Harness)
 			}
+			if err := RoleHarness(field+".harness", cell.Harness); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

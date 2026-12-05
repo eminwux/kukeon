@@ -151,6 +151,9 @@ func Load(source fs.FS, directory string) (*Harness, error) {
 	return &h, nil
 }
 
+// shellHarness is the harness of a Shell: no role, so no skillPath.
+const shellHarness = "shell"
+
 func (h *Harness) Validate() error {
 	if h == nil || version.Check(h.APIVersion) != nil || h.Kind != "Harness" ||
 		!namePattern.MatchString(h.Metadata.Name) {
@@ -165,7 +168,9 @@ func (h *Harness) Validate() error {
 			h.Spec.Renderer, Renderer,
 		)
 	}
-	if h.Spec.SkillPath == "" || (h.Spec.Shell != "/bin/bash" && h.Spec.Shell != "/bin/sh") {
+	// The shell harness (issue #1731) runs no role, so it loads no skills.
+	if (h.Spec.SkillPath == "" && h.Metadata.Name != shellHarness) ||
+		(h.Spec.Shell != "/bin/bash" && h.Spec.Shell != "/bin/sh") {
 		return errors.New("require skillPath and shell (/bin/bash or /bin/sh)")
 	}
 	if len(h.Spec.OnInit) == 0 && len(h.Spec.Modes) == 0 {

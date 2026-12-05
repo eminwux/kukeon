@@ -215,6 +215,7 @@ func TestSourceUsers(t *testing.T) {
 			{How: UseHarnessBlueprint, Name: "codex"},
 			{How: UseHarnessBlueprint, Name: "opencode"},
 			{How: UseHarnessBlueprint, Name: "script"},
+			{How: UseHarnessBlueprint, Name: "shell"},
 			{Team: "inherits", How: UseRole, Name: "majordomo"},
 		},
 	} {
@@ -253,6 +254,11 @@ func TestSetDefaults(t *testing.T) {
 		if _, err = SetDefaults(t.Context(), opts, nil, bad); err == nil {
 			t.Fatalf("accepted %v", bad)
 		}
+	}
+	// The shell harness is installed, and no role runs on it (issue #1731).
+	if _, err = SetDefaults(t.Context(), opts, nil, []string{"claude", "shell"}); err == nil ||
+		!strings.Contains(err.Error(), "shell is not a role harness") {
+		t.Fatalf("--harness shell: err = %v", err)
 	}
 	if _, err = SetDefaults(t.Context(), opts, nil, nil); err == nil ||
 		!strings.Contains(err.Error(), "--role or --harness") {

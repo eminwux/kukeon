@@ -212,7 +212,7 @@ func TestAddOverrideErrors(t *testing.T) {
 		// before any write and lists the installed ones (issue #1731).
 		{
 			"uninstalled harness", func(o *AddOptions) { o.Harnesses = []string{"codex", "ghost"} },
-			`harness "ghost" is not installed (installed: claude, codex, opencode, script)`,
+			`harness "ghost" is not installed (installed: claude, codex, opencode, script, shell)`,
 		},
 		{
 			"removed harness form", func(o *AddOptions) { o.Harnesses = []string{"codex=kukeon:team/harnesses/codex"} },

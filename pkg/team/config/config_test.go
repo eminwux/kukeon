@@ -187,6 +187,17 @@ func TestValidate(t *testing.T) {
 			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = "missing" },
 			"roles[0].harness: unknown harness",
 		},
+		// Issue #1731: no role runs on the shell harness.
+		{
+			"shell harness",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Name = "shell" },
+			"harnesses[0]: shell is not a role harness",
+		},
+		{
+			"shell role harness",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = "shell" },
+			"roles[0].harness: shell is not a role harness",
+		},
 		{
 			"blank harness reference",
 			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = " " },

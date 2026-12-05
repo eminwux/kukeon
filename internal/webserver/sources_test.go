@@ -38,7 +38,7 @@ func TestSourcesListCreateInspectDelete(t *testing.T) {
 	list := decodeBody[sourcesListView](t, w)
 	if w.Code != http.StatusOK || len(list.Sources) != 2 || list.Sources[0].Name != "kukeon" ||
 		len(list.DefaultHarnesses) != 3 || list.DefaultRoles == nil ||
-		!slices.Equal(list.InstalledHarnesses, []string{"claude", "codex", "opencode", "script"}) {
+		!slices.Equal(list.InstalledHarnesses, []string{"claude", "codex", "opencode", "script", "shell"}) {
 		t.Fatalf("list: %d %s", w.Code, w.Body)
 	}
 	kukeon, proj := list.Sources[0], list.Sources[1]
@@ -53,7 +53,7 @@ func TestSourcesListCreateInspectDelete(t *testing.T) {
 			harnessUses = append(harnessUses, use.Name)
 		}
 	}
-	if !slices.Equal(harnessUses, []string{"claude", "codex", "opencode", "script"}) {
+	if !slices.Equal(harnessUses, []string{"claude", "codex", "opencode", "script", "shell"}) {
 		t.Fatalf("kukeon used by = %+v", kukeon.UsedBy)
 	}
 	uses := map[string]string{}

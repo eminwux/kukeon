@@ -91,7 +91,7 @@ func TestUpgradeRendersEveryHarnessAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"claude", "codex", "opencode", "script"} {
+	for _, name := range []string{"claude", "codex", "opencode", "script", "shell"} {
 		origin := g.f.blueprints["default/"+name].Metadata.Origin
 		if origin == nil || origin.KukeVersion != buildinfo.Version() || origin.Commit != g.head(g.kukeon) {
 			t.Fatalf("%s origin = %+v", name, origin)
@@ -104,7 +104,7 @@ func TestUpgradeRendersEveryHarnessAgain(t *testing.T) {
 	if out.Result != nil {
 		notes = out.Result.Notes
 	}
-	if !hasNote(notes, "harnesses rendered again: claude, codex, opencode, script") {
+	if !hasNote(notes, "harnesses rendered again: claude, codex, opencode, script, shell") {
 		t.Fatalf("notes = %v", notes)
 	}
 	g.f.writes = nil
@@ -135,7 +135,7 @@ func TestUpgradeWithTheSourceUnreachable(t *testing.T) {
 	if err == nil {
 		t.Fatal("upgrade succeeded with the source unreachable")
 	}
-	for _, name := range []string{"claude", "codex", "opencode", "script"} {
+	for _, name := range []string{"claude", "codex", "opencode", "script", "shell"} {
 		if !strings.Contains(err.Error(), "harness "+name+" was not rendered again") ||
 			!strings.Contains(err.Error(), "run kuke harness update "+name) {
 			t.Errorf("err %q does not name harness %s", err, name)

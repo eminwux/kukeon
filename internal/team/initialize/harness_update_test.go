@@ -98,7 +98,7 @@ func TestUpdateHarnessAtARef(t *testing.T) {
 func TestUpdateHarnessRefusals(t *testing.T) {
 	g := setupGitTeams(t)
 	for _, tc := range []struct{ name, ref, want string }{
-		{"ghost", "", `harness "ghost" is not installed (installed: claude, codex, opencode, script)`},
+		{"ghost", "", `harness "ghost" is not installed (installed: claude, codex, opencode, script, shell)`},
 		{"codex", "--upload-pack=x", "name a branch, tag or commit"},
 		{"codex", "no-such-branch", "nothing was written"},
 	} {

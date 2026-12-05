@@ -348,6 +348,9 @@ func checkSelections(d *Defaults, sources map[string]bool) error {
 		if !ValidName(h.Name) {
 			return fmt.Errorf("%s: invalid harness name %q", field, h.Name)
 		}
+		if err := RoleHarness(field, h.Name); err != nil {
+			return err
+		}
 	}
 	for i, role := range d.Roles {
 		field := fmt.Sprintf("spec.defaults.roles[%d]", i)
@@ -358,6 +361,9 @@ func checkSelections(d *Defaults, sources map[string]bool) error {
 			return err
 		}
 		if err := validateInitialPath(field+".initialPath", role.InitialPath); err != nil {
+			return err
+		}
+		if err := RoleHarness(field+".harness", role.Harness); err != nil {
 			return err
 		}
 		if role.Harness != "" && !harnesses[role.Harness] {
@@ -393,6 +399,18 @@ func checkSelections(d *Defaults, sources map[string]bool) error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+// ShellHarness is the harness of a Shell (issue #1731): one command in any
+// image, with no role. It is never a team's harness.
+const ShellHarness = "shell"
+
+// RoleHarness refuses a harness no role runs on: the shell harness.
+func RoleHarness(field, name string) error {
+	if name == ShellHarness {
+		return fmt.Errorf("%s: %s is not a role harness; it runs a Shell, which has no role", field, name)
 	}
 	return nil
 }

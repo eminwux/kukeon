@@ -94,6 +94,14 @@ type Installed struct {
 // the role's command, loads no skills and needs no AGENTS.md.
 const scriptHarness = "script"
 
+// ShellHarness is the harness of a Shell (issue #1731): a cell that runs a
+// command in any image, with no role. It is never a team harness.
+const ShellHarness = config.ShellHarness
+
+// shellCommand is the shell harness's parameter naming what its container
+// runs.
+const shellCommand = "COMMAND"
+
 // errHarnessNotDeclared is planPair's error for a pair whose role does not
 // declare the harness. Compose skips such a pair for an unpinned role.
 var errHarnessNotDeclared = errors.New("role does not support selected harness")

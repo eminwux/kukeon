@@ -94,6 +94,10 @@ func TestRoleCellsValidation(t *testing.T) {
 			`spec.roles[1].cells[0].name: duplicate cell name "crew-dev-0" (also spec.roles[0].cells[0])`,
 		},
 		{"harness", "harness: codex, start", "harness: Co dex, start", `spec.roles[0].cells[1].harness: invalid harness name`},
+		{
+			"shell harness", "harness: codex, start", "harness: shell, start",
+			`spec.roles[0].cells[1].harness: shell is not a role harness`,
+		},
 		{"template", "spec:\n", "spec:\n  configs: template\n", "spec.roles[0].cells[0]: a template team"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
