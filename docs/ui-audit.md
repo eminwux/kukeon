@@ -763,7 +763,8 @@ Screenshots: `state-signin-desktop-dark.png`, `state-signin-mobile-dark.png`,
 
 ## Implementation plan
 
-Four pieces of work. The first unblocks the rest.
+Four pieces of work, tracked by #1949 (steps #1950–#1953). The first
+unblocks the rest.
 
 ### 1. Foundation
 
@@ -816,14 +817,16 @@ Majordomo panel, sign-in and first run.
 ### 3. Manage: lists and resource pages
 
 Overview; the Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes,
-Secrets, Sources and Images lists; their resource, document and edit pages;
-the Daemon tabs; collection states, the bulk bar and confirmation dialogs.
+Secrets, Sources and Images lists; their resource, document and edit pages
+(with the Source create form, which shares a file with the Sources list); the
+Daemon tabs; collection states, the bulk bar and confirmation dialogs.
 
 ### 4. Identities, teams and forms
 
 Identities (list, Defaults, Assignments, identity page, New identity), Teams
 (list, team page, wizard, export), the New chooser and wizards, New Cell,
-every create form, and Settings.
+the Blueprint, Config, Volume, Secret, Realm, Space and Stack create forms,
+and Settings.
 
 ### Order and dependencies
 
