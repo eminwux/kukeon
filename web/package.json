@@ -15,12 +15,14 @@
   "scripts": {
     "build": "npm run build --workspaces && node scripts/check-published-esm.mjs",
     "typecheck": "npm run typecheck --workspaces",
-    "test:unit": "npm run test:unit --workspaces --if-present"
+    "test:unit": "npm run lint:css && npm run test:unit --workspaces --if-present",
+    "lint:css": "stylelint \"packages/*/src/**/*.css\" \"apps/local/src/**/*.css\""
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "stylelint": "17.16.0",
     "typescript": "7.0.2",
     "vite": "8.3.6"
   }

@@ -11,9 +11,9 @@ import {
 // key reads as the default, and a failed write keeps the value for this page
 // only. Nothing is stored in kukeond.
 
-export type Theme = "system" | "light" | "dark";
-export const themes: readonly Theme[] = ["system", "light", "dark"];
-export const themeLabels: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark" };
+// The console is dark only (#1950). The Appearance setting is gone; a value an older console stored is
+// ignored and removed, once, when this module loads.
+try { localStorage.removeItem("kukeon-theme"); } catch { /* Preferences are optional. */ }
 
 // How the Workbench sidebar, rail and grid list cells: as agents (Configs)
 // and their instances, or as the flat or label-grouped list (#1686).
@@ -22,7 +22,6 @@ export const cellListStyles: readonly CellListStyle[] = ["agent", "default"];
 export const cellListStyleLabels: Record<CellListStyle, string> = { agent: "Agent", default: "Default" };
 
 type SettingTypes = {
-  theme: Theme;
   cellListStyle: CellListStyle;
   defaultGroupBy: string;
   showCellScope: boolean;
@@ -69,11 +68,6 @@ const switchSetting = (key: string, label: string, defaultValue: boolean, note?:
 });
 
 export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K]> } = {
-  theme: {
-    key: "kukeon-theme", label: "Appearance", defaultValue: "system",
-    parse: raw => themes.includes(raw as Theme) ? raw as Theme : undefined,
-    format: value => value,
-  },
   cellListStyle: {
     key: "kukeon-cell-list-style", label: "Cell list style", defaultValue: "agent",
     parse: raw => cellListStyles.includes(raw as CellListStyle) ? raw as CellListStyle : undefined,
@@ -156,7 +150,6 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
 
 // The Settings page: its groups and their settings, in order.
 export const profileGroups: readonly { title: string; settings: readonly SettingName[] }[] = [
-  { title: "Appearance", settings: ["theme"] },
   { title: "Terminal", settings: ["autoAttach", "attachScreens", "skipBootScreen", "systemNotices", "terminalLimit"] },
   { title: "Refresh", settings: ["refreshSeconds", "unreadPollSeconds", "gridScreenSeconds", "unreadQuietSeconds"] },
   { title: "Workbench", settings: ["showGetStarted"] },

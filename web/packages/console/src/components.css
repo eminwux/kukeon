@@ -1,0 +1,155 @@
+/* The shared components of @kukeon/ui (#1950): Button, the form controls, Tabs, Segmented, Stepper, DataTable,
+   PageHeader, Section, FactList, Notice, CollectionState, Badge, Tag, Dialog, Menu, Toolbar, Toast, Well, Tile,
+   Pagination and ScopePath. Tokens only. Every control is at least --target-min (24px; 40px on touch) and
+   shows the focus ring from style.css's :focus-visible. */
+
+/* Button: secondary is the base button; the variants change its colours, the sizes its height. */
+.button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); min-width: var(--target-min); min-height: max(var(--control-md), var(--target-min)); padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-md); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; cursor: pointer; }
+.button:hover:not(:disabled) { background: var(--color-fill-hover); }
+.button:disabled { cursor: not-allowed; opacity: .55; }
+.button[aria-busy="true"] { cursor: progress; }
+.button svg { width: var(--space-5); height: var(--space-5); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.button[aria-busy="true"] svg { animation: button-spin 1s linear infinite; }
+@keyframes button-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .button[aria-busy="true"] svg { animation: none; } }
+.button-sm { min-height: max(var(--control-sm), var(--target-min)); padding: 0 var(--space-3); }
+.button-lg { min-height: max(var(--control-lg), var(--target-min)); padding: 0 var(--space-5); }
+.button-primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
+.button-primary:hover:not(:disabled) { background: var(--color-accent); filter: brightness(.92); }
+.button-danger { border-color: var(--color-danger-border); color: var(--color-danger); }
+.button-danger:hover:not(:disabled) { background: var(--color-danger-bg); }
+.button-icon { width: max(var(--control-md), var(--target-min)); padding: 0; }
+.button-icon.button-sm { width: max(var(--control-sm), var(--target-min)); }
+.button-icon.button-lg { width: max(var(--control-lg), var(--target-min)); }
+
+/* Field and its controls: the label above, the hint under it, the error under the control. */
+.field { display: grid; gap: var(--space-2); min-width: 0; max-width: var(--form-max); }
+.field-label { color: var(--color-text); font-size: var(--text-md); font-weight: var(--weight-medium); }
+.field-required { color: var(--color-text-muted); font-weight: var(--weight-regular); }
+.field-hint { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.field-error { margin: 0; color: var(--color-danger); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.input, .select, .textarea { width: 100%; min-width: 0; min-height: max(var(--control-lg), var(--target-min)); padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-md); }
+.textarea { min-height: calc(var(--control-lg) * 3); padding: var(--space-3); line-height: var(--leading-md); resize: vertical; }
+.input:disabled, .select:disabled, .textarea:disabled { cursor: not-allowed; opacity: .55; }
+.input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--color-danger); }
+.choice { display: inline-flex; align-items: flex-start; gap: var(--space-3); min-height: var(--target-min); padding: var(--space-1) 0; cursor: pointer; }
+.choice input { margin-top: var(--space-1); }
+.choice-text { display: grid; gap: var(--space-1); }
+.choice:has(input:disabled) { cursor: not-allowed; color: var(--color-text-muted); }
+.switch { display: inline-flex; align-items: center; gap: var(--space-4); }
+.switch [role="switch"] { display: inline-flex; align-items: center; gap: var(--space-3); min-height: var(--target-min); padding: 0 var(--space-3); }
+
+/* Tabs: underlined page tabs. */
+.tabs ul { display: flex; gap: var(--space-5); margin: 0; padding: 0; overflow-x: auto; border-bottom: 1px solid var(--color-border); list-style: none; }
+.tab { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-min); min-height: max(var(--control-lg), var(--target-min)); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--color-text-muted); font-weight: var(--weight-medium); white-space: nowrap; }
+.tab:hover { color: var(--color-text); background: none; }
+.tab[aria-current="page"] { border-bottom-color: var(--color-accent); color: var(--color-text); }
+
+/* Segmented: the modes sit in one inset track; the pressed one is filled. */
+.segmented { display: inline-flex; max-width: 100%; overflow-x: auto; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+.segmented button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: max(var(--control-sm), var(--target-min)); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text-muted); white-space: nowrap; }
+.segmented button:hover:not(:disabled) { background: var(--color-fill-hover); color: var(--color-text); }
+.segmented button[aria-pressed="true"] { background: var(--color-fill-selected); color: var(--color-text); }
+.segmented svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Stepper: numbered steps; done steps carry a check, the current one the accent. */
+.stepper { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.stepper-step > button, .stepper-label { display: inline-flex; align-items: center; gap: var(--space-3); min-height: var(--target-min); padding: 0; border: 0; background: none; color: var(--color-text-muted); }
+.stepper-step > button:hover { background: none; color: var(--color-text); }
+.stepper-number { display: inline-grid; place-items: center; width: var(--space-6); height: var(--space-6); border: 1px solid var(--color-border-strong); border-radius: var(--radius-full); font-size: var(--text-sm); }
+.stepper-step.is-current .stepper-label { color: var(--color-text); font-weight: var(--weight-medium); }
+.stepper-step.is-current .stepper-number { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
+.stepper-step.is-done .stepper-number { border-color: var(--color-success-border); color: var(--color-success); }
+
+/* DataTable: --row-height rows, numeric cells right-aligned. */
+.data-table td { height: var(--row-height); padding-block: 0; }
+.data-table .is-numeric { text-align: right; }
+/* Links and selection boxes in a cell keep a full hit target. */
+.data-table td a { display: inline-flex; align-items: center; min-width: var(--target-min); min-height: var(--target-min); }
+.table-check { display: inline-grid; place-items: center; min-width: var(--target-min); min-height: var(--target-min); cursor: pointer; }
+
+/* PageHeader: back link, title and scope path, and the one primary action. */
+.page-header { display: grid; gap: var(--space-2); margin-bottom: var(--space-5); }
+.page-header-back { justify-self: start; display: inline-flex; align-items: center; min-height: var(--target-min); color: var(--color-text-muted); font-size: var(--text-sm); }
+.page-header-back:hover { color: var(--color-text); }
+.page-header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; }
+.page-header-title { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 16rem; }
+.page-header-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-header-title h1:focus { outline: none; }
+.page-header-title .scope-path { color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-sm); }
+
+/* Section (replaces .panel): a titled surface. */
+.section { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--row-height); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--color-border); }
+.section-heading h2, .section-heading h3 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); }
+.section-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.section-body { padding: var(--space-5); }
+
+/* FactList (replaces .details-grid): terms beside values, stacked below 640px. */
+.fact-list { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: var(--space-3) var(--space-5); margin: 0; }
+.fact { display: contents; }
+.fact dt { color: var(--color-text-muted); }
+.fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .fact-list { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } .fact dd { margin-bottom: var(--space-3); } }
+
+/* Notice: a toned message in the page. */
+.notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-info-border); border-radius: var(--radius-md); background: var(--color-info-bg); color: var(--color-text); }
+.notice > svg { width: var(--space-5); height: var(--space-5); margin-top: var(--space-1); color: var(--color-info); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.notice-warning { border-color: var(--color-warning-border); background: var(--color-warning-bg); }
+.notice-warning > svg { color: var(--color-warning); }
+.notice-danger { border-color: var(--color-danger-border); background: var(--color-danger-bg); }
+.notice-danger > svg { color: var(--color-danger); }
+.notice-body { display: grid; gap: var(--space-1); line-height: var(--leading-md); overflow-wrap: anywhere; }
+.notice-body > p { margin: 0; }
+.notice-title { font-weight: var(--weight-medium); }
+@media (max-width: 640px) { .notice { grid-template-columns: auto minmax(0, 1fr); } .notice-action { grid-column: 2; } }
+
+/* CollectionState: what a list shows instead of rows. */
+.collection-state { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-8) var(--space-5); color: var(--color-text-muted); text-align: center; }
+.collection-state > p { margin: 0; max-width: var(--prose-max); }
+.collection-state-title { color: var(--color-text); font-size: var(--text-lg); font-weight: var(--weight-medium); }
+.collection-state.is-failed .collection-state-title { color: var(--color-danger); }
+
+/* Badge never wraps; Tag is a quiet label; Count is a muted number. */
+.badge-state { white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; max-width: 100%; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-full); color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.count { color: var(--color-text-muted); }
+
+/* Dialog: a modal over the scrim. */
+.ui-dialog { width: min(560px, calc(100vw - var(--space-7))); max-height: calc(100dvh - var(--space-7)); padding: 0; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-overlay); }
+.ui-dialog::backdrop { background: var(--color-scrim); }
+.ui-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
+.ui-dialog-heading h2 { font-size: var(--text-lg); }
+.ui-dialog-body { padding: var(--space-5); line-height: var(--leading-md); }
+.ui-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-border); }
+
+/* Menu: the list opens under its button, above the page. */
+.menu { position: relative; display: inline-block; }
+.menu-list { position: absolute; top: calc(100% + var(--space-2)); left: 0; z-index: var(--z-overlay); display: grid; min-width: 12rem; max-width: calc(100vw - var(--space-6)); margin: 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-raised); box-shadow: var(--shadow-raised); list-style: none; }
+.menu-list [role="menuitem"] { display: flex; align-items: center; width: 100%; min-height: max(var(--control-md), var(--target-min)); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text); text-align: left; }
+.menu-list [role="menuitem"]:hover:not(:disabled), .menu-list [role="menuitem"]:focus-visible { background: var(--color-fill-hover); }
+.menu-list [role="menuitem"].is-danger { color: var(--color-danger); }
+.menu-list [role="menuitem"]:disabled { cursor: not-allowed; color: var(--color-text-subtle); }
+
+/* Toolbar: a wrapping row of controls. */
+.ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
+
+/* Toast: the stack's toast, with the shared dismiss button. */
+.ui-toast .toast-close { align-self: start; }
+
+/* Well: the one inset surface for machine output. */
+.well { max-width: 100%; overflow: auto; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-well); color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--leading-md); white-space: pre; }
+
+/* Tile: one metric. */
+.tile { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); color: var(--color-text); }
+a.tile:hover { border-color: var(--color-border-strong); background: var(--color-fill-hover); }
+.tile-label { color: var(--color-text-muted); font-size: var(--text-sm); }
+.tile-value { font-size: var(--text-xl); font-weight: var(--weight-medium); line-height: var(--leading-xl); }
+.tile-detail { color: var(--color-text-muted); font-size: var(--text-sm); }
+
+/* ScopePath: one line that never wraps. The rtl direction puts the clipped end and the ellipsis on the left;
+   the inner bdi keeps the text left to right. width: 0 keeps the path out of its column's minimum width, and
+   min-width: 100% gives it the room the cell or row has. */
+.scope-path { display: block; width: 0; min-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.scope-path > bdi { direction: ltr; unicode-bidi: isolate; }
+.scope-path .path-segment { display: inline; }

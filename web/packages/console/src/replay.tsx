@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Icon, rememberFocus } from "@kukeon/ui";
-import { terminalThemeFor, type Theme } from "./terminal";
+import { terminalFontFamily, terminalThemeFor } from "./terminal";
 import { RecordingSource, type RecordingFormat, type SourceError } from "./recording-source";
 import { addLines, createRecording, duration, exportCast, opsDue, positionOf, runMarks, sizeAt, wallClockAt, writesBetween, type Recording } from "./recording.mjs";
 
@@ -17,7 +17,6 @@ const SEEK_STEP = 5;
 const SEEK_WRITE_CHARS = 256 * 1024;
 // Writes allowed in flight during playback before the player waits for xterm to catch up.
 const MAX_PENDING_WRITES = 2;
-const fontFamily = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 
 export function ReplayButton({ container, open, onToggle }: { container: string; open: boolean; onToggle: () => void }) {
   const tooltip = open ? `Close Replay for ${container}` : `Replay the recorded terminal of ${container}`;
@@ -34,7 +33,7 @@ const wallClock = (unix: number | null) => unix ? new Date(unix * 1000).toLocale
 type Status = { phase: "loading" | "ready"; read: number; total: number } | { phase: "error"; error: SourceError };
 
 // live: the cell is running, so its recording grows and Live returns to the attached terminal.
-export function ReplayPanel({ scope, container, live, theme, expanded, onClose }: { scope: string[]; container: string; live: boolean; theme: Theme; expanded: boolean; onClose: () => void }) {
+export function ReplayPanel({ scope, container, live, expanded, onClose }: { scope: string[]; container: string; live: boolean; expanded: boolean; onClose: () => void }) {
   const id = useId();
   const panel = useRef<HTMLElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -66,7 +65,10 @@ export function ReplayPanel({ scope, container, live, theme, expanded, onClose }
     const width = element.offsetWidth, height = element.offsetHeight;
     const room = screen.current.getBoundingClientRect();
     if (!width || !height || !room.width || !room.height) return;
-    const factor = Math.min(1, (room.width - 20) / width, (room.height - 20) / height);
+    // The screen's padding (a spacing token) frames the terminal on every side.
+    const style = getComputedStyle(screen.current);
+    const insetX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), insetY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const factor = Math.min(1, (room.width - insetX) / width, (room.height - insetY) / height);
     mount.current.style.transform = `scale(${factor})`;
   }, []);
 
@@ -128,22 +130,13 @@ export function ReplayPanel({ scope, container, live, theme, expanded, onClose }
   // The terminal, created once at the recording's first size; disableStdin keeps it read-only.
   useEffect(() => {
     if (!mount.current) return;
-    const terminal = new Terminal({ disableStdin: true, cursorBlink: false, cursorStyle: "underline", cursorInactiveStyle: "none", fontFamily, fontSize: 14, scrollback: 1000, cols: 80, rows: 24, theme: terminalThemeFor(theme) });
+    const terminal = new Terminal({ disableStdin: true, cursorBlink: false, cursorStyle: "underline", cursorInactiveStyle: "none", fontFamily: terminalFontFamily(), fontSize: 14, scrollback: 1000, cols: 80, rows: 24, theme: terminalThemeFor() });
     term.current = terminal;
     terminal.open(mount.current);
     const observer = new ResizeObserver(() => requestAnimationFrame(scale));
     if (screen.current) observer.observe(screen.current);
     return () => { observer.disconnect(); terminal.dispose(); term.current = null; fit.current = null; };
   }, []);
-
-  useEffect(() => {
-    const applyTheme = () => { if (term.current) term.current.options.theme = terminalThemeFor(theme); };
-    applyTheme();
-    if (theme !== "system") return;
-    const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
-    colorScheme.addEventListener("change", applyTheme);
-    return () => colorScheme.removeEventListener("change", applyTheme);
-  }, [theme]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(scale);

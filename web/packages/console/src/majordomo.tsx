@@ -6,7 +6,7 @@ import { apiPath } from "./routes";
 import { StateBadge } from "@kukeon/ui";
 import { Icon } from "@kukeon/ui";
 import type { Schedule, ScheduleStatus } from "./schedule-format.mjs";
-import { TerminalSession, cellId, sessionId, unavailableStates, useReattach, type TerminalManager, type Theme } from "./terminal";
+import { TerminalSession, cellId, sessionId, unavailableStates, useReattach, type TerminalManager } from "./terminal";
 import { useSettings } from "./settings";
 import { configForCell, sameScopedReference } from "./relationships.mjs";
 import { configLabel } from "./cells.mjs";
@@ -413,12 +413,11 @@ function PanelTabs({ major }: { major: Majordomo }) {
 // holds every majordomo cell by default and any cell the operator adds (#1777); the attach, reconnect and
 // paste logic follows the active tab, and the sessions of the others stay mounted behind it. Its
 // sessions are its own: a panel cell opened in the main view is attached there over a second session.
-export function MajordomoPanel({ major, dock, inventory, manager, theme, revision, onChanged }: {
+export function MajordomoPanel({ major, dock, inventory, manager, revision, onChanged }: {
   major: Majordomo;
   dock: MajordomoDock;
   inventory: InventoryResource;
   manager: TerminalManager;
-  theme: Theme;
   revision: number;
   onChanged: () => void;
 }) {
@@ -605,7 +604,7 @@ export function MajordomoPanel({ major, dock, inventory, manager, theme, revisio
     {content}
     {scope && running && !formOpen && containers.error && !live && <ErrorNotice error={containers.error} kind="Containers" />}
     <div className="majordomo-screens" id="majordomo-screens" role={showTabs ? "tabpanel" : undefined} aria-label={active ? `Terminal of ${active.doc.metadata.name}` : undefined} hidden={!scope || !running || formOpen}>
-      {sessions.map(session => <TerminalSession key={session.id} session={session} active={dock.open && !formOpen && session.id === currentId} expanded={false} theme={theme} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
+      {sessions.map(session => <TerminalSession key={session.id} session={session} active={dock.open && !formOpen && session.id === currentId} expanded={false} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
     </div>
   </aside>;
 }

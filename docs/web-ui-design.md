@@ -75,8 +75,8 @@ pasted or resized in Replay reaches the container. **Download** saves the
 recording as one asciicast v2 file. A recording made before asciicast
 (`capture.raw`) has no timing, so Replay shows its output without a timeline,
 and against a kukeond without the recording routes Replay says kukeond must be
-upgraded while the terminal and log keep working. Replay follows the theme,
-resizes with the panel and works with Expand terminal.
+upgraded while the terminal and log keep working. Replay uses the terminal's
+dark palette, resizes with the panel and works with Expand terminal.
 
 Manage replaces the cell list in the sidebar with one flat vertical list:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
@@ -321,11 +321,48 @@ refresh retains the previous snapshot with a stale warning. A successful root
 realm read reports daemon connectivity separately from scoped inventory failures.
 This is a read-only inventory, not a separate resource database.
 
-Light and dark palettes share semantic tokens. System follows browser preference;
-explicit choices persist locally when storage is available. Keyboard-accessible
+The console is dark only, with no appearance setting: it renders dark whatever
+the browser prefers, and paints dark before its stylesheet loads. Keyboard-accessible
 links, labeled controls, semantic tables, visible focus, and responsive panels
 apply to every screen. The panel shell was inspired by Paperclip's sidebar:
 https://github.com/paperclipai/paperclip/blob/master/ui/src/components/Sidebar.tsx
+
+### Tokens
+
+Every colour, font size, weight, spacing, radius, shadow and layer is a token
+in `web/packages/console/src/tokens.css`, one `:root` block. Colours are named
+by role (`--color-bg`, `--color-surface`, `--color-text-muted`,
+`--color-danger`, …), not by place; the terminal reads its colours, including
+the 16 `--color-ansi-*` values, and its font from the tokens when it starts. A
+future theme supplies alternative values for these tokens; there is no theme
+switcher.
+
+Three guards keep it that way, none of which ships in a build:
+
+- Stylelint (`web/stylelint.config.mjs`, run by `make web-ui-unit`) fails on a
+  hex, named or functional colour outside the token file, and on a font size,
+  weight, `z-index`, radius, shadow or spacing that is not a token.
+- `tests/colour-literals.test.mjs` fails on a colour literal in the `.ts`,
+  `.tsx` and `.js` sources of `@kukeon/console` and `@kukeon/ui`, and
+  `tests/tokens-contrast.test.mjs` checks the contrast of the token pairs.
+- The test palette, `web/apps/local/dev/tokens.debug.css`, gives every colour
+  token a loud value, so a colour that is not a token stands out. Open the dev
+  server (`npm run dev` in `web/apps/local`) with `?palette=debug` to use it.
+
+### Shared components
+
+`@kukeon/ui` holds the shared components: `Button` (primary, secondary and
+danger; sm, md and lg; an icon-only form whose required label is its tooltip),
+`Field`, `Input`, `Select`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `Tabs`,
+`Segmented`, `Stepper`, `DataTable`, `PageHeader`, `Section`, `FactList`,
+`Notice`, `CollectionState`, `Badge`, `Tag`, `Dialog`, `Menu`, `Toolbar`,
+`Toast`, `Well`, `Tile` and `Pagination`. Their styles are in
+`web/packages/console/src/components.css`, on tokens only. Every control is at
+least `--target-min` (24px, 40px on touch screens) and shows the focus ring.
+The dev server's gallery, `/dev/components.html`, shows each one in its
+states; `web/apps/local/tests/components.spec.mjs` checks them there. A scope
+path stays on one line, losing its left end when it is too long, with the full
+path as its title.
 
 ## Future work
 

@@ -3,7 +3,7 @@ import { ErrorNotice, toFailure, type Failure } from "./request";
 import { apiPath } from "./routes";
 import { rememberFocus, useModalDialog } from "@kukeon/ui";
 import { Icon } from "@kukeon/ui";
-import { TerminalSession, sessionId, type Session, type TerminalState, type Theme } from "./terminal";
+import { TerminalSession, sessionId, type Session, type TerminalState } from "./terminal";
 import { apiFetch } from "@kukeon/api-client";
 
 // `kuke exec` in the browser (#1432): run one command, or open a shell, in a container of a running
@@ -45,7 +45,7 @@ function RootConfirmation({ target, onCancel, onConfirm }: { target: string; onC
   </dialog>;
 }
 
-export function ExecPanel({ scope, container, theme, visible, expanded, onClose }: { scope: string[]; container: string; theme: Theme; visible: boolean; expanded: boolean; onClose: () => void }) {
+export function ExecPanel({ scope, container, visible, expanded, onClose }: { scope: string[]; container: string; visible: boolean; expanded: boolean; onClose: () => void }) {
   const id = useId();
   const target = [...scope, container].join(" / ");
   const base = `${apiPath(scope)}/containers/${encodeURIComponent(container)}/exec`;
@@ -168,7 +168,7 @@ export function ExecPanel({ scope, container, theme, visible, expanded, onClose 
         <p role="status">{shell.message}{asRoot && !shellEnded ? " (root)" : ""}</p>
         {shellEnded && <button type="button" onClick={restartShell}>New shell</button>}
       </div>
-      {shellOpened && <TerminalSession key={`${identity}:${shell.generation}`} session={session} active={visible && mode === "terminal"} expanded={expanded} theme={theme} update={updateShell} endpoint={endpoint} />}
+      {shellOpened && <TerminalSession key={`${identity}:${shell.generation}`} session={session} active={visible && mode === "terminal"} expanded={expanded} update={updateShell} endpoint={endpoint} />}
     </div>
     {askingRoot && <RootConfirmation target={target} onCancel={() => setAskingRoot(false)} onConfirm={confirmRoot} />}
   </section>;

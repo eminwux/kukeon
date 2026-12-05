@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-// Every state badge maps onto the shared --status-* tokens defined in style.css.
+// Every state badge maps onto the --color-* state tokens in tokens.css (ok is success, error is danger, pending is info).
 export type StatusTone = "ok" | "stopped" | "warning" | "error" | "pending" | "neutral";
 export function stateTone(state?: string): StatusTone {
   return ["Ready", "Running", "done", "cloned", "fetched"].includes(state ?? "") ? "ok"
@@ -41,10 +41,10 @@ export function DriftBadge({ status }: { status?: DriftStatus }) {
 export function PathText({ segments, joiner = "" }: { segments: string[]; joiner?: string }) {
   return <>{segments.map((segment, i) => <Fragment key={i}>{i > 0 && joiner}<span className="path-segment">{segment}</span></Fragment>)}</>;
 }
-// realm / space / stack, breaking only after a " /". The space inside a segment does not break: the
-// inline-block keeps its max-content width whenever that fits on the line.
+// realm / space / stack on one line that never wraps (#1950). A path too long for its room loses its left
+// end behind an ellipsis, so the most specific part stays visible; the full path is its title.
 export function ScopePath({ parts, empty = "—" }: { parts: string[]; empty?: string }) {
-  return parts.length ? <PathText segments={parts.map((part, i) => i < parts.length - 1 ? `${part} /` : part)} joiner=" " /> : <>{empty}</>;
+  return parts.length ? <span className="scope-path" title={parts.join(" / ")}><bdi><PathText segments={parts.map((part, i) => i < parts.length - 1 ? `${part} /` : part)} joiner=" " /></bdi></span> : <>{empty}</>;
 }
 // A socket endpoint such as unix:///run/kukeon/kukeond.sock, breaking only after a "/".
 export function SocketPath({ path }: { path: string }) {

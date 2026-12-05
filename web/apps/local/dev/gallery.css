@@ -1,0 +1,8 @@
+/* Layout of the development-only component gallery (#1950); the components bring their own styles. */
+.gallery { display: grid; gap: var(--space-6); max-width: var(--content-max); margin: 0 auto; padding: var(--space-5); }
+.gallery-example { display: grid; gap: var(--space-3); min-width: 0; }
+.gallery-name { color: var(--color-text-subtle); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.gallery-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-4); }
+.gallery-narrow { width: 12rem; max-width: 100%; }
+.gallery-icons { display: flex; gap: var(--space-4); }
+.gallery-icons svg { width: var(--space-6); height: var(--space-6); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
