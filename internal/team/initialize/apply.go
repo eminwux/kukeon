@@ -187,6 +187,11 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 			return result, fmt.Errorf("encode Team status: %w", err)
 		}
 	}
+	// A harness a role defines is installed before the Configs that use it
+	// (issue #1733).
+	if err = writeHarnesses(ctx, client, plan.install); err != nil {
+		return result, fmt.Errorf("install harnesses: %w", err)
+	}
 	// CellConfigs only reference secrets structurally; kukeond resolves them at
 	// cell launch, so configs referencing a missing secret still apply.
 	response, err := client.ApplyTeam(ctx, kukeonv1.ApplyTeamRequest{

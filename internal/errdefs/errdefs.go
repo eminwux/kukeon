@@ -677,10 +677,14 @@ var (
 	ErrHarnessBlueprint = errors.New("harness blueprint")
 	// ErrHarnessStale is a team apply that selects a harness Blueprint
 	// another kuke version rendered (issue #1731).
-	ErrHarnessStale    = errors.New("harness blueprint is stale")
-	ErrGetBlueprint    = errors.New("failed to get blueprint")
-	ErrListBlueprints  = errors.New("failed to list blueprints")
-	ErrDeleteBlueprint = errors.New("failed to delete blueprint document")
+	ErrHarnessStale = errors.New("harness blueprint is stale")
+	// ErrHarnessDefinition is a role whose harness definition names another
+	// repository or path than the installed harness of that name (issue
+	// #1733): a role cannot change an installed harness.
+	ErrHarnessDefinition = errors.New("harness definition conflict")
+	ErrGetBlueprint      = errors.New("failed to get blueprint")
+	ErrListBlueprints    = errors.New("failed to list blueprints")
+	ErrDeleteBlueprint   = errors.New("failed to delete blueprint document")
 	// ErrBlueprintStructuralSlots fires when `kuke run -b` is asked to run a
 	// blueprint that declares structural slots (secret slots, or repo slots
 	// with no url) the inline scalar-param path cannot fill. Such blueprints

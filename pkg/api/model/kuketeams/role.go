@@ -118,6 +118,23 @@ type RoleHarness struct {
 	// is the transition-era spelling of `connectors: [github]`; any other name
 	// becomes an optional slot on the shared blueprint.
 	Secrets []string `json:"secrets,omitempty"     yaml:"secrets,omitempty"`
+	// Definition says where a harness kuke does not ship is defined (issue
+	// #1733): the first team that selects it for the role installs its
+	// Blueprint from there. A harness kuke ships is named only, with no
+	// definition.
+	Definition *HarnessDefinition `json:"definition,omitempty"  yaml:"definition,omitempty"`
+}
+
+// HarnessDefinition names the directory a harness is defined in: its
+// harness.yaml and images.yaml.
+type HarnessDefinition struct {
+	// Source names a stored Source (`kuke create source`). Empty means the
+	// role's own source, read at the ref the team reads the role at. It is
+	// never a URL: a role file does not make kuke fetch a repository the
+	// operator did not store.
+	Source string `json:"source,omitempty" yaml:"source,omitempty"`
+	// Path is the harness directory, relative to the source's root.
+	Path string `json:"path"             yaml:"path"`
 }
 
 // RoleNeeds separates the role's dependencies by kind. Each list holds NAMES

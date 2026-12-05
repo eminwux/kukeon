@@ -215,9 +215,18 @@ func loadInstalled(
 	return out, nil
 }
 
-// selectedHarnessNames lists the harnesses the team composes with.
-func selectedHarnessNames(effective config.Defaults) []string {
-	return config.HarnessNames(effective.Harnesses)
+// selectedHarnessNames lists the harnesses the team composes with: its
+// effective list and every harness a role entry selects.
+func selectedHarnessNames(effective config.Defaults, selections []compose.RoleHarnesses) []string {
+	names := config.HarnessNames(effective.Harnesses)
+	for _, s := range selections {
+		for _, name := range s.Harnesses {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 // RenderHarnesses renders every harness under team/harnesses of the tree

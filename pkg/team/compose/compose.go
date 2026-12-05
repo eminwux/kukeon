@@ -40,7 +40,6 @@ import (
 	"github.com/distribution/reference"
 	model "github.com/eminwux/kukeon/pkg/api/model/kuketeams"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
-	"github.com/eminwux/kukeon/pkg/api/version"
 	"github.com/eminwux/kukeon/pkg/team/component"
 	"github.com/eminwux/kukeon/pkg/team/config"
 	"github.com/eminwux/kukeon/pkg/team/connector"
@@ -215,7 +214,12 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 	if err != nil {
 		return nil, err
 	}
-	if err = checkInstalled(effective.Harnesses, opts.Harnesses); err != nil {
+	// The harnesses each role entry selects (issue #1733), each installed.
+	selections, err := SelectHarnesses(effective, opts.Sources)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkSelected(selections, effective.Harnesses, opts.Harnesses); err != nil {
 		return nil, err
 	}
 	// Pass 1: resolve every selected pair.
@@ -230,28 +234,15 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 			return nil, err
 		}
 	}
-	for _, role := range effective.Roles {
-		if !config.ValidName(role.Name) {
-			return nil, errors.New("role: invalid selection name")
-		}
-		paired := false
-		for _, h := range effective.Harnesses {
-			if !role.Selects(h) {
-				continue
-			}
+	for _, selected := range selections {
+		role := selected.Role
+		for _, name := range selected.Harnesses {
+			h := config.Harness{Name: name}
 			plan, planErr := planPair(
 				cfg, team.Metadata.Name, role, h, effective, opts, lib, catalog, secrets)
-			// An unpinned role pairs only with the team harnesses it
-			// declares; a pinned one must declare its pin. No note for a
-			// skipped pair: every agent role in a team that lists the
-			// script harness would produce one.
-			if errors.Is(planErr, errHarnessNotDeclared) && role.Harness == "" {
-				continue
-			}
 			if planErr != nil {
 				return nil, fmt.Errorf("compose %s/%s: %w", role.Name, h.Name, planErr)
 			}
-			paired = true
 			if err = claimName(owners, plan); err != nil {
 				return nil, err
 			}
@@ -260,9 +251,6 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 				seen[h.Name] = true
 				order = append(order, h.Name)
 			}
-		}
-		if !paired {
-			return nil, fmt.Errorf("compose %s: role %q declares none of the team's harnesses", role.Name, role.Name)
 		}
 	}
 	// Pass 2: the installed blueprint of every harness a pair uses.
@@ -500,13 +488,11 @@ func planPair(
 	if rfs == nil || hfs == nil {
 		return nil, errors.New("missing materialized role or harness source")
 	}
-	var role model.Role
-	if err := load(rfs, path.Join(selection.Path, "role.yaml"), &role); err != nil {
+	loaded, err := readRole(rfs, selection.Path)
+	if err != nil {
 		return nil, err
 	}
-	if version.Check(role.APIVersion) != nil || role.Kind != "Role" || !config.ValidName(role.Metadata.Name) {
-		return nil, errors.New("role.yaml: require v1beta1 Role and valid metadata.name")
-	}
+	role := *loaded
 	settings, ok := role.Spec.Harnesses[hsel.Name]
 	if !ok {
 		return nil, errHarnessNotDeclared

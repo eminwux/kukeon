@@ -121,6 +121,9 @@ type Plan struct {
 	// sourceDocs are the Sources the team's definitions create (D7).
 	sourceDocs [][]byte
 	pending    []pendingSecret
+	// install are the harnesses roles define that the plan installs (issue
+	// #1733): commit writes them before the team.
+	install []RenderedHarness
 }
 
 // Blueprints names the shared blueprints the plan's Configs reference, in
@@ -252,9 +255,6 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 			return nil, err
 		}
 	}
-	if err = checkInstalledNames(ctx, client, selectedHarnessNames(effective), req.installed); err != nil {
-		return nil, err
-	}
 	trees := req.have
 	pins := map[string]string{}
 	if trees == nil || !trees.injected {
@@ -283,11 +283,32 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 			return nil, err
 		}
 	}
+	// The harnesses each role entry selects, a harness a role defines
+	// installed by this plan when its name is free (issue #1733).
+	selections, err := compose.SelectHarnesses(effective, trees.trees)
+	if err != nil {
+		return nil, recordedError(
+			compositionError(err, effective.Sources, trees.trees), normalized, req.versions, pins)
+	}
+	roleDefined := &roleHarnesses{
+		ctx: ctx, client: client, stage: identityOf(client, team.Metadata.Realm), team: team.Metadata.Name,
+		effective: effective, stored: stored, trees: trees, given: req.installed,
+	}
+	err = roleDefined.resolve(selections)
+	defer roleDefined.cleanup()
+	if err != nil {
+		return nil, err
+	}
+	given := roleDefined.installedFor()
+	names := selectedHarnessNames(effective, selections)
+	if err = checkInstalledNames(ctx, client, names, given); err != nil {
+		return nil, err
+	}
 	// The harnesses are the installed Blueprints, read at their origin
 	// (issue #1731).
 	harnesses := newHarnessTrees(identityOf(client, team.Metadata.Realm), stored, trees)
 	defer harnesses.cleanup()
-	installed, err := loadInstalled(ctx, client, selectedHarnessNames(effective), req.installed, harnesses)
+	installed, err := loadInstalled(ctx, client, names, given, harnesses)
 	if err != nil {
 		return nil, err
 	}
@@ -314,8 +335,9 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 		Command:     req.command,
 		Origin:      req.origin,
 		Team:        normalized,
-		Notes:       slices.Concat(req.notes, composed.Notes, sourceNotes),
+		Notes:       slices.Concat(req.notes, roleDefined.notes, composed.Notes, sourceNotes),
 		composed:    composed,
+		install:     roleDefined.rendered,
 		defaultsDoc: req.defaultsDoc,
 	}
 	for _, source := range created {
