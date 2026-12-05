@@ -19,6 +19,7 @@ package cellconfig
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -136,8 +137,7 @@ func addConfigTmpfs(spec *v1beta1.CellSpec, mounts []v1beta1.ContainerTmpfsMount
 	if err := checkTmpfsFree(mounts, c.ID, c.Volumes, c.Tmpfs); err != nil {
 		return err
 	}
-	out := make([]v1beta1.ContainerTmpfsMount, 0, len(c.Tmpfs)+len(mounts))
-	out = append(out, c.Tmpfs...)
+	out := slices.Clone(c.Tmpfs)
 	for _, mount := range mounts {
 		out = append(out, v1beta1.ContainerTmpfsMount{Path: mount.Path, SizeBytes: mount.SizeBytes})
 	}
