@@ -55,10 +55,11 @@ majordomo (`web/apps/local/tests/onboarding.spec.mjs`, started by
   clean checkout, which must be on GitHub (push the branch first), or branch
   `main` for a modified tree. The agent and majordomo cells pull the claude
   harness image at its pinned version;
-- room in containerd's store for that image beside the image build. On a host
-  where the store is small, such as a kukeon dev cell's 4 GB tmpfs, run
-  `make e2e-onboarding KUKEON_E2E_RECLAIM_BUILD=1`: the test then prunes the
-  build's layers before the harness image is pulled.
+- room in containerd's store for that image beside the image build. A kukeon
+  dev cell's store is the 8 GiB tmpfs at `/var/lib/containerd` that
+  `kuketeam.yaml` declares on the `dev` role. On a host where the store is
+  smaller, run `make e2e-onboarding KUKEON_E2E_RECLAIM_BUILD=1`: the test
+  then prunes the build's layers before the harness image is pulled.
 
 No vendor login happens: the test fakes the login marker in the agent
 template's state volume. Plain `make e2e` skips the test.

@@ -447,7 +447,10 @@ skipped because they exist.
 
 A role entry of a team may declare tmpfs mounts for its cells (issue #1717),
 for a need of the project such as a container runtime's store, which can't
-stack its overlay snapshotter on the cell's overlay root filesystem:
+stack its overlay snapshotter on the cell's overlay root filesystem. The
+`root` posture component mounts no store, so a role that runs a container
+runtime declares one here; kukeon's own team gives its `dev` role an 8 GiB
+store for containerd:
 
 ```yaml
 spec:
@@ -475,7 +478,7 @@ cells `OutOfSync`.
 Validation names the team, the role entry and the path, and rejects a relative
 or unclean path, a missing, zero, negative or unparseable size, a repeated
 path, and a path the harness blueprint's work container already mounts with
-the Config's components enabled (for example `/var/lib/containerd` while the
+the Config's components enabled (for example `/opt/cni` while the
 `root` component mounts it). Like `cells`, `tmpfs` is refused on a
 `TeamDefaults` role (`spec.defaults.roles`): a runtime store is a need of one
 project. `kuke team export` writes the list back as written, and saving the

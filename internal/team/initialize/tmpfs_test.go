@@ -30,11 +30,16 @@ import (
 // tmpfsTeam is a team with two role entries on the same role: dev declares
 // tmpfs mounts, ops does not.
 func tmpfsTeam(devExtra string) []byte {
+	return tmpfsTeamAt(devExtra, "/var/lib/containerd")
+}
+
+// tmpfsTeamAt is tmpfsTeam with the dev entry's tmpfs at path.
+func tmpfsTeamAt(devExtra, path string) []byte {
 	return []byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: crew}\nspec:\n" +
 		"  harnesses:\n    - codex\n    - claude\n" +
 		"  roles:\n" +
 		"    - name: dev\n      source: kukeon\n      path: team/roles/majordomo\n" + devExtra +
-		"      tmpfs:\n        - { path: /var/lib/containerd, size: 8Gi }\n" +
+		"      tmpfs:\n        - { path: " + path + ", size: 8Gi }\n" +
 		"    - name: ops\n      source: kukeon\n      path: team/roles/majordomo\n")
 }
 
@@ -90,18 +95,27 @@ func TestRoleTmpfsComposesIntoConfigs(t *testing.T) {
 }
 
 // TestRoleTmpfsBlueprintClash: a path the harness blueprint already mounts on
-// the work container, here through the root posture component a root role
-// enables, is refused at composition naming the team, the role entry and the
-// path.
+// the work container, here the /opt/cni bind of the root posture component a
+// root role enables, is refused at composition naming the team, the role
+// entry and the path.
 func TestRoleTmpfsBlueprintClash(t *testing.T) {
 	_, opts := setupCells(t)
-	_, err := ApplyFile(t.Context(), opts, tmpfsTeam("      needs: { image: [go, root] }\n"), "crew.yaml")
+	_, err := ApplyFile(t.Context(), opts, tmpfsTeamAt("      needs: { image: [go, root] }\n", "/opt/cni"), "crew.yaml")
 	if err == nil {
 		t.Fatal("a tmpfs over the root component's mount was accepted")
 	}
-	for _, part := range []string{`team "crew"`, `role entry "dev"`, `"/var/lib/containerd"`} {
+	for _, part := range []string{`team "crew"`, `role entry "dev"`, `"/opt/cni"`} {
 		if !strings.Contains(err.Error(), part) {
 			t.Fatalf("err = %v, want it to name %s", err, part)
 		}
+	}
+}
+
+// TestRoleTmpfsGivesARootRoleItsStore: the root posture component mounts no
+// runtime store, so a root role declares containerd's (#1947).
+func TestRoleTmpfsGivesARootRoleItsStore(t *testing.T) {
+	_, opts := setupCells(t)
+	if _, err := ApplyFile(t.Context(), opts, tmpfsTeam("      needs: { image: [go, root] }\n"), "crew.yaml"); err != nil {
+		t.Fatalf("a root role's containerd store was refused: %v", err)
 	}
 }

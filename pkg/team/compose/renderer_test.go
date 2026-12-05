@@ -470,8 +470,10 @@ func assertSharedProfile(t *testing.T, pair compose.Pair, root, project bool) {
 			c.WorkingDir != "/home/user" {
 			t.Fatalf("profile lost for %s: %+v", pair.Harness, c)
 		}
-		if len(c.Tmpfs) != map[bool]int{true: 2, false: 0}[root] {
-			t.Fatal("tmpfs profile lost")
+		// No posture mounts a tmpfs: a role entry declares the runtime's
+		// store (#1947).
+		if len(c.Tmpfs) != 0 {
+			t.Fatalf("tmpfs = %+v, want none", c.Tmpfs)
 		}
 		if len(c.Repos) != map[bool]int{true: 2, false: 1}[project] {
 			t.Fatalf("cloned repositories changed: %+v", c.Repos)

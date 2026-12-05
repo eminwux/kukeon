@@ -18,8 +18,10 @@ package compose_test
 
 import (
 	"bytes"
+	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -111,7 +113,7 @@ func TestPostureIsEnabledInTheConfig(t *testing.T) {
 
 	devDoc := renderCell(t, dev, interactive, nil)
 	devCell := workOf(t, devDoc)
-	if !devCell.Privileged || !devDoc.Spec.NestedCgroupRuntime || len(devCell.Tmpfs) != 2 ||
+	if !devCell.Privileged || !devDoc.Spec.NestedCgroupRuntime || len(devCell.Tmpfs) != 0 ||
 		envOf(devCell)["IS_SANDBOX"] != "1" {
 		t.Fatalf("dev cell posture: privileged %v nested %v tmpfs %v env %v",
 			devCell.Privileged, devDoc.Spec.NestedCgroupRuntime, devCell.Tmpfs, devCell.Env)
@@ -190,6 +192,31 @@ func TestKukeonTeamRendersOneBlueprintPerHarness(t *testing.T) {
 	pm := pairByConfig(t, result, "kukeon-pm-claude")
 	if slices.Contains(postureOf(pm.Config), "root") || workOf(t, renderCell(t, pm, interactive, nil)).Privileged {
 		t.Fatal("pm cell is privileged")
+	}
+}
+
+// TestKukeonTeamGivesDevAContainerdStore: kukeon's own kuketeam.yaml gives
+// its dev Configs, and no other role's, an 8 GiB tmpfs for containerd's
+// store, since the root component mounts none (#1947).
+func TestKukeonTeamGivesDevAContainerdStore(t *testing.T) {
+	result := composeKukeonTeam(t)
+	store := []api.ContainerTmpfsMount{{Path: "/var/lib/containerd", SizeBytes: 8 << 30}}
+	for _, name := range []string{"kukeon-dev-claude", "kukeon-dev-codex"} {
+		if got := pairByConfig(t, result, name).Config.Spec.Tmpfs; !reflect.DeepEqual(got, store) {
+			t.Fatalf("%s tmpfs = %+v, want %+v", name, got, store)
+		}
+	}
+	for _, pair := range result.Pairs {
+		configs := append([]*api.CellConfigDoc{pair.Config}, pair.Tasks...)
+		for _, cfg := range configs {
+			var want []api.ContainerTmpfsMount
+			if strings.HasPrefix(cfg.Metadata.Name, "kukeon-dev-") {
+				want = store
+			}
+			if !reflect.DeepEqual(cfg.Spec.Tmpfs, want) {
+				t.Fatalf("%s tmpfs = %+v, want %+v", cfg.Metadata.Name, cfg.Spec.Tmpfs, want)
+			}
+		}
 	}
 }
 

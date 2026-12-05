@@ -18,6 +18,11 @@ spec:
       source: agents
       path: dev
       needs: { image: [go, root] }
+      # containerd's store: the cell's overlay root filesystem can't hold
+      # its snapshotter, and make e2e needs more than 4 GiB beside a
+      # make dev-init daemon (#1947).
+      tmpfs:
+        - { path: /var/lib/containerd, size: 8Gi }
       cells:
         - { name: kukeon-dev-0, harness: claude }
         - { name: kukeon-dev-1, harness: claude }

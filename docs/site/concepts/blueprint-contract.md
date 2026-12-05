@@ -39,14 +39,16 @@ A component never contributes a git credential. That is deliberate: the GitHub c
 
 The blueprints `kuke team` renders declare four optional `posture` components:
 
-| Component        | What it adds                                                                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`           | `privileged`, the nested cgroup runtime, tmpfs at `/var/lib/docker` and `/var/lib/containerd`, `/opt/cni`, `IS_SANDBOX=1`; requires the `root` image capability |
-| `kuke-binary`    | the host's `kuke` client at `/usr/local/bin/kuke`                                                                                                               |
-| `kukeon-install` | the host's kukeon run path, read-only at `/opt/kukeon`                                                                                                          |
-| `kukeond-socket` | the kukeond socket directory at `/run/kukeon/kukeond`, and `KUKEON_HOST` pointing at it                                                                         |
+| Component        | What it adds                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `root`           | `privileged`, the nested cgroup runtime, `/opt/cni`, `IS_SANDBOX=1`; requires the `root` image capability |
+| `kuke-binary`    | the host's `kuke` client at `/usr/local/bin/kuke`                                                         |
+| `kukeon-install` | the host's kukeon run path, read-only at `/opt/kukeon`                                                    |
+| `kukeond-socket` | the kukeond socket directory at `/run/kukeon/kukeond`, and `KUKEON_HOST` pointing at it                   |
 
 `kuke team` enables them from the role's and the team's `needs`: `root` when `needs.image` contains `root` (and it picks the root-capable image), and each host mount the role lists in `needs.mounts`. A Config that enables none of them — the agent template, for one — creates an unprivileged cell with no host mount.
+
+`root` mounts no store for the nested runtime. The cell's root filesystem is an overlay that a runtime's overlay snapshotter can't stack on, so a team declares the store, such as a tmpfs at `/var/lib/containerd`, as a [role tmpfs mount](team.md#role-tmpfs-mounts) on the role entry that runs the runtime.
 
 ## Modes
 
