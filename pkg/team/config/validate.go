@@ -363,11 +363,8 @@ func checkSelections(d *Defaults, sources map[string]bool) error {
 		if err := validateInitialPath(field+".initialPath", role.InitialPath); err != nil {
 			return err
 		}
-		if err := RoleHarness(field+".harness", role.Harness); err != nil {
+		if err := rolePicks(field, role); err != nil {
 			return err
-		}
-		if role.Harness != "" && !harnesses[role.Harness] {
-			return fmt.Errorf("%s.harness: unknown harness %q", field, role.Harness)
 		}
 		if err := validateConnectors(field+".connectors", role.Connectors); err != nil {
 			return err
@@ -398,6 +395,39 @@ func checkSelections(d *Defaults, sources map[string]bool) error {
 					return fmt.Errorf("%s.needs.secrets[%d]: invalid secret name %q", field, j, secret)
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// rolePicks checks a role entry's own harness list (issue #1733): harness
+// or harnesses, not both; a list that names at least one harness; valid,
+// distinct names, none of them the shell harness. Whether the role declares
+// each is composition's to say.
+func rolePicks(field string, role Role) error {
+	if role.Harness != "" && role.Harnesses != nil {
+		return fmt.Errorf("%s: set harness or harnesses, not both (harness: X is shorthand for harnesses: [X])", field)
+	}
+	if role.Harness != "" && !ValidName(role.Harness) {
+		return fmt.Errorf("%s.harness: invalid harness name %q", field, role.Harness)
+	}
+	if err := RoleHarness(field+".harness", role.Harness); err != nil {
+		return err
+	}
+	if role.Harnesses != nil && len(role.Harnesses) == 0 {
+		return fmt.Errorf("%s.harnesses: name at least one harness, or leave the list out to use the team's", field)
+	}
+	seen := map[string]bool{}
+	for j, name := range role.Harnesses {
+		item := fmt.Sprintf("%s.harnesses[%d]", field, j)
+		if err := unique(item, name, seen); err != nil {
+			return err
+		}
+		if !ValidName(name) {
+			return fmt.Errorf("%s: invalid harness name %q", item, name)
+		}
+		if err := RoleHarness(item, name); err != nil {
+			return err
 		}
 	}
 	return nil

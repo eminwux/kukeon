@@ -223,7 +223,13 @@ type Role struct {
 	Path        string `yaml:"path"`
 	InitialPath string `yaml:"initialPath,omitempty"`
 	Needs       *Needs `yaml:"needs,omitempty"`
-	Harness     string `yaml:"harness,omitempty"`
+	// Harness is shorthand for Harnesses with one name.
+	Harness string `yaml:"harness,omitempty"`
+	// Harnesses are the harnesses this role entry composes with (issue
+	// #1733), each of which the role must declare. The list need not be a
+	// subset of the team's harnesses. Omitted, the entry composes with the
+	// team's effective harnesses that the role declares.
+	Harnesses []string `yaml:"harnesses,omitempty"`
 	// Connectors are this role's connector choices, keyed by connector name.
 	// An entry wins over the team's spec.connectors entry for the same
 	// connector, and gives the role's cells the connector even when the role
@@ -428,10 +434,17 @@ func HarnessNames(list []Harness) []string {
 	return out
 }
 
-// Selects reports whether a role composes with a harness from its effective
-// list: every listed harness unless the role names one explicitly.
-func (r Role) Selects(h Harness) bool {
-	return r.Harness == "" || r.Harness == h.Name
+// Picks lists the harnesses the role entry names itself (issue #1733):
+// Harnesses, or the one Harness names. Nil means the entry names none and
+// composes with the team's effective harnesses.
+func (r Role) Picks() []string {
+	switch {
+	case r.Harnesses != nil:
+		return r.Harnesses
+	case r.Harness != "":
+		return []string{r.Harness}
+	}
+	return nil
 }
 
 // SecretBinding is a declaration, never a credential value. Name is the required

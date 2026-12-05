@@ -44,10 +44,11 @@ type RoleHarnesses struct {
 }
 
 // SelectHarnesses reads the role.yaml of every role entry of effective from
-// sources and lists the harnesses each entry selects: the team's effective
-// list intersected with what the role declares, or the harness the entry
-// pins, which the role must declare. A harness the role declares but the
-// entry does not select is not read.
+// sources and lists the harnesses each entry selects: the entry's own list
+// (harnesses, or the harness shorthand), each of which the role must declare,
+// else the team's effective list intersected with what the role declares. A
+// harness the role declares but the entry does not select is not read. Task
+// overrides are checked against the entry's selected list.
 func SelectHarnesses(effective config.Defaults, sources map[string]fs.FS) ([]RoleHarnesses, error) {
 	out := make([]RoleHarnesses, 0, len(effective.Roles))
 	for _, entry := range effective.Roles {
@@ -63,11 +64,14 @@ func SelectHarnesses(effective config.Defaults, sources map[string]fs.FS) ([]Rol
 			return nil, fmt.Errorf("compose %s: %w", entry.Name, err)
 		}
 		selected := RoleHarnesses{Role: entry}
-		if entry.Harness != "" {
-			if _, ok := role.Spec.Harnesses[entry.Harness]; !ok {
-				return nil, fmt.Errorf("compose %s/%s: %w", entry.Name, entry.Harness, errHarnessNotDeclared)
+		if picks := entry.Picks(); picks != nil {
+			for _, name := range picks {
+				if _, ok := role.Spec.Harnesses[name]; !ok {
+					return nil, fmt.Errorf("compose %s/%s: %w: role %s does not declare harness %s",
+						entry.Name, name, errHarnessNotDeclared, entry.Name, name)
+				}
 			}
-			selected.Harnesses = []string{entry.Harness}
+			selected.Harnesses = slices.Clone(picks)
 		} else {
 			for _, h := range effective.Harnesses {
 				if _, ok := role.Spec.Harnesses[h.Name]; ok {
@@ -77,6 +81,9 @@ func SelectHarnesses(effective config.Defaults, sources map[string]fs.FS) ([]Rol
 		}
 		if len(selected.Harnesses) == 0 {
 			return nil, fmt.Errorf("compose %s: role %q declares none of the team's harnesses", entry.Name, entry.Name)
+		}
+		if err = checkTaskHarnesses(entry, selected.Harnesses, effective.Harnesses); err != nil {
+			return nil, err
 		}
 		for _, name := range selected.Harnesses {
 			if def := role.Spec.Harnesses[name].Definition; def != nil {

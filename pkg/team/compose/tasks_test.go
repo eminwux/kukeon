@@ -595,7 +595,7 @@ func TestRoleTaskHarnessRejections(t *testing.T) {
 			entry: config.TaskSelection{
 				Harnesses: map[string]config.TaskHarness{"codex": {Suspend: &yes}},
 			},
-			err: []string{`roles majordomo: tasks: health-sweep: harnesses: codex: role is pinned to harness "claude"`},
+			err: []string{`roles majordomo: tasks: health-sweep: harnesses: codex: role majordomo selects only claude`},
 		},
 		{
 			name:        "override schedule does not parse",

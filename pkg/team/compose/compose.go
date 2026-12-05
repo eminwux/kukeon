@@ -229,11 +229,6 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 	owners := map[string]*pairPlan{}
 	var order []string
 	seen := map[string]bool{}
-	for _, role := range effective.Roles {
-		if err = checkTaskHarnesses(role, effective.Harnesses); err != nil {
-			return nil, err
-		}
-	}
 	for _, selected := range selections {
 		role := selected.Role
 		for _, name := range selected.Harnesses {

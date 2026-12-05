@@ -155,29 +155,30 @@ func resolveTaskSchedule(
 	return task, nil
 }
 
-// checkTaskHarnesses refuses a task entry override keyed by a name that is
-// not a harness of the team, or — on a role pinned to one harness — by any
-// other harness (issue #1668). It runs against the effective harness list, as
-// a team may inherit it from the TeamDefaults.
-func checkTaskHarnesses(role config.Role, harnesses []config.Harness) error {
+// checkTaskHarnesses refuses a task entry override keyed by a harness the
+// role entry does not select (issues #1668, #1733): selected is the entry's
+// own list (harnesses, or the harness shorthand), else the team's effective
+// list, team, that the role declares.
+func checkTaskHarnesses(role config.Role, selected []string, team []config.Harness) error {
 	if role.Tasks == nil {
 		return nil
 	}
-	names := make([]string, 0, len(harnesses))
-	known := map[string]bool{}
-	for _, h := range harnesses {
-		names = append(names, h.Name)
-		known[h.Name] = true
-	}
+	names := config.HarnessNames(team)
 	for _, entry := range *role.Tasks {
 		for _, name := range slices.Sorted(maps.Keys(entry.Harnesses)) {
+			if slices.Contains(selected, name) {
+				continue
+			}
+			prefix := fmt.Sprintf("roles %s: tasks: %s: harnesses: ", role.Name, entry.Name)
 			switch {
-			case !known[name]:
-				return fmt.Errorf("roles %s: tasks: %s: harnesses: the team has no harness %q; its harnesses: %s",
-					role.Name, entry.Name, name, strings.Join(names, ", "))
-			case role.Harness != "" && name != role.Harness:
-				return fmt.Errorf("roles %s: tasks: %s: harnesses: %s: role is pinned to harness %q",
-					role.Name, entry.Name, name, role.Harness)
+			case role.Picks() != nil:
+				return fmt.Errorf("%s%s: role %s selects only %s", prefix, name, role.Name,
+					strings.Join(selected, ", "))
+			case !slices.Contains(names, name):
+				return fmt.Errorf("%sthe team has no harness %q; its harnesses: %s", prefix, name,
+					strings.Join(names, ", "))
+			default:
+				return fmt.Errorf("%s%s: role %s does not declare harness %q", prefix, name, role.Name, name)
 			}
 		}
 	}
