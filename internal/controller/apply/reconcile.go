@@ -1302,6 +1302,9 @@ func validateConfigAgainstBlueprint(cfgDoc ext.CellConfigDoc, bpDoc ext.CellBlue
 	if envErr := cellconfig.ValidateEnv(cfgDoc); envErr != nil {
 		return fmt.Errorf("config %q: %w", cfgDoc.Metadata.Name, envErr)
 	}
+	if tmpfsErr := cellconfig.ValidateTmpfs(cfgDoc.Spec.Tmpfs); tmpfsErr != nil {
+		return fmt.Errorf("config %q: %w", cfgDoc.Metadata.Name, tmpfsErr)
+	}
 	opts := cellblueprint.FlattenOptions{Components: cfgDoc.Spec.Components}
 	if modes := cfgDoc.Spec.Modes; modes != nil {
 		opts.AllowedModes, opts.DefaultMode = modes.Enabled, modes.Default
@@ -1312,6 +1315,12 @@ func validateConfigAgainstBlueprint(cfgDoc ext.CellConfigDoc, bpDoc ext.CellBlue
 	}
 	if err = validateConfigState(cfgDoc, bpDoc, flat.Components); err != nil {
 		return err
+	}
+	// spec.tmpfs must not land on a path the attachable container already
+	// mounts once the Config's components are folded in (#1717), so a bad
+	// Config fails here rather than at its first cell.
+	if err = cellconfig.CheckTmpfsAgainstBlueprint(cfgDoc.Spec.Tmpfs, flat.Doc); err != nil {
+		return fmt.Errorf("config %q: %w", cfgDoc.Metadata.Name, err)
 	}
 	if cfgDoc.Spec.Schedule == nil {
 		return nil

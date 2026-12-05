@@ -249,6 +249,9 @@ func validateTeamBody(team *Team) error {
 	if err := validateRoleCells(team); err != nil {
 		return err
 	}
+	if err := validateRoleTmpfs(team); err != nil {
+		return err
+	}
 	return ValidateSecrets("spec.secrets", team.Spec.Secrets)
 }
 
@@ -381,6 +384,7 @@ func cloneSelections(d Defaults) Defaults {
 	for i := range d.Roles {
 		d.Roles[i].Connectors = maps.Clone(d.Roles[i].Connectors)
 		d.Roles[i].Cells = slices.Clone(d.Roles[i].Cells)
+		d.Roles[i].Tmpfs = cloneRoleTmpfs(d.Roles[i].Tmpfs)
 		if d.Roles[i].Needs != nil {
 			needs := *d.Roles[i].Needs
 			needs.Image = slices.Clone(needs.Image)

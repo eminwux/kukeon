@@ -70,6 +70,8 @@ spec:
       tasks:
         - pick-issue
         - {name: pick-bug, schedule: "*/15 * * * *", suspend: false, args: --label bug}
+      tmpfs:
+        - {path: /var/lib/containerd, size: 8Gi}
     - {name: pm, source: agents, path: pm, needs: {}, tasks: []}
   harnesses:
     - claude
@@ -616,4 +618,36 @@ func marshalRoles(t *testing.T, roles []config.Role) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// TestFormRoleKeepsTmpfs is #1717: the form has no tmpfs fields, so saving a
+// team from Edit team keeps each role entry's tmpfs, in its own copy.
+func TestFormRoleKeepsTmpfs(t *testing.T) {
+	base, err := config.DecodeTeamDeclaration(strings.NewReader(everyField))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(formOf(base, connectortest.Catalog(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var form teamForm
+	if err = json.Unmarshal(raw, &form); err != nil {
+		t.Fatal(err)
+	}
+	got, err := form.apply(base, nil, connectortest.Catalog(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []config.RoleTmpfs{{Path: "/var/lib/containerd", Size: "8Gi"}}
+	if dev := got.Spec.Roles[0]; len(dev.Tmpfs) != 1 || dev.Tmpfs[0] != want[0] {
+		t.Fatalf("dev tmpfs = %+v, want %+v", dev.Tmpfs, want)
+	}
+	if got.Spec.Roles[1].Tmpfs != nil {
+		t.Fatalf("pm tmpfs = %+v, want none", got.Spec.Roles[1].Tmpfs)
+	}
+	got.Spec.Roles[0].Tmpfs[0].Size = "1Gi"
+	if base.Spec.Roles[0].Tmpfs[0].Size != "8Gi" {
+		t.Fatal("the saved team shares the stored entry's tmpfs list")
+	}
 }

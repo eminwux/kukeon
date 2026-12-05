@@ -591,6 +591,8 @@ func (r formRole) role(base []config.Role) config.Role {
 	if have != nil {
 		out = *have
 		out.Connectors = maps.Clone(have.Connectors)
+		// The form has no tmpfs fields: Edit team keeps the entry's (#1717).
+		out.Tmpfs = slices.Clone(have.Tmpfs)
 	}
 	out.Name, out.Source, out.Path = name, strings.TrimSpace(r.Source), strings.TrimSpace(r.Path)
 	out.InitialPath = strings.TrimSpace(r.InitialPath)

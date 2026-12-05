@@ -48,6 +48,8 @@ import (
 //     the attachable container (#1911).
 //   - cfg.Spec.Env is set on the attachable container over the blueprint's
 //     environment (#1911).
+//   - cfg.Spec.Tmpfs is mounted on the attachable container, never over a
+//     path it already mounts (#1717).
 //
 // The materialized cell carries the cellconfig.LabelConfig lineage label (AC
 // of #625) plus every label the operator set on cfg.Metadata.Labels, and a
@@ -125,6 +127,11 @@ func MaterializeWithName(
 		return v1beta1.CellDoc{}, fmt.Errorf("config %q: %w", cfg.Metadata.Name, err)
 	}
 	applyConfigEnv(&spec, cfg.Spec.Env)
+	// spec.tmpfs mounts on the attachable container alone, as spec.env
+	// reaches it (#1717). A path the container already mounts is refused.
+	if err = addConfigTmpfs(&spec, cfg.Spec.Tmpfs); err != nil {
+		return v1beta1.CellDoc{}, fmt.Errorf("config %q: %w", cfg.Metadata.Name, err)
+	}
 	return v1beta1.CellDoc{
 		APIVersion: v1beta1.APIVersionV1Beta1,
 		Kind:       v1beta1.KindCell,
