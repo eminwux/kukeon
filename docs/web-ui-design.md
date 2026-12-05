@@ -327,6 +327,28 @@ links, labeled controls, semantic tables, visible focus, and responsive panels
 apply to every screen. The panel shell was inspired by Paperclip's sidebar:
 https://github.com/paperclipai/paperclip/blob/master/ui/src/components/Sidebar.tsx
 
+### Tokens
+
+Every colour, font size, weight, spacing, radius, shadow and layer is a token
+in `web/packages/console/src/tokens.css`, one `:root` block. Colours are named
+by role (`--color-bg`, `--color-surface`, `--color-text-muted`,
+`--color-danger`, …), not by place; the terminal reads its colours, including
+the 16 `--color-ansi-*` values, and its font from the tokens when it starts. A
+future theme supplies alternative values for these tokens; there is no theme
+switcher.
+
+Three guards keep it that way, none of which ships in a build:
+
+- Stylelint (`web/stylelint.config.mjs`, run by `make web-ui-unit`) fails on a
+  hex, named or functional colour outside the token file, and on a font size,
+  weight, `z-index`, radius, shadow or spacing that is not a token.
+- `tests/colour-literals.test.mjs` fails on a colour literal in the `.ts`,
+  `.tsx` and `.js` sources of `@kukeon/console` and `@kukeon/ui`, and
+  `tests/tokens-contrast.test.mjs` checks the contrast of the token pairs.
+- The test palette, `web/apps/local/dev/tokens.debug.css`, gives every colour
+  token a loud value, so a colour that is not a token stands out. Open the dev
+  server (`npm run dev` in `web/apps/local`) with `?palette=debug` to use it.
+
 ## Future work
 
 Consider a paginated daemon inventory API if browser aggregation becomes too

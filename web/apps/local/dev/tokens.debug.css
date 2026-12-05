@@ -1,0 +1,55 @@
+/* The development-only test palette (#1950). It overrides every colour token in
+   packages/console/src/tokens.css with a loud value, so a colour that does not come from a token keeps its
+   normal dark value and stands out. The Vite dev server loads it on ?palette=debug (vite.config.ts); it is not
+   in any build. web/packages/console/tests/dev-tooling.test.mjs checks it covers every colour token. */
+:root:root {
+  --color-bg: #ff00ff;
+  --color-bg-well: #00ffff;
+  --color-surface: #ffff00;
+  --color-surface-raised: #ff8000;
+  --color-fill-hover: #00ff80;
+  --color-fill-selected: #8000ff;
+  --color-border: #ff0080;
+  --color-border-strong: #80ff00;
+  --color-text: #004000;
+  --color-text-muted: #400040;
+  --color-text-subtle: #000080;
+  --color-text-on-accent: #803000;
+  --color-accent: #006060;
+  --color-success: #600000;
+  --color-success-bg: #0080ff;
+  --color-success-border: #ff4040;
+  --color-neutral: #004000;
+  --color-neutral-bg: #40ff40;
+  --color-neutral-border: #4040ff;
+  --color-warning: #400040;
+  --color-warning-bg: #ff00ff;
+  --color-warning-border: #00ffff;
+  --color-danger: #000080;
+  --color-danger-bg: #ffff00;
+  --color-danger-border: #ff8000;
+  --color-info: #803000;
+  --color-info-bg: #00ff80;
+  --color-info-border: #8000ff;
+  --color-terminal-fg: #006060;
+  --color-terminal-cursor: #600000;
+  --color-terminal-selection: #0080ff;
+  --color-ansi-black: #ff4040;
+  --color-ansi-red: #40ff40;
+  --color-ansi-green: #4040ff;
+  --color-ansi-yellow: #ff00ff;
+  --color-ansi-blue: #00ffff;
+  --color-ansi-magenta: #ffff00;
+  --color-ansi-cyan: #ff8000;
+  --color-ansi-white: #00ff80;
+  --color-ansi-bright-black: #8000ff;
+  --color-ansi-bright-red: #ff0080;
+  --color-ansi-bright-green: #80ff00;
+  --color-ansi-bright-yellow: #0080ff;
+  --color-ansi-bright-blue: #ff4040;
+  --color-ansi-bright-magenta: #40ff40;
+  --color-ansi-bright-cyan: #4040ff;
+  --color-ansi-bright-white: #ff00ff;
+  --color-scrim: #ff00ff80;
+  --color-shadow: #00ff00;
+}
