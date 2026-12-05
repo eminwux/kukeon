@@ -37,6 +37,8 @@ const (
 	// actionCreated is the ReconcileResult.Action of a document the apply
 	// created, as opposed to updated or left unchanged.
 	actionCreated = "created"
+	// actionUnchanged is the Action of a document the apply left as stored.
+	actionUnchanged = "unchanged"
 )
 
 // ApplyResult represents the result of applying a set of resources.
@@ -150,9 +152,11 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 		}
 	}
 
-	// Harness Blueprints are written only through ApplyHarnesses, and never
-	// replace or are replaced by another Blueprint (issue #1731).
-	if err := b.checkHarnessWrites(docs, extra.harnesses); err != nil {
+	// Harness Blueprints are written only through ApplyHarnesses or as the
+	// harnesses a team apply installs, and never replace or are replaced by
+	// another Blueprint (issues #1731, #1733).
+	keptHarnesses, err := b.checkHarnessWrites(docs, extra)
+	if err != nil {
 		return result, err
 	}
 
@@ -294,10 +298,20 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			bpDoc := *doc.CellBlueprintDoc
+			// A harness the team installs that is already installed with the
+			// same origin is left as it is (issue #1733).
+			if md := bpDoc.Metadata; keptHarnesses[scopedRefFromMetadata(md.Name, md.Realm, md.Space, md.Stack)] {
+				resourceResult.Name = md.Name
+				resourceResult.Action = actionUnchanged
+				result.Resources = append(result.Resources, resourceResult)
+				continue
+			}
 			// A shared blueprint belongs to no team: every team in the realm
 			// (and the web UI) may reference it, so it is never team-stamped
 			// and only goes away once nothing references it (issue #1472).
-			if team != "" && bpDoc.Metadata.Labels[v1beta1.LabelShared] != "true" {
+			// Nor is a harness Blueprint: it stays installed whether or not a
+			// team uses it (issue #1731).
+			if team != "" && bpDoc.Metadata.Labels[v1beta1.LabelShared] != "true" && bpDoc.Metadata.Origin == nil {
 				bpDoc.Metadata.Labels = stampTeamLabel(bpDoc.Metadata.Labels, team)
 			}
 			blueprint, _, err := apischeme.NormalizeCellBlueprint(bpDoc)

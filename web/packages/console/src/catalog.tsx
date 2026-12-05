@@ -69,6 +69,9 @@ function scopedVolumeSources(doc: { [key: string]: unknown }): string[] {
 }
 
 type RelatedCatalogDoc = CatalogDoc & ConfigDoc;
+// configBlueprints lists every Config with its Blueprint reference. /catalog/configs is metadata-only, so a
+// Blueprint's users are read from here (#1733).
+const configBlueprints = "/catalog/config-blueprints";
 function lineageReference(metadata: Metadata): Reference {
   return { kind: "configs", name: metadata.name, realm: metadata.realm ?? "", space: metadata.space, stack: metadata.stack };
 }
@@ -153,7 +156,7 @@ function ConfigRelationships({ doc, revision, inventory }: { doc: CatalogDoc; re
   </div>;
 }
 function BlueprintRelationships({ doc, revision, inventory }: { doc: CatalogDoc; revision: number; inventory: InventoryResource }) {
-  const configs = useResource<RelatedCatalogDoc[]>("/catalog/configs", revision);
+  const configs = useResource<RelatedCatalogDoc[]>(configBlueprints, revision);
   const blueprint: Reference = { kind: "blueprints", name: doc.metadata.name, realm: doc.metadata.realm ?? "", space: doc.metadata.space, stack: doc.metadata.stack };
   const matches = configs.data ? configsForBlueprint(configs.data, blueprint) : [];
   const cellRows = inventory.data ? cellsForBlueprint(inventory.data.rows[3], matches) as Array<Row & { config: RelatedCatalogDoc }> : [];
@@ -199,7 +202,7 @@ const deleteConsequence: Record<string, string> = {
 // Dependents the catalog already loads elsewhere: Cells by Config lineage, and Configs (plus their Cells)
 // by Blueprint reference. Nothing else is inferred.
 function DeleteDependents({ kind, doc, revision, inventory }: { kind: string; doc: CatalogDoc; revision: number; inventory: InventoryResource }) {
-  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? "/catalog/configs" : null, revision);
+  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? configBlueprints : null, revision);
   const volumes = useResource<CatalogDoc[]>(kind === "volumes" ? "/catalog/volumes" : null, revision);
   if (kind === "volumes") {
     const mounts = inventory.data && volumes.data ? volumeMounts(inventory.data.rows[3], volumes.data, doc) : [];
@@ -276,7 +279,7 @@ export type CatalogCount = { kind: string; count: number };
 function CatalogList({ kind, revision, inventory, onChanged, onCount }: { kind: string; revision: number; inventory: InventoryResource; onChanged: () => void; onCount: (count?: CatalogCount) => void }) {
   const list = useResource<CatalogDoc[]>(`/catalog/${kind}`, revision);
   // A harness Blueprint's origin and the Configs that keep a Blueprint from being deleted (#1733).
-  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? "/catalog/configs" : null, revision);
+  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? configBlueprints : null, revision);
   const sources = useResource<Sources>(kind === "blueprints" ? "/sources" : null, revision);
   const refusalOf = (doc: CatalogDoc) => deleteRefusal(blueprintUsers(configs.data, doc));
   // A mount count is shown only from a complete inventory: a partial one would undercount.
@@ -420,7 +423,7 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
   // A harness Blueprint is written by Update, not Edit document; any Blueprint keeps Delete only while no
   // Config uses it (#1733).
   const origin = doc && kind === "blueprints" ? harnessOrigin(doc) : null;
-  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? "/catalog/configs" : null, revision);
+  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? configBlueprints : null, revision);
   const sources = useResource<Sources>(origin ? "/sources" : null, revision);
   const refusal = doc ? deleteRefusal(blueprintUsers(configs.data, doc)) : "";
   const editable = !!doc && documentKinds.has(kind) && !team && !origin;

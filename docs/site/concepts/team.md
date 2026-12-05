@@ -794,7 +794,10 @@ installed harnesses before writing anything:
 
 - **The name is free:** the apply renders the harness Blueprint and installs
   it, with its origin (that Source, the path, the commit read and the running
-  `kuke`'s version), before the team's Configs. The plan says so:
+  `kuke`'s version), in the same kukeond call as the team's Configs: an apply
+  kukeond refuses installs nothing, and one whose name another writer took
+  since the plan fails unless that harness has the same Source and path,
+  which the apply then keeps. The plan says so:
   `installs harness foo (agents, harnesses/foo), defined by role dev (agents:dev)`.
   `--dry-run` shows the note and stores nothing.
 - **Installed from the same repository and path:** the definition is a

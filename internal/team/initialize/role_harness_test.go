@@ -27,6 +27,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/team/teamtest"
+	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
@@ -136,6 +137,82 @@ func TestRoleDefinedHarnessInstalls(t *testing.T) {
 	if g.f.blueprints["default/foo"].Metadata.Origin.Commit != commit {
 		t.Fatal("the second team moved the installed harness")
 	}
+}
+
+// TestRoleDefinedHarnessInstallIsAtomic: the harness a role defines goes in
+// the team's one apply call, so an apply kukeond refuses installs nothing
+// (issue #1733). A harness another writer installed since the plan with
+// another origin refuses the apply; one with the same origin is kept.
+func TestRoleDefinedHarnessInstallIsAtomic(t *testing.T) {
+	g := setupGitTeams(t)
+	g.defineFoo(fooDefined)
+	nothingWritten := func(t *testing.T, writes int) {
+		t.Helper()
+		if len(g.f.writes) != writes {
+			t.Fatalf("a refused apply wrote %v", g.f.writes[writes:])
+		}
+		if g.f.teams["acme"] != nil {
+			t.Fatal("a refused apply stored the Team")
+		}
+	}
+
+	t.Run("precondition refused", func(t *testing.T) {
+		out, err := g.applyFile(teamFile("acme", "foo"), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Plan.ifRevision = "stale"
+		writes := len(g.f.writes)
+		if _, err = commit(t.Context(), g.f, out.Plan); !errors.Is(err, errdefs.ErrTeamChanged) {
+			t.Fatalf("err = %v, want ErrTeamChanged", err)
+		}
+		req := g.f.requests[len(g.f.requests)-1]
+		if !slices.Equal(req.Harnesses, []string{"foo"}) {
+			t.Fatalf("request harnesses = %v, want [foo]", req.Harnesses)
+		}
+		if _, ok := g.f.blueprints["default/foo"]; ok {
+			t.Fatal("a refused apply installed foo")
+		}
+		nothingWritten(t, writes)
+	})
+
+	other := func(source, path string) func() {
+		return func() {
+			g.f.blueprints["default/foo"] = api.CellBlueprintDoc{
+				APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellBlueprint,
+				Metadata: api.CellBlueprintMetadata{
+					Name: "foo", Realm: config.DefaultRealm,
+					Origin: &api.CellBlueprintOrigin{Source: source, Path: path, Commit: "concurrent"},
+				},
+			}
+		}
+	}
+
+	t.Run("installed since the plan with another origin", func(t *testing.T) {
+		t.Cleanup(func() { delete(g.f.blueprints, "default/foo") })
+		g.f.beforeApply = other("extras", "harnesses/foo")
+		writes := len(g.f.writes)
+		if _, err := g.applyFile(teamFile("acme", "foo"), false); !errors.Is(err, errdefs.ErrHarnessBlueprint) {
+			t.Fatalf("err = %v, want ErrHarnessBlueprint", err)
+		}
+		if g.f.blueprints["default/foo"].Metadata.Origin.Commit != "concurrent" {
+			t.Fatal("the apply replaced the harness installed since the plan")
+		}
+		nothingWritten(t, writes)
+	})
+
+	t.Run("installed since the plan with the same origin", func(t *testing.T) {
+		g.f.beforeApply = other(config.KukeonSourceName, "harnesses/foo")
+		if _, err := g.applyFile(teamFile("acme", "foo"), false); err != nil {
+			t.Fatal(err)
+		}
+		if g.f.blueprints["default/foo"].Metadata.Origin.Commit != "concurrent" {
+			t.Fatal("the apply replaced the harness installed since the plan")
+		}
+		if g.config("acme-majordomo-foo") == nil {
+			t.Fatal("no Config for majordomo on foo")
+		}
+	})
 }
 
 // TestRoleDefinedHarnessFromAnotherSource: a definition naming another

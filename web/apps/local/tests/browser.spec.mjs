@@ -1802,7 +1802,9 @@ async function mockHarnesses(page) {
   const blueprints = () => [...harnessNames.map(name => harnessDoc(name, name === "codex" ? "v1.1.0" : "v1.2.0")), { ...catalogDoc("blueprints", ["default"]), metadata: { name: "mine", realm: "default" } }];
   const usingClaude = { apiVersion: "v1beta1", kind: "CellConfig", metadata: { name: "web-dev-claude", realm: "default" }, spec: { blueprint: { name: "claude", realm: "default" } } };
   await mockCatalog(page, url => url.pathname === "/api/catalog/blueprints" ? { json: blueprints() }
-    : url.pathname === "/api/catalog/configs" ? { json: [usingClaude] }
+    // The Config list is metadata-only, as kukeond's is; the Blueprint references come from config-blueprints.
+    : url.pathname === "/api/catalog/configs" ? { json: [{ ...usingClaude, spec: {} }] }
+    : url.pathname === "/api/catalog/config-blueprints" ? { json: [usingClaude] }
     : url.pathname.startsWith("/api/catalog/blueprints/") ? { json: blueprints().find(doc => doc.metadata.name === decodeURIComponent(url.pathname.split("/").pop())) ?? blueprints()[5] }
     : undefined);
   await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: [], defaultRoles: [], defaultHarnesses: world.defaults, installedHarnesses: harnessNames, kukeVersion: "v1.2.0" } }));
@@ -8458,10 +8460,14 @@ test("Edit team picks each role's harnesses from the ones it declares, never she
   await expect(steps.getByRole("checkbox", { name: "Harness codex" })).toBeVisible();
   await expect(steps.getByRole("checkbox", { name: "Harness shell" })).toHaveCount(0);
   await steps.getByRole("checkbox", { name: "Use the default harnesses" }).check();
+  // Until the role's declarations are read, its own list cannot be picked: it would hold the team's harnesses.
+  const dev = steps.getByRole("group", { name: "Harnesses of role dev" });
+  await expect(dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).toBeDisabled();
+  await expect(dev).toContainText("show the contents of agents below");
 
   await steps.getByRole("region", { name: "Source agents" }).getByRole("button", { name: "Show contents" }).click();
   await steps.getByRole("checkbox", { name: "Role pm from agents" }).check();
-  const dev = steps.getByRole("group", { name: "Harnesses of role dev" });
+  await expect(dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).toBeEnabled();
   await expect(dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).toBeChecked();
   await expect(dev).toContainText("claude");
   await dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" }).uncheck();

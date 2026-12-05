@@ -85,6 +85,9 @@ type fakeClient struct {
 	// beforeApply, when set, runs once when the next ApplyTeam arrives,
 	// before its checks: another writer.
 	beforeApply func()
+	// keptHarnesses are the harness Blueprints the running ApplyTeam leaves
+	// as stored (issue #1733).
+	keptHarnesses map[string]bool
 	// cells are listed beside the one every test has; diffs are their drift.
 	cells   []api.CellDoc
 	diffs   map[string]kukeonv1.DiffCellFromConfigResult
@@ -194,6 +197,15 @@ func (f *fakeClient) GetConfig(_ context.Context, doc api.CellConfigDoc) (kukeon
 		}
 	}
 	return kukeonv1.GetConfigResult{}, nil
+}
+
+// isHarness reports whether a CellBlueprint document carries an origin.
+func isHarness(node *yaml.Node) bool {
+	var doc api.CellBlueprintDoc
+	if err := node.Decode(&doc); err != nil {
+		panic(err)
+	}
+	return doc.Metadata.Origin != nil
 }
 
 // persist stores an applied document the way the daemon would.
@@ -351,9 +363,15 @@ func (f *fakeClient) ApplyTeam(
 		hook()
 	}
 	f.requests = append(f.requests, req)
+	kept, err := f.teamHarnesses(req)
+	if err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, err
+	}
 	if req.IfRevision != "" && (f.teams[req.Team] == nil || f.revision(req.Team) != req.IfRevision) {
 		return kukeonv1.ApplyDocumentsResult{}, fmt.Errorf("%w: team %q", errdefs.ErrTeamChanged, req.Team)
 	}
+	f.keptHarnesses = kept
+	defer func() { f.keptHarnesses = nil }()
 	for _, secret := range req.Secrets {
 		lookup := secret
 		lookup.Spec = api.SecretSpec{}
@@ -382,6 +400,40 @@ func (f *fakeClient) ApplyTeam(
 		delete(f.teams, req.Team)
 	}
 	return result, err
+}
+
+// teamHarnesses checks a team apply's harness Blueprints as kukeond does
+// (issue #1733), before anything is written: each must be named in
+// req.Harnesses, and its name free or held by a harness of the same origin
+// source and path, which the apply keeps. It returns the kept names.
+func (f *fakeClient) teamHarnesses(req kukeonv1.ApplyTeamRequest) (map[string]bool, error) {
+	kept := map[string]bool{}
+	nodes := decodeStream(req.RawYAML)
+	for i := range nodes {
+		if kind, _ := docHeader(&nodes[i]); kind != "CellBlueprint" {
+			continue
+		}
+		var doc api.CellBlueprintDoc
+		if err := nodes[i].Decode(&doc); err != nil {
+			panic(err)
+		}
+		if doc.Metadata.Origin == nil {
+			continue
+		}
+		if !slices.Contains(req.Harnesses, doc.Metadata.Name) {
+			return nil, errdefs.ErrHarnessBlueprint
+		}
+		stored, ok := f.blueprints[blueprintKey(doc.Metadata)]
+		switch {
+		case !ok:
+		case stored.Metadata.Origin != nil && stored.Metadata.Origin.Source == doc.Metadata.Origin.Source &&
+			stored.Metadata.Origin.Path == doc.Metadata.Origin.Path:
+			kept[doc.Metadata.Name] = true
+		default:
+			return nil, errdefs.ErrHarnessBlueprint
+		}
+	}
+	return kept, nil
 }
 
 // ApplyHarnesses stores harness Blueprints, as kukeond does (issue #1731):
@@ -443,7 +495,15 @@ func (f *fakeClient) applyDocumentsForTeam(raw []byte, team string) (kukeonv1.Ap
 		previous := f.teamBlueprintRefs(team)
 		for i := range nodes {
 			kind, name := docHeader(&nodes[i])
+			if kind == "CellBlueprint" && f.keptHarnesses[name] {
+				resources = append(resources, kukeonv1.ApplyResourceResult{Kind: kind, Name: name, Action: "unchanged"})
+				continue
+			}
 			if f.applyErr == nil && kind != "Team" {
+				if kind == "CellBlueprint" && isHarness(&nodes[i]) {
+					f.writes = append(f.writes, "install-harness "+name)
+					f.harnessWrites++
+				}
 				f.persist(kind, &nodes[i], team)
 			}
 			resources = append(resources, kukeonv1.ApplyResourceResult{Kind: kind, Name: name, Action: "created"})

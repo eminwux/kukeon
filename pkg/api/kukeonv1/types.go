@@ -1213,6 +1213,14 @@ type ApplyTeamRequest struct {
 	// Secrets are created after the checks and before the documents. One
 	// that already exists is left as it is.
 	Secrets []v1beta1.SecretDoc
+	// Harnesses names the harness Blueprints in RawYAML that the call
+	// installs: the harnesses the team's roles define (issue #1733). Each is
+	// written only when its name is free, and left as it is when the
+	// installed one has the same origin source and path; any other stored
+	// Blueprint of that name fails the call before anything is written. A
+	// CellBlueprint with metadata.origin that is not named here is refused,
+	// as an older kukeond refuses every one.
+	Harnesses []string
 }
 
 type ApplyDocumentsReply struct {

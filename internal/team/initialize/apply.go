@@ -144,10 +144,20 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 	if err != nil {
 		return result, err
 	}
-	// The harness Blueprints the Configs reference are installed; a team
-	// apply never writes them (issue #1731).
+	// The harness Blueprints the Configs reference are installed (issue
+	// #1731), except the ones the team's roles define, which go in the same
+	// call: kukeond writes them only after the plan's precondition held, and
+	// only where the name is still free (issue #1733).
 	expected := plan.composed.Configs()
 	var prefix [][]byte
+	harnessDoc, harnessNames, err := harnessDocuments(plan.install)
+	if err != nil {
+		return result, err
+	}
+	if harnessDoc != nil {
+		prefix = append(prefix, harnessDoc)
+		expected += len(harnessNames)
+	}
 	if plan.realmDoc != nil {
 		prefix = append(prefix, plan.realmDoc)
 		expected++
@@ -187,15 +197,11 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 			return result, fmt.Errorf("encode Team status: %w", err)
 		}
 	}
-	// A harness a role defines is installed before the Configs that use it
-	// (issue #1733).
-	if err = writeHarnesses(ctx, client, plan.install); err != nil {
-		return result, fmt.Errorf("install harnesses: %w", err)
-	}
 	// CellConfigs only reference secrets structurally; kukeond resolves them at
 	// cell launch, so configs referencing a missing secret still apply.
 	response, err := client.ApplyTeam(ctx, kukeonv1.ApplyTeamRequest{
 		RawYAML: raw, Team: plan.Team.Metadata.Name, Status: status, IfRevision: plan.ifRevision, Secrets: docs,
+		Harnesses: harnessNames,
 	})
 	switch {
 	case err == nil:
