@@ -4,7 +4,7 @@ import {
   connectorsDigest, roleConnectors, roleHarnessesCell, sourceAddress, sourcesDigest, taskState, teamConfigLinks,
   blueprintUseLabel, cellUpdateLabel, declaredCellLabel, declaredCellsFailed, documentLabel, projectRefChanged, updateHeadings, updateState,
   configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, isDefaultHarness, isInstalledHarness, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
-  newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults, usedByHarnesses,
+  newSourceRoute, offersLabel, projectLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults, usedByHarnesses,
   repositoryFromSource, sourceErrors, sourceItems, sourcePayload, sourceTeams, sourcesAPI, sourcesRoute, taskLabel, teamConfigs, teamsAPI, teamsRoute, toggledDefaults, usesLabel, validName,
 } from "./teams.mjs";
 
@@ -324,4 +324,14 @@ test("roleHarnessesCell marks per-role, team and inherited lists", () => {
   assert.deepEqual(roleHarnessesCell({ harnesses: ["claude"], harnessesFrom: "team" }), { names: "claude", from: "team" });
   assert.deepEqual(roleHarnessesCell({ harnesses: [], harnessesFrom: "defaults" }), { names: "none", from: "inherited from the defaults" });
   assert.deepEqual(roleHarnessesCell(undefined), { names: "none", from: "" });
+});
+
+test("projectLabel drops the scheme, the user, a trailing slash and .git (#1925)", () => {
+  assert.equal(projectLabel("https://github.com/eminwux/kukeon.git"), "github.com/eminwux/kukeon");
+  assert.equal(projectLabel("git@github.com:acme/web.git"), "github.com:acme/web");
+  assert.equal(projectLabel("ssh://git@host.example/x/y.git"), "host.example/x/y");
+  assert.equal(projectLabel("https://example.test/web/"), "example.test/web");
+  assert.equal(projectLabel("file:///srv/repo.git"), "/srv/repo");
+  assert.equal(projectLabel("example.test/web"), "example.test/web");
+  assert.equal(projectLabel(undefined), "");
 });

@@ -1574,8 +1574,10 @@ added from the browser once its identity is stored (see
 [Fetching a Source on the host](site/guides/git-credentials.md#fetching-a-source-on-the-host)).
 A secret binding's `source.env` / `source.file` is read by that process.
 
-- **Teams list**: every stored team with its project URL and ref, roles,
-  harnesses (or "defaults" when inherited) and number of Configs. The `kuke`
+- **Teams list**: every stored team on one line, with its project address
+  without its scheme, user and `.git` (the full address on hover) and its ref,
+  its roles (or an `inherited` badge when it inherits them) and its number of
+  Configs. The `kuke`
   and `default` system teams are badged, cannot be deleted, and the page names
   the team in its system-team note; when `kuke` is not stored the page offers
   [**Initialize**](#initialize). **New team**, in the page heading, opens the

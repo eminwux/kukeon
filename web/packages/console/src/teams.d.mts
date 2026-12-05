@@ -139,6 +139,7 @@ export function usedByHarnesses(source: { usedBy: SourceUse[] } | undefined): st
 export function offersLabel(change: SourceChange | undefined): string;
 export function searchSources(sources: StoredSource[], query: string): StoredSource[];
 export function searchTeams(teams: TeamSummary[], query: string): TeamSummary[];
+export function projectLabel(url: string | undefined): string;
 export function inheritingNote(change: DefaultsChange | undefined): string;
 export function deleteSummary(result: DeleteResult | undefined): { removed: string[]; liveCells: string[]; keptVolumes: string[] };
 export function teamConfigs(configs: unknown, team: string): { name: string; scope: string[] }[];

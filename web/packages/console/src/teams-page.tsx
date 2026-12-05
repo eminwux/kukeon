@@ -10,7 +10,7 @@ import { OutcomeNotice, PlanView } from "./team-plan";
 import { TeamUpdatePanel, UpdatedNotice } from "./team-update";
 import { TeamWizard } from "./team-wizard";
 import { InitializePrompt } from "./initialize";
-import { connectorsDigest, deleteSummary, exportAPI, listOrigin, roleConnectors, roleHarnessesCell, searchTeams, sourceAddress, sourcesDigest, systemTeam, taskState, teamConfigLinks, teamsAPI } from "./teams.mjs";
+import { connectorsDigest, deleteSummary, exportAPI, listOrigin, projectLabel, roleConnectors, roleHarnessesCell, searchTeams, sourceAddress, sourcesDigest, systemTeam, taskState, teamConfigLinks, teamsAPI } from "./teams.mjs";
 import type { ConfigLink as ConfigLinkData, DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, UpdateResult, ViewSource, ViewTask } from "./teams.mjs";
 import { configPageLink, sourcesLink, teamsLink } from "./routes";
 
@@ -80,20 +80,19 @@ function TeamList({ teams, onChanged }: { teams: TeamSummary[]; onChanged: () =>
     {deleted && <DeletedTeam name={deleted.name} result={deleted.result} />}
     <section className="panel" aria-label="Teams list">
       <div className="list-controls"><label className="search-field">Search<input type="search" value={query} placeholder="Search teams…" onChange={event => setQuery(event.target.value)} /></label><span className="result-count">{rows.length} {rows.length === 1 ? "result" : "results"}</span></div>
-      <div className="table-scroll"><table className="stackable"><thead><tr><th>Team</th><th>Project</th><th>Roles</th><th>Harnesses</th><th>Configs</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+      {!!rows.length && <div className="table-scroll"><table className="stackable team-list"><thead><tr><th>Team</th><th>Project</th><th>Roles</th><th className="team-list-count">Configs</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
         {rows.map(team => <tr key={team.name}>
           <td data-label="Team"><a className="resource-name" href={teamsLink(team.name)}>{team.name}</a>{team.system && <> <span className="badge">system</span></>}</td>
-          <td data-label="Project">{team.projectUrl ? <>{team.projectUrl} <span className="description">{team.projectRef}</span></> : "—"}</td>
-          <td data-label="Roles">{team.rolesInherited ? <span className="description">defaults</span> : team.roles.join(", ") || "none"}</td>
-          <td data-label="Harnesses">{team.harnessesInherited ? <span className="description">defaults</span> : team.harnesses.join(", ") || "none"}</td>
-          <td data-label="Configs">{team.configs.length}</td>
+          <td data-label="Project">{team.projectUrl ? <><span title={team.projectUrl}>{projectLabel(team.projectUrl)}</span>{team.projectRef && <> <span className="description team-list-ref">{team.projectRef}</span></>}</> : "—"}</td>
+          <td data-label="Roles">{team.rolesInherited ? <Origin list={{ inherited: true }} /> : team.roles.join(", ") || <span className="description">none</span>}</td>
+          <td data-label="Configs" className="team-list-count">{team.configs.length}</td>
           <td className="row-actions"><RowActions busy={pending === team.name}>
             <RowAction icon="document" href={teamsLink(team.name)} label={`Open team ${team.name}`} title="Open" />
             <RowAction icon="edit" href={teamsLink(team.name, "edit")} label={`Edit team ${team.name}`} title="Edit" />
             {!team.system && <RowAction icon="delete" danger label={`Delete team ${team.name}`} title="Delete…" disabled={!!pending} busy={pending === team.name} onClick={() => setConfirming(team)} />}
           </RowActions></td>
         </tr>)}
-      </tbody></table></div>
+      </tbody></table></div>}
       {!teams.length ? <div className="empty-state"><h3>No team is stored</h3><p>Initialize stores the kuke team and the default team, or add one with New team.</p><InitializePrompt onChanged={onChanged} /></div>
         : !rows.length && <div className="empty-state"><h3>No matching teams</h3></div>}
     </section>
@@ -383,9 +382,8 @@ export function TeamsPage({ name, section, revision, onChanged }: { name?: strin
   return <>
     {teams.error && <ErrorNotice error={teams.error} kind="Teams" />}
     {teams.loading && !teams.data && <p role="status">Loading teams…</p>}
+    {teams.data && teams.data.teams.length > 0 && !teams.data.teams.some(team => team.name === systemTeam) && <div className="initialize-empty team-list-note" role="note"><p className="description">The kuke team is not stored. Initialize creates it, the default team and the initial defaults.</p><InitializePrompt onChanged={refresh} /></div>}
     {teams.data && <TeamList teams={teams.data.teams} onChanged={refresh} />}
-    {teams.data && teams.data.teams.length > 0 && !teams.data.teams.some(team => team.name === systemTeam) && <div className="initialize-empty" role="note"><p className="description">The kuke team is not stored. Initialize creates it, the default team and the initial defaults.</p><InitializePrompt onChanged={refresh} /></div>}
-    <p className="description">Where roles and harnesses come from is on the <a href={sourcesLink()}>Sources</a> page.</p>
   </>;
 }
 

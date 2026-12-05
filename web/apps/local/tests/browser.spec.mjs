@@ -8408,6 +8408,12 @@ test("the Teams list searches, and its rows open, edit and delete a team", async
   const rows = list.locator("tbody tr");
   await expect(rows).toHaveCount(2);
   const web = rows.filter({ hasText: "example.test/web" });
+  // Four columns, the project without its scheme (the full address on hover), no Harnesses (#1925).
+  await expect(list.locator("thead th")).toHaveText(["Team", "Project", "Roles", "Configs", "Actions"]);
+  await expect(web.locator('td[data-label="Project"] [title]')).toHaveAttribute("title", "https://example.test/web");
+  await expect(web.locator('td[data-label="Project"]')).toHaveText("example.test/web main");
+  await expect(web.locator('td[data-label="Configs"]')).toHaveText("2");
+  await expect(list).not.toContainText("defaults");
   await expect(web.locator(".row-action")).toHaveCount(3);
   expect(await web.locator(".row-action").evaluateAll(items => items.map(item => item.title))).toEqual(["Open", "Edit", "Delete…"]);
   await expect(web.getByRole("link", { name: "Open team web" })).toHaveAttribute("href", "#/teams/web");
@@ -8423,6 +8429,8 @@ test("the Teams list searches, and its rows open, edit and delete a team", async
   await expect(list.locator(".result-count")).toHaveText("1 result");
   await search.fill("nothing");
   await expect(list.getByRole("heading", { name: "No matching teams" })).toBeVisible();
+  await expect(list.locator("table")).toHaveCount(0);
+  await expect(list.locator(".result-count")).toHaveText("0 results");
   await search.fill("");
 
   await web.getByRole("button", { name: "Delete team web" }).click();
@@ -8537,6 +8545,58 @@ test("a refused team delete from its row is shown above the list", async ({ page
   await expect(dialog).toHaveCount(0);
   await expect(content(page).locator(".error[role=alert]")).toContainText("kukeond refused");
   await expect(page.getByRole("region", { name: "Teams list" }).locator("tbody tr")).toHaveCount(2);
+});
+
+// #1925: one line per team at 1024 with the sidebar open, and a four-line card at 390.
+test("the Teams list keeps each team on one line at 1024 and stacks it into four lines at 390", async ({ page }) => {
+  const world = await mockTeams(page);
+  const summary = (name, extra) => ({ name, realm: "default", roles: [], rolesInherited: true, harnesses: [], harnessesInherited: true, configs: [], ...extra });
+  world.teams = [
+    summary("default", { system: true, configs: ["default-a", "default-b"] }),
+    summary("kukeon", { projectUrl: "https://github.com/eminwux/kukeon.git", projectRef: "main", roles: ["pm", "dev", "rev"], rolesInherited: false, configs: Array.from({ length: 10 }, (_, i) => `kukeon-${i}`) }),
+    summary("kuke", { system: true, roles: ["majordomo"], rolesInherited: false, configs: ["kuke-majordomo-claude"] }),
+  ];
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto(`${server.url}#/teams`);
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Majordomo panel" })).toHaveCount(0);
+  const list = page.getByRole("region", { name: "Teams list" });
+  const rows = list.locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  const inherited = rows.filter({ hasText: "default" }).first().locator('td[data-label="Roles"] .badge');
+  await expect(inherited).toHaveText("inherited");
+  await expect(inherited).toHaveClass("badge team-origin team-origin-inherited");
+  await expect(list).not.toContainText("defaults");
+  const kukeon = rows.filter({ hasText: "kukeon" });
+  await expect(kukeon.locator('td[data-label="Project"]')).toHaveText("github.com/eminwux/kukeon main");
+  await expect(kukeon.locator('td[data-label="Roles"]')).toHaveText("pm, dev, rev");
+  await expect(kukeon.locator('td[data-label="Configs"]')).toHaveCSS("text-align", "right");
+  for (const height of await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect().height))) expect(height).toBeLessThan(40);
+
+  // On a phone each row is a card: the name with its row actions, then Project, Roles and Configs.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(kukeon.locator('td[data-label="Configs"]')).toHaveCSS("text-align", "left");
+  const card = await kukeon.evaluate(row => {
+    const cells = [...row.children].filter(cell => !cell.classList.contains("row-actions"));
+    const actions = row.querySelector(".row-actions").getBoundingClientRect();
+    const name = cells[0].getBoundingClientRect();
+    return { lines: new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().top))).size, actionsBesideName: actions.top < name.bottom && actions.bottom > name.top, tall: cells.filter(cell => cell.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(cell).fontSize) * 1.2).length };
+  });
+  expect(card).toEqual({ lines: 4, actionsBesideName: true, tall: 0 });
+});
+
+test("the kuke note is above the Teams list, and a declared empty role list says none", async ({ page }) => {
+  const world = await mockTeams(page);
+  world.teams = world.teams.filter(team => team.name !== "kuke").map(team => ({ ...team, roles: [], rolesInherited: false }));
+  await page.goto(`${server.url}#/teams`);
+  const list = content(page).getByRole("region", { name: "Teams list" });
+  await expect(list.locator('tbody td[data-label="Roles"]')).toHaveText(["none"]);
+  const note = content(page).getByRole("note").filter({ hasText: "The kuke team is not stored." });
+  await expect(note.getByRole("button", { name: "Initialize" })).toBeVisible();
+  await expect(content(page).getByRole("button", { name: "Initialize" })).toHaveCount(1);
+  const [noteBox, listBox] = [await note.boundingBox(), await list.boundingBox()];
+  expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(listBox.y);
+  await expect(content(page)).not.toContainText("Where roles and harnesses come from");
 });
 
 test("the Sources page lists, searches, shows contents and toggles a default", async ({ page }) => {
