@@ -35,8 +35,11 @@ password changes, and survives a `kuke serve` restart. Nothing is stored on the
 server: **Sign out** clears the cookie in that browser only, and other browsers
 stay signed in until the password changes. If the session ends while the UI is
 open (any request answers 401), the UI returns to the sign-in screen and closes
-its terminal connections. If kukeond cannot be reached, the sign-in screen says
-so and offers **Retry**.
+its terminal connections. While the session is checked the screen shows only
+the brand and "Checking session…"; the form appears once a sign-in is needed.
+If kukeond cannot be reached, the sign-in screen says so and offers
+**Retry**. The command that prints the password is one line with a **Copy**
+button.
 
 ## Workbench and Manage
 
@@ -96,9 +99,11 @@ says so. While a login session runs the step offers **Open login session** and
 the login identities are re-read every three seconds, so the step turns
 **Done** when the identity cell ends.
 
-The card shows until it is dismissed, also once every required step is done:
-it then says "You are set up." above the list, and recommended and optional
-steps stay listed as **Recommended** and **Optional** until done. **Dismiss**
+The card's count is of the required steps ("2 of 3 required"). The card shows
+until it is dismissed, also once every required step is done: it then folds to
+one line that says "You are set up." and how many recommended or optional
+steps are left, with **Show steps** to open the list again, where they stay
+listed as **Recommended** and **Optional** until done. **Dismiss**
 hides it. **Get started** in the [user menu](#layout-and-appearance) opens the
 Workbench and shows the card again, and Settings → Profile → **Show Get
 started** shows or hides it. The choice is one switch kept in this browser as
@@ -131,23 +136,26 @@ the catalog are re-read, so the page updates without a reload.
 
 ### Workbench grid
 
-The grid shows one tile per active cell: its name, scope, state badge, drift
-badge and the last 12 non-blank rows of its terminal screen as plain text,
-clipped on the right and never wrapped (no colours, no terminal instance per
-tile). A tile always opens the cell's terminal in the main view, also for a
+The grid is one grid for the page, so twelve tiles fit a 1440×900 screen. A
+tile has a fixed header: its name, state dot and unread dot on one line, and
+its scope on the next. Below it are the last 8 non-blank rows of its terminal
+screen as plain text on the terminal's surface, clipped on the right and never
+wrapped (no colours, no terminal instance per tile), and a drift badge when the
+cell has drift. A tile always opens the cell's terminal in the main view, also for a
 cell that is in the [side panel](#docked-panel). Above the tiles the grid has its own **Search grid** field and
 **Group grid by** select, separate from the sidebar's: text typed in one list
 never filters the other, and each list keeps its own grouping. Settings →
 Profile → **Show search in grid** and **Show Group by in grid** (both on by
 default) hide them; the row is not rendered when both are hidden. In the
 default **Agent** [cell list style](#agents-and-instances) the grid has one
-section per agent, headed by the agent glyph, the Config name, the instance
-count and the roll-up state dot, with **Other cells** as the last section, and
+group per agent, headed by the agent glyph, the Config name, the instance
+count and the roll-up state dot, with **Other cells** as the last group, and
 no **Group grid by**. In **Default** style tiles are grouped by the grid's
-[Group by](#group-by). Inside a section, cells that need attention (a state
+[Group by](#group-by). A group heading spans the row only when the group has
+more than one tile; a group of one names itself in its tile's header. Inside a section, cells that need attention (a state
 other than Ready, or drift) come first, then scope order. A cell whose state has no live terminal, or whose screen cannot be
-read (`screen_unavailable`), shows a state-only tile reading **No terminal
-screen**. With no active cell the grid shows an empty state with **New**.
+read (`screen_unavailable`), shows its state in place of the screen, as does a
+tile whose first screen has not arrived yet. With no active cell the grid shows an empty state with **New**.
 
 Thumbnails come from [`GET …/cells/{cell}/screenshot`](#read-only-api). The
 grid reads them only while it is the current page and the browser tab is
@@ -161,7 +169,7 @@ does not attach and does not count against terminal connections.
 ### Cell sidebar (Workbench)
 
 The Workbench sidebar lists every cell, `Stopped` and `Exited` ones included,
-each with its state badge. With Settings → Profile → **Show stopped cells in
+one line each: the name, its state dot and its unread dot. With Settings → Profile → **Show stopped cells in
 sidebar** off (it is on by default) it lists **active** cells only: every cell
 whose state is not `Stopped` or `Exited`. Failed, Error, Degraded, Pending and
 Unknown cells stay listed because they need a look, and the open cell is
@@ -169,11 +177,13 @@ always listed whatever its state. When cells are hidden, **Stopped · N** under
 the list opens `#/cells?state=inactive`, the Cells table filtered to stopped or
 exited cells; with the switch on nothing is hidden, so the sidebar shows no
 such link. The grid always lists active cells only, and its own **Stopped · N**
-link stays. Each link shows the parent scope and reported state, so duplicate
-names remain distinct; the link's tooltip and accessible name always carry the
-full scope. Settings → Profile → **Show cell scope in sidebar** hides the scope
-line, and **Show terminal status in sidebar** hides each cell's terminal
-connection text; state and drift badges stay. Select a cell to open its
+link stays. Each list (a group, an agent's instances, Other cells) shows the
+scope most of its cells share once, above its rows, and a row shows its own
+scope only when it differs; a group heading carries its count and roll-up
+state dot. The link's tooltip and accessible name always carry the full
+scope. Settings → Profile → **Show cell scope in sidebar** hides the scope,
+and **Show terminal status in sidebar** hides each cell's terminal glyph; the
+state dot and the drift badge stay. Select a cell to open its
 terminal, status, overview, and containers.
 
 The sidebar's **Search cells** field and **Group by** select are hidden until
@@ -418,9 +428,16 @@ state can be restored.
 
 ## Cell lifecycle actions
 
-Start, Stop, and Restart remain beside the selected cell title. **Advanced
-actions** contains Kill and Delete; the separate **Destructive actions** section
-contains Purge. Each action shows the full realm / space / stack / cell target
+The cell toolbar beside the title has two groups with a separator: the
+session group (view switch, container, Attach or Detach, Replay, Exec, Open in
+side panel, Expand, Ask majordomo) and the lifecycle group (Start or Stop,
+Restart and **More actions**). Stop is neutral; red appears at its
+confirmation and on the destructive actions in **More actions**. A stopped
+cell has one **Start**, labelled, in the terminal's notice. **More actions** contains Kill under **Operations**
+and Delete and Purge under **Destructive actions**. When the toolbar is too
+narrow for both groups — at 390px, or beside a docked Majordomo panel — it keeps
+the title, the container, Start or Stop and **More actions**, and the menu
+lists the rest under **Session**. Each action shows the full realm / space / stack / cell target
 and requires a confirmation step. The UI prevents duplicate actions for the
 same cell, while the server serializes all lifecycle actions for that scoped
 cell and kukeond remains authoritative for validation and state.
@@ -611,13 +628,17 @@ a refresh fails after a successful load, the prior inventory stays visible with 
 **Stale inventory** warning; retained detail documents have their own stale notice.
 Loading, empty collections, and searches with no matches have distinct messages.
 
-The sidebar shows the selected daemon socket. **Connected** means the root realm
-request reached kukeond; it does not assert that every scope, subsystem, or
-workload is healthy. Scoped failures separately mark inventory incomplete.
-**Unavailable** or **Permission denied** describe a failed root request. Correct
-the connection or permissions and refresh to retry. Below the socket, the
-sidebar lists the **web** (`kuke serve`) and **daemon** (kukeond) versions from
-`/api/connection` and links to [Daemon health](#daemon-health).
+The sidebar's footer is one line: the daemon state and an info button.
+**Connected** means the root realm request reached kukeond; it does not assert
+that every scope, subsystem, or workload is healthy. Scoped failures separately
+mark inventory incomplete. **Unavailable** or **Permission denied** describe a
+failed root request; the Workbench then shows one notice with the cause and
+**Try again**, other pages keep the top bar's inventory indicator, and the
+footer shows no error text. The info button opens the daemon
+socket, the **web** (`kuke serve`) and **daemon** (kukeond) versions from
+`/api/connection`, and a link to [Daemon health](#daemon-health). The inventory
+shows when it was refreshed only when a refresh fails (the top bar's inventory
+warning).
 
 ## Daemon health
 

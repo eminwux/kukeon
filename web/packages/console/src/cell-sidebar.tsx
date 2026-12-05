@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { InventoryResource, Row } from "./inventory";
 import { listLink, workspaceLink } from "./routes";
-import { DriftBadge, RollupDot, ScopePath, StateBadge } from "@kukeon/ui";
+import { DriftBadge, RollupDot, ScopePath } from "@kukeon/ui";
 import type { TerminalState } from "./terminal";
 import type { CellFilter } from "./cell-filter";
 import type { CellListStyle } from "./settings";
@@ -45,15 +45,39 @@ export function StoppedCellsLink({ hidden }: { hidden: number }) {
 
 type RowOptions = { selectedScope: string[]; terminalStates: Record<string, TerminalState>; showScope: boolean; showTerminalStatus: boolean; labels: Map<string, string>; unread: Record<string, Unread>; showUnreadBytes: boolean };
 
-// One cell of the list: a group's row in default style, an agent's instance in agent style.
-// An instance with a label (#1692) shows it, with the cell name as secondary text.
-// A cell with unread terminal output (#1696) has has-unread, the mark after its name and the label suffix.
-function CellRow({ row, selectedScope, terminalStates, showScope, showTerminalStatus, labels, unread, showUnreadBytes }: { row: Row } & RowOptions) {
+const scopeOf = (row: Row) => row.scope.slice(0, 3).join(" / ");
+// groupScope is the scope most of a list's cells share (#1951): the list shows it once, and a row shows its
+// own scope only when it differs.
+export function groupScope(rows: Row[]): string {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(scopeOf(row), (counts.get(scopeOf(row)) ?? 0) + 1);
+  let best = "", most = 0;
+  for (const [scope, count] of counts) if (count > most) { best = scope; most = count; }
+  return best;
+}
+
+// TerminalMark is a cell's terminal session state as a glyph (#1951), named in its tooltip and text.
+export function TerminalMark({ state }: { state: TerminalState }) {
+  return <span className={`cell-terminal-state ${state}`} title={`Terminal ${state}`}><Icon name="terminal" /><span className="sr-only">Terminal {state}</span></span>;
+}
+
+// One cell of the list, on one line (#1951): its name, its scope when it differs from its list's, the state
+// dot and the unread dot. An instance with a label (#1692) shows it, with the cell name as secondary text.
+// A cell with unread terminal output (#1696) has has-unread, the mark after its state and the label suffix.
+function CellRow({ row, selectedScope, terminalStates, showScope, showTerminalStatus, labels, unread, showUnreadBytes, listScope }: { row: Row; listScope: string } & RowOptions) {
   const fullName = row.scope.join(" / ");
   const terminalState = terminalStates[JSON.stringify(row.scope)];
   const label = labels.get(JSON.stringify(row.scope));
   const unreadBytes = unread[JSON.stringify(row.scope)]?.unreadBytes ?? 0;
-  return <li><a className={`cell-link${unreadBytes ? " has-unread" : ""}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadLabel(unreadBytes, showUnreadBytes)}`} title={fullName}><span className="cell-link-name">{label ?? row.doc.metadata.name}{unreadBytes > 0 && <UnreadMark bytes={unreadBytes} showBytes={showUnreadBytes} />}</span>{label && <span className="cell-link-cell mono-id">{row.doc.metadata.name}</span>}{showScope && <span className="cell-link-scope"><ScopePath parts={row.scope.slice(0, 3)} /></span>}<StateBadge state={row.doc.status?.state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <span className={`cell-terminal-state ${terminalState}`}>Terminal {terminalState}</span>}</a></li>;
+  return <li><a className={`cell-link${unreadBytes ? " has-unread" : ""}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadLabel(unreadBytes, showUnreadBytes)}`} title={fullName}>
+    <span className="cell-link-name">{label ?? row.doc.metadata.name}</span>
+    {label && <span className="cell-link-cell mono-id">{row.doc.metadata.name}</span>}
+    {showScope && scopeOf(row) !== listScope && <span className="cell-link-scope"><ScopePath parts={row.scope.slice(0, 3)} /></span>}
+    <DriftBadge status={row.doc.status} />
+    {showTerminalStatus && terminalState && <TerminalMark state={terminalState} />}
+    <RollupDot state={row.doc.status?.state} />
+    {unreadBytes > 0 && <UnreadMark bytes={unreadBytes} showBytes={showUnreadBytes} />}
+  </a></li>;
 }
 
 // The Workbench sidebar lists every cell, or with showStopped off active cells only (#1635, #1817); the
@@ -98,10 +122,8 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
   const instanceCounts = useMemo(() => new Map(allAgents.agents.map(agent => [agent.id, agent.rows.length])), [allAgents]);
   // Instance labels are counted over every cell, so a search or a stopped cell never renumbers them.
   const labels = useMemo(() => agentStyle ? instanceLabels(all, configs) : new Map<string, string>(), [agentStyle, all, configs]);
-  // When every listed cell shares one realm / space / stack, show it once instead of on every row.
-  const sharedScope = filtered.length && filtered.every(row => row.scope.slice(0, 3).join(" / ") === filtered[0].scope.slice(0, 3).join(" / ")) ? filtered[0].scope.slice(0, 3).join(" / ") : "";
   const incomplete = !!inventory.error || !!inventory.data?.failures.length;
-  const rowOptions: RowOptions = { selectedScope, terminalStates, showScope: showScope && !sharedScope, showTerminalStatus, labels, unread, showUnreadBytes };
+  const rowOptions: RowOptions = { selectedScope, terminalStates, showScope, showTerminalStatus, labels, unread, showUnreadBytes };
   const groupByShown = showGroupBy && !agentStyle;
   function resetPaging() { setLimits({}); setGroupLimit(groupPageSize); }
   function toggleGroup(id: string) {
@@ -111,7 +133,9 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
   // The rows of one group, agent or Other cells list, 100 at a time.
   function rowList(id: string, rows: Row[], className?: string) {
     const limit = limits[id] ?? pageSize;
-    return <><ul className={className}>{rows.slice(0, limit).map(row => <CellRow key={JSON.stringify(row.scope)} row={row} {...rowOptions} />)}</ul>{rows.length > limit && <button className="cell-more" onClick={() => setLimits(old => ({ ...old, [id]: limit + pageSize }))}>Show {Math.min(pageSize, rows.length - limit)} more cells</button>}</>;
+    const listScope = groupScope(rows);
+    const scopeParts = rows.find(row => scopeOf(row) === listScope)?.scope.slice(0, 3) ?? [];
+    return <>{showScope && listScope && <p className="cell-group-scope" title="Scope of the cells in this list; a cell elsewhere shows its own"><ScopePath parts={scopeParts} /></p>}<ul className={className}>{rows.slice(0, limit).map(row => <CellRow key={JSON.stringify(row.scope)} row={row} listScope={listScope} {...rowOptions} />)}</ul>{rows.length > limit && <button className="cell-more" onClick={() => setLimits(old => ({ ...old, [id]: limit + pageSize }))}>Show {Math.min(pageSize, rows.length - limit)} more cells</button>}</>;
   }
   // Agents count as groups for the 25-group paging; Other cells is the last one. Grouped by team, the
   // agents of a collapsed team take no place in it.
@@ -136,7 +160,7 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
       const fullName = row.scope.join(" / ");
       const terminalState = terminalStates[JSON.stringify(row.scope)];
       return <section className="cell-group cell-agent" key={id} aria-label={`${agent.displayName} agent`}>
-        <a className={`agent-row agent-link${unreadClass}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`${agent.displayName}: open ${fullName} (${state || "state not reported"})${unreadSuffix}`} title={fullName}>{name}{count}<RollupDot state={state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <span className={`cell-terminal-state ${terminalState}`}>Terminal {terminalState}</span>}</a>
+        <a className={`agent-row agent-link${unreadClass}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`${agent.displayName}: open ${fullName} (${state || "state not reported"})${unreadSuffix}`} title={fullName}>{name}{count}<RollupDot state={state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <TerminalMark state={terminalState} />}</a>
       </section>;
     }
     const isCollapsed = collapsed.includes(id);
@@ -185,7 +209,6 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
       {!!filtered.length && <p className="cell-result-count">{filtered.length} {filtered.length === 1 ? "cell" : "cells"}{incomplete ? " in retained inventory" : ""}</p>}
     </div>
     <nav className="cell-navigation-list" aria-label="Cell navigation">
-      {showScope && sharedScope && <p className="cell-group-scope" title="Scope shared by every listed cell"><ScopePath parts={filtered[0].scope.slice(0, 3)} /></p>}
       {agentStyle ? teams ? <>
         {teamBlocks.map(teamSection)}
         {othersSection}
@@ -195,7 +218,7 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
       </> : groups.slice(0, groupLimit).map(({ id, label, rows }) => {
         const isCollapsed = !!groupBy && collapsed.includes(id);
         return <section className="cell-group" key={id} aria-label={groupBy ? `${label} group` : undefined}>
-          {groupBy && <button className="cell-group-toggle" aria-expanded={!isCollapsed} onClick={() => toggleGroup(id)}><span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span><span>{label}</span><small>{rows.length}</small></button>}
+          {groupBy && <button className="cell-group-toggle" aria-expanded={!isCollapsed} onClick={() => toggleGroup(id)}><span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span><span>{label}</span><small>{rows.length}</small><RollupDot state={rollupState(rows)} /></button>}
           {!isCollapsed && rowList(id, rows)}
         </section>;
       })}

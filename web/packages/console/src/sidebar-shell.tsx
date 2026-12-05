@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { InventoryResource } from "./inventory";
-import { homeLink, workspaceLink } from "./routes";
-import { stateTone } from "@kukeon/ui";
+import { daemonLink, homeLink, workspaceLink } from "./routes";
+import { SocketPath, stateTone } from "@kukeon/ui";
 import { Icon } from "@kukeon/ui";
 import type { View } from "./views.mjs";
 import { activeCells, agentGroups, instanceLabels, rollupState } from "./cells.mjs";
@@ -102,13 +102,13 @@ export function VersionWarning({ label }: { label: string }) {
 }
 
 // Rows shown in the expanded Connected section.
-export function VersionRows({ info }: { info: ReturnType<typeof versionInfo> }) {
+export function VersionRows({ info, warn = true }: { info: ReturnType<typeof versionInfo>; warn?: boolean }) {
   return <div className="connection-versions">
     <dl aria-label="Versions">
       <div><dt>web</dt><dd>{info.web ?? "unknown"}</dd></div>
       <div><dt>daemon</dt><dd>{info.daemon ?? "unknown"}</dd></div>
     </dl>
-    {info.mismatch && <VersionWarning label={info.warning} />}
+    {warn && info.mismatch && <VersionWarning label={info.warning} />}
   </div>;
 }
 
@@ -175,4 +175,23 @@ export function SidebarRail({ view, inventory, selectedScope, connection, onExpa
       {connection.info.mismatch && <VersionWarning label={connection.info.warning} />}
     </div>
   </div>;
+}
+
+// The sidebar's connection footer (#1951): one line, the daemon state and its info button. The button opens
+// the details, the socket, the web and daemon versions and a link to the Daemon page; a version mismatch
+// keeps its warning on the line. A failure is the page's notice (DaemonNotice in main.tsx), not text here.
+export function ConnectionFooter({ status, tone, endpoint, info, loaded }: { status: string; tone: string; endpoint?: string; info: ReturnType<typeof versionInfo>; loaded: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <section className={`connection${open ? " is-open" : ""}`} aria-label="Daemon connection">
+    {open && <div className="connection-details" id="connection-details">
+      <code>{endpoint ? <SocketPath path={endpoint} /> : loaded ? "Socket unknown" : "Loading socket…"}</code>
+      {loaded && <VersionRows info={info} warn={false} />}
+      <a className="text-link" href={daemonLink()}>Daemon details</a>
+    </div>}
+    <div className="connection-heading">
+      <p className="status" role="status"><span className={`dot ${tone}`} aria-hidden="true" />{status}</p>
+      {info.mismatch && <VersionWarning label={info.warning} />}
+      <button type="button" className="connection-action" aria-label="Connection details" title="Connection details" aria-expanded={open} aria-controls="connection-details" onClick={() => setOpen(!open)}><Icon name="info" /></button>
+    </div>
+  </section>;
 }

@@ -59,6 +59,8 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
   // Harnesses whose row the user switched to "Log in separately" (#1878).
   const [separate, setSeparate] = useState<Record<string, boolean>>({});
   const card = useRef<HTMLElement>(null);
+  // Once every required step is done the card is its one-line strip (#1951); Show steps opens the rows again.
+  const [expanded, setExpanded] = useState(false);
   const initialized = items.find(item => item.id === stepInitialize)?.done ?? false;
   const shown = active && teamsLoaded && (!initialized || ready);
   const next = nextStep(items);
@@ -93,9 +95,17 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
   const states = harnesses.map(entry => ({ entry, state: harnessState(entry.connector, secrets, entry.login, entry.template) }));
   const glance = login.done ? states.map(({ entry, state }) => `${entry.connector.title || entry.connector.name} ${glanceWords[state] ?? "not logged in"}`).join(" · ") : undefined;
   const count = progress(items);
+  // The count is of the required steps only (#1921), and says so.
+  const badge = <span className="badge">{count.done} of {count.total} required</span>;
+  const dismiss = <button type="button" className="subtle-button" onClick={() => set("showGetStarted", false)}>Dismiss</button>;
+  const left = items.filter(item => item.kind !== "required" && !item.done).length;
+  const doneNote = <p className="get-started-complete" role="status">You are set up.{left ? ` ${left} more ${left === 1 ? "step is" : "steps are"} recommended or optional.` : ""}</p>;
+  if (complete && !expanded) return <section ref={card} className="panel get-started is-strip" aria-label="Get started">
+    <div className="panel-heading"><h2>Get started</h2>{badge}{doneNote}<button type="button" className="subtle-button" aria-expanded={false} onClick={() => setExpanded(true)}>Show steps</button>{dismiss}</div>
+  </section>;
   return <section ref={card} className="panel get-started" aria-label="Get started">
-    <div className="panel-heading"><h2>Get started</h2><span className="badge">{count.done} of {count.total} done</span><button type="button" className="subtle-button" onClick={() => set("showGetStarted", false)}>Dismiss</button></div>
-    {complete && <p className="get-started-complete" role="status">You are set up. Recommended steps stay listed until you set them up or dismiss this card.</p>}
+    <div className="panel-heading"><h2>Get started</h2>{badge}{complete && <button type="button" className="subtle-button" aria-expanded onClick={() => setExpanded(false)}>Hide steps</button>}{dismiss}</div>
+    {complete && doneNote}
     <ol className="get-started-list">
       {row(stepInitialize, <div className="get-started-actions"><InitializePrompt onChanged={onChanged} /></div>)}
       {row(stepLogin, <div className="get-started-harnesses">{states.map(({ entry, state }) => {

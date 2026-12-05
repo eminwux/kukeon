@@ -40,6 +40,11 @@ const glyphs = {
   // The side panel (#1777): a window with its right column filled in, and a cross to take a cell out.
   sidePanel: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M15 4.5v15" /><path d="M17.5 8.5v7" /></>,
   remove: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
+  // Copy (#1951): two overlapping sheets; check confirms a copy.
+  copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  // More (#1951): the cell toolbar's menu of the actions that do not fit, three dots in a row.
+  more: <><circle cx="6" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18" cy="12" r="1.2" /></>,
 } satisfies Record<string, ReactNode>;
 export type IconName = keyof typeof glyphs;
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ComponentType, type FormEvent } 
 import { failureTitle, toFailure, type Failure } from "./request";
 import { BrandMark } from "./sidebar-shell";
 import { apiFetch, onUnauthorized } from "@kukeon/api-client";
+import { Button, Notice, Well } from "@kukeon/ui";
 
 // The web UI login (#1652). `kuke serve` gates every /api/ route behind a
 // session cookie set by POST /api/login; the password is the web-ui-admin
@@ -157,20 +158,38 @@ export function Login({ notice, checking, onRetry, onSignedIn }: SignInProps) {
       setPending(false);
     }
   }
+  // While the session is checked (#1951) the screen shows the brand and the check only: the form appears once
+  // it is known to be needed, so nothing typed into it is lost to a check that signs the browser in.
+  if (checking) return <main className="login-screen" id="main-content">
+    <div className="login-card login-checking" aria-labelledby="login-title">
+      <div className="login-brand"><BrandMark /><span className="brand-title">kukeon</span></div>
+      <h1 id="login-title" className="sr-only">Sign in</h1>
+      <p className="login-status" role="status">Checking session…</p>
+    </div>
+  </main>;
   return <main className="login-screen" id="main-content">
     <form className="login-card" onSubmit={submit} aria-labelledby="login-title">
       <div className="login-brand"><BrandMark /><span className="brand-title">kukeon</span></div>
       <h1 id="login-title">Sign in</h1>
-      {checking && <p className="login-status" role="status">Checking session…</p>}
-      {notice && <div className="error" role="alert">
-        <strong>{failureTitle(notice)}</strong><p>{notice.message}</p>
-        <button type="button" onClick={onRetry}>Retry</button>
-      </div>}
+      {notice && <Notice tone="danger" title={failureTitle(notice)} action={<Button onClick={onRetry}>Retry</Button>}><p>{notice.message}</p></Notice>}
       <label>User<input name="username" autoComplete="username" value={user} onChange={event => setUser(event.target.value)} required /></label>
       <label>Password<input name="password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required autoFocus /></label>
       {error && <div className="error" role="alert"><p>{error.message}</p></div>}
-      <button className="primary-action" type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
-      <p className="login-hint">Print the password on the host with <code>{loginReadBack}</code></p>
+      <Button variant="primary" size="lg" type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</Button>
+      <div className="login-hint"><p id="login-hint-label">Print the password on the host with:</p><CommandWell label="Read-back command" command={loginReadBack} /></div>
     </form>
   </main>;
+}
+
+// CommandWell is a command to copy: one line in the well, scrolling sideways when it is longer than the
+// room, with a Copy button beside it.
+export function CommandWell({ label, command }: { label: string; command: string }) {
+  const [copied, setCopied] = useState<"" | "copied" | "failed">("");
+  async function copy() {
+    try { await navigator.clipboard.writeText(command); setCopied("copied"); } catch { setCopied("failed"); }
+  }
+  return <div className="command-well">
+    <Well label={label} className="command-well-text"><code>{command}</code></Well>
+    <Button icon={copied === "copied" ? "check" : "copy"} label={copied === "copied" ? "Copied" : copied === "failed" ? "Copy failed: select the command and copy it" : "Copy command"} size="md" onClick={() => void copy()} />
+  </div>;
 }

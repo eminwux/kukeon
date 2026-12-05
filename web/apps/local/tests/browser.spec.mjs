@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { startServer, connectorWorld, mockConnectorAPI, signIn, testTokenConnector } from "./server.mjs";
 
 let server;
@@ -39,6 +40,21 @@ const listSearch = page => page.locator(".list-controls").getByRole("searchbox")
 const terminalTools = page => page.locator(".cell-terminal-tools");
 const toasts = page => page.getByRole("region", { name: "Notifications" }).locator(".toast");
 const content = page => page.locator(".workspace-content");
+// The cell toolbar's More actions menu (#1951), which holds Kill, Delete and Purge and, on a narrow
+// heading, the session actions that do not fit.
+const moreActions = page => page.locator(".cell-page-title-row .cell-advanced-actions > summary");
+// The sidebar footer's details (socket, versions, Daemon link) open from its info button (#1951).
+async function openConnection(scope) {
+  const toggle = scope.getByRole("button", { name: "Connection details" });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+}
+// A terminal control, from the toolbar when it fits or from More actions when the heading folds it.
+async function terminalAction(page, name) {
+  const direct = terminalTools(page).getByRole("button", { name, exact: true });
+  if (await direct.isVisible()) return direct.click();
+  await moreActions(page).click();
+  await page.locator(".cell-folded-actions").getByRole("button", { name, exact: true }).click();
+}
 // Cell and container pages keep Network and Cgroup collapsed (#1568); a test opens one by its region name.
 const expand = (page, name) => page.getByRole("region", { name }).locator("summary").click();
 // The Profile settings live on the Settings page, linked from the user menu (#1686).
@@ -230,7 +246,7 @@ test("expanded terminal keeps its session and resizes, in the dark ANSI palette"
   expect(await screenHandle.evaluate(el => el.isConnected)).toBe(true);
   const initial = await screen.boundingBox();
   const initialResizeCount = messages.filter(message => typeof message === "string" && JSON.parse(message).type === "resize").length;
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect(panel).toHaveClass(/is-expanded/);
   await expect(terminalTools(page).getByRole("button", { name: "Collapse terminal" })).toHaveAttribute("aria-expanded", "true");
   await expect(panel.locator(".terminal-session:not([hidden]) .xterm-helper-textarea")).toBeFocused();
@@ -243,7 +259,7 @@ test("expanded terminal keeps its session and resizes, in the dark ANSI palette"
   expect(connections).toBe(1);
   // Leaving the cell screen for Settings ends the expansion, not the session.
   await visitSettings(page);
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect(panel).toHaveClass(/is-expanded/);
   await expect.poll(() => screen.evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(15, 16, 20)");
   await expect.poll(() => ansiColor(7)).toBe("rgb(229, 229, 229)");
@@ -254,7 +270,7 @@ test("expanded terminal keeps its session and resizes, in the dark ANSI palette"
   await expect(terminalTools(page).getByRole("button", { name: "Expand terminal" })).toBeFocused();
   expect(connections).toBe(1);
   await page.setViewportSize({ width: 390, height: 844 });
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect(page.getByRole("button", { name: "Toggle sidebar" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.getByRole("button", { name: "Toggle sidebar" }).click();
@@ -290,14 +306,14 @@ test("expanded terminal starts below a wrapped terminal bar", async ({ page }) =
   await page.setViewportSize({ width: 933, height: 600 });
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   const panel = page.getByRole("region", { name: "Terminal workspace" });
   await expect(panel).toHaveClass(/is-expanded/);
   const bar = page.locator(".cell-terminal-bar");
   await expect.poll(async () => (await panel.boundingBox()).y - ((await bar.boundingBox()).y + (await bar.boundingBox()).height)).toBeGreaterThanOrEqual(0);
   await page.setViewportSize({ width: 1400, height: 900 });
   await expect.poll(async () => (await panel.boundingBox()).y - ((await bar.boundingBox()).y + (await bar.boundingBox()).height)).toBeGreaterThanOrEqual(0);
-  await terminalTools(page).getByRole("button", { name: "Collapse terminal" }).click();
+  await terminalAction(page, "Collapse terminal");
   await expect(page.locator(".cell-detail-screen")).not.toHaveAttribute("style", /--terminal-expanded-top/);
 });
 
@@ -307,11 +323,12 @@ test("expanded terminal controls stay clear of the toolbar actions", async ({ pa
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   const topmost = locator => locator.evaluate(el => { const box = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)); });
   for (const width of [1400, 933]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect.poll(() => topmost(terminalTools(page).getByRole("button", { name: "Detach" }))).toBe(true);
+    // At 933px the heading folds Detach into More actions (#1951).
+    await expect.poll(() => topmost(width > 1000 ? terminalTools(page).getByRole("button", { name: "Detach" }) : moreActions(page))).toBe(true);
     await expect.poll(() => topmost(terminalTools(page).getByLabel("Container"))).toBe(true);
     await expect.poll(() => topmost(page.getByRole("button", { name: "Refresh" }))).toBe(true);
   }
@@ -688,7 +705,7 @@ test("a live cell with no attachable container follows its log", async ({ page }
   expect(opened).toBe(0);
   // Expand resizes the log view with the panel.
   const before = await page.locator("#cell-terminal .terminal-log .terminal-screen").boundingBox();
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect(page.locator("#cell-terminal")).toHaveClass(/is-expanded/);
   await expect.poll(async () => { const box = await page.locator("#cell-terminal .terminal-log .terminal-screen").boundingBox(); return box ? box.width * box.height : 0; }).toBeGreaterThan(before.width * before.height);
   await expect(logScreen(page)).toContainText("listening on :8080");
@@ -750,9 +767,9 @@ test("a dead cell shows its last output and Start brings the terminal back", asy
   let release;
   hold = { promise: new Promise(resolve => { release = resolve; }) };
   await panel.getByRole("button", { name: "Start" }).click();
-  // The strip's Start shares the title row's pending lock.
+  // The notice's Start is the cell's one Start (#1951), and it shows the pending lock.
   await expect(panel.getByRole("button", { name: "Start" })).toBeDisabled();
-  await expect(page.locator(".cell-page-title-row").getByRole("button", { name: "Start…", exact: true })).toBeDisabled();
+  await expect(page.locator(".cell-page-title-row").getByRole("button", { name: /^Start/ })).toHaveCount(0);
   hold = null;
   release();
   await expect.poll(() => opened).toBe(1);
@@ -1059,7 +1076,8 @@ test("the inventory refreshes at the Profile's interval, 10 s by default", async
   await mock(page, path => { if (path === "/api/realms") realmReads++; });
   await page.goto(server.url);
   await expect(page.getByRole("navigation", { name: "Cell navigation" }).getByRole("link")).toHaveCount(2);
-  await expect(page.locator("main footer")).toContainText("Refreshes every 10 s.");
+  // No page ends with the inventory line (#1951); the reads show the interval.
+  await expect(page.locator("main footer")).toHaveCount(0);
   const after = async (ms, reads) => { await page.clock.fastForward(ms); await expect.poll(() => realmReads).toBe(reads); };
   const start = realmReads;
   await after(9_000, start);
@@ -1067,7 +1085,6 @@ test("the inventory refreshes at the Profile's interval, 10 s by default", async
   // 30 s from the Profile: the new interval applies at once, without a reload.
   const settings = await openSettings(page);
   await settings.getByLabel("Refresh interval", { exact: true }).selectOption("30");
-  await expect(page.locator("main footer")).toContainText("Refreshes every 30 s.");
   const before = realmReads;
   await after(20_000, before);
   await after(10_100, before + 1);
@@ -1615,7 +1632,7 @@ test("Settings sidebar switches hide the cell scope and terminal status and pers
   const cells = page.getByRole("navigation", { name: "Cell navigation" });
   const link = cells.getByRole("link", { name: "Open dev / shared / services / api" });
   await link.click();
-  await expect(link).toContainText("Terminal attached");
+  await expect(link.locator(".cell-terminal-state")).toContainText("Terminal attached");
   await expect(cells.locator(".cell-link-scope").first()).toBeVisible();
   const cell = page.url();
   const settings = await openSettings(page);
@@ -1632,7 +1649,7 @@ test("Settings sidebar switches hide the cell scope and terminal status and pers
   await expect(cells.locator(".cell-terminal-state")).toHaveCount(0);
   // The link keeps its full scope for the tooltip, the accessible name and search; badges stay.
   await expect(link).toHaveAttribute("title", "dev / shared / services / api");
-  await expect(link.locator(".state-badge")).toHaveCount(1);
+  await expect(link.locator(".rollup-dot")).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Search cells" }).fill("prod");
   await expect(cells.getByRole("link", { name: "Open prod / shared / services / api" })).toBeVisible();
   await expect(link).toHaveCount(0);
@@ -1833,8 +1850,8 @@ test("container status shows restarts, terminal exit and setup failures without 
   await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
   const status = page.getByRole("region", { name: "Container status" });
   await expect(status.getByText("Stopped", { exact: true })).toBeVisible();
-  await expect(status.locator(".status-card").filter({ hasText: "Restarts" })).toContainText("3");
-  await expect(status.locator(".status-card").filter({ hasText: "Exit code" })).toContainText("7");
+  await expect(status.locator(".status-facts").getByText("Restarts", { exact: true }).locator("+ dd")).toHaveText("3");
+  await expect(status.locator(".status-facts").getByText("Exit code", { exact: true }).locator("+ dd")).toHaveText("7");
   await expect(status.locator("time")).toHaveAttribute("datetime", "2026-01-02T03:04:05Z");
   await expect(status.getByText("Repository unavailable")).toBeVisible();
   await expect(status.getByText("Stage 0", { exact: true })).toBeVisible();
@@ -2941,7 +2958,7 @@ test("kill and purge require explicit confirmation, and the cell Purge dialog of
     return undefined;
   });
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
-  await page.getByText("Advanced actions", { exact: true }).click();
+  await moreActions(page).click();
   await page.getByRole("button", { name: "Kill cell…" }).click();
   let dialog = page.getByRole("dialog");
   await expect(dialog.getByText("dev / shared / services / api", { exact: true })).toBeVisible();
@@ -2951,7 +2968,7 @@ test("kill and purge require explicit confirmation, and the cell Purge dialog of
   await expect(toasts(page)).toContainText(["Cell killed"]);
   await expect(page.getByRole("button", { name: "Purge cell…" })).toHaveCount(0);
 
-  await page.getByText("Advanced actions", { exact: true }).click();
+  await moreActions(page).click();
   await page.getByRole("button", { name: "Purge cell…" }).click();
   dialog = page.getByRole("dialog");
   // --force and --cascade change nothing for a cell (kukeond only records them), so the dialog no longer
@@ -2980,7 +2997,7 @@ test("partial purge reports incomplete cleanup instead of success", async ({ pag
     } };
   });
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
-  await page.getByText("Advanced actions", { exact: true }).click();
+  await moreActions(page).click();
   await page.getByRole("button", { name: "Purge cell…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Type the full target above to enable Purge").fill("dev / shared / services / api");
@@ -3015,7 +3032,7 @@ test("confirmed deletion closes only that cell terminal and removes only that ce
   await page.getByRole("link", { name: "Open prod / shared / services / api" }).click();
   await expect.poll(() => openSockets.size).toBe(2);
   await page.getByRole("link", { name: "Open dev / shared / services / api" }).click();
-  await page.getByText("Advanced actions", { exact: true }).click();
+  await moreActions(page).click();
   await page.getByRole("button", { name: "Delete cell…" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("dev / shared / services / api", { exact: true })).toBeVisible();
@@ -3043,7 +3060,7 @@ test("a rejected delete keeps the cell and its terminal session", async ({ page 
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect.poll(() => connected).toBe(true);
   expect(closed).toBe(false);
-  await page.getByText("Advanced actions", { exact: true }).click();
+  await moreActions(page).click();
   await page.getByRole("button", { name: "Delete cell…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("I understand Delete removes this cell but does not perform Purge cleanup.").check();
@@ -3066,7 +3083,7 @@ test("an unavailable delete response reconciles the cell before reporting its ou
   });
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect.poll(() => connected).toBe(true);
-  await page.getByText("Advanced actions", { exact: true }).click();
+  await moreActions(page).click();
   await page.getByRole("button", { name: "Delete cell…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("I understand Delete removes this cell but does not perform Purge cleanup.").check();
@@ -4356,7 +4373,8 @@ test("Start, Stop, Restart and Refresh on cellTerminal never resize the attached
     let release;
     hold = { promise: new Promise(resolve => { release = resolve; }) };
     const count = posts.length;
-    await row.getByRole("button", { name, exact: true }).click();
+    // A stopped cell's one Start is in the terminal's notice (#1951).
+    await (name === "Start" ? page.locator("#cell-terminal") : row).getByRole("button", { name, exact: true }).click();
     await expect.poll(() => posts.length).toBe(count + 1);
     await expect(toasts(page).first()).toHaveClass(/pending/);
     expect(await terminal.boundingBox()).toEqual(before);
@@ -4952,8 +4970,9 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   await row.getByRole("button", { name: "Detach", exact: true }).click();
   await expect(row.getByRole("button", { name: "Attach", exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Detach", exact: true })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Stop", exact: true })).toHaveClass(/danger-action/);
-  await page.getByText("Advanced actions", { exact: true }).click();
+  // Stop is neutral; red is for the confirmation step (#1951).
+  await expect(row.getByRole("button", { name: "Stop", exact: true })).not.toHaveClass(/danger/);
+  await moreActions(page).click();
   for (const name of ["Kill cell…", "Delete cell…", "Purge cell…"]) await expect(page.getByRole("button", { name })).toHaveClass(/danger-action/);
 
   const tokens = () => page.evaluate(() => ["success", "neutral", "warning", "danger", "info"].map(tone => getComputedStyle(document.documentElement).getPropertyValue(`--color-${tone}`).trim()));
@@ -5012,9 +5031,9 @@ test("config drift shows in Needs attention, the Cells table and the sidebar, an
   await expect(sidebar.getByRole("link", { name: "Open prod / shared / services / api-00" }).locator(".drift-badge")).toContainText("Drift unknown");
   await expect(sidebar.getByRole("link", { name: "Open dev / shared / services / api-01" }).locator(".drift-badge")).toHaveCount(0);
   await expect(sidebar.locator(".drift-badge")).toHaveCount(2);
-  // The sidebar row keeps the state badge, the drift badge and the name apart at the narrowest sidebar.
+  // The sidebar row keeps the state dot, the drift badge and the name apart at the narrowest sidebar.
   const overlap = await sidebar.getByRole("link", { name: "Open dev / shared / services / api-00" }).evaluate(link => {
-    const [state, drift] = [...link.querySelectorAll(".state-badge")].map(el => el.getBoundingClientRect());
+    const [state, drift] = [link.querySelector(".rollup-dot"), link.querySelector(".drift-badge")].map(el => el.getBoundingClientRect());
     return !(state.right <= drift.left || drift.right <= state.left || state.bottom <= drift.top || drift.bottom <= state.top);
   });
   expect(overlap).toBe(false);
@@ -5057,6 +5076,7 @@ test("Administration Daemon shows connectivity, daemon version, socket and check
   await mock(page);
   await mockDaemon(page, { health: () => { checks++; return { json: healthBody({ daemonVersion: "v1.2.4" }) }; } });
   await page.goto(`${server.url}#/resources`);
+  await openConnection(page.getByLabel("Daemon connection"));
   await expect(page.getByLabel("Daemon connection").getByRole("link", { name: "Daemon details" })).toHaveAttribute("href", "#/daemon");
   await nav(page).getByRole("link", { name: "Daemon" }).click();
   await expect(page).toHaveURL(/#\/daemon$/);
@@ -5100,7 +5120,9 @@ test("Daemon health against the real server reports an unavailable socket", asyn
   await expect(panel.locator(".state-badge")).toHaveText("Unavailable");
   await expect(content(page).getByRole("alert").first()).toContainText("Daemon unavailable");
   await expect(content(page).getByRole("alert").first()).toContainText("missing.sock");
-  await expect(page.getByLabel("Daemon connection").getByRole("alert")).toContainText("Daemon unavailable");
+  // The footer names the state only (#1951); the cause is on the page.
+  await expect(page.getByLabel("Daemon connection").getByRole("status")).toHaveText("Unavailable");
+  await expect(page.getByLabel("Daemon connection").getByRole("alert")).toHaveCount(0);
 });
 
 test("Daemon logs read the latest bounded output, follow and pause explicitly, and copy", async ({ page, context }) => {
@@ -5334,6 +5356,7 @@ test("Connected section shows web and daemon versions and warns only on a mismat
   await page.goto(server.url);
   const connection = page.getByLabel("Daemon connection");
   const versions = connection.getByRole("definition");
+  await openConnection(connection);
   await expect(versions).toHaveText(["v0.7.0", "v0.6.2"]);
   await expect(connection.getByRole("term")).toHaveText(["web", "daemon"]);
   const warning = connection.getByRole("img", { name: "Version mismatch: web v0.7.0 ≠ daemon v0.6.2" });
@@ -5350,6 +5373,7 @@ test("Connected section shows web and daemon versions and warns only on a mismat
   for (const [hash, name] of [["#/", "Cell sidebar"], ["#/configs", "Manage sidebar"]]) {
     await page.goto(`${server.url}${hash}`);
     const sidebar = page.getByRole("complementary", { name });
+    await openConnection(sidebar.getByLabel("Daemon connection"));
     await expect(sidebar.getByLabel("Daemon connection").getByRole("definition"), hash).toHaveText(["v0.7.0", "v0.6.2"]);
     await expect(sidebar.getByRole("region", { name: "Majordomo", exact: true }), hash).toBeVisible();
   }
@@ -7305,9 +7329,9 @@ test("the expanded terminal's left edge follows the sidebar when expanded, colla
   const expanded = page.locator(".terminal-workspace.is-expanded");
   const sidebarRight = async () => { const box = await sidebar.boundingBox(); return Math.round(box.x + box.width); };
   async function expandBeside(edge) {
-    await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+    await terminalAction(page, "Expand terminal");
     await expect.poll(async () => Math.round((await expanded.boundingBox()).x)).toBe(edge + 12);
-    await terminalTools(page).getByRole("button", { name: "Collapse terminal" }).click();
+    await terminalAction(page, "Collapse terminal");
     await expect(expanded).toHaveCount(0);
   }
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
@@ -7326,7 +7350,7 @@ test("the expanded terminal's left edge follows the sidebar when expanded, colla
     await expandBeside(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect.poll(async () => Math.round((await expanded.boundingBox()).x)).toBe(12);
 });
 
@@ -7359,14 +7383,14 @@ test("the cell Advanced actions menu closes on Escape, outside pointer down and 
   await expect(menu).not.toHaveAttribute("open");
 
   // Over the expanded terminal, Escape closes only the menu.
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect(page.locator(".terminal-workspace")).toHaveClass(/is-expanded/);
   await summary.click();
   await expect(menu).toHaveAttribute("open", "");
   await page.keyboard.press("Escape");
   await expect(menu).not.toHaveAttribute("open");
   await expect(page.locator(".terminal-workspace")).toHaveClass(/is-expanded/);
-  await terminalTools(page).getByRole("button", { name: "Collapse terminal" }).click();
+  await terminalAction(page, "Collapse terminal");
 
   await summary.click();
   await page.getByRole("button", { name: "Kill cell…" }).click();
@@ -7630,12 +7654,14 @@ test("cell screen toasts stay clear of the title-row buttons, so Start follows S
     await page.setViewportSize({ width, height });
     for (const view of ["workspace", "resource"]) {
       await page.goto(`${server.url}#/${view}/dev/shared/services/api`);
+      // On the terminal view a stopped cell's one Start is in the terminal's notice (#1951).
+      const startArea = view === "workspace" ? page.locator("#cell-terminal") : row;
       await row.getByRole("button", { name: "Stop", exact: true }).click();
       await expect.poll(() => posts.at(-1)).toBe("stop");
       await expect(toasts(page).first()).toHaveClass(/success/);
-      await expect(row.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+      await expect(startArea.getByRole("button", { name: "Start", exact: true })).toBeVisible();
       await expect.poll(async () => {
-        const buttons = await rects(row.getByRole("button"));
+        const buttons = [...await rects(row.getByRole("button")), ...await rects(startArea.getByRole("button", { name: "Start", exact: true }))];
         const toastRects = await rects(toasts(page));
         // The success toast auto-dismisses after 5s, the same as this poll's timeout. Without a toast
         // there is nothing to overlap, so an empty stack must fail rather than pass vacuously.
@@ -7646,7 +7672,7 @@ test("cell screen toasts stay clear of the title-row buttons, so Start follows S
       }, { message: `${width} ${view}: toasts cover title-row buttons` }).toEqual([]);
       // No dismiss: the click has to reach Start.
       const count = posts.length;
-      await row.getByRole("button", { name: "Start", exact: true }).click({ timeout: 5000 });
+      await startArea.getByRole("button", { name: "Start", exact: true }).click({ timeout: 5000 });
       await expect.poll(() => posts.length).toBe(count + 1);
       expect(posts.at(-1)).toBe("start");
       await expect(toasts(page).first()).toHaveClass(/success/);
@@ -7720,7 +7746,7 @@ test("resource-name and breadcrumb links have a 24px hit target and resizers sho
 test("closing a confirmation dialog returns focus to its trigger, or to the Advanced actions summary", async ({ page }) => {
   await mock(page);
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
-  const summary = page.locator("summary", { hasText: "Advanced actions" });
+  const summary = moreActions(page);
   for (const [action, close] of [["Kill", "Escape"], ["Delete", "Cancel"], ["Purge", "Escape"]]) {
     await summary.click();
     await page.getByRole("button", { name: `${action} cell…` }).click();
@@ -7869,7 +7895,7 @@ test("the cell title row stays on one line at 1024 and 768, truncating the name"
       await page.goto(`${server.url}${hash}`);
       const row = page.locator(".cell-page-title-row");
       await expect(row.getByRole("heading", { level: 1 })).toHaveAttribute("title", name);
-      await expect(row.getByText("Advanced actions", { exact: true })).toBeVisible();
+      await expect(row.getByLabel(`More actions for dev / shared / services / ${name}`)).toBeVisible();
       expect((await row.boundingBox()).height, `${hash} at ${width}`).toBeLessThanOrEqual(48);
     }
   }
@@ -9430,11 +9456,12 @@ test("grid tiles show the terminal's last rows, attention first, and a state-onl
   await expect(grid(page).locator(".cell-tile .cell-tile-scope")).toHaveText(["prod / shared / services", "prod / shared / services", "dev / shared / services", "dev / shared / services"]);
   const shown = tile(page, "dev / shared / services / api-00");
   await expect(shown).toHaveAttribute("href", "#/workspace/dev/shared/services/api-00");
-  await expect(shown.locator("pre")).toHaveText(Array.from({ length: 12 }, (_, i) => `row ${i + 9}`).join("\n"));
-  await expect(shown).toContainText("Ready");
-  await expect(tile(page, "dev / shared / services / api-01")).toContainText("No terminal screen");
-  await expect(tile(page, "prod / shared / services / api-01")).toContainText("Failed");
-  await expect(tile(page, "prod / shared / services / api-01")).toContainText("No terminal screen");
+  // Eight rows (#1951), so twelve tiles fit a 1440×900 window.
+  await expect(shown.locator("pre")).toHaveText(Array.from({ length: 8 }, (_, i) => `row ${i + 13}`).join("\n"));
+  await expect(shown.locator(".cell-tile-head .rollup-dot")).toHaveAttribute("title", /Ready/);
+  // A tile without a screen shows the cell's state in the well.
+  await expect(tile(page, "dev / shared / services / api-01").locator(".cell-tile-empty")).toHaveText("Ready");
+  await expect(tile(page, "prod / shared / services / api-01").locator(".cell-tile-empty")).toHaveText("Failed");
   await expect(tile(page, "prod / shared / services / api-00")).toContainText("Drift");
   await shown.click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/api-00$/);
@@ -10156,7 +10183,9 @@ test("agent style sections the grid by agent, searches by instance, and Default 
   const sections = grid(page).locator(".cell-grid-group");
   await expect(sections).toHaveCount(4);
   expect(await sections.evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).toEqual(["claude agent", "claude agent", "pm agent", "Other cells"]);
-  await expect(sections.locator(".cell-grid-heading")).toHaveText([/^claudedev\s*2 instancesFailed$/, /^claudeprod\s*1 instanceReady$/, /^pm\s*1 instanceReady$/, /^Other cells\s*1$/]);
+  // A heading spans the grid only for a section of more than one tile; a one-tile section is named on its tile (#1951).
+  await expect(sections.locator(".cell-grid-heading")).toHaveText([/^claudedev\s*2 instancesFailed$/]);
+  await expect(sections.locator(".cell-tile-group")).toHaveText([/^claudeprod/, /^pm/, "Other cells"]);
   await expect(sections.nth(0).locator(".cell-grid-heading svg")).toHaveCount(1);
   await expect(sections.nth(0).locator(".cell-grid-heading .rollup-dot")).toHaveClass(/tone-error/);
   // Tiles are unchanged; inside an agent the instance that needs attention comes first.
@@ -10165,7 +10194,7 @@ test("agent style sections the grid by agent, searches by instance, and Default 
   await grid(page).getByRole("searchbox", { name: "Search grid" }).fill("dev-0");
   await expect(sections).toHaveCount(1);
   await expect(sections.locator(".cell-tile")).toHaveCount(1);
-  await expect(sections.locator(".cell-grid-heading")).toContainText("1 instance");
+  await expect(sections.locator(".cell-tile-group")).toContainText("claude");
   await grid(page).getByRole("searchbox", { name: "Search grid" }).fill("");
 
   // Default style: the flat or grouped lists come back in the sidebar, the rail and the grid at once.
@@ -11162,7 +11191,7 @@ test("New agent creates a named Codex agent, opens its terminal and shows its di
   // Grid: the agent's section and its instance tile.
   await page.goto(`${server.url}#/`);
   const section = grid(page).getByRole("region", { name: "Docs bot agent" });
-  await expect(section.locator(".cell-grid-heading")).toContainText("Docs bot");
+  await expect(section.locator(".cell-tile-group")).toContainText("Docs bot");
   await expect(section.locator(".cell-tile-name")).toHaveText("Docs bot #1");
   await expect(section.locator(".cell-tile-cell")).toHaveText(cell);
   // Rail: the agent glyph is named after the agent.
@@ -11568,7 +11597,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(card.getByRole("heading", { name: "Get started" })).toBeVisible();
   // Titles come from the connector catalog: the harness connector, the git connector and the one whose token serves git.
   await expect.poll(() => stepNames(page)).toEqual(["Initialize: To do", "Log in to Demo: To do", "Set up Repo and Forge: Recommended", "Enable majordomo: Optional", "Launch your first agent: To do"]);
-  await expect(card.locator(".panel-heading .badge")).toHaveText("0 of 3 done");
+  await expect(card.locator(".panel-heading .badge")).toHaveText("0 of 3 required");
   await expect(startedStep(page, "login")).toContainText("after Initialize");
   // First run: the card alone, no sidebar and no majordomo, and Initialize is the step to do next.
   await expect(page.locator("#cell-sidebar")).toHaveCount(0);
@@ -11591,7 +11620,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   // Initialize, in place: the step folds to its Done line and the open set resets to the new next step.
   await startedStep(page, "initialize").getByRole("button", { name: "Initialize" }).click();
   await expect(startedStep(page, "initialize")).toHaveAccessibleName("Initialize: Done");
-  await expect(card.locator(".panel-heading .badge")).toHaveText("1 of 3 done");
+  await expect(card.locator(".panel-heading .badge")).toHaveText("1 of 3 required");
   await expect(startedStep(page, "initialize").getByRole("button")).toHaveCount(0);
   await expect.poll(() => openSteps(page)).toEqual(["login"]);
   // Initialized but no harness logged in: the first run is over (#1924), so the sidebar and majordomo show,
@@ -11617,7 +11646,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(page).toHaveURL(/#\/$/, { timeout: 10000 });
   await expect(toasts(page).filter({ hasText: "Logged in to Demo." })).toBeVisible();
   await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
-  await expect(card.locator(".panel-heading .badge")).toHaveText("2 of 3 done");
+  await expect(card.locator(".panel-heading .badge")).toHaveText("2 of 3 required");
   await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toBeFocused();
   await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
@@ -11651,10 +11680,13 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   expect(await page.evaluate(() => localStorage.getItem("kukeon-get-started"))).toBeNull();
   expect(await pageMarked(page)).toBe(true);
 
-  // Required steps done, the others still recommended until set up.
-  await expect.poll(() => stepNames(page)).toEqual(["Initialize: Done", "Log in to Demo: Done", "Set up Repo and Forge: Recommended", "Enable majordomo: Optional", "Launch your first agent: Done"]);
-  await expect(card.locator(".panel-heading .badge")).toHaveText("3 of 3 done");
+  // Required steps done: the card folds to its one-line strip (#1951), and Show steps lists the others,
+  // still recommended until set up.
+  await expect(card.locator(".panel-heading .badge")).toHaveText("3 of 3 required");
   await expect(card.getByRole("status")).toContainText("You are set up.");
+  await expect(card).toHaveClass(/is-strip/);
+  await card.getByRole("button", { name: "Show steps" }).click();
+  await expect.poll(() => stepNames(page)).toEqual(["Initialize: Done", "Log in to Demo: Done", "Set up Repo and Forge: Recommended", "Enable majordomo: Optional", "Launch your first agent: Done"]);
   // A stored git identity sets the recommended step up.
   host.secrets.push({ metadata: { name: "repo-key", realm: "default" }, spec: { connector: "repo", type: "ssh-key" } });
   await page.getByRole("button", { name: "Refresh" }).click();
@@ -12600,7 +12632,7 @@ test("Replay is offered only for attachable containers, in every cell state, and
   await panel.getByRole("button", { name: "Play", exact: true }).click();
   await expect(replayRows(page)).toContainText("second run", { timeout: 10000 });
   const before = await panel.locator(".replay-screen").boundingBox();
-  await terminalTools(page).getByRole("button", { name: "Expand terminal" }).click();
+  await terminalAction(page, "Expand terminal");
   await expect(page.locator("#cell-terminal")).toHaveClass(/is-expanded/);
   await expect.poll(async () => { const box = await panel.locator(".replay-screen").boundingBox(); return box ? box.width * box.height : 0; }).toBeGreaterThan(before.width * before.height);
   // The scaled terminal stays inside the panel.
@@ -13506,4 +13538,304 @@ test("New identity offers Use this host's login under a connector that allows on
   await expect(offer.getByRole("link", { name: "host-demo" })).toHaveAttribute("href", hostIdentity);
   await expect(offer.getByRole("button")).toHaveCount(0);
   expect(links()).toHaveLength(1);
+});
+
+// ---------------------------------------------------------------------------------------------------
+// Shell, Workbench and cell screens (#1951).
+
+const wellColour = page => page.evaluate(() => {
+  const probe = document.createElement("div");
+  probe.style.background = "var(--color-bg-well)";
+  document.body.append(probe);
+  const colour = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return colour;
+});
+const noSidewaysScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+// A stopped cell whose one container has a log: the terminal shows the last output and its notice.
+const stoppedCell = path => {
+  if (path.endsWith("/containers")) return { json: [{ id: "shell", attachable: true }] };
+  if (path === "/api/realms/dev/spaces/shared/stacks/services/cells/api") return { json: { ...doc(["dev", "shared", "services", "api"]), status: { state: "Stopped" } } };
+  if (path.endsWith("/cells") && path.includes("/dev/")) return { json: fixture(path).map(cell => ({ ...cell, status: { state: "Stopped" } })) };
+};
+
+test("twelve active cells fit a 1440×900 Workbench without scrolling, and one-tile groups add no heading row", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mock(page, path => withStates(path, {}, 6));
+  await page.goto(server.url);
+  const tiles = grid(page).locator(".cell-tile");
+  await expect(tiles).toHaveCount(12);
+  for (const box of await tiles.evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()))) expect(box.bottom).toBeLessThanOrEqual(900);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  // A tile's header: the name, the state dot and the unread dot on one line, the scope on the next.
+  const first = tiles.first();
+  const [name, dot] = [first.locator(".cell-tile-name"), first.locator(".cell-tile-head .rollup-dot")];
+  expect(Math.abs((await name.boundingBox()).y - (await dot.boundingBox()).y)).toBeLessThan(12);
+  await expect(first.locator(".cell-tile-scope .scope-path")).toBeVisible();
+});
+
+test("five active cells in five groups fill one row of the grid, each naming its group", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await defaultStyle(page);
+  const lanes = ["alpha", "beta", "gamma", "delta", "epsilon"];
+  await mock(page, path => {
+    if (!path.endsWith("/cells")) return undefined;
+    const realm = path.split("/")[3];
+    const own = realm === "dev" ? lanes.slice(0, 3) : lanes.slice(3);
+    return { json: own.map(lane => ({ ...doc([realm, "shared", "services", lane]), metadata: { name: lane, labels: { lane } } })) };
+  });
+  await page.goto(server.url);
+  await grid(page).getByLabel("Group grid by").selectOption("lane");
+  await expect(grid(page).locator(".cell-grid-group")).toHaveCount(5);
+  await expect(grid(page).locator(".cell-grid-heading")).toHaveCount(0);
+  await expect(grid(page).locator(".cell-tile-group")).toHaveText([...lanes].sort());
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+});
+
+test("every sidebar cell row is one line, at the default width and with the Majordomo panel docked", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await defaultStyle(page);
+  await mock(page, path => {
+    if (!path.endsWith("/cells")) return undefined;
+    const realm = path.split("/")[3];
+    return { json: ["kukeon-platform-integration-runner", "api", "a-really-long-cell-name-for-review-work"].map(name => ({ ...doc([realm, "shared", "services", name]), status: { state: name === "api" ? "Stopped" : "Ready", outOfSync: name === "api", outOfSyncReason: "image changed" } })) };
+  });
+  await page.goto(server.url);
+  const rows = page.getByRole("navigation", { name: "Cell navigation" }).locator(".cell-link");
+  await expect(rows).toHaveCount(6);
+  const oneLine = () => rows.evaluateAll(list => list.map(row => {
+    const name = row.querySelector(".cell-link-name");
+    return { row: row.getBoundingClientRect().height, name: name.getBoundingClientRect().height, wraps: getComputedStyle(name).whiteSpace !== "nowrap" };
+  }));
+  for (const { row, wraps } of await oneLine()) { expect(row).toBeLessThanOrEqual(34); expect(wraps).toBe(false); }
+  // No row repeats the state as a badge; the state is a dot.
+  await expect(rows.locator(".state-badge:not(.drift-badge)")).toHaveCount(0);
+  await expect(rows.locator(".rollup-dot")).toHaveCount(6);
+  await page.locator(".majordomo-toolbar-button").click();
+  await expect(page.locator("#majordomo-panel")).toBeVisible();
+  for (const { row, wraps } of await oneLine()) { expect(row).toBeLessThanOrEqual(34); expect(wraps).toBe(false); }
+});
+
+test("the terminal, the tile thumbnails and the log share the well's surface", async ({ page }) => {
+  let stopped = false;
+  await mock(page, path => {
+    if (path === screenshotPath(["dev", "shared", "services", "api"])) return screen("$ ls\nREADME\n");
+    if (path.endsWith("/log")) return logChunk("$ make\ndone\n");
+    return stopped ? stoppedCell(path) : shellContainers(path);
+  });
+  await page.routeWebSocket("**/attach", readyAttach);
+  await page.goto(server.url);
+  const well = await wellColour(page);
+  // The surface a reader sees: the element's own background, or the first opaque one behind it.
+  const background = locator => locator.evaluate(node => {
+    for (let el = node; el; el = el.parentElement) {
+      const colour = getComputedStyle(el).backgroundColor;
+      if (colour !== "rgba(0, 0, 0, 0)" && colour !== "transparent") return colour;
+    }
+    return "";
+  });
+  // A thumbnail and a tile with no screen.
+  await expect(grid(page).locator(".cell-tile-screen")).toHaveCount(2);
+  for (const el of await grid(page).locator(".cell-tile-screen").all()) expect(await background(el)).toBe(well);
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  const panel = page.getByRole("region", { name: "Terminal workspace" });
+  await expect(terminalTools(page).locator(".terminal-connection-state")).toContainText("Attached");
+  expect(await background(panel.locator(".terminal-screen").first())).toBe(well);
+  // A stopped cell's last output.
+  stopped = true;
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(panel.locator(".terminal-log")).toBeVisible();
+  expect(await background(panel.locator(".terminal-log .terminal-screen:not([hidden])").first())).toBe(well);
+});
+
+test("the cell toolbar is two groups with a separator at 1440px and one row at 390px, with every action in More actions", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mock(page, shellContainers);
+  const sendReady = await mockAttach(page);
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  await sendReady();
+  const toolbar = page.locator(".cell-toolbar");
+  await expect(toolbar.getByRole("group", { name: "Session" })).toBeVisible();
+  await expect(toolbar.locator(".cell-toolbar-separator")).toBeVisible();
+  await expect(toolbar.getByRole("group", { name: /^Lifecycle actions for / })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Detach" })).toBeVisible();
+  // Stop is neutral: red is for the confirmation.
+  const stop = toolbar.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).not.toHaveClass(/danger/);
+  const more = toolbar.locator(".cell-advanced-actions > summary");
+  await more.click();
+  await expect(page.locator(".cell-folded-actions")).toBeHidden();
+  await more.click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toolbar.getByRole("button", { name: "Detach" })).toBeHidden();
+  await expect(page.locator(".cell-page-title-row h1")).toBeVisible();
+  // One row: the title, the container, Stop and More actions share a line.
+  const tops = await page.locator(".cell-page-title-row h1, #terminal-container, .cell-lifecycle-stop, .cell-advanced-actions > summary").evaluateAll(list => list.map(el => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)));
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(8);
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await more.click();
+  const folded = page.locator(".cell-folded-actions");
+  await expect(folded).toBeVisible();
+  await expect(folded.getByRole("button")).toHaveText(["View cell details", "Detach", "Replay", "Exec", "Open in side panel", "Expand terminal", "Ask majordomo", "Restart"]);
+  await expect(page.locator(".cell-advanced-menu").getByRole("button", { name: "Kill cell…" })).toBeVisible();
+  await folded.getByRole("button", { name: "Detach" }).click();
+  await expect(page.locator(".cell-advanced-actions")).not.toHaveAttribute("open", "");
+  await more.click();
+  await expect(folded.getByRole("button", { name: "Attach" })).toBeVisible();
+});
+
+test("a stopped cell shows exactly one Start, labelled, in the terminal's notice", async ({ page }) => {
+  await mock(page, stoppedCell);
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
+  const notice = page.locator(".terminal-log-status");
+  await expect(notice).toContainText("Cell is Stopped");
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(1);
+  await expect(notice.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  // The cell's details page has no terminal notice, so its toolbar keeps the one Start.
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  await expect(page.locator(".cell-toolbar").getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(1);
+});
+
+test("with the Majordomo panel docked at 1440px the cell name stays in the page header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mock(page, path => {
+    if (path.endsWith("/containers")) return { json: [{ id: "shell", attachable: true }] };
+    if (path.endsWith("/cells") && path.includes("/dev/")) return { json: [{ ...doc(["dev", "shared", "services", "api-gateway-worker"]) }] };
+  });
+  await page.goto(`${server.url}#/workspace/dev/shared/services/api-gateway-worker`);
+  await page.locator(".majordomo-toolbar-button").click();
+  await expect(page.locator("#majordomo-panel")).toBeVisible();
+  const title = page.locator(".cell-page-title-row h1");
+  await expect(title).toHaveText("api-gateway-worker");
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("the top bar's New is the only filled button in the shell", async ({ page }) => {
+  await mock(page);
+  await page.goto(server.url);
+  await expect(page.locator(".new-cell-toolbar-action")).toBeVisible();
+  const filled = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.background = "var(--color-accent)";
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll(".toolbar a, .toolbar button, .sidebar a, .sidebar button")].filter(el => el.checkVisibility() && getComputedStyle(el).backgroundColor === accent).map(el => el.textContent.trim());
+  });
+  expect(filled).toEqual(["New"]);
+});
+
+test("with the daemon unavailable the Workbench shows one notice with Try again, and the sidebar footer no error text", async ({ page }) => {
+  let fail = true;
+  await mock(page, path => fail && path === "/api/realms" ? failure : undefined);
+  await page.goto(server.url);
+  const notice = page.locator(".daemon-notice");
+  await expect(notice.getByRole("alert")).toContainText("Scoped read failed");
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(1);
+  await expect(grid(page).locator(".cell-inventory-warning")).toHaveCount(0);
+  const footer = page.getByLabel("Daemon connection");
+  await expect(footer.getByRole("status")).toHaveText("Unavailable");
+  await expect(footer.getByRole("alert")).toHaveCount(0);
+  await expect(footer).toHaveText("Unavailable");
+  fail = false;
+  await notice.getByRole("button", { name: "Try again" }).click();
+  await expect(footer.getByRole("status")).toHaveText("Connected");
+  await expect(page.locator(".daemon-notice")).toHaveCount(0);
+});
+
+test("no page ends with the inventory refresh line, and the connection details open from the info button", async ({ page }) => {
+  await mock(page);
+  for (const hash of ["", "#/resources", "#/cells", "#/resource/dev/shared/services/api", "#/settings"]) {
+    await page.goto(`${server.url}/${hash}`);
+    await expect(page.locator(".page-heading h1, .cell-page-title-row h1").first()).toBeVisible();
+    await expect(page.getByText(/Daemon inventory · Last refreshed|Refreshes every/)).toHaveCount(0);
+  }
+  const footer = page.getByLabel("Daemon connection");
+  await expect(footer.getByRole("link", { name: "Daemon details" })).toHaveCount(0);
+  await footer.getByRole("button", { name: "Connection details" }).click();
+  await expect(footer.getByRole("link", { name: "Daemon details" })).toHaveAttribute("href", "#/daemon");
+});
+
+test("the sign-in form is not shown while the session is checked", async ({ page }) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", async route => { await held; await route.fulfill({ status: 401, json: { error: { code: "unauthenticated", message: "no session" } } }); });
+  await page.goto(server.url);
+  await expect(page.getByRole("status")).toHaveText("Checking session…");
+  await expect(page.locator("form.login-card")).toHaveCount(0);
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  release();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByText("Checking session…")).toHaveCount(0);
+  // The password command is one line in the well, with a Copy button.
+  const command = page.getByRole("region", { name: "Read-back command" });
+  await expect(command).toHaveText("kuke get secret web-ui-admin --realm kuke-system -o yaml");
+  expect(await command.evaluate(el => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+  await expect(page.getByRole("button", { name: "Copy command" })).toBeVisible();
+});
+
+test("the shell and cell screens at 390px scroll only vertically, and every control is at least 24px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page, shellContainers);
+  for (const hash of ["", "#/workspace/dev/shared/services/api", "#/resource/dev/shared/services/api", "#/resource/dev/shared/services/api/web"]) {
+    await page.goto(`${server.url}/${hash}`);
+    await expect(page.locator(".page-heading h1, .cell-page-title-row h1").first()).toBeVisible();
+    expect(await noSidewaysScroll(page), hash).toBe(true);
+    const small = await page.locator("main").evaluate(main => [...main.querySelectorAll("a[href], button, select, input, summary")]
+      .filter(el => el.checkVisibility() && !el.closest(".terminal-screen, .xterm"))
+      .map(el => ({ el: el.outerHTML.slice(0, 80), box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.height < 23.5 && box.width < 23.5).map(({ el }) => el));
+    expect(small, hash).toEqual([]);
+  }
+});
+
+// The development test palette (#1950) gives every colour token a loud value; on these screens every
+// visible colour, background, border and outline is then one of those values (#1951). The terminal's
+// ANSI palette (#1401) and icon strokes, which take currentColor, are not checked.
+const debugPalette = readFileSync(new URL("../dev/tokens.debug.css", import.meta.url), "utf8");
+async function untokenised(page) {
+  await page.addStyleTag({ content: debugPalette });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 0, 255)");
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    document.body.append(probe);
+    const allowed = new Set(["rgba(0, 0, 0, 0)"]);
+    const names = [...document.styleSheets].flatMap(sheet => { try { return [...sheet.cssRules]; } catch { return []; } })
+      .flatMap(rule => rule.style ? [...rule.style] : []).filter(name => name.startsWith("--color-"));
+    for (const name of names) { probe.style.color = `var(${name})`; allowed.add(getComputedStyle(probe).color); }
+    probe.remove();
+    const found = new Set();
+    for (const el of document.querySelectorAll("body *")) {
+      if (!el.checkVisibility() || el.closest(".xterm, svg")) continue;
+      const style = getComputedStyle(el);
+      const colours = [["color", style.color], ["background", style.backgroundColor]];
+      if (parseFloat(style.borderTopWidth) > 0) colours.push(["border", style.borderTopColor]);
+      if (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) colours.push(["outline", style.outlineColor]);
+      for (const [property, value] of colours) if (!allowed.has(value)) found.add(`${property} ${value} on ${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`);
+    }
+    return [...found];
+  });
+}
+
+test("the shell, Workbench, cell, container and sign-in screens take every colour from a token", async ({ page }) => {
+  await mock(page, path => {
+    if (path === screenshotPath(["dev", "shared", "services", "api"])) return screen("$ ls\n");
+    return shellContainers(path);
+  });
+  await page.routeWebSocket("**/attach", readyAttach);
+  for (const hash of ["", "#/workspace/dev/shared/services/api", "#/resource/dev/shared/services/api", "#/resource/dev/shared/services/api/web"]) {
+    await page.goto(`${server.url}/${hash}`);
+    await expect(page.locator(".page-heading h1, .cell-page-title-row h1").first()).toBeVisible();
+    if (!hash) await expect(grid(page).locator(".cell-tile")).toHaveCount(2);
+    expect(await untokenised(page), hash || "#/").toEqual([]);
+  }
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", route => route.fulfill({ status: 401, json: { error: { code: "unauthenticated", message: "no session" } } }));
+  await page.goto(`${server.url}/#/`);
+  await page.reload();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  expect(await untokenised(page), "sign-in").toEqual([]);
 });

@@ -8,7 +8,7 @@ import "@xterm/xterm/css/xterm.css";
 import { ErrorNotice, useResource } from "./request";
 import { apiPath } from "./routes";
 import type { InventoryResource } from "./inventory";
-import { Icon } from "@kukeon/ui";
+import { Button, Icon } from "@kukeon/ui";
 import { ContainerLog } from "./container-log";
 import { ExecButton, ExecPanel } from "./exec";
 import { ReplayButton, ReplayPanel } from "./replay";
@@ -24,6 +24,8 @@ export type TerminalState = "connecting" | "attached" | "disconnected" | "interr
 // The view a session is shown in (#1777): the main cell screen or the side panel. One cell can be
 // attached in both at once, each over its own WebSocket; both count against the terminal limit.
 export type TerminalView = "main" | "panel";
+// An action of the cell toolbar's session group, as its "more" menu lists it (#1951).
+export type SessionAction = { id: string; label: string; disabled?: boolean; onSelect: () => void };
 // reattach marks an interrupted session that auto-attach may open again by itself: one whose cell
 // restarted into a new process (#1745). Every other interruption waits for Reconnect or a start.
 export type Session = { id: string; scope: string[]; container: string; view: TerminalView; state: TerminalState; message: string; generation: number; reattach?: boolean };
@@ -414,7 +416,7 @@ export function TerminalSession({ session, active, expanded, update, pending, on
 // attaches whenever the cell is started and nothing is attached or connecting; off, only Attach does.
 // inPanel says whether the cell is in the side panel; onOpenInPanel, when given, offers Open in side panel
 // for a cell that is not.
-export function TerminalWorkspace({ scope, revision, inventory, manager, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void }) {
+export function TerminalWorkspace({ scope, revision, inventory, manager, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction, onSessionActions }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void; onSessionActions?: (actions: SessionAction[]) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [{ attachScreens, skipBootScreen, terminalLimit }] = useSettings();
   const [skipAutoAttachFor, setSkipAutoAttachFor] = useState("");
@@ -522,9 +524,13 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, autoAtt
       : containers.error && !live ? `${headerState}: ${containers.error.message}`
         : staleContainers && !live ? staleContainers
           : current?.message || headerState;
+  // A stopped cell's one Start (#1951) is in the terminal's notice, labelled; the toolbar has none.
+  const startButton = scope && availableLifecycleActions(cellState).includes("start") && onLifecycleAction
+    ? <Button variant="primary" size="sm" className="terminal-start" busy={operation?.phase === "pending" && operation.action === "start"} disabled={operation?.phase === "pending"} onClick={() => onLifecycleAction(scope, "start", cellState)}>Start</Button>
+    : null;
   const overlay = !scope || empty || live || logs || panelOpen || starting ? null
     : atLimit || reconnectLimited ? <p className="terminal-limit" role="status">{limitMessage}</p>
-      : unavailable ? <p className="terminal-unavailable" role="status">Terminal unavailable: cell is {cellState}.</p>
+      : unavailable ? <div className="terminal-unavailable"><p role="status">Terminal unavailable: cell is {cellState}.</p>{startButton}</div>
         : containers.error ? <><ErrorNotice error={containers.error} kind="Containers" />{staleContainers && <p className="stale">{staleContainers}</p>}</>
           : containers.loading && !containers.data ? <p role="status">Loading containers…</p>
             : null;
@@ -549,14 +555,35 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, autoAtt
       {!empty && <button ref={expandButton} type="button" className="icon-button" aria-label={expanded ? "Collapse terminal" : "Expand terminal"} data-tooltip={expanded ? "Collapse terminal" : "Expand terminal"} aria-expanded={expanded} aria-controls="terminal-screens" onClick={toggleExpanded}><Icon name={expanded ? "collapse" : "expand"} /></button>}
     </div>
   </div>;
+  // The session group's actions as menu items (#1951): when the cell toolbar is too narrow for its icons it
+  // folds them into its "more" menu, which runs the same handlers. Each item's handler is read when it is
+  // chosen, so the menu never holds a stale one.
+  const detach = () => { if (current) { setSkipAutoAttachFor(current.id); manager.detach(current.id); } };
+  const items: (Omit<SessionAction, "onSelect"> & { run: () => void })[] = [];
+  if (scope && options.length && !logs) {
+    if (current?.state === "attached" || current?.state === "connecting") items.push({ id: "detach", label: "Detach", run: detach });
+    else if (current) items.push({ id: "reconnect", label: "Reconnect", disabled: reconnectLimited || !selectedEligible || !!unavailable || !!containers.error, run: resume }, { id: "detach", label: "Detach", run: detach });
+    else if (idle) items.push({ id: "attach", label: "Attach", disabled: !!atLimit || !selectedEligible || !!unavailable || !!containers.error, run: resume });
+  }
+  if (scope && options.length && selectedEligible) items.push({ id: "replay", label: replayOpen ? "Close Replay" : "Replay", run: () => { setExecFor(""); setReplayFor(replayOpen ? "" : currentId); } });
+  if (scope && options.length && selectedListed) items.push({ id: "exec", label: execOpen ? "Close Exec" : "Exec", disabled: !!unavailable, run: () => { setReplayFor(""); setExecFor(execOpen ? "" : currentId); } });
+  if (scope && !inPanel && onOpenInPanel) items.push({ id: "panel", label: "Open in side panel", run: () => onOpenInPanel(scope) });
+  if (scope && !empty) items.push({ id: "expand", label: expanded ? "Collapse terminal" : "Expand terminal", run: toggleExpanded });
+  const handlers = useRef<Record<string, () => void>>({});
+  handlers.current = Object.fromEntries(items.map(item => [item.id, item.run]));
+  const signature = visible ? JSON.stringify(items.map(({ id, label, disabled }) => [id, label, !!disabled])) : "[]";
+  useEffect(() => {
+    const listed: [string, string, boolean][] = JSON.parse(signature);
+    onSessionActions?.(listed.map(([id, label, disabled]) => ({ id, label, disabled, onSelect: () => handlers.current[id]?.() })));
+  }, [signature, onSessionActions]);
   return <>
     {controls && controlsHost && createPortal(controls, controlsHost)}
     <section className={`panel terminal-workspace${expanded ? " is-expanded" : ""}${empty ? " is-empty" : ""}`} id="cell-terminal" hidden={!scope} aria-label="Terminal workspace">
-      {empty && <p className="empty-state terminal-empty" role="status">No containers are available.</p>}
+      {empty && <div className="empty-state terminal-empty"><p role="status">No containers are available.</p>{unavailable && startButton}</div>}
       {overlay && <div className="terminal-overlay">{overlay}</div>}
       {logs && unavailable && <div className="terminal-log-status" role="status">
         <span>Cell is {cellState}. Showing the last output of <code>{selected}</code>.</span>
-        {availableLifecycleActions(cellState).includes("start") && <button type="button" disabled={operation?.phase === "pending"} onClick={() => onLifecycleAction?.(scope!, "start", cellState)}>Start</button>}
+        {startButton}
       </div>}
       <div className="terminal-screens" id="terminal-screens" ref={screens}>
         {mainSessions.map(session => <TerminalSession key={session.id} session={session} active={!!scope && visible && !logs && !panelOpen && session.id === currentId} expanded={expanded} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
