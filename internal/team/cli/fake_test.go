@@ -394,15 +394,16 @@ func (h *harness) command() *cobra.Command {
 	root := &cobra.Command{Use: "kuke", SilenceUsage: true}
 	create := &cobra.Command{Use: "create", SilenceUsage: true}
 	create.AddCommand(cli.NewCreateTeamCommandWith(h.deps()), cli.NewCreateSourceCommandWith(h.deps()))
-	root.AddCommand(cli.NewTeamCommandWith(h.deps()), create, cli.NewSourceCommandWith(h.deps()))
+	root.AddCommand(cli.NewTeamCommandWith(h.deps()), create, cli.NewSourceCommandWith(h.deps()),
+		cli.NewHarnessCommandWith(h.deps()))
 	return root
 }
 
 // run executes `kuke args...` and returns stdout and the error. Arguments
-// that do not start with create or source are `kuke team`'s.
+// that do not start with create, source or harness are `kuke team`'s.
 func (h *harness) run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	if len(args) == 0 || (args[0] != "create" && args[0] != "source") {
+	if len(args) == 0 || (args[0] != "create" && args[0] != "source" && args[0] != "harness") {
 		args = append([]string{"team"}, args...)
 	}
 	cmd := h.command()

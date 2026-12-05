@@ -36,6 +36,7 @@ import (
 	doctorcmd "github.com/eminwux/kukeon/cmd/kuke/doctor"
 	execcmd "github.com/eminwux/kukeon/cmd/kuke/exec"
 	getcmd "github.com/eminwux/kukeon/cmd/kuke/get"
+	harnesscmd "github.com/eminwux/kukeon/cmd/kuke/harness"
 	healthcmd "github.com/eminwux/kukeon/cmd/kuke/health"
 	imagecmd "github.com/eminwux/kukeon/cmd/kuke/image"
 	initcmd "github.com/eminwux/kukeon/cmd/kuke/init"
@@ -184,6 +185,7 @@ func SetupKukeCmd(rootCmd *cobra.Command) error {
 	rootCmd.AddCommand(autocompletecmd.NewAutocompleteCmd())
 	rootCmd.AddCommand(imagecmd.NewImageCmd())
 	rootCmd.AddCommand(connectorcmd.NewConnectorCmd())
+	rootCmd.AddCommand(harnesscmd.NewHarnessCmd())
 	rootCmd.AddCommand(cloudcmd.NewCloudCmd())
 	rootCmd.AddCommand(uninstallcmd.NewUninstallCmd())
 	rootCmd.AddCommand(updatecmd.NewUpdateCmd())
