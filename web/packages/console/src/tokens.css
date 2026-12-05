@@ -115,3 +115,8 @@
 @media (pointer: coarse) {
   :root { --target-min: 40px; }
 }
+
+/* The one reduced-motion rule: every transition takes --motion-fast. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0s; }
+}

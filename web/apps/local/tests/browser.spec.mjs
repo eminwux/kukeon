@@ -1415,6 +1415,80 @@ test("the first paint is dark while the stylesheet is delayed under a light colo
   expect(brightest).toBeLessThan(64);
 });
 
+// Base styles (#1950): every visible text node is 12px or larger, in one of three weights, in the system sans
+// stack or the one monospace stack, never with negative letter-spacing; table headers are sentence case.
+async function typeAudit(page) {
+  return page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const stacks = [root.getPropertyValue("--font-sans").trim(), root.getPropertyValue("--font-mono").trim()];
+    const normalise = family => family.replace(/['"]/g, "").replace(/\s*,\s*/g, ",").toLowerCase();
+    const allowed = stacks.map(normalise);
+    const found = { small: [], weights: new Set(), families: [], negative: [], uppercase: [] };
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node.parentElement;
+      if (!element || seen.has(element) || !node.textContent.trim()) continue;
+      seen.add(element);
+      // xterm draws the terminal in its own rows; screen-reader-only text is not rendered.
+      if (element.closest(".xterm, .sr-only, svg, option, script, style")) continue;
+      if (!element.getClientRects().length || getComputedStyle(element).visibility === "hidden") continue;
+      const style = getComputedStyle(element);
+      const label = `${element.tagName.toLowerCase()}.${[...element.classList].join(".")} "${node.textContent.trim().slice(0, 30)}"`;
+      if (parseFloat(style.fontSize) < 12) found.small.push(`${label} ${style.fontSize}`);
+      found.weights.add(style.fontWeight);
+      if (!allowed.includes(normalise(style.fontFamily))) found.families.push(`${label} ${style.fontFamily}`);
+      if (parseFloat(style.letterSpacing) < 0) found.negative.push(`${label} ${style.letterSpacing}`);
+    }
+    for (const header of document.querySelectorAll("th")) if (getComputedStyle(header).textTransform !== "none") found.uppercase.push(header.textContent.trim());
+    return { ...found, weights: [...found.weights].sort() };
+  });
+}
+async function expectBaseType(page, name) {
+  const audit = await typeAudit(page);
+  expect(audit.small, `${name}: text below 12px`).toEqual([]);
+  expect(audit.weights.every(weight => ["400", "500", "600"].includes(weight)), `${name}: weights ${audit.weights}`).toBe(true);
+  expect(audit.families, `${name}: font stacks`).toEqual([]);
+  expect(audit.negative, `${name}: negative letter-spacing`).toEqual([]);
+  expect(audit.uppercase, `${name}: uppercase table headers`).toEqual([]);
+}
+const tabular = locator => locator.evaluate(element => getComputedStyle(element).fontVariantNumeric);
+
+test("the Workbench, a cell page, the Cells list, a Config page and the team page use the base type", async ({ page }) => {
+  await mockTeams(page);
+  await mockCatalog(page);
+  await mockDaemon(page);
+  await page.goto(server.url);
+  await expect(page.locator(".cell-tile").first()).toBeVisible();
+  await expectBaseType(page, "Workbench");
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  await expect(page.locator(".page-heading h1")).toBeVisible();
+  await expectBaseType(page, "cell page");
+  await page.goto(`${server.url}#/cells`);
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  await expectBaseType(page, "Cells list");
+  // Digits line up down a column: table cells and the pagination use tabular figures.
+  expect(await tabular(page.locator("tbody td").first())).toBe("tabular-nums");
+  expect(await tabular(page.locator(".pagination").first())).toBe("tabular-nums");
+  await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
+  await expect(page.locator(".page-heading h1")).toBeVisible();
+  await expectBaseType(page, "Config page");
+  await page.goto(`${server.url}#/teams/web`);
+  await expect(page.locator(".page-heading h1")).toHaveText("web");
+  await expectBaseType(page, "team page");
+  // The Overview tiles, the Daemon status tiles and the sidebar counts.
+  await page.goto(`${server.url}#/resources`);
+  await expect(page.locator(".summary-card strong").first()).toBeVisible();
+  for (const tile of await page.locator(".summary-card strong").all()) expect(await tabular(tile)).toBe("tabular-nums");
+  await page.goto(`${server.url}#/daemon`);
+  await expect(page.locator(".status-card strong").first()).toBeVisible();
+  for (const tile of await page.locator(".status-card strong").all()) expect(await tabular(tile)).toBe("tabular-nums");
+  await page.goto(server.url);
+  const counts = page.locator(".agent-row small, .team-row small, .cell-navigation-heading span, .cell-grid-heading small");
+  await expect(counts.first()).toBeVisible();
+  for (const count of await counts.all()) expect(await tabular(count)).toBe("tabular-nums");
+});
+
 test("without a session only the login screen renders and no inventory, screenshot or terminal request is made", async ({ page }) => {
   await mock(page);
   const requests = [];
