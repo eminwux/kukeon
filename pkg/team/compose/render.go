@@ -168,17 +168,16 @@ func checkSettings(h string, s model.RoleHarness) error {
 	return nil
 }
 
-// rendererInput is contract revision 2 for the bundled kukeon/bundled set: a
-// shared blueprint, free of role facts. Lists and mounts remain structured;
-// scripts are opaque shell source.
+// rendererInput is contract revision 3 for the bundled kukeon/bundled set: a
+// shared blueprint, free of anything a team decides. The security posture is
+// no longer an input: it is a set of optional components (issue #1911).
+// Lists and mounts remain structured; scripts are opaque shell source.
 type rendererInput struct {
 	Name, Realm, Shell, Prompt string
-	Root                       bool
-	Requires, MountSelectors   []string
+	Requires                   []string
 	Environment                []string
 	Parameters                 []api.CellBlueprintParameter
 	Components                 []api.BlueprintComponent
-	Secrets                    []api.BlueprintSecretSlot
 	Mounts                     []harness.Mount
 	StatePath                  string
 	SourcesRoot                string
@@ -193,9 +192,9 @@ func shellPrompt(prompt string) string {
 }
 
 // render builds the shared blueprint one group of pairs uses. Everything in it
-// comes from the harness definition, the security profile and the component
-// library; the only role-derived content is the union of leftovers no shared
-// declaration covers (see group).
+// comes from the harness definition, the component library and the posture
+// components; nothing comes from a role or a team (issue #1911), so every team
+// on the harness renders the same blueprint.
 func render(
 	name string, g *group, lib []component.Component, catalog *connector.Catalog, opts Options,
 ) (*api.CellBlueprintDoc, error) {
@@ -377,7 +376,7 @@ var parameterName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 func text(value string) *string { return &value }
 
 // blueprintInputs assembles the renderer input of one shared blueprint from
-// the harness definition, the security profile and the component library.
+// the harness definition, the component library and the posture components.
 //
 //nolint:gocyclo,cyclop,funlen // one linear assembly; each step feeds the next.
 func blueprintInputs(
@@ -385,7 +384,6 @@ func blueprintInputs(
 ) (rendererInput, error) {
 	first := g.plans[0]
 	h := first.definition
-	prof := first.profile
 	legacy := len(h.Spec.Modes) == 0
 
 	// Documented harness inputs. A role fact is no longer a literal: it
@@ -403,11 +401,9 @@ func blueprintInputs(
 		Name: "IMAGE", Type: api.ParameterTypeImage, Group: groupImage,
 		Description: "Container image; it must provide every required capability.",
 	}
-	var defaultNeeds []string
-	if prof.Root {
-		defaultNeeds = []string{"root"}
-	}
-	if fallback, err := SelectImage(first.catalog, h.Metadata.Name, defaultNeeds); err == nil {
+	// The default is the unprivileged image; a Config enabling `root` sets
+	// the root-capable one.
+	if fallback, err := SelectImage(first.catalog, h.Metadata.Name, nil); err == nil {
 		image.Default = text(fallback.Image)
 	} else {
 		image.Required = true
@@ -452,11 +448,6 @@ func blueprintInputs(
 		})
 		environment = append(environment, config.ParamCleanSkills+"=${"+config.ParamCleanSkills+"}")
 	}
-	if slices.Contains(prof.Mounts, "kukeond-socket") {
-		// The socket is reached through its directory mount (issue #1483),
-		// under the name the rendering daemon's socket has (issue #1710).
-		environment = append(environment, "KUKEON_HOST=unix:///run/kukeon/kukeond/${KUKEOND_SOCKET_NAME}")
-	}
 	if legacy {
 		// A harness without modes still branches on $PROMPT in its one onInit.
 		parameters = append(parameters, api.CellBlueprintParameter{
@@ -464,9 +455,6 @@ func blueprintInputs(
 			Description: "Prompt of an unattended run; empty starts an interactive session.",
 		})
 		environment = append(environment, "PROMPT=${PROMPT}")
-	}
-	if prof.Root {
-		environment = append(environment, "IS_SANDBOX=1")
 	}
 
 	// The harness component: its own parameters, env, secrets and modes.
@@ -495,18 +483,6 @@ func blueprintInputs(
 	var err error
 	if comp.Parameters, err = declare(h.Spec.Parameters, values); err != nil {
 		return rendererInput{}, err
-	}
-	for _, extra := range g.extraParams {
-		if _, taken := values[extra]; taken {
-			continue
-		}
-		values[extra] = "${" + extra + "}"
-		parameters = append(parameters, api.CellBlueprintParameter{
-			Name: extra, Default: text(""), Group: groupRole,
-			Description: "Declared by a role's needs.params.",
-		})
-		// The role reads its parameter from the cell environment.
-		environment = append(environment, extra+"=${"+extra+"}")
 	}
 	if comp.Env, err = resolveEnvironment(h.Spec.Environment, resolve); err != nil {
 		return rendererInput{}, err
@@ -639,16 +615,76 @@ func blueprintInputs(
 		components = append(components, rendered)
 	}
 
-	requires := []string{"git"}
-	if prof.Root {
-		requires = append(requires, "root")
-	}
+	components = append(components, postureComponents()...)
 	return rendererInput{
 		Name: name, Realm: opts.Scope.Realm, Shell: h.Spec.Shell, Prompt: shellPrompt(h.Metadata.Name + "> "),
-		Root: prof.Root, Requires: requires, MountSelectors: prof.Mounts, Environment: environment,
-		Parameters: parameters, Components: components, Secrets: g.extraSecrets, Mounts: mounts,
+		Requires: []string{"git"}, Environment: environment,
+		Parameters: parameters, Components: components, Mounts: mounts,
 		StatePath: statePath, SourcesRoot: home, OnInit: onInit,
 	}, nil
+}
+
+// dockerTmpfsBytes sizes each tmpfs a root cell's inner runtime keeps its
+// state in.
+const dockerTmpfsBytes = 4 << 30
+
+// postureComponents are the optional components every shared blueprint
+// declares for the security posture (issue #1911): `root` and one per host
+// mount. A Config enables the ones its role needs; one that enables none
+// creates an unprivileged cell with no host mount.
+//
+// The daemon socket and the kuke binary are replaced on the host (daemon
+// restart, rebuild), so they are mounted through directories: a single-file
+// bind pins the replaced inode (#1483). The sources name the rendering
+// daemon's own paths through the reserved ${KUKEON_RUN_PATH} and
+// ${KUKEOND_SOCKET_DIR} variables, which kukeond expands when it renders the
+// cell (cellblueprint.ExpandHostPaths, #1710); the in-cell targets are the
+// standard layout on every host.
+func postureComponents() []api.BlueprintComponent {
+	return []api.BlueprintComponent{
+		{
+			Kind: api.ComponentKindPosture, Name: rootComponent, Optional: true,
+			Description: "Run as root, privileged, with a nested container runtime (docker or " +
+				"containerd in the cell). Needs a root-capable image.",
+			Requires: []string{"root"}, Privileged: true, NestedCgroupRuntime: true,
+			Env: []string{"IS_SANDBOX=1"},
+			// CNI plugin binaries and conflists for the inner runtime's
+			// networking; the daemon's own /opt/cni binds target the
+			// kukeond cell, not workload cells.
+			Volumes: []api.VolumeMount{{Source: "/opt/cni", Target: "/opt/cni"}},
+			// The host rootfs is an overlay on sandboxed dev hosts: an inner
+			// runtime cannot stack its overlay driver on a host bind.
+			Tmpfs: []api.ContainerTmpfsMount{
+				{Path: "/var/lib/docker", SizeBytes: dockerTmpfsBytes},
+				{Path: "/var/lib/containerd", SizeBytes: dockerTmpfsBytes},
+			},
+		},
+		{
+			Kind: api.ComponentKindPosture, Name: "kuke-binary", Optional: true,
+			Description: "Mount the host's kuke client at /usr/local/bin/kuke: a constant shim that " +
+				"execs the client `kuke init` stages under the run path.",
+			Volumes: []api.VolumeMount{
+				{Source: "${KUKEON_RUN_PATH}/bin/client", Target: "/.kukeon/client", ReadOnly: true},
+				{Source: "${KUKEON_RUN_PATH}/bin/kuke-shim", Target: "/usr/local/bin/kuke", ReadOnly: true},
+			},
+		},
+		{
+			Kind: api.ComponentKindPosture, Name: "kukeon-install", Optional: true,
+			Description: "Mount the host's kukeon run path read-only at /opt/kukeon.",
+			Volumes:     []api.VolumeMount{{Source: "${KUKEON_RUN_PATH}", Target: "/opt/kukeon", ReadOnly: true}},
+		},
+		{
+			Kind: api.ComponentKindPosture, Name: "kukeond-socket", Optional: true,
+			Description: "Mount the kukeond socket directory and point KUKEON_HOST at it, so kuke in " +
+				"the cell drives the host's daemon.",
+			// kukeond hard-links its socket into <socket dir>/kukeond/ on
+			// every start, under the name its socket has (#1483, #1710).
+			Env: []string{"KUKEON_HOST=unix:///run/kukeon/kukeond/${KUKEOND_SOCKET_NAME}"},
+			Volumes: []api.VolumeMount{
+				{Source: "${KUKEOND_SOCKET_DIR}/kukeond", Target: "/run/kukeon/kukeond", ReadOnly: true},
+			},
+		},
+	}
 }
 
 func resolveEnvironment(values map[string]string, resolve func(string) (string, error)) ([]string, error) {

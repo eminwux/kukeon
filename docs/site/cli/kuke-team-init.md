@@ -141,8 +141,8 @@ Source at a revision other than the binary's, the error says so and names the
 fix: `run kuke team init --upgrade to re-pin Source kukeon to this binary's
 <revision>, then rerun kuke team init`.
 
-This applies the shared blueprints `codex` and `claude` — one per harness ×
-security profile, realm-wide, see [Teams](../concepts/team.md#shared-blueprints) —
+This applies the shared blueprints `codex` and `claude` — one per harness,
+realm-wide, see [Teams](../concepts/team.md#shared-blueprints) —
 and the CellConfigs `kuke-majordomo-codex` and `kuke-majordomo-claude`, labelled
 `kukeon.io/team: kuke`, that reference them. Init does not start them.
 

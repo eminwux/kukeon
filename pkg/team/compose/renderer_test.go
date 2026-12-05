@@ -446,21 +446,21 @@ func startupCommand(
 
 func assertSharedProfile(t *testing.T, pair compose.Pair, root, project bool) {
 	t.Helper()
-	// One blueprint per harness × security profile; the posture is fixed in it.
-	wantName := pair.Harness
-	if root {
-		wantName += "-root"
-	}
+	// One blueprint per harness (#1911): the posture is the root component
+	// the Config enables, never a blueprint variant.
 	bp := pair.Blueprint
-	if bp.Metadata.Name != wantName || pair.Config.Spec.Blueprint.Name != wantName {
-		t.Fatalf("blueprint = %q, want %q", bp.Metadata.Name, wantName)
+	if bp.Metadata.Name != pair.Harness || pair.Config.Spec.Blueprint.Name != pair.Harness {
+		t.Fatalf("blueprint = %q, want %q", bp.Metadata.Name, pair.Harness)
 	}
-	if slices.Contains(bp.Spec.Requires, "root") != root || !slices.Contains(bp.Spec.Requires, "git") {
+	if slices.Contains(bp.Spec.Requires, "root") || !slices.Contains(bp.Spec.Requires, "git") {
 		t.Fatalf("blueprint requires = %v", bp.Spec.Requires)
 	}
 	template := bp.Spec.Cell.Containers[0]
-	if template.Privileged != root || bp.Spec.Cell.NestedCgroupRuntime != root {
-		t.Fatalf("posture not fixed in blueprint %s", wantName)
+	if template.Privileged || bp.Spec.Cell.NestedCgroupRuntime || len(template.Tmpfs) != 0 {
+		t.Fatalf("posture fixed in blueprint %s", bp.Metadata.Name)
+	}
+	if slices.Contains(pair.Config.Spec.Components, "root") != root {
+		t.Fatalf("config components = %v, root enabled want %v", pair.Config.Spec.Components, root)
 	}
 	for _, mode := range []string{interactive, headless} {
 		doc := renderCell(t, pair, mode, map[string]string{"PROMPT": "p"})
@@ -516,7 +516,11 @@ func assertSharedProfile(t *testing.T, pair compose.Pair, root, project bool) {
 	}
 	wantRequires := []string{"go"}
 	if !slices.Equal(pair.Config.Spec.Requires, wantRequires) {
-		t.Fatalf("config requires = %v, want %v (root is the blueprint's)", pair.Config.Spec.Requires, wantRequires)
+		t.Fatalf(
+			"config requires = %v, want %v (root is the root component's)",
+			pair.Config.Spec.Requires,
+			wantRequires,
+		)
 	}
 	if root && !slices.Contains(pair.Image.Capabilities, "root") {
 		t.Fatalf("root profile selected a non-root image: %+v", pair.Image)

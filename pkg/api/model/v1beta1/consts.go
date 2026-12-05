@@ -184,8 +184,7 @@ const (
 	LabelSchedule = "kukeon.io/schedule"
 	// LabelShared marks a CellBlueprint as shared: a realm-wide form any
 	// team's (or hand-written) CellConfig may reference, e.g. the one
-	// blueprint per harness × security profile `kuke team` renders (issue
-	// #1472). A shared blueprint is never stamped with LabelTeam; a team apply
+	// blueprint per harness `kuke team` renders (issues #1472, #1911). A shared blueprint is never stamped with LabelTeam; a team apply
 	// removes it only once no CellConfig references it any more.
 	LabelShared = "kukeon.io/shared"
 	// LabelContentDigest carries a digest of a shared blueprint's rendered

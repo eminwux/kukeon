@@ -127,9 +127,10 @@ type RoleHarness struct {
 //   - Repos: repo names rendered to []v1beta1.ContainerRepo (git clones).
 //     `project` and `agents` are repos.
 //   - Mounts: host-mount selectors (`kukeond-socket`, `kuke-binary`,
-//     `kukeon-install`). They are part of the security posture, so they pick
-//     the blueprint variant rather than a config toggle. `ssh` is still
-//     accepted but mounts nothing: cells use stored git credentials.
+//     `kukeon-install`). They are part of the security posture: each enables
+//     the posture component of that name in the role's CellConfig (#1911).
+//     `ssh` is still accepted but mounts nothing: cells use stored git
+//     credentials.
 //   - Params: parameters supplied at materialization time. An entry is a bare
 //     name or a {name, default} mapping (see RoleParam).
 //   - Secrets: secret names resolved against the TeamDefaults spec.secrets.

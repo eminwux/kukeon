@@ -18,11 +18,12 @@
 // daemon, fetching sources, reading credentials, or writing files.
 //
 // A team renders onto two kinds. A CellBlueprint is a shared, realm-wide form:
-// one per harness × security profile, self-describing (typed parameters,
-// components, modes) and free of role facts, so every role and team in the
-// realm — and the web UI — can use the same one. A CellConfig is the answers:
-// one per selected role/harness pair, carrying everything that differs between
-// two cells (role, repos, image, secrets, enabled connectors).
+// one per harness, self-describing (typed parameters, components, modes) and
+// free of anything a team decides, so every role and team in the realm — and
+// the web UI — can use the same one, and two teams render it byte-identical.
+// A CellConfig is the answers: one per selected role/harness pair, carrying
+// everything that differs between two cells (role, sources, image, secrets,
+// environment, enabled connectors and security posture). Issue #1911.
 package compose
 
 import (
@@ -93,7 +94,7 @@ type Result struct {
 	// Scope is the normalized scope the team's CellConfigs live in.
 	Scope Scope
 	// Blueprints are the shared realm-wide blueprints the pairs reference, one
-	// per harness × security profile, in first-use order.
+	// per harness, in first-use order.
 	Blueprints []*api.CellBlueprintDoc
 	Pairs      []Pair
 	// SSHSources names the runtime-cloned sources that clone over SSH with no
@@ -236,9 +237,7 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 				groups[key] = &group{}
 				order = append(order, key)
 			}
-			if groupErr := groups[key].add(plan); groupErr != nil {
-				return nil, fmt.Errorf("compose %s/%s: %w", role.Name, h.Name, groupErr)
-			}
+			groups[key].add(plan)
 		}
 		if !paired {
 			return nil, fmt.Errorf("compose %s: role %q declares none of the team's harnesses", role.Name, role.Name)
@@ -263,6 +262,10 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 			return nil, fmt.Errorf("compose %s/%s: %w", plan.selection.Name, plan.hsel.Name, bindErr)
 		}
 		for name := range allParameters(bp) {
+			declared[name] = true
+		}
+		// A role's own parameters are the Config's spec.env (#1911).
+		for _, name := range plan.extraParams {
 			declared[name] = true
 		}
 		var note string
@@ -357,45 +360,35 @@ func normalizeScope(s Scope) (Scope, error) {
 	return s, nil
 }
 
-// profile is the security posture of a blueprint. It is fixed in the
-// blueprint — never a Config toggle — so each distinct posture is its own
-// blueprint variant.
+// profile is the security posture of a pair. Every shared blueprint declares
+// the posture components; the pair's Config enables the ones its role and
+// team need (issue #1911), so the posture no longer selects a blueprint.
 type profile struct {
-	// Root selects a privileged cell with a nested container runtime.
+	// Root enables the `root` component: a privileged cell with a nested
+	// container runtime.
 	Root bool
-	// Mounts are the host-mount selectors, sorted.
+	// Mounts are the host-mount components to enable, in hostMounts order.
 	Mounts []string
 }
 
-// hostMounts are the selectors that bind a host path into the cell. `ssh` is
-// deliberately absent: it is still accepted on a role, but mounts nothing.
+// components lists the posture components the profile enables.
+func (p profile) components() []string {
+	var out []string
+	if p.Root {
+		out = append(out, rootComponent)
+	}
+	return append(out, p.Mounts...)
+}
+
+// rootComponent names the posture component a role needing `root` enables.
+const rootComponent = "root"
+
+// hostMounts are the selectors that bind a host path into the cell; each is
+// a posture component of every shared blueprint. `ssh` is deliberately
+// absent: it is still accepted on a role, but mounts nothing.
 //
 //nolint:gochecknoglobals // package-level membership list, read-only.
 var hostMounts = []string{"kuke-binary", "kukeon-install", "kukeond-socket"}
-
-// daemonMounts are the host mounts the `host` profile names: the daemon socket
-// and the host's own `kuke` client, which every shipped role selects. Any
-// other set — one of the two alone, or with `kukeon-install` — keeps a suffix
-// naming its mounts.
-//
-//nolint:gochecknoglobals // package-level membership list, read-only.
-var daemonMounts = []string{"kuke-binary", "kukeond-socket"}
-
-// name is the blueprint-name suffix of the profile: empty for the default
-// posture, `root`, `host` (the daemon socket and `kuke` client mounts) or
-// both.
-func (p profile) name() string {
-	var parts []string
-	if p.Root {
-		parts = append(parts, "root")
-	}
-	if slices.Equal(p.Mounts, daemonMounts) {
-		parts = append(parts, "host")
-	} else {
-		parts = append(parts, p.Mounts...)
-	}
-	return strings.Join(parts, "-")
-}
 
 // pairPlan is one selected role/harness pair with everything read from its
 // definitions, before any document is rendered.
@@ -419,9 +412,10 @@ type pairPlan struct {
 	// fills binds blueprint secret slots to runtime secrets.
 	fills []secretFill
 	// extraSecrets are role-declared secrets no component or harness slot
-	// covers; the shared blueprint gains an optional slot for each.
+	// covers; the Config fills each with its own envName (#1911).
 	extraSecrets []api.BlueprintSecretSlot
-	// extraParams are role-declared parameters the blueprint does not declare.
+	// extraParams are role-declared parameters the blueprint does not
+	// declare; the Config sets each in spec.env (#1911).
 	extraParams []string
 	// paramDefaults are the defaults the role declares for its extraParams,
 	// by name, before fact interpolation.
@@ -462,38 +456,21 @@ func (p *pairPlan) configName() string {
 	return resourceName(p.team, p.selection.Name, p.hsel.Name)
 }
 
+// blueprintName is the name of the pair's shared blueprint: its harness's
+// (#1911).
 func (p *pairPlan) blueprintName() string {
-	return resourceName(p.hsel.Name, p.profile.name())
+	return resourceName(p.hsel.Name)
 }
 
-// group collects the pairs sharing one blueprint. Role-specific leftovers
-// (extra secret slots, extra parameters) are unioned so the blueprint serves
-// every pair of the team that uses it. Sources need no union: each pair's
-// Config lists its own (#1910).
+// group collects the pairs sharing one blueprint. Nothing of a pair goes into
+// the blueprint: its sources, parameters, secrets and posture are all in its
+// own Config (#1910, #1911).
 type group struct {
-	plans        []*pairPlan
-	extraSecrets []api.BlueprintSecretSlot
-	extraParams  []string
+	plans []*pairPlan
 }
 
-func (g *group) add(plan *pairPlan) error {
+func (g *group) add(plan *pairPlan) {
 	g.plans = append(g.plans, plan)
-	for _, slot := range plan.extraSecrets {
-		i := slices.IndexFunc(g.extraSecrets, func(s api.BlueprintSecretSlot) bool { return s.Name == slot.Name })
-		if i < 0 {
-			g.extraSecrets = append(g.extraSecrets, slot)
-			continue
-		}
-		if g.extraSecrets[i].EnvName != slot.EnvName {
-			return fmt.Errorf("secret %q: conflicting environment destinations across roles", slot.Name)
-		}
-	}
-	for _, name := range plan.extraParams {
-		if !slices.Contains(g.extraParams, name) {
-			g.extraParams = append(g.extraParams, name)
-		}
-	}
-	return nil
 }
 
 // planPair reads and validates everything one selected role/harness pair
@@ -575,12 +552,11 @@ func planPair(
 		profile: profile{Root: slices.Contains(needs, "root")}, tasks: tasks,
 		realm: opts.Scope.Realm, choices: effective.Connectors, hostVolume: opts.HostVolume,
 	}
-	for _, mount := range role.Spec.Needs.Mounts {
-		if slices.Contains(hostMounts, mount) && !slices.Contains(plan.profile.Mounts, mount) {
+	for _, mount := range hostMounts {
+		if slices.Contains(role.Spec.Needs.Mounts, mount) {
 			plan.profile.Mounts = append(plan.profile.Mounts, mount)
 		}
 	}
-	slices.Sort(plan.profile.Mounts)
 	for _, source := range sources {
 		if source.ClonePath != "" {
 			plan.sources = append(plan.sources, source)
@@ -595,6 +571,8 @@ func planPair(
 	if err = planSecrets(plan, lib, connectorCatalog, secrets); err != nil {
 		return nil, err
 	}
+	// The posture components follow the library's, in a fixed order.
+	plan.components = append(plan.components, plan.profile.components()...)
 	if err = planParameters(plan, cfg); err != nil {
 		return nil, err
 	}

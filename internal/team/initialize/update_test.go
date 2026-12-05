@@ -111,8 +111,9 @@ func documentNames(p *UpdatePreview) []string {
 
 // TestUpdateComparesWithTheStoredTeam is the case #1849 comes from: the file
 // has needs and always had, the stored role does not. Nothing in the
-// repositories changed, yet the preview shows the Team, the Config moving to
-// the root image and blueprint, and the blueprints that come and go.
+// repositories changed, yet the preview shows the Team and the Config moving to
+// the root image and enabling the root component; the one codex blueprint
+// stays as it is (#1911).
 func TestUpdateComparesWithTheStoredTeam(t *testing.T) {
 	g := setupGitTeams(t)
 	g.addFile()
@@ -124,15 +125,14 @@ func TestUpdateComparesWithTheStoredTeam(t *testing.T) {
 	}
 	cfg := documentOf(t, p, "CellConfig", "acme-dev-codex")
 	if !strings.Contains(cfg.Before, "/codex:") || !strings.Contains(cfg.After, "/codex-root:") ||
-		!strings.Contains(cfg.Before, "name: codex\n") || !strings.Contains(cfg.After, "name: codex-root") {
+		strings.Contains(cfg.Before, "- root\n") || !strings.Contains(cfg.After, "- root\n") ||
+		!strings.Contains(cfg.After, "name: codex\n") {
 		t.Fatalf("Config:\n%s\n---\n%s", cfg.Before, cfg.After)
 	}
-	if created := documentOf(t, p, "CellBlueprint", "codex-root"); created.Action != DocumentCreate ||
-		created.Before != "" {
-		t.Fatalf("new blueprint = %+v", created)
-	}
-	if pruned := documentOf(t, p, "CellBlueprint", "codex"); pruned.Action != DocumentDelete || pruned.After != "" {
-		t.Fatalf("pruned blueprint = %+v", pruned)
+	if got := documentNames(p); slices.ContainsFunc(got, func(name string) bool {
+		return strings.Contains(name, "CellBlueprint")
+	}) {
+		t.Fatalf("documents = %v, want no blueprint change", got)
 	}
 	if p.CommitsChanged || p.UpToDate || !p.SourcesRecorded || p.File.Edited != EditedYes ||
 		!p.File.Recorded || !p.File.Used || !p.File.Found {
@@ -164,7 +164,7 @@ func TestUpdateShowsDefinitionChanges(t *testing.T) {
 		doc := api.CellConfigDoc{
 			APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellConfig,
 			Metadata: api.CellConfigMetadata{Name: cfg.name, Realm: "default"},
-			Spec:     api.CellConfigSpec{Blueprint: api.CellConfigBlueprintRef{Name: "codex-root", Realm: "default"}},
+			Spec:     api.CellConfigSpec{Blueprint: api.CellConfigBlueprintRef{Name: "codex", Realm: "default"}},
 		}
 		if cfg.team != "" {
 			doc.Metadata.Labels = map[string]string{api.LabelTeam: cfg.team}
@@ -173,7 +173,7 @@ func TestUpdateShowsDefinitionChanges(t *testing.T) {
 	}
 	moved := g.moveHarness("MOVED")
 	p := g.preview(g.update())
-	if got := documentNames(p); !slices.Equal(got, []string{"update CellBlueprint codex-root"}) {
+	if got := documentNames(p); !slices.Equal(got, []string{"update CellBlueprint codex"}) {
 		t.Fatalf("documents = %v", got)
 	}
 	if doc := p.Documents[0]; strings.Contains(doc.Before, "MOVED") || !strings.Contains(doc.After, "MOVED") {
@@ -186,7 +186,7 @@ func TestUpdateShowsDefinitionChanges(t *testing.T) {
 	}
 	if len(p.SharedBlueprint) != 2 || p.SharedBlueprint[0].Team != "" ||
 		!slices.Equal(p.SharedBlueprint[1].Configs, []string{"beta-dev"}) ||
-		p.SharedBlueprint[1].Blueprint != "codex-root" {
+		p.SharedBlueprint[1].Blueprint != "codex" {
 		t.Fatalf("shared blueprints = %+v", p.SharedBlueprint)
 	}
 }
@@ -479,9 +479,9 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 			}
 		},
 		"a blueprint": func(g *gitTeams) {
-			bp := g.f.blueprints["default/codex-root"]
+			bp := g.f.blueprints["default/codex"]
 			bp.Spec.Prefix = "edited"
-			g.f.blueprints["default/codex-root"] = bp
+			g.f.blueprints["default/codex"] = bp
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -606,8 +606,9 @@ func TestUpdateMasksTheWholePreview(t *testing.T) {
 	withParam("secret-new")
 	p := g.preview(g.update())
 	cfg := documentOf(t, p, "CellConfig", "acme-dev-codex")
-	if !strings.Contains(cfg.Before, "SERVICE_TOKEN: "+valueMask) ||
-		!strings.Contains(cfg.After, "SERVICE_TOKEN: "+valueMaskChanged) {
+	// A role parameter is the Config's spec.env (#1911), masked like any env.
+	if !strings.Contains(cfg.Before, "SERVICE_TOKEN="+valueMask+"\n") ||
+		!strings.Contains(cfg.After, "SERVICE_TOKEN="+valueMaskChanged+"\n") {
 		t.Fatalf("Config:\n%s\n---\n%s", cfg.Before, cfg.After)
 	}
 	out, err := json.Marshal(p)
@@ -638,7 +639,7 @@ func TestUpdateListsCells(t *testing.T) {
 			Metadata: api.CellConfigMetadata{
 				Name: "beta-dev", Realm: "default", Labels: map[string]string{api.LabelTeam: "beta"},
 			},
-			Spec: api.CellConfigSpec{Blueprint: api.CellConfigBlueprintRef{Name: "codex-root", Realm: "default"}},
+			Spec: api.CellConfigSpec{Blueprint: api.CellConfigBlueprintRef{Name: "codex", Realm: "default"}},
 		})
 		g.f.cells = []api.CellDoc{
 			cell("c-restart", "acme-dev-codex", api.CellStateReady),

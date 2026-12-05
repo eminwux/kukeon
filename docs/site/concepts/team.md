@@ -315,7 +315,7 @@ source at, and later ones read the same commits:
 Recorded commits give a recomposition the same source versions, not always the
 same result. The `TeamDefaults`, the installed `kuke` and
 [shared blueprints](#shared-blueprints) can still change it. In particular,
-teams share one blueprint per harness and security profile, and the last apply
+teams share one blueprint per harness, and the last apply
 wins: when two teams record different commits of a harness, applying either one
 replaces the blueprint the other uses.
 
@@ -690,22 +690,19 @@ instructions from the same checkout.
 
 ## Shared blueprints
 
-A blueprint rendered by `kuke team` is a form with no role facts in it, so it
-is shared: **one blueprint per harness × security profile**, realm-wide, used by
-every role and every team in the realm — and by the web UI's _New config_ form.
-See [Blueprint contract](blueprint-contract.md).
+A blueprint rendered by `kuke team` holds the harness and the connectors, and
+nothing a team decides, so it is shared: **one blueprint per harness**, named
+after it (`claude`, `codex`, `opencode`, `script`), realm-wide, used by every
+role and every team in the realm — and by the web UI's _New config_ form. Two
+teams on the same harness render it byte-identical at the same harness
+revision. See [Blueprint contract](blueprint-contract.md).
 
-| Blueprint             | For roles that need                                                            |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `<harness>`           | the default posture (`claude`, `codex`, `opencode`)                            |
-| `<harness>-root`      | the `root` image capability: a privileged cell with a nested container runtime |
-| `<harness>-host`      | the `kukeond-socket` and `kuke-binary` host mounts                             |
-| `<harness>-root-host` | both                                                                           |
-
-A role that selects any other set of host mounts — only one of the two, or
-`kukeon-install` as well — gets a profile named after them, such as
-`<harness>-kuke-binary-kukeon-install-kukeond-socket`. The security posture is fixed in the blueprint and is never a Config
-toggle.
+The security posture is the components a role's Config enables. Every shared
+blueprint declares four optional
+[posture components](blueprint-contract.md#security-posture): `root` — a
+privileged cell with a nested container runtime, enabled for a role whose
+`needs.image` contains `root`, which also gets the root-capable image — and
+one per host mount a role can list in `needs.mounts`:
 
 The daemon socket and the `kuke` binary are mounted through directories, so a
 daemon restart or a rebuild reaches running cells without recreating them. The
@@ -717,27 +714,29 @@ and socket when it renders the cell, so a daemon bootstrapped with
 directory from beside `X/kukeond.sock`. Inside the cell the paths are always the
 ones below.
 
-| Selector         | Mounted                                                                                                                                                                              |
+| Component        | Mounted                                                                                                                                                                              |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `kukeond-socket` | `/run/kukeon/kukeond/`, where kukeond hard-links its socket on every start; the cell's `KUKEON_HOST` points at `/run/kukeon/kukeond/kukeond.sock`                                    |
 | `kuke-binary`    | `/opt/kukeon/bin/client/` at `/.kukeon/client/`, where `kuke init` stages its own binary, and a fixed shim at `/usr/local/bin/kuke` that runs it; re-run `kuke init` after a rebuild |
 | `kukeon-install` | `/opt/kukeon`, read-only                                                                                                                                                             |
 
 Each blueprint is assembled from components: the **harness** (its parameters,
-env, secret slots and start modes, copied from `harness.yaml`), and the optional
+env, secret slots and start modes, copied from `harness.yaml`), the optional
 **connector** and **forge** components of the library kuke ships under
-`team/components/` (`github`, `github-issues`). Everything that differs between
-two roles lives in the pair's CellConfig:
+`team/components/` (`github`, `github-issues`), and the four optional
+**posture** components. Everything that differs between two roles lives in the
+pair's CellConfig:
 
-| Role fact                                                                             | In the CellConfig                                                         |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Image picked for the role's `needs.image`                                             | `values.IMAGE`, plus `requires` for the capabilities                      |
-| Role source checkout, role path, start dir, project checkout                          | `values.ROLE_SOURCE_DIR`, `ROLE_PATH`, `INITIAL_PATH`, `PROJECT_DIR`      |
-| Harness settings (claude settings file, codex sandbox/approval, opencode permissions) | `values.HARNESS_SETTINGS`, `SANDBOX`, `APPROVAL`, `PERMISSIONS`           |
-| Repositories                                                                          | `sources`: the role's source, the project and every further cloned source |
-| Secrets                                                                               | `secrets.<slot>` → a stored Secret                                        |
-| Connectors and forges                                                                 | `components`                                                              |
-| Harness state volume                                                                  | `values.STATE_VOLUME`                                                     |
+| Role fact                                                                             | In the CellConfig                                                                              |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Image picked for the role's `needs.image`                                             | `values.IMAGE`, plus `requires` for the capabilities                                           |
+| Role source checkout, role path, start dir, project checkout                          | `values.ROLE_SOURCE_DIR`, `ROLE_PATH`, `INITIAL_PATH`, `PROJECT_DIR`                           |
+| Harness settings (claude settings file, codex sandbox/approval, opencode permissions) | `values.HARNESS_SETTINGS`, `SANDBOX`, `APPROVAL`, `PERMISSIONS`                                |
+| Repositories                                                                          | `sources`: the role's source, the project and every further cloned source                      |
+| Secrets                                                                               | `secrets.<slot>` → a stored Secret; one the blueprint has no slot for also names its `envName` |
+| The role's own `needs.params`                                                         | `env`: `NAME=<value>`, from the role's default or `spec.parameters`                            |
+| Connectors, forges and the security posture                                           | `components`                                                                                   |
+| Harness state volume                                                                  | `values.STATE_VOLUME`                                                                          |
 
 A shared blueprint declares no repository slot of its own. Its container
 declares a [sources list](../manifests/blueprint.md#speccellcontainerssources-object-optional)

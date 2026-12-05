@@ -158,3 +158,39 @@ spec:
 	doc := parseConfig(t, yaml)
 	requireValidationErr(t, parser.ValidateDocument(doc), errdefs.ErrConfigSecretFillRefRequired)
 }
+
+// spec.env and a secret fill's envName are checked without the blueprint
+// (#1911).
+func TestValidateDocument_Config_Env(t *testing.T) {
+	const head = `apiVersion: v1beta1
+kind: CellConfig
+metadata:
+  name: kukeon-dev
+  realm: kuke-system
+spec:
+  blueprint:
+    name: claude
+    realm: kuke-system
+`
+	doc := parseConfig(t, head+`  env: [REGION=eu, "EMPTY="]
+  secrets:
+    service-auth:
+      secretRef: { name: service-account, realm: auth }
+      envName: SERVICE_TOKEN
+`)
+	if err := parser.ValidateDocument(doc); err != nil {
+		t.Fatalf("valid env: %v", err)
+	}
+	if got := doc.CellConfigDoc.Spec.Env; len(got) != 2 || got[0] != "REGION=eu" {
+		t.Fatalf("spec.env = %v", got)
+	}
+	doc = parseConfig(t, head+"  env: [REGION]\n")
+	requireValidationErr(t, parser.ValidateDocument(doc), errdefs.ErrConfigEnv)
+	doc = parseConfig(t, head+`  env: [SERVICE_TOKEN=x]
+  secrets:
+    service-auth:
+      secretRef: { name: service-account, realm: auth }
+      envName: SERVICE_TOKEN
+`)
+	requireValidationErr(t, parser.ValidateDocument(doc), errdefs.ErrConfigSecretFillEnvName)
+}

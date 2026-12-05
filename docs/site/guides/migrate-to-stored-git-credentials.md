@@ -3,7 +3,7 @@
 Earlier `kuke team` releases gave a team cell git access by bind-mounting the operator's `~/.ssh` and rendered one blueprint per team × role × harness. Both are gone:
 
 - cells clone, push and sign with [stored git credentials](git-credentials.md); **no rendered cell mounts the host `~/.ssh`**;
-- `kuke team` renders one **shared, realm-wide blueprint per harness × security profile**, and each role keeps only a CellConfig.
+- `kuke team` renders one **shared, realm-wide blueprint per harness**, and each role keeps only a CellConfig.
 
 Re-applying the teams — `kuke team init --force` for the kuke team, and each project team — performs the migration. This page is what changes and what you have to do.
 
@@ -28,16 +28,16 @@ Teams are stored by kukeond. A team from a release that kept teams in per-user f
 
 What you will see in the daemon afterwards:
 
-| Before                                                     | After                                                                                                                          |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Blueprint `<team>-<role>-<harness>` per pair, stack-scoped | Blueprint `<harness>[-<profile>]` per harness × profile, realm-scoped, shared (`claude`, `claude-root`, `claude-root-host`, …) |
-| Role facts baked into the blueprint                        | Role facts in the CellConfig: `values` (image, role path, settings), `repos`, `secrets`, `components`                          |
-| `~/.ssh` bind mount, hardcoded `GIT_SSH_COMMAND`           | Stored credentials from the git identity a scope default names                                                                 |
-| Secret slots listed by each role                           | Harness secret slots, plus the `github` connector                                                                              |
+| Before                                                     | After                                                                                                          |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Blueprint `<team>-<role>-<harness>` per pair, stack-scoped | Blueprint `<harness>` per harness, realm-scoped, shared (`claude`, `codex`, `script`, …)                       |
+| Role facts baked into the blueprint                        | Role facts in the CellConfig: `values` (image, role path, settings), `sources`, `secrets`, `env`, `components` |
+| `~/.ssh` bind mount, hardcoded `GIT_SSH_COMMAND`           | Stored credentials from the git identity a scope default names                                                 |
+| Secret slots listed by each role                           | Harness secret slots, plus the `github` connector                                                              |
 
 The old per-role blueprints are pruned by the same apply. **CellConfig names do not change** (`<team>-<role>-<harness>`), so `kuke run <config>` keeps working. The harness state volume is named `<config>-state` (see [Resource names and state volumes](../concepts/team.md#resource-names-and-state-volumes)); a Volume from an earlier install under the old digest-suffixed name is not reused, so log in to each harness again after re-rendering.
 
-Profiles are part of the security posture and are fixed in the blueprint: `root` for a role that needs the `root` image capability, `host` for one that mounts the kukeon socket, binary and install tree. A Config cannot switch them on.
+The security posture is the components each Config enables: `root` for a role that needs the `root` image capability, and `kuke-binary`, `kukeon-install` and `kukeond-socket` for the host mounts a role lists. See [Security posture](../concepts/blueprint-contract.md#security-posture).
 
 If two teams render different content under the same blueprint name — they pin different harness revisions — the later apply replaces the shared blueprint in place, so every team's cells use the same content, and `kuke team` says so. Only a blueprint kuke team did not render (no `kukeon.io/shared: "true"` label) is never overwritten; the team's is then stored as `<name>-<content digest>`. A team's apply removes a shared blueprint it no longer uses only when no other CellConfig references it.
 

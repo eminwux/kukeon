@@ -43,8 +43,19 @@ func withRoleParams(t *testing.T, params, url string) (*config.TeamDefaults, com
 	return cfg, opts
 }
 
+// configEnv reads a Config's spec.env into a map: where a role's parameters
+// are written (#1911).
+func configEnv(entries []string) map[string]string {
+	out := map[string]string{}
+	for _, entry := range entries {
+		key, value, _ := strings.Cut(entry, "=")
+		out[key] = value
+	}
+	return out
+}
+
 // A role-declared default needs no spec.parameters entry and reaches both the
-// Config's values and the cell environment; ROLE_SOURCE_REPO reduces every
+// Config's spec.env and the cell environment; ROLE_SOURCE_REPO reduces every
 // clone URL form to <owner>/<repo>.
 func TestRoleParamDefaultFromRoleSource(t *testing.T) {
 	for _, url := range []string{
@@ -63,8 +74,11 @@ func TestRoleParamDefaultFromRoleSource(t *testing.T) {
 				t.Fatal(err)
 			}
 			pair := result.Pairs[0]
-			if got := pair.Config.Spec.Values["AGENTS_REPO"]; got != "eminwux/agents" {
-				t.Fatalf("AGENTS_REPO value = %q", got)
+			if got := configEnv(pair.Config.Spec.Env)["AGENTS_REPO"]; got != "eminwux/agents" {
+				t.Fatalf("AGENTS_REPO env entry = %q", got)
+			}
+			if _, set := pair.Config.Spec.Values["AGENTS_REPO"]; set {
+				t.Fatal("a role parameter is not a Config value")
 			}
 			if got := envOf(work(t, pair, interactive))["AGENTS_REPO"]; got != "eminwux/agents" {
 				t.Fatalf("AGENTS_REPO env = %q", got)
@@ -111,12 +125,12 @@ func TestRoleParamDefaultInterpolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	values := result.Pairs[0].Config.Spec.Values
-	if values["REGION"] != "eu-west" || values["WHERE"] != "eminwux/agents@team/roles/majordomo" {
-		t.Fatalf("values = %v", values)
+	env := configEnv(result.Pairs[0].Config.Spec.Env)
+	if env["REGION"] != "eu-west" || env["WHERE"] != "eminwux/agents@team/roles/majordomo" {
+		t.Fatalf("env = %v", env)
 	}
-	if _, set := values["BLANK"]; set {
-		t.Fatal("an empty default is left to the blueprint")
+	if blank, set := env["BLANK"]; !set || blank != "" {
+		t.Fatalf("BLANK = %q (set %v), want an empty entry", blank, set)
 	}
 	for _, note := range result.Notes {
 		if strings.Contains(note, "BLANK") {
@@ -133,8 +147,8 @@ func TestRoleParamUnreducibleSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, set := result.Pairs[0].Config.Spec.Values["AGENTS_REPO"]; set {
-		t.Fatalf("AGENTS_REPO = %q, want unset", got)
+	if got := configEnv(result.Pairs[0].Config.Spec.Env)["AGENTS_REPO"]; got != "" {
+		t.Fatalf("AGENTS_REPO = %q, want empty", got)
 	}
 	if got := envOf(work(t, result.Pairs[0], interactive))["AGENTS_REPO"]; got != "" {
 		t.Fatalf("AGENTS_REPO env = %q", got)
@@ -153,7 +167,7 @@ func TestRoleParamUnreducibleSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := result.Pairs[0].Config.Spec.Values["AGENTS_REPO"]; got != "group/agents" {
+	if got := configEnv(result.Pairs[0].Config.Spec.Env)["AGENTS_REPO"]; got != "group/agents" {
 		t.Fatalf("AGENTS_REPO = %q", got)
 	}
 	for _, note := range result.Notes {

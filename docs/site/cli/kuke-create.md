@@ -691,7 +691,7 @@ Notes:
 ```
 
 The count is the Sources it stores, the team's shared blueprints (one per
-harness × security profile it uses), one CellConfig per role/harness pair, one
+harness it uses), one CellConfig per role/harness pair, one
 headless task CellConfig per role/harness pair × selected role task, the `Team`
 document, and one when the Realm's secret defaults were written. A pair's
 config is named `<team>-<role>-<harness>`, and each of its task configs is

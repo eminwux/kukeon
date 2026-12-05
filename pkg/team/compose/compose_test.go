@@ -30,6 +30,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/eminwux/kukeon/internal/cellblueprint"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/team/teamtest"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -264,20 +265,38 @@ func TestMandatoryRequirementsAndSourceDeclarations(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := result.Pairs[0]
-	if p.Config.Spec.Values["REGION"] != "eu-test" || p.Secrets[0].Destination.EnvName != "SERVICE_ACCESS_TOKEN" {
-		t.Fatal("parameter/explicit destination not bound")
+	// A role parameter is the Config's environment, not a blueprint
+	// parameter (#1911).
+	if !slices.Contains(p.Config.Spec.Env, "REGION=eu-test") ||
+		p.Secrets[0].Destination.EnvName != "SERVICE_ACCESS_TOKEN" {
+		t.Fatalf("parameter/explicit destination not bound: env %v", p.Config.Spec.Env)
 	}
-	// A role secret no harness or component declares becomes an optional slot
-	// of the shared blueprint, filled by this role's config.
-	slots := p.Blueprint.Spec.Cell.Containers[0].Secrets
-	if len(slots) != 1 || slots[0].Name != "service-auth" || slots[0].EnvName != "SERVICE_ACCESS_TOKEN" ||
-		slots[0].Required {
-		t.Fatalf("extra secret slot = %+v", slots)
+	view, err := cellblueprint.Flatten(*p.Blueprint, cellblueprint.FlattenOptions{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(view.Doc.Spec.Parameters, func(param api.CellBlueprintParameter) bool {
+		return param.Name == "REGION"
+	}) {
+		t.Fatal("blueprint declares the role parameter REGION")
+	}
+	// A role secret no harness or component declares is a fill of this
+	// role's config with its own envName; the shared blueprint has no slot.
+	if slots := p.Blueprint.Spec.Cell.Containers[0].Secrets; len(slots) != 0 {
+		t.Fatalf("blueprint secret slots = %+v, want none", slots)
+	}
+	fill, ok := p.Config.Spec.Secrets["service-auth"]
+	if !ok || fill.EnvName != "SERVICE_ACCESS_TOKEN" || fill.SecretRef == nil ||
+		fill.SecretRef.Name != "service-account" {
+		t.Fatalf("config secret fill = %+v", p.Config.Spec.Secrets)
 	}
 	rendered := work(t, p, interactive)
 	if len(rendered.Secrets) != 1 || rendered.Secrets[0].Name != "SERVICE_ACCESS_TOKEN" ||
 		rendered.Secrets[0].SecretRef.Name != "service-account" {
 		t.Fatalf("cell secrets = %+v", rendered.Secrets)
+	}
+	if envOf(rendered)["REGION"] != "eu-test" {
+		t.Fatalf("cell env = %v, want REGION=eu-test", rendered.Env)
 	}
 	if !slices.Contains(p.Config.Spec.Requires, "go") {
 		t.Fatalf("config requires = %v, want the role's go capability", p.Config.Spec.Requires)
@@ -660,14 +679,16 @@ func TestSecretDestinationConflicts(t *testing.T) {
 		[]byte("[first-auth, second-auth]"),
 		[]byte("[first-auth]"),
 	)
+	// The Config delivers a secret the blueprint has no slot for (#1911); its
+	// destination must not be one the blueprint already uses there.
 	for _, tc := range []struct{ destination, want string }{
 		// An env var the template itself sets.
-		{"ROLE_PATH", "conflicts with template"},
+		{"ROLE_PATH", "ROLE_PATH is already set by blueprint codex (the blueprint's environment)"},
 		// One only the headless mode sets: a cell created in that mode would
 		// fail, so composition refuses it for every mode.
-		{"PROMPT", `mode headless sets env "PROMPT"`},
+		{"PROMPT", "PROMPT is already set by blueprint codex"},
 		// The destination of an optional connector no role here enables.
-		{"GH_TOKEN", `component github secret slot "github-token"`},
+		{"GH_TOKEN", `GH_TOKEN is already set by blueprint codex (secret slot "github-token")`},
 	} {
 		cfg.Spec.Secrets[0].EnvName = tc.destination
 		result, err = compose.Compose(cfg, selectedTeam(cfg), opts)
@@ -776,8 +797,8 @@ func TestGeneratedSecretDestinationConflicts(t *testing.T) {
 	// The generated default destination of a secret named prompt is PROMPT,
 	// which the headless mode's parameter owns.
 	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
-	if err == nil || result != nil || !errors.Is(err, errdefs.ErrBlueprintComponentConflict) ||
-		!strings.Contains(err.Error(), `"PROMPT"`) {
+	if err == nil || result != nil || !errors.Is(err, errdefs.ErrConfigSecretFillEnvName) ||
+		!strings.Contains(err.Error(), "PROMPT") {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
 }
@@ -1329,9 +1350,10 @@ func TestInitialPathLaunchAcrossHarnesses(t *testing.T) {
 
 // TestFreshMajordomoComposition composes the kuke team exactly as `kuke team
 // init` does on a new host, from the role as shipped (issue #1509): both
-// harness configs on the shared socket-and-client blueprint with daemon
-// access but no /opt/kukeon mount (issue #1537), and the health sweep
-// rendered hourly but suspended, with no secret required.
+// harness configs on their harness's shared blueprint, enabling the socket and
+// client mounts for daemon access but no /opt/kukeon mount (issues #1537,
+// #1911), and the health sweep rendered hourly but suspended, with no secret
+// required.
 func TestFreshMajordomoComposition(t *testing.T) {
 	base := emptyConfig()
 	result, err := compose.Compose(base, majordomo(), compose.Options{Sources: shippedSource()})
@@ -1344,7 +1366,11 @@ func TestFreshMajordomoComposition(t *testing.T) {
 	wantMounts := mergeMounts(socketMounts, binaryMounts)
 	for i, harnessName := range []string{"codex", "claude"} {
 		p := result.Pairs[i]
-		blueprint := harnessName + "-host"
+		blueprint := harnessName
+		if !slices.Equal(p.Config.Spec.Components[len(p.Config.Spec.Components)-2:],
+			[]string{"kuke-binary", "kukeond-socket"}) || slices.Contains(p.Config.Spec.Components, "root") {
+			t.Fatalf("%s components = %v, want the socket and client mounts", harnessName, p.Config.Spec.Components)
+		}
 		if p.Config.Metadata.Name != "kuke-majordomo-"+harnessName || p.Blueprint.Metadata.Name != blueprint ||
 			p.Config.Spec.Blueprint.Name != blueprint || result.Blueprints[i] != p.Blueprint {
 			t.Fatalf("incorrect pair identity: %s on %s", p.Config.Metadata.Name, p.Blueprint.Metadata.Name)

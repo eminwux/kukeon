@@ -4,7 +4,6 @@ metadata:
   name: {{ .Name }}
   realm: {{ .Realm }}
 
-{{- $isRoot := .Root }}
 {{- $home := "/home/user" }}
 spec:
   prefix: {{ .Name }}
@@ -17,30 +16,17 @@ spec:
   cell:
     tty:
       default: work
-    {{- if $isRoot }}
-    # Root cells run docker/containerd-in-cell; the nested cgroup runtime
-    # delegates a cgroup subtree so an inner runtime can manage its own scopes.
-    nestedCgroupRuntime: true
-    {{- end }}
+    # The security posture (root, host mounts) is a set of optional
+    # components the Config enables, never part of the template.
     containers:
       - id: work
         attachable: true
         image: "${IMAGE}"
         command: {{ .Shell }}
         workingDir: {{ $home }}
-        {{- if $isRoot }}
-        privileged: true
-        {{- end }}
         env:
 {{ yamlIndent 10 .Environment }}
-        {{- if .Secrets }}
-        secrets:
-{{ yamlIndent 10 .Secrets }}
-        {{- end }}
         volumes:
-          {{- range .MountSelectors }}
-          {{- template "host_mounts" . }}
-          {{- end }}
           {{- if .StatePath }}
           # Harness state (logins, sessions). The Config names the volume and
           # its scope, so a role keeps its state across blueprint revisions.
@@ -58,22 +44,6 @@ spec:
             target: {{ .Target | quote }}
             readOnly: {{ .ReadOnly }}
           {{- end }}
-          {{- if $isRoot }}
-          # CNI plugin binaries + conflists for the in-cell runtime's networking
-          # (matches the retired crew dev-root mount; the daemon's own /opt/cni
-          # binds target the kukeond cell, not workload cells).
-          - source: /opt/cni
-            target: /opt/cni
-          {{- end }}
-        {{- if $isRoot }}
-        # Host rootfs is an overlay on sandboxed dev hosts; docker/containerd
-        # cannot stack their overlay drivers on a host bind — back with tmpfs.
-        tmpfs:
-          - path: /var/lib/docker
-            sizeBytes: 4294967296
-          - path: /var/lib/containerd
-            sizeBytes: 4294967296
-        {{- end }}
         # The Config lists every source to clone in spec.sources: the role's
         # own source, the project and any other. Each is cloned under the root.
         sources:

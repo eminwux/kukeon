@@ -64,13 +64,13 @@ kuke team selection; it does not dynamically install runtime prerequisites.
 
   The host's `/opt/kukeon` is not mounted: every command the skills run —
   including `kuke log` and `kuke daemon logs` — reads through the daemon
-  socket. The two mounts select the shared `<harness>-host` blueprint.
+  socket. Its Config enables the two mounts as components of the shared
+  `<harness>` blueprint.
   `kuke get cells` therefore answers for the host as soon as the cell is up.
 
   **Migrating an existing install.** Earlier releases also mounted
-  `/opt/kukeon` read-only (`kukeon-install`) into the `<harness>-host`
-  blueprint. `kuke team init --reapply` re-renders that blueprint without the
-  mount, but a majordomo cell that is already running keeps the old mount
+  `/opt/kukeon` read-only (`kukeon-install`).
+  `kuke team init --reapply` re-renders its config without the mount, but a majordomo cell that is already running keeps the old mount
   until it is recreated from the re-rendered config. Upgrade kukeond first: without `/opt/kukeon`, `kuke log`
   in the cell needs a kukeond that serves the chunked `ReadContainerLog` read.
 
@@ -155,7 +155,7 @@ to an absolute in-cell directory or `$HOME/subdirectory` to change that location
 role assets remain installed from `team/roles/majordomo` independently.
 
 The adapters do not bypass permission prompts or add privileges. The role sets
-no Codex sandbox, so Codex uses the `codex-host` blueprint default,
+no Codex sandbox, so Codex uses the `codex` blueprint default,
 `danger-full-access`: every majordomo session dials the kukeond socket, and
 Codex's `workspace-write` sandbox denies that `connect()` (headless tasks run
 with approval `never` and cannot escalate). The cell is then Codex's only

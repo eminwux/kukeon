@@ -80,10 +80,12 @@ func renderCellAt(
 	maps.Copy(cfg.Spec.Values, params)
 	cfg.Spec.Secrets = map[string]api.CellConfigSecretFill{}
 	for name, fill := range pair.Config.Spec.Secrets {
-		if !declared[name] {
-			t.Fatalf("%s fills secret slot %q the blueprint never declares", cfg.Metadata.Name, name)
+		// A fill for a slot the blueprint does not declare names its own
+		// environment variable (#1911); the daemon delivers it as that.
+		if !declared[name] && fill.EnvName == "" {
+			t.Fatalf("%s fills secret slot %q the blueprint never declares, with no envName", cfg.Metadata.Name, name)
 		}
-		if active[name] {
+		if active[name] || !declared[name] {
 			cfg.Spec.Secrets[name] = fill
 		}
 	}
