@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  connectorsDigest, roleConnectors, sourceAddress, sourcesDigest, taskState, teamConfigLinks,
+  connectorsDigest, roleConnectors, roleHarnessesCell, sourceAddress, sourcesDigest, taskState, teamConfigLinks,
   blueprintUseLabel, cellUpdateLabel, declaredCellLabel, declaredCellsFailed, documentLabel, projectRefChanged, updateHeadings, updateState,
   configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, isDefaultHarness, isInstalledHarness, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
   newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults, usedByHarnesses,
@@ -316,4 +316,12 @@ test("a task Config's state is Scheduled, Suspended or By hand", () => {
   assert.deepEqual(taskState({ schedule: { cron: "@hourly" } }), { label: "Scheduled", tone: "ok" });
   assert.deepEqual(taskState({ schedule: { cron: "@hourly", suspend: true } }), { label: "Suspended", tone: "stopped" });
   assert.deepEqual(taskState({}), { label: "By hand", tone: "" });
+});
+
+// #1733: the team page marks where each role's harnesses come from.
+test("roleHarnessesCell marks per-role, team and inherited lists", () => {
+  assert.deepEqual(roleHarnessesCell({ harnesses: ["claude", "codex"], harnessesFrom: "role" }), { names: "claude, codex", from: "per-role" });
+  assert.deepEqual(roleHarnessesCell({ harnesses: ["claude"], harnessesFrom: "team" }), { names: "claude", from: "team" });
+  assert.deepEqual(roleHarnessesCell({ harnesses: [], harnessesFrom: "defaults" }), { names: "none", from: "inherited from the defaults" });
+  assert.deepEqual(roleHarnessesCell(undefined), { names: "none", from: "" });
 });

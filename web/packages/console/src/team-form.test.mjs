@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   availableSources, createBody, cronErrors, draftPayload, editBody, emptyProject, gitIdentities, initialPathValid, inspectRequest, projectErrors, rolesErrors, sourcesErrors, stepErrors, stepsFor,
-  roleConnectorRows, roleHarnesses, suspendOf, switchOf, taskRows, tasksErrors, togglable, withAllTasks, withConnector, withConnectorsInherit, withHarness, withInherit, withProject, withRole,
+  roleConnectorRows, roleHarnessChoices, roleHarnesses, suspendOf, teamHarnessChoices, withRoleHarness, withRoleHarnessesInherit, switchOf, taskRows, tasksErrors, togglable, withAllTasks, withConnector, withConnectorsInherit, withHarness, withInherit, withProject, withRole,
   seededRole, withRoleConnector, withRolePatch, withSource, withTask, cleanPath, sameAddress, sameRepository, selectedIndex,
 } from "./team-form.mjs";
 
@@ -68,8 +68,8 @@ test("roles: selecting from an inherited list starts from the defaults; dropping
   assert.deepEqual(next.roles.items[1].tasks, { all: true, items: [] });
   next = withRole(next, { name: "dev", source: "agents", path: "dev" }, false);
   assert.deepEqual(next.roles.items.map(role => role.name), ["pm"]);
-  next = withRolePatch(next, 0, { harness: "claude", image: ["go"] });
-  assert.equal(next.roles.items[0].harness, "claude");
+  next = withRolePatch(next, 0, { harnesses: ["claude"], image: ["go"] });
+  assert.deepEqual(next.roles.items[0].harnesses, ["claude"]);
   assert.deepEqual(withInherit(next, "roles", true).roles, { inherit: true, items: [] });
   // A harness is an installed one, selected by name (#1731).
   next = withHarness(form(), "claude", true, [{ name: "codex" }]);
@@ -122,6 +122,7 @@ test("a role's harnesses: the pin, else the team's, narrowed to what the role de
   assert.deepEqual(roleHarnesses(team, role, { harnesses: ["claude", "codex"] }), ["codex", "claude"]);
   assert.deepEqual(roleHarnesses(team, role, { harnesses: [] }, [], [{ role: "dev", harness: "claude" }, { role: "pm", harness: "codex" }]), ["claude"], "task Configs narrow when the role's list is unknown");
   assert.deepEqual(roleHarnesses(team, { ...role, harness: "claude" }, { harnesses: ["claude", "codex"] }), ["claude"]);
+  assert.deepEqual(roleHarnesses(team, { ...role, harnesses: ["claude", "opencode"] }, { harnesses: ["claude", "codex"] }), ["claude", "opencode"], "a role's own list (#1733)");
   assert.deepEqual(roleHarnesses(form(), role, undefined, [{ name: "codex" }, { name: "claude" }]), ["codex", "claude"], "inherited harnesses");
   const overridden = { ...role, harness: "claude", tasks: { all: false, items: [{ name: "sweep", suspend: null, harnesses: { codex: { suspend: false } } }] } };
   assert.deepEqual(roleHarnesses(team, overridden, undefined), ["claude", "codex"], "an override is never hidden");
@@ -317,7 +318,7 @@ test("two harnesses of one name keep the Roles step from going on, as two roles 
 
 // defaultRoles is /api/sources defaultForm.roles: the default roles as the server's form models them.
 const defaultRoles = () => [{
-  name: "lead", source: "kukeon", path: "team/roles/majordomo", harness: "claude", initialPath: "$HOME/work", image: ["go", "node"],
+  name: "lead", source: "kukeon", path: "team/roles/majordomo", harnesses: ["claude"], initialPath: "$HOME/work", image: ["go", "node"],
   tasks: { all: false, items: [{ name: "health-sweep", schedule: "@daily", suspend: false }] },
   connectors: [{ name: "example-token", enabled: false }, { name: "git", enabled: false }, { name: "github", enabled: true, identity: "bot-token" }],
 }];
@@ -349,4 +350,41 @@ test("switching off the defaults' connector choices starts from them; back on in
   // A list the team declares keeps its own items.
   assert.deepEqual(withConnectorsInherit({ ...form(), connectors: { inherit: false, items: { git: { method: "token" } } } }, false, defaults).connectors.items, { git: { method: "token" } });
   assert.deepEqual(withConnectorsInherit(next, true, defaults).connectors, { inherit: true, items: {} });
+});
+
+// #1733: each role row picks its own harnesses, from the ones the role declares.
+test("a role row's own harness list", () => {
+  const team = { ...form(), harnesses: { inherit: false, items: [{ name: "claude" }] } };
+  let next = withRole(team, { name: "qa", source: "agents", path: "qa" }, true);
+  const at = next.roles.items.findIndex(role => role.name === "qa");
+  assert.equal(next.roles.items[at].harnesses, null, "a new role row composes with the team's list");
+  next = withRoleHarnessesInherit(next, at, false, ["claude"]);
+  assert.deepEqual(next.roles.items[at].harnesses, ["claude"], "its own list starts from what it composes with");
+  next = withRoleHarness(next, at, "codex", true);
+  assert.deepEqual(next.roles.items[at].harnesses, ["claude", "codex"], "need not be a subset of the team's");
+  assert.deepEqual(next.harnesses, team.harnesses, "the team's list is unchanged");
+  next = withRoleHarness(withRoleHarness(next, at, "claude", false), at, "codex", false);
+  assert.ok(rolesErrors(next).includes("Role qa: select at least one harness, or use the team's harnesses."));
+  next = withRoleHarnessesInherit(next, at, true);
+  assert.equal(next.roles.items[at].harnesses, null);
+  assert.deepEqual(rolesErrors(next), []);
+  // Nothing else turns the row's inherited list into its own.
+  next = withRolePatch(next, at, { image: ["go"] });
+  next = withHarness(next, "codex", true);
+  assert.equal(next.roles.items[at].harnesses, null);
+});
+
+test("the harness pickers offer what the role declares and never shell", () => {
+  const offered = { harnesses: ["claude", "foo", "shell"], definitions: { foo: { source: "agents", path: "harnesses/foo" } } };
+  assert.deepEqual(roleHarnessChoices({ harnesses: ["codex"] }, offered), [
+    { name: "claude" }, { name: "foo", definition: { source: "agents", path: "harnesses/foo" } }, { name: "codex" },
+  ]);
+  assert.deepEqual(roleHarnessChoices({ harnesses: null }, undefined), []);
+  assert.deepEqual(teamHarnessChoices(["claude", "codex", "shell"], [{ name: "opencode" }]), ["claude", "codex", "opencode"]);
+});
+
+test("a stored role's harness shorthand reads as its own list", () => {
+  const inheriting = { ...form(), roles: { inherit: true, items: [] } };
+  const next = withInherit(inheriting, "roles", false, [{ name: "lead", source: "kukeon", path: "p", harness: "claude" }, { name: "pm", source: "kukeon", path: "q" }]);
+  assert.deepEqual(next.roles.items.map(role => role.harnesses), [["claude"], null]);
 });

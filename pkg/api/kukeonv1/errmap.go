@@ -112,6 +112,7 @@ var kindToSentinel = map[string]error{
 	"HarnessNotInstalled":       errdefs.ErrHarnessNotInstalled,
 	"HarnessBlueprint":          errdefs.ErrHarnessBlueprint,
 	"HarnessStale":              errdefs.ErrHarnessStale,
+	"HarnessDefinition":         errdefs.ErrHarnessDefinition,
 	"CreateTeamSecret":          errdefs.ErrCreateTeamSecret,
 	"LockTeams":                 errdefs.ErrLockTeams,
 	"TeamNameInUse":             errdefs.ErrTeamNameInUse,

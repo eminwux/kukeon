@@ -10,7 +10,7 @@ import { OutcomeNotice, PlanView } from "./team-plan";
 import { TeamUpdatePanel, UpdatedNotice } from "./team-update";
 import { TeamWizard } from "./team-wizard";
 import { InitializePrompt } from "./initialize";
-import { connectorsDigest, deleteSummary, exportAPI, listOrigin, roleConnectors, searchTeams, sourceAddress, sourcesDigest, systemTeam, taskState, teamConfigLinks, teamsAPI } from "./teams.mjs";
+import { connectorsDigest, deleteSummary, exportAPI, listOrigin, roleConnectors, roleHarnessesCell, searchTeams, sourceAddress, sourcesDigest, systemTeam, taskState, teamConfigLinks, teamsAPI } from "./teams.mjs";
 import type { ConfigLink as ConfigLinkData, DeleteResult, RoleConnectorView, TeamDetail, TeamOutcome, TeamSummary, TeamView, UpdateResult, ViewSource, ViewTask } from "./teams.mjs";
 import { configPageLink, sourcesLink, teamsLink } from "./routes";
 
@@ -176,10 +176,11 @@ function RolesTable({ view, links }: { view: TeamDetail; links: ReturnType<typeo
   return <div className="table-scroll"><table className="stackable team-roster" aria-label="Team roles"><thead><tr><th>Role</th><th>From</th><th>Harness</th><th>Tasks</th><th>Connectors</th><th>Configs</th></tr></thead><tbody>
     {view.roles.items.map(role => {
       const connectors = roleConnectors(connectorRows, role.name);
+      const harnesses = roleHarnessesCell(role);
       return <tr key={role.name}>
         <td><span className="team-role-name">{role.name}</span>{!!role.image.length && <span className="team-cell-note">needs {role.image.join(", ")}</span>}</td>
         <td data-label="From"><code>{role.source}</code><span className="team-cell-note mono-id">{role.path}</span></td>
-        <td data-label="Harness">{role.harness || "any"}</td>
+        <td data-label="Harness">{harnesses.names}{harnesses.from && <span className="team-cell-note">{harnesses.from}</span>}</td>
         <td data-label="Tasks">{role.allTasks ? "all it declares" : role.selected.map(task => task.name).join(", ") || "none"}</td>
         <td data-label="Connectors">{connectors.needs.length ? connectors.needs.map(name => <a key={name} className="badge needs-connector" href={identitiesLink(name)}>{name} needs an identity</a>)
           : connectors.rows ? `${connectors.count} ${connectors.count === 1 ? "connector" : "connectors"}, resolved` : "—"}</td>

@@ -32,6 +32,13 @@ export function seededRole<T extends { connectors?: FormRoleConnector[] }>(role:
 export function withRole(form: TeamForm, role: { name: string; source: string; path: string }, on: boolean, inherited?: unknown[], seed?: ConnectorSeed, available?: Available[]): TeamForm;
 export function withRolePatch(form: TeamForm, index: number, patch: Record<string, unknown>): TeamForm;
 export function withHarness(form: TeamForm, name: string, on: boolean, inherited?: unknown[]): TeamForm;
+export const shellHarness: string;
+export type HarnessDefinition = { source: string; path: string };
+export type RoleHarnessChoice = { name: string; definition?: HarnessDefinition };
+export function teamHarnessChoices(installed: string[] | undefined, selected?: { name: string }[]): string[];
+export function roleHarnessChoices(role: TeamForm["roles"]["items"][number] | undefined, offeredRole: { harnesses?: string[]; definitions?: Record<string, HarnessDefinition> } | undefined): RoleHarnessChoice[];
+export function withRoleHarnessesInherit(form: TeamForm, index: number, inherit: boolean, start?: string[]): TeamForm;
+export function withRoleHarness(form: TeamForm, index: number, name: string, on: boolean): TeamForm;
 export function imageList(value: string): string[];
 export function switchOf(task: { suspend?: boolean | null } | undefined): string;
 export function suspendOf(state: string): boolean | null;

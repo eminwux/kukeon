@@ -72,13 +72,16 @@ type formRoles struct {
 }
 
 type formRole struct {
-	Name        string    `json:"name"`
-	Source      string    `json:"source"`
-	Path        string    `json:"path"`
-	Harness     string    `json:"harness,omitempty"`
-	InitialPath string    `json:"initialPath,omitempty"`
-	Image       []string  `json:"image"`
-	Tasks       formTasks `json:"tasks"`
+	Name        string `json:"name"`
+	Source      string `json:"source"`
+	Path        string `json:"path"`
+	InitialPath string `json:"initialPath,omitempty"`
+	// Harnesses are the role entry's own harnesses (issue #1733): null
+	// composes with the team's list, an array with exactly those. A stored
+	// `harness: X` reads as [X], and is kept as it is while the list is.
+	Harnesses []string  `json:"harnesses"`
+	Image     []string  `json:"image"`
+	Tasks     formTasks `json:"tasks"`
 	// Connectors has one item per connector a team can give a role
 	// (initialize.Togglable), whether this entry enables it or not.
 	Connectors []formRoleConnector `json:"connectors"`
@@ -225,7 +228,7 @@ func formOf(team *config.Team, catalog *connector.Catalog) teamForm {
 	}
 	for _, role := range s.Roles {
 		item := formRole{
-			Name: role.Name, Source: role.Source, Path: role.Path, Harness: role.Harness,
+			Name: role.Name, Source: role.Source, Path: role.Path, Harnesses: slices.Clone(role.Picks()),
 			InitialPath: role.InitialPath, Image: []string{},
 			Tasks:      formTasks{All: role.Tasks == nil, Items: []formTask{}},
 			Connectors: roleConnectorsOf(&role, catalog),
@@ -560,6 +563,25 @@ func (r formRole) applyHarnessConnectors(entry *config.Role, catalog *connector.
 	return nil
 }
 
+// picks is the role entry's harness and harnesses for the form's list: none
+// for null, the base's `harness: X` shorthand while the list is [X], else
+// the list (issue #1733).
+func (r formRole) picks(base *config.Role) (string, []string) {
+	if r.Harnesses == nil {
+		return "", nil
+	}
+	names := make([]string, 0, len(r.Harnesses))
+	for _, name := range r.Harnesses {
+		if name = strings.TrimSpace(name); name != "" {
+			names = append(names, name)
+		}
+	}
+	if base != nil && base.Harness != "" && len(names) == 1 && names[0] == base.Harness {
+		return base.Harness, nil
+	}
+	return "", names
+}
+
 // role is the form's role over the base role of the same name, else of the
 // same source and path.
 func (r formRole) role(base []config.Role) config.Role {
@@ -571,7 +593,8 @@ func (r formRole) role(base []config.Role) config.Role {
 		out.Connectors = maps.Clone(have.Connectors)
 	}
 	out.Name, out.Source, out.Path = name, strings.TrimSpace(r.Source), strings.TrimSpace(r.Path)
-	out.Harness, out.InitialPath = strings.TrimSpace(r.Harness), strings.TrimSpace(r.InitialPath)
+	out.InitialPath = strings.TrimSpace(r.InitialPath)
+	out.Harness, out.Harnesses = r.picks(have)
 	var image []string
 	for _, capability := range r.Image {
 		if capability = strings.TrimSpace(capability); capability != "" {

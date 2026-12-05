@@ -142,6 +142,17 @@ export function taskLabel(task) {
 }
 
 // pairRows flattens a plan's role × harness pairs for a table.
+// harnessesFromLabels say where a role's harnesses come from (#1733): its
+// own list, the team's, or the defaults' the team inherits.
+const harnessesFromLabels = { role: "per-role", team: "team", defaults: "inherited from the defaults" };
+
+// roleHarnessesCell is a role's Harness cell on the team page: the names and
+// where they come from.
+export function roleHarnessesCell(role) {
+  const names = list(role?.harnesses).map(text).filter(Boolean);
+  return { names: names.join(", ") || "none", from: harnessesFromLabels[text(role?.harnessesFrom)] ?? "" };
+}
+
 export function pairRows(plan) {
   return list(plan?.pairs).map(pair => ({
     key: `${text(pair.role)}:${text(pair.harness)}`,
