@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Disclosure } from "@kukeon/ui";
 import { blockingConnectors, connectorTitle, responseWarnings } from "./connectors.mjs";
-import { newRequestId, postCell, readCreated, readInterval, settledCell, type CreateFailure, type Creation } from "./create-cell";
+import { createFailureTitle, newRequestId, postCell, readCreated, readInterval, settledCell, type CreateFailure, type Creation } from "./create-cell";
 import type { RealmImage } from "./images";
 import type { Doc, InventoryResource } from "./inventory";
 import { NewAgentPage, type AgentAnswers, type CreatedAgent } from "./new-agent";
@@ -81,7 +81,7 @@ function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChang
     } catch (error) {
       const failed = error as CreateFailure;
       const subject = answers.name.trim() || meta.name;
-      report(failed, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, setFailure);
+      report(failed, { key: `cell-create:${subject}`, title: `${createFailureTitle(failed.unconfirmed)}: ${subject}` }, setFailure);
       if (failed.code === "connector_unresolved" || failed.code === "connector_invalid") { options.setSaved(value => value + 1); showConnectors(); }
       onChanged();
     } finally { setPending(false); }
@@ -129,7 +129,7 @@ function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChang
   ];
   return <StepFrame label="Team agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={busy} onCreate={() => void create()} options={more}
     intro="An agent in a role of one of your teams, created with its Config's defaults unless More options changes them.">
-    {failure && <div className="error" role="alert"><strong>{connectorFailure ? "A connector does not resolve" : "Cell not created"}</strong><p>{failure.message}</p>{connectorFailure && <p>Pick an identity for it under More options.</p>}</div>}
+    {failure && <div className="error" role="alert"><strong>{connectorFailure ? "A connector does not resolve" : createFailureTitle(failure.unconfirmed)}</strong><p>{failure.message}</p>{connectorFailure && <p>Pick an identity for it under More options.</p>}</div>}
   </StepFrame>;
 }
 
@@ -204,7 +204,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
       if (cell && seen.current && cell.status?.state !== "Failed") finish(cell);
       else {
         const result: CreateFailure & { cell?: string[] } = cell?.status?.state === "Failed" ? { ...failed, message: cell.status.message || cell.status.reason || failed.message, cell: scope } : failed;
-        report(result, { key: `cell-create:${scope.join("/")}`, title: `${result.cell ? "Cell creation failed" : "Cell not created"}: ${cellName}`, ...(result.cell ? { link: { href: resourceLink(result.cell), label: "View cell details" } } : {}) }, setFailure);
+        report(result, { key: `cell-create:${scope.join("/")}`, title: `${result.cell ? "Cell creation failed" : createFailureTitle(result.unconfirmed)}: ${cellName}`, ...(result.cell ? { link: { href: resourceLink(result.cell), label: "View cell details" } } : {}) }, setFailure);
         // A failed creation keeps its record, so its name is taken: re-read the inventory for the next default.
         onChanged();
       }
@@ -240,7 +240,7 @@ function Shell({ revision, inventory, theme, answers, onAnswers, onCreated, onCh
     {creating && screen && (settings.attachScreens
       ? <StartingScreen scope={creating.scope} container={shellContainer} theme={theme} skipBoot={false} active onDone={() => setScreen(false)} />
       : <p role="status">kukeond is creating the cell. An image that is not stored yet is being pulled.</p>)}
-    {failure && <div className="error" role="alert"><strong>{failure.cell ? "Cell creation failed" : "Cell not created"}</strong><p>{failure.message}</p>{failure.cell && <p><a href={resourceLink(failure.cell)}>View cell {failure.cell.at(-1)}</a></p>}</div>}
+    {failure && <div className="error" role="alert"><strong>{failure.cell ? "Cell creation failed" : createFailureTitle(failure.unconfirmed)}</strong><p>{failure.message}</p>{failure.cell && <p><a href={resourceLink(failure.cell)}>View cell {failure.cell.at(-1)}</a></p>}</div>}
     <p className="description new-path-more"><a href={manualCellLink({ image, command, name: cellName })}>Full specification</a>: every cell and container field, with these values.</p>
   </StepFrame>;
 }

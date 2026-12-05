@@ -20,12 +20,13 @@ import { hereLink } from "./router";
 export type AgentTemplate = { harness: string; name: string; realm: string; space?: string; stack?: string; exists: boolean };
 type Coordinates = { name: string; realm: string; space?: string; stack?: string };
 export type CreatedAgent = { config: Coordinates & { labels?: Record<string, string>; annotations?: Record<string, string> }; cell: Coordinates };
-type AgentFailure = { code?: string; message?: string; step?: string; config?: Coordinates; cell?: Coordinates };
+// unconfirmed: the request got no answer, so the agent may have been created all the same (#1880).
+type AgentFailure = { code?: string; message?: string; step?: string; config?: Coordinates; cell?: Coordinates; unconfirmed?: boolean };
 // name is undefined until the operator types: the field then follows the default name.
 export type AgentAnswers = { step: number; harness: string; name?: string };
 
 const scopeOf = (c: Coordinates) => [c.realm, c.space, c.stack, c.name].filter((part): part is string => !!part);
-const failureHeading = (failure: AgentFailure) => failure.step && failure.config ? "Agent stored, but not started" : failure.code === "template_not_found" ? "Template missing" : "Agent not created";
+const failureHeading = (failure: AgentFailure) => failure.step && failure.config ? "Agent stored, but not started" : failure.code === "template_not_found" ? "Template missing" : failure.unconfirmed ? "Agent creation not confirmed" : "Agent not created";
 const stepText: Record<string, string> = { "create-cell": "creating its first cell", "start-cell": "starting its first cell" };
 
 export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChanged }: {
@@ -83,7 +84,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
       if (!body.config || !body.cell) { fail({ message: "The server created the agent but returned no cell. Refresh the inventory to find it." }); return; }
       onCreated(body as CreatedAgent, shown.current);
     } catch (error) {
-      fail({ message: `The creation outcome could not be confirmed. Refresh the inventory before retrying. ${error instanceof Error ? error.message : ""}`.trim() });
+      fail({ message: `The creation outcome could not be confirmed. Refresh the inventory before retrying. ${error instanceof Error ? error.message : ""}`.trim(), unconfirmed: true });
     } finally { setPending(false); }
   }
   const steps = [

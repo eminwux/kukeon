@@ -93,15 +93,18 @@ func Load(path string) (*v1beta1.ServerConfigurationDoc, error) {
 
 // validateDNS checks the `dns` block (issue #1249): every nameservers and
 // fallbackNameservers entry must be a non-loopback IPv4 address, the only
-// kind a bridge-network cell can reach. A search entry must not contain
-// whitespace or control characters: entries are written verbatim onto the
-// rendered `search` line, so a newline would add lines such as a loopback
-// `nameserver` or `options` to every cell's /etc/resolv.conf.
+// kind a bridge-network cell can reach. A search entry must be nonempty and
+// must not contain whitespace or control characters: entries are written
+// verbatim onto the rendered `search` line, so a newline would add lines such
+// as a loopback `nameserver` or `options` to every cell's /etc/resolv.conf.
 func validateDNS(dns *v1beta1.ServerDNSSpec) error {
 	if dns == nil {
 		return nil
 	}
 	for _, domain := range dns.Search {
+		if domain == "" {
+			return errors.New("dns.search: an entry is empty")
+		}
 		if strings.IndexFunc(domain, func(c rune) bool {
 			return unicode.IsSpace(c) || unicode.IsControl(c)
 		}) >= 0 {

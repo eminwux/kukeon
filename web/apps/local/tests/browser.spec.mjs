@@ -3217,11 +3217,11 @@ test("an Assignments preview or Apply that ends after the person went to another
 // Every form that creates a running cell. open fills the form and returns its Create button; starts are the
 // start requests the browser sends (the server starts a Standalone agent's cell itself).
 for (const { form, path, failed, created, open } of [
-  { form: "New Cell from a Config", path: "/api/cells/from-config/create", failed: "Cell not created: shared-name", created: /started\./, open: async page => {
+  { form: "New Cell from a Config", path: "/api/cells/from-config/create", failed: "Cell creation not confirmed: shared-name", created: /started\./, open: async page => {
     const { starts } = await mockTargets(page);
     return { starts, button: page.getByRole("button", { name: "Create Cell", exact: true }) };
   } },
-  { form: "manual New Cell", path: "/api/cells/manual/create", failed: "Cell not created: alpine-1", created: /started\./, open: async page => {
+  { form: "manual New Cell", path: "/api/cells/manual/create", failed: "Cell creation not confirmed: alpine-1", created: /started\./, open: async page => {
     const { starts } = await mockShell(page);
     await page.goto(`${server.url}#/new/shell`);
     await newPath(page, "Shell").getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
@@ -3229,7 +3229,7 @@ for (const { form, path, failed, created, open } of [
     await expect(page.getByLabel("Cell name *")).toHaveValue("alpine-1");
     return { starts, button: page.getByRole("button", { name: "Create Cell", exact: true }) };
   } },
-  { form: "Team agent", path: "/api/cells/from-config/create", failed: "Cell not created: web-pm-claude", created: /started\./, open: async page => {
+  { form: "Team agent", path: "/api/cells/from-config/create", failed: "Cell creation not confirmed: web-pm-claude", created: /started\./, open: async page => {
     const { starts } = await mockTeamAgents(page);
     await page.goto(`${server.url}#/new/team`);
     const region = newPath(page, "Team agent");
@@ -3240,7 +3240,7 @@ for (const { form, path, failed, created, open } of [
     await next(region);
     return { starts, button: create(region) };
   } },
-  { form: "Shell", path: "/api/cells/manual/create", failed: "Cell not created: alpine-1", created: /started\./, open: async page => {
+  { form: "Shell", path: "/api/cells/manual/create", failed: "Cell creation not confirmed: alpine-1", created: /started\./, open: async page => {
     const { starts } = await mockShell(page);
     await page.goto(`${server.url}#/new/shell`);
     const region = newPath(page, "Shell");
@@ -3282,6 +3282,17 @@ for (const { form, path, failed, created, open } of [
     });
   }
 }
+
+test("a Standalone agent create that gets no answer does not say the agent was not created", async ({ page }) => {
+  await agentWorld().install(page);
+  await page.route(url => url.pathname === "/api/agents", route => route.request().method() === "POST" ? route.abort("connectionfailed") : route.fallback());
+  await page.goto(`${server.url}#/new/standalone`);
+  const region = newPath(page, "Standalone agent");
+  await next(region);
+  await create(region).click();
+  await expect(region.getByRole("alert")).toContainText("could not be confirmed");
+  await expect(region.getByRole("alert").locator("strong")).toHaveText("Agent creation not confirmed");
+});
 
 test("a Standalone agent whose cell does not start after the person left names the stored Config in a toast", async ({ page }) => {
   await agentWorld().install(page);
@@ -4341,6 +4352,9 @@ test("Images view distinguishes loading, missing image, permission, outdated dae
   await page.goto(`${server.url}#/images/dev`);
   const list = page.getByRole("region", { name: "Images list" });
   await expect(list.getByRole("status")).toHaveText("Loading images…");
+  // The view shows Loading as soon as its fetch starts, which can be before the route handler holds the
+  // request and sets release (#1928).
+  await expect.poll(() => typeof release).toBe("function");
   release();
   await expect(list.getByRole("row", { name: /alpine/ })).toBeVisible();
 
@@ -12464,6 +12478,7 @@ test("Shell never follows or starts another client's Pending cell when its own c
   await expect(screen).toHaveCount(0);
   lose();
   await expect(form.getByRole("alert")).toContainText("could not be confirmed");
+  await expect(form.getByRole("alert").locator("strong")).toHaveText("Cell creation not confirmed");
   await expect(form.getByRole("alert").getByRole("link")).toHaveCount(0);
   // Nor is it started once it has left Pending.
   host.cell = { ...host.cell, status: { state: "Stopped" } };
@@ -12484,6 +12499,7 @@ test("Shell does not start another client's cell that answers its create request
   await next(form); await next(form);
   await create(form).click();
   await expect(form.getByRole("alert")).toContainText("Another client created cell debian-1 at the same time.");
+  await expect(form.getByRole("alert").locator("strong")).toHaveText("Cell not created");
   // The name is taken now, so the next default is offered.
   await expect(form.getByLabel(/^Name/)).toHaveValue("debian-2");
   await expect(page).toHaveURL(/#\/new\/shell$/);

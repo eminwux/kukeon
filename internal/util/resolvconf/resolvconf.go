@@ -328,12 +328,18 @@ func Render(res Result) []byte {
 // /etc/resolv.conf -> /run/systemd/resolve/stub-resolv.conf would otherwise
 // resolve inside kukeond's own filesystem.
 func readHostFile(path string) ([]byte, error) {
-	if !strings.HasPrefix(path, hostRootPrefix+"/") {
+	return readHostFileUnder(hostRootPrefix, path)
+}
+
+// readHostFileUnder is readHostFile with root in place of /proc/1/root, so
+// tests can walk a temporary directory.
+func readHostFileUnder(root, path string) ([]byte, error) {
+	if !strings.HasPrefix(path, root+"/") {
 		return os.ReadFile(path)
 	}
-	rel := strings.TrimPrefix(path, hostRootPrefix)
+	rel := strings.TrimPrefix(path, root)
 	for range maxSymlinkHops {
-		full := hostRootPrefix + rel
+		full := root + rel
 		fi, err := os.Lstat(full)
 		if err != nil {
 			return nil, err

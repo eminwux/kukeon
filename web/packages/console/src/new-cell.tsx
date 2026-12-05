@@ -15,6 +15,7 @@ import type { Connector, ConnectorStatus, SecretRef } from "./connectors.mjs";
 import { repositoryFromSource, sourcesAPI } from "./teams.mjs";
 import type { StoredSource } from "./teams.mjs";
 import { apiFetch } from "@kukeon/api-client";
+import { createFailureTitle, UnconfirmedCreate } from "./create-cell";
 import { routeHref } from "./router";
 
 type ScopeMetadata = { name: string; realm?: string; space?: string; stack?: string; labels?: Record<string, string> };
@@ -276,7 +277,8 @@ export async function requestConfigCell(create: boolean, body: unknown, onConnec
   if (!response.ok) {
     const message = result.error?.message ?? result.message ?? `Request failed (HTTP ${response.status})`;
     if (result.error?.code === "connector_unresolved" || result.error?.code === "connector_invalid") onConnector();
-    throw new Error(create && (result.error?.code === "unavailable" || response.status >= 500) ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message);
+    if (create && (result.error?.code === "unavailable" || response.status >= 500)) throw new UnconfirmedCreate(`The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}`);
+    throw new Error(message);
   }
   return result;
 }
@@ -401,8 +403,9 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "The request could not reach the web server.";
       const text = create && failure instanceof TypeError ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message;
+      const unconfirmed = failure instanceof TypeError || failure instanceof UnconfirmedCreate;
       const subject = name.trim() || config.doc.metadata.name;
-      if (create) report({ message: text }, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, () => setError(text));
+      if (create) report({ message: text }, { key: `cell-create:${subject}`, title: `${createFailureTitle(unconfirmed)}: ${subject}` }, () => setError(text));
       else setError(text);
     }
     finally { setPending(false); }
@@ -482,15 +485,17 @@ function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryRe
       const result = await response.json();
       if (!response.ok) {
         const message = result.error?.message ?? result.message ?? `Request failed (HTTP ${response.status})`;
-        throw new Error(create && (result.error?.code === "unavailable" || response.status >= 500) ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message);
+        if (create && (result.error?.code === "unavailable" || response.status >= 500)) throw new UnconfirmedCreate(`The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}`);
+        throw new Error(message);
       }
       if (create) onCreated(result as CellDoc, { start, attach: start && attach, shown: shown.current });
       else setPreview(result as Preview);
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "The request could not reach the web server.";
       const text = create && failure instanceof TypeError ? `The creation outcome could not be confirmed. Refresh the Cell inventory before retrying. ${message}` : message;
+      const unconfirmed = failure instanceof TypeError || failure instanceof UnconfirmedCreate;
       const subject = String(model.name).trim();
-      if (create) report({ message: text }, { key: `cell-create:${subject}`, title: `Cell not created: ${subject}` }, () => setError(text));
+      if (create) report({ message: text }, { key: `cell-create:${subject}`, title: `${createFailureTitle(unconfirmed)}: ${subject}` }, () => setError(text));
       else setError(text);
     }
     finally { setPending(false); }

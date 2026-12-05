@@ -134,6 +134,11 @@ func TestTeamEntriesAreReferences(t *testing.T) {
 		"alias project": {
 			team("  sources:\n    - {name: project}\n"), "project names spec.projectSource",
 		},
+		// A Config names the role's own source role-source, so a team source
+		// of that name would be a second entry of it (#1926).
+		"alias role-source": {
+			team("  sources:\n    - {name: role-source}\n"), `"role-source" is reserved for a role's own source`,
+		},
 		"bad source": {team("  sources:\n    - {name: agents, source: Bad}\n"), "spec.sources[0].source"},
 		"duplicate":  {team("  sources:\n    - {name: agents}\n    - {name: agents}\n"), "duplicate name"},
 	} {

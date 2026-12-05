@@ -7,6 +7,13 @@ import { apiPath } from "./routes";
 
 export type CreateFailure = { code: string; message: string; unconfirmed: boolean };
 
+// createFailureTitle heads a failed cell create. An unconfirmed one may have created the cell all the same,
+// so its heading does not say the cell was not created (#1880).
+export const createFailureTitle = (unconfirmed: boolean) => unconfirmed ? "Cell creation not confirmed" : "Cell not created";
+
+// UnconfirmedCreate is the error the New Cell forms throw when a create got no confirmed outcome.
+export class UnconfirmedCreate extends Error {}
+
 // postCell creates a cell. It throws a CreateFailure; `unconfirmed` says the cell may exist all the same:
 // no answer came, or the server could not say how the daemon's request ended.
 export async function postCell(path: string, payload: unknown): Promise<Doc> {

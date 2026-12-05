@@ -303,6 +303,9 @@ func validateTeamSources(spec *TeamSpec) error {
 		if !ValidName(source.Name) || source.Name == ProjectSourceName {
 			return fmt.Errorf("%s.name: invalid source name %q (project names spec.projectSource)", field, source.Name)
 		}
+		if source.Name == RoleSourceName {
+			return fmt.Errorf("%s.name: source name %q is reserved for a role's own source", field, source.Name)
+		}
 		if err := check(field, source); err != nil {
 			return err
 		}

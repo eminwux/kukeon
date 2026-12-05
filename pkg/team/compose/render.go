@@ -54,7 +54,7 @@ const (
 	projectSource = "project"
 	// roleSourceEntry names the role's own source in a Config's
 	// spec.sources, whatever the team calls that source (#1910).
-	roleSourceEntry = "role-source"
+	roleSourceEntry = config.RoleSourceName
 	workContainer   = "work"
 
 	groupRole    = "role"
