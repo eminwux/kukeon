@@ -277,7 +277,8 @@ func renderCellFromConfig(r runner.Runner, cfg intmodel.CellConfig, binding cell
 		Secrets map[string]v1beta1.CellConfigSecretFill `json:"secrets,omitempty"`
 		Git     *v1beta1.ContainerGit                   `json:"git,omitempty"`
 		Sources []v1beta1.CellConfigSource              `json:"sources,omitempty"`
-	}{merged.Spec.Values, merged.Spec.Repos, merged.Spec.Secrets, merged.Spec.Git, merged.Spec.Sources})
+		Env     []string                                `json:"env,omitempty"`
+	}{merged.Spec.Values, merged.Spec.Repos, merged.Spec.Secrets, merged.Spec.Git, merged.Spec.Sources, merged.Spec.Env})
 	annotations[cellconfig.AnnotationRenderOrigins] = formatOrigins(values)
 	annotations[cellconfig.AnnotationRenderKukeonVersion] = buildinfo.Version()
 	cellDoc.Metadata.Annotations = annotations

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { blueprintForm, buildSpec, emptyAnswers, formSections, groupGitValues, groupValuesBySource, imageChoices, imageStatus, keepsLoginState, missingAnswers, offersState, previewMode, requiredCapabilities, secretChoices, stateChoice } from "./config-form.mjs";
 
-// The shape `kuke team` renders: one shared blueprint per harness × profile.
+// The shape `kuke team` renders: one shared blueprint per harness.
 const blueprint = {
   metadata: { name: "claude", realm: "default" },
   spec: {

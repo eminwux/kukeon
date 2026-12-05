@@ -18,6 +18,7 @@ package cellblueprint
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -114,6 +115,9 @@ func Flatten(doc v1beta1.CellBlueprintDoc, opts FlattenOptions) (Flattened, erro
 		f.relaxed = opts.All && comp.Optional
 		f.tolerant = opts.All
 		if err = f.fold(comp.Parameters, comp.Env, comp.Secrets); err != nil {
+			return Flattened{}, fmt.Errorf("blueprint %q: %w", doc.Metadata.Name, err)
+		}
+		if err = f.foldPosture(comp); err != nil {
 			return Flattened{}, fmt.Errorf("blueprint %q: %w", doc.Metadata.Name, err)
 		}
 		requires = append(requires, comp.Requires...)
@@ -352,6 +356,57 @@ func (f folder) fold(
 	return nil
 }
 
+// foldPosture adds what a posture component carries (issue #1911): its host
+// and tmpfs mounts and privileged mode to the container, and the nested
+// cgroup runtime to the cell. A mount whose target the container already
+// mounts is a conflict.
+func (f folder) foldPosture(comp v1beta1.BlueprintComponent) error {
+	for _, vol := range comp.Volumes {
+		if f.mountTaken(vol.Target) {
+			if f.tolerant {
+				continue
+			}
+			return fmt.Errorf("%w: %s mounts %q, which container %q already mounts",
+				errdefs.ErrBlueprintComponentConflict, f.origin, vol.Target, f.container.ID)
+		}
+		f.container.Volumes = append(f.container.Volumes, vol)
+	}
+	for _, mount := range comp.Tmpfs {
+		if f.mountTaken(mount.Path) {
+			if f.tolerant {
+				continue
+			}
+			return fmt.Errorf("%w: %s mounts tmpfs %q, which container %q already mounts",
+				errdefs.ErrBlueprintComponentConflict, f.origin, mount.Path, f.container.ID)
+		}
+		f.container.Tmpfs = append(f.container.Tmpfs, mount)
+	}
+	if comp.Privileged {
+		f.container.Privileged = true
+	}
+	if comp.NestedCgroupRuntime {
+		f.spec.Cell.NestedCgroupRuntime = true
+	}
+	return nil
+}
+
+// mountTaken reports whether the container already mounts something (a
+// volume or a tmpfs) at target.
+func (f folder) mountTaken(target string) bool {
+	target = path.Clean(strings.TrimSpace(target))
+	for _, v := range f.container.Volumes {
+		if path.Clean(strings.TrimSpace(v.Target)) == target {
+			return true
+		}
+	}
+	for _, t := range f.container.Tmpfs {
+		if path.Clean(strings.TrimSpace(t.Path)) == target {
+			return true
+		}
+	}
+	return false
+}
+
 // envTaken reports whether key is already an env var of the container, either
 // a literal entry or the destination of an env-mode secret slot.
 func (f folder) envTaken(key string) bool {
@@ -417,7 +472,7 @@ func NormalizeRequires(in []string) []string {
 }
 
 // cloneBlueprint deep-copies the parts of a blueprint Flatten mutates: the
-// parameter list and each container's env, secrets and tty.
+// parameter list and each container's env, secrets, mounts and tty.
 func cloneBlueprint(doc v1beta1.CellBlueprintDoc) v1beta1.CellBlueprintDoc {
 	out := doc
 	out.Spec.Parameters = append([]v1beta1.CellBlueprintParameter(nil), doc.Spec.Parameters...)
@@ -427,6 +482,8 @@ func cloneBlueprint(doc v1beta1.CellBlueprintDoc) v1beta1.CellBlueprintDoc {
 	for i, c := range doc.Spec.Cell.Containers {
 		c.Env = append([]string(nil), c.Env...)
 		c.Secrets = append([]v1beta1.BlueprintSecretSlot(nil), c.Secrets...)
+		c.Volumes = append([]v1beta1.VolumeMount(nil), c.Volumes...)
+		c.Tmpfs = append([]v1beta1.ContainerTmpfsMount(nil), c.Tmpfs...)
 		if c.Tty != nil {
 			tty := *c.Tty
 			tty.OnInit = append([]v1beta1.TtyStage(nil), c.Tty.OnInit...)
@@ -462,10 +519,14 @@ func ValidateDeclaration(doc v1beta1.CellBlueprintDoc) error {
 		}
 		names[comp.Name] = struct{}{}
 		switch comp.Kind {
-		case v1beta1.ComponentKindHarness, v1beta1.ComponentKindConnector, v1beta1.ComponentKindForge:
+		case v1beta1.ComponentKindHarness, v1beta1.ComponentKindConnector, v1beta1.ComponentKindForge,
+			v1beta1.ComponentKindPosture:
 		default:
-			return fmt.Errorf("%w: %s.kind %q must be harness, connector or forge",
+			return fmt.Errorf("%w: %s.kind %q must be harness, connector, forge or posture",
 				errdefs.ErrBlueprintComponent, field, comp.Kind)
+		}
+		if err := validatePosture(field, comp); err != nil {
+			return err
 		}
 		if err := ValidateParameters(field+".parameters", comp.Parameters); err != nil {
 			return err
@@ -565,6 +626,33 @@ func validateConnector(field string, comp v1beta1.BlueprintComponent) error {
 		if len(comp.Secrets) != 0 {
 			return fmt.Errorf("%w: %s.connector: %s delivery declares no secret slot",
 				errdefs.ErrBlueprintComponent, field, desc.Delivery)
+		}
+	}
+	return nil
+}
+
+// validatePosture checks the mounts a component carries: host bind mounts
+// with a source and an absolute target, and tmpfs mounts at an absolute path.
+// A source may be one of the reserved host-path variables (ExpandHostPaths).
+func validatePosture(field string, comp v1beta1.BlueprintComponent) error {
+	for i, vol := range comp.Volumes {
+		volField := fmt.Sprintf("%s.volumes[%d]", field, i)
+		if vol.Kind != "" && vol.Kind != v1beta1.VolumeKindBind {
+			return fmt.Errorf("%w: %s.kind %q: a component mounts host paths only",
+				errdefs.ErrBlueprintComponent, volField, vol.Kind)
+		}
+		if strings.TrimSpace(vol.Source) == "" {
+			return fmt.Errorf("%w: %s.source is required", errdefs.ErrBlueprintComponent, volField)
+		}
+		if !path.IsAbs(strings.TrimSpace(vol.Target)) {
+			return fmt.Errorf("%w: %s.target %q must be an absolute path",
+				errdefs.ErrBlueprintComponent, volField, vol.Target)
+		}
+	}
+	for i, mount := range comp.Tmpfs {
+		if !path.IsAbs(strings.TrimSpace(mount.Path)) {
+			return fmt.Errorf("%w: %s.tmpfs[%d].path %q must be an absolute path",
+				errdefs.ErrBlueprintComponent, field, i, mount.Path)
 		}
 	}
 	return nil

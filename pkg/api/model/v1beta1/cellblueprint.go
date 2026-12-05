@@ -136,6 +136,10 @@ const (
 	ComponentKindConnector = "connector"
 	// ComponentKindForge binds the cell to an issue/change tracker.
 	ComponentKindForge = "forge"
+	// ComponentKindPosture is part of a cell's security posture: running as
+	// root with a nested container runtime, or a host mount. A CellConfig
+	// enables it like any other optional component (issue #1911).
+	ComponentKindPosture = "posture"
 )
 
 // Well-known harness mode names.
@@ -152,42 +156,57 @@ const (
 // blueprint's, and its Env and Secrets are added to one container. Two enabled
 // components (or a component and the template) that set the same env key or
 // the same secret destination fail the render.
+//
+// A component may also carry what a security posture needs (issue #1911):
+// host mounts (Volumes), tmpfs mounts, Privileged and NestedCgroupRuntime.
+// The mounts and Privileged land on the component's container;
+// NestedCgroupRuntime applies to the cell.
 type BlueprintComponent struct {
-	// Kind is harness, connector or forge. Required.
-	Kind string `json:"kind"                  yaml:"kind"`
+	// Kind is harness, connector, forge or posture. Required.
+	Kind string `json:"kind"                          yaml:"kind"`
 	// Name identifies the component within the blueprint; a CellConfig
 	// enables an optional component by this name. Required.
-	Name        string `json:"name"                  yaml:"name"`
-	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+	Name        string `json:"name"                          yaml:"name"`
+	Description string `json:"description,omitempty"         yaml:"description,omitempty"`
 	// Optional marks a component a CellConfig must enable explicitly.
-	Optional bool `json:"optional,omitempty"    yaml:"optional,omitempty"`
+	Optional bool `json:"optional,omitempty"            yaml:"optional,omitempty"`
 	// Group names a set of mutually exclusive components (for example
 	// "claude-auth": the ways a claude cell authenticates). A CellConfig that
 	// enables two components of one group is rejected (issue #1548).
-	Group string `json:"group,omitempty"       yaml:"group,omitempty"`
+	Group string `json:"group,omitempty"               yaml:"group,omitempty"`
 	// Connector is the connector definition this component delivers, copied
 	// from the catalog when the blueprint is rendered. Connector components
 	// only.
-	Connector *BlueprintConnector `json:"connector,omitempty"   yaml:"connector,omitempty"`
+	Connector *BlueprintConnector `json:"connector,omitempty"           yaml:"connector,omitempty"`
 	// Container is the id of the container the Env, Secrets and mode onInit
 	// land on. Empty selects the cell's default attach container
 	// (spec.cell.tty.default), else the first attachable container, else the
 	// first non-root container.
-	Container string `json:"container,omitempty"   yaml:"container,omitempty"`
+	Container string `json:"container,omitempty"           yaml:"container,omitempty"`
 	// Requires lists the image capabilities the component needs.
-	Requires   []string                 `json:"requires,omitempty"    yaml:"requires,omitempty"`
-	Parameters []CellBlueprintParameter `json:"parameters,omitempty"  yaml:"parameters,omitempty"`
+	Requires   []string                 `json:"requires,omitempty"            yaml:"requires,omitempty"`
+	Parameters []CellBlueprintParameter `json:"parameters,omitempty"          yaml:"parameters,omitempty"`
 	// Env are `KEY=value` entries added to the container; values may
 	// reference `${PARAM}`s.
-	Env []string `json:"env,omitempty"         yaml:"env,omitempty"`
+	Env []string `json:"env,omitempty"                 yaml:"env,omitempty"`
 	// Secrets are secret slots added to the container; a CellConfig fills
 	// them by name like any other slot.
-	Secrets []BlueprintSecretSlot `json:"secrets,omitempty"     yaml:"secrets,omitempty"`
+	Secrets []BlueprintSecretSlot `json:"secrets,omitempty"             yaml:"secrets,omitempty"`
 	// Modes are the ways a harness can be started, keyed by mode name
 	// ("interactive", "headless", …). Harness components only; at most one
 	// component of a blueprint may declare modes. The mode is picked per
 	// cell at create time.
-	Modes map[string]BlueprintComponentMode `json:"modes,omitempty"       yaml:"modes,omitempty"`
+	Modes map[string]BlueprintComponentMode `json:"modes,omitempty"               yaml:"modes,omitempty"`
+	// Volumes are host bind mounts added to the container. A source may use
+	// the reserved ${KUKEON_RUN_PATH} and ${KUKEOND_SOCKET_DIR} variables.
+	Volumes []VolumeMount `json:"volumes,omitempty"             yaml:"volumes,omitempty"`
+	// Tmpfs are tmpfs mounts added to the container.
+	Tmpfs []ContainerTmpfsMount `json:"tmpfs,omitempty"               yaml:"tmpfs,omitempty"`
+	// Privileged runs the container privileged.
+	Privileged bool `json:"privileged,omitempty"          yaml:"privileged,omitempty"`
+	// NestedCgroupRuntime delegates a cgroup subtree to the cell so a
+	// container runtime inside it can manage its own scopes.
+	NestedCgroupRuntime bool `json:"nestedCgroupRuntime,omitempty" yaml:"nestedCgroupRuntime,omitempty"`
 }
 
 // BlueprintComponentMode is one way to start a harness. Everything it declares

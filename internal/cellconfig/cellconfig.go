@@ -76,6 +76,10 @@ func Prefix(cfg v1beta1.CellConfigDoc) string {
 // (ErrConfigRequiredSlotUnfilled). A slot is treated as required if any
 // declaration of that name across the blueprint's containers is required.
 //
+// A fill for a slot the blueprint does not declare is accepted when it states
+// its own envName (issue #1911): it is delivered to the attachable container
+// as that environment variable. A fill for a declared slot must not state one.
+//
 // It also gates spec.sources (issue #1910): a Config that lists sources needs
 // a blueprint with a sources list (ErrConfigSourcesUndeclared), each entry
 // must fit that list's root (ErrConfigSource), and ROLE_SOURCE_DIR, when the
@@ -103,9 +107,18 @@ func ValidateSlotFill(cfg v1beta1.CellConfigDoc, bp v1beta1.CellBlueprintDoc) er
 			return fmt.Errorf("%w: repo slot %q", errdefs.ErrConfigUnknownRepoSlot, name)
 		}
 	}
-	for name := range cfg.Spec.Secrets {
-		if _, ok := secretRequired[strings.TrimSpace(name)]; !ok {
-			return fmt.Errorf("%w: secret slot %q", errdefs.ErrConfigUnknownSecretSlot, name)
+	for name, fill := range cfg.Spec.Secrets {
+		_, declared := secretRequired[strings.TrimSpace(name)]
+		envName := strings.TrimSpace(fill.EnvName)
+		switch {
+		case declared && envName != "":
+			return fmt.Errorf(
+				"%w: secret slot %q is declared by blueprint %q, which sets its destination; remove envName",
+				errdefs.ErrConfigSecretFillEnvName, name, bp.Metadata.Name)
+		case !declared && envName == "":
+			return fmt.Errorf(
+				"%w: secret slot %q (set envName to deliver it as an environment variable)",
+				errdefs.ErrConfigUnknownSecretSlot, name)
 		}
 	}
 

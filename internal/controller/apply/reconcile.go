@@ -1299,6 +1299,9 @@ func validateConfigAgainstBlueprint(cfgDoc ext.CellConfigDoc, bpDoc ext.CellBlue
 	if slotErr := cellconfig.ValidateSlotFill(cfgDoc, view.Doc); slotErr != nil {
 		return slotErr
 	}
+	if envErr := cellconfig.ValidateEnv(cfgDoc); envErr != nil {
+		return fmt.Errorf("config %q: %w", cfgDoc.Metadata.Name, envErr)
+	}
 	opts := cellblueprint.FlattenOptions{Components: cfgDoc.Spec.Components}
 	if modes := cfgDoc.Spec.Modes; modes != nil {
 		opts.AllowedModes, opts.DefaultMode = modes.Enabled, modes.Default

@@ -34,8 +34,9 @@
 // read at (one of branch, tag or commit) is the version authority.
 //
 // The team-layer types are declarative sugar that render onto the existing
-// v1beta1 runtime: Role.needs.repos fill the shared blueprint's repo slots,
-// Role.needs.mounts select the blueprint's security profile. This package
+// v1beta1 runtime: Role.needs.repos become the CellConfig's sources,
+// Role.needs.mounts enable the shared blueprint's posture components in the
+// CellConfig (#1911). This package
 // defines the parsed surface only; composition lives in pkg/team/compose and
 // application in internal/team/initialize.
 package kuketeams

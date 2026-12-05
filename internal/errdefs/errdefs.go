@@ -921,6 +921,15 @@ var (
 	// ErrConfigUnknownSecretSlot fires when spec.secrets names a slot the
 	// referenced blueprint does not declare.
 	ErrConfigUnknownSecretSlot = errors.New("config fills a secret slot the blueprint does not declare")
+	// ErrConfigSecretFillEnvName fires when a spec.secrets fill's envName
+	// cannot be used: it is set on a slot the blueprint declares (the
+	// blueprint owns that destination), it is not a valid environment variable
+	// name, or two fills, or a fill and spec.env, use the same name (issue
+	// #1911).
+	ErrConfigSecretFillEnvName = errors.New("config secret fill envName is invalid")
+	// ErrConfigEnv fires when a CellConfig's spec.env entry is not a
+	// `KEY=VALUE` pair with a valid name, or names a key twice (issue #1911).
+	ErrConfigEnv = errors.New("config env entry is invalid")
 	// ErrConfigRequiredSlotUnfilled fires when a required structural slot the
 	// blueprint declares is not filled by the config.
 	ErrConfigRequiredSlotUnfilled = errors.New("config leaves a required blueprint slot unfilled")

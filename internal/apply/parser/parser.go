@@ -1055,6 +1055,9 @@ func validateConfig(doc *Document) *ValidationError {
 			}
 		}
 	}
+	if envErr := cellconfig.ValidateEnv(*cfg); envErr != nil {
+		return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: cfg.Metadata.Name, Err: envErr}
+	}
 	if contractErr := validateConfigContract(cfg); contractErr != nil {
 		return &ValidationError{Index: doc.Index, Kind: doc.Kind, Name: cfg.Metadata.Name, Err: contractErr}
 	}

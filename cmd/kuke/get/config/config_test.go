@@ -719,3 +719,45 @@ func TestNewConfigCmd_YAMLShowsSources(t *testing.T) {
 		t.Fatalf("-o yaml sources = %+v:\n%s", doc.Spec.Sources, buf.String())
 	}
 }
+
+// TestNewConfigCmd_YAMLShowsEnvAndComponents: `kuke get config <name> -o yaml`
+// shows what a team decides in the Config (#1911): spec.env, the enabled
+// components with the security posture, and a secret fill's own envName.
+func TestNewConfigCmd_YAMLShowsEnvAndComponents(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	spec := v1beta1.CellConfigSpec{
+		Env:        []string{"REGION=eu-test"},
+		Components: []string{"github", "root", "kukeond-socket"},
+		Secrets: map[string]v1beta1.CellConfigSecretFill{
+			"service-auth": {
+				SecretRef: &v1beta1.ContainerSecretRef{Name: "service-account", Realm: "auth"},
+				EnvName:   "SERVICE_TOKEN",
+			},
+		},
+	}
+	fake := &fakeClient{
+		getConfigFn: func(doc v1beta1.CellConfigDoc) (kukeonv1.GetConfigResult, error) {
+			return kukeonv1.GetConfigResult{
+				Config:         v1beta1.CellConfigDoc{Metadata: doc.Metadata, Spec: spec},
+				MetadataExists: true,
+			}, nil
+		},
+	}
+	cmd := configcmd.NewConfigCmd()
+	buf := &bytes.Buffer{}
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetArgs([]string{"dev", "-o", "yaml"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var doc v1beta1.CellConfigDoc
+	if err := yaml.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatalf("-o yaml is not a CellConfig document: %v\n%s", err, buf.String())
+	}
+	if !reflect.DeepEqual(doc.Spec.Env, spec.Env) || !reflect.DeepEqual(doc.Spec.Components, spec.Components) ||
+		doc.Spec.Secrets["service-auth"].EnvName != "SERVICE_TOKEN" {
+		t.Fatalf("-o yaml spec = %+v:\n%s", doc.Spec, buf.String())
+	}
+}

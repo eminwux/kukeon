@@ -37,7 +37,7 @@ A Blueprint is scopable at realm, space, or stack — never cell. A template sco
 | `stack`  | string            | no       | When set, scopes the blueprint to a stack within `space` (requires space).                                       |
 | `labels` | map[string]string | no       | Copied onto every cell materialized from this blueprint, in addition to the `kukeon.io/blueprint` lineage label. |
 
-`kukeon.io/shared: "true"` marks a blueprint as shared: a realm-wide form any team's (or hand-written) Config may reference, such as the one blueprint per harness × security profile [`kuke team`](../concepts/team.md) renders. A shared blueprint is never stamped with a team label, and a team apply removes it only once no CellConfig references it.
+`kukeon.io/shared: "true"` marks a blueprint as shared: a realm-wide form any team's (or hand-written) Config may reference, such as the one blueprint per harness [`kuke team`](../concepts/team.md) renders. A shared blueprint is never stamped with a team label, and a team apply removes it only once no CellConfig references it.
 
 ## spec
 
@@ -69,20 +69,26 @@ Image capabilities every cell stamped from this blueprint needs — for example 
 
 The concerns the blueprint is assembled from. Each component bundles the parameters, secret slots, env and capabilities of one concern, and the daemon folds the enabled ones into `spec.cell` when it renders a cell. See [Blueprint contract](../concepts/blueprint-contract.md) for the model.
 
-| Field         | Type                | Required | Description                                                                                                                                                             |
-| ------------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`        | string              | yes      | `harness` (the agent harness), `connector` (an external service's API credentials) or `forge` (an issue/change tracker).                                                |
-| `name`        | string              | yes      | Unique within the blueprint; a Config enables an optional component by this name.                                                                                       |
-| `description` | string              | no       | Shown next to the component's toggle.                                                                                                                                   |
-| `optional`    | bool                | no       | When `true` the component is part of a cell only if the Config lists it in [`spec.components`](config.md#speccomponents-array-of-string-optional). Otherwise always on. |
-| `container`   | string              | no       | Container the env, secrets and mode `onInit` land on. Defaults to `spec.cell.tty.default`, else the first attachable container, else the first non-root container.      |
-| `requires`    | array of string     | no       | Image capabilities the component needs.                                                                                                                                 |
-| `parameters`  | list of parameter   | no       | Same shape as `spec.parameters[]`; they join the blueprint's when the component is enabled.                                                                             |
-| `env`         | array of string     | no       | `KEY=value` entries added to the container; values may reference `${PARAM}`s.                                                                                           |
-| `secrets`     | list of secret slot | no       | Secret slots added to the container; a Config fills them by name.                                                                                                       |
-| `modes`       | map of name → mode  | no       | The ways a harness can be started. `harness` components only; at most one component of a blueprint declares modes.                                                      |
-| `group`       | string              | no       | Mutual-exclusion group. The components of one group are alternatives — the ways one harness authenticates — and a Config that enables two of them is rejected.          |
-| `connector`   | object              | no       | The definition of the [connector](../concepts/connectors.md) the component delivers. `connector` components only. See below.                                            |
+| Field                 | Type                | Required | Description                                                                                                                                                             |
+| --------------------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                | string              | yes      | `harness` (the agent harness), `connector` (an external service's API credentials), `forge` (an issue/change tracker) or `posture` (part of the security posture).      |
+| `name`                | string              | yes      | Unique within the blueprint; a Config enables an optional component by this name.                                                                                       |
+| `description`         | string              | no       | Shown next to the component's toggle.                                                                                                                                   |
+| `optional`            | bool                | no       | When `true` the component is part of a cell only if the Config lists it in [`spec.components`](config.md#speccomponents-array-of-string-optional). Otherwise always on. |
+| `container`           | string              | no       | Container the env, secrets and mode `onInit` land on. Defaults to `spec.cell.tty.default`, else the first attachable container, else the first non-root container.      |
+| `requires`            | array of string     | no       | Image capabilities the component needs.                                                                                                                                 |
+| `parameters`          | list of parameter   | no       | Same shape as `spec.parameters[]`; they join the blueprint's when the component is enabled.                                                                             |
+| `env`                 | array of string     | no       | `KEY=value` entries added to the container; values may reference `${PARAM}`s.                                                                                           |
+| `secrets`             | list of secret slot | no       | Secret slots added to the container; a Config fills them by name.                                                                                                       |
+| `modes`               | map of name → mode  | no       | The ways a harness can be started. `harness` components only; at most one component of a blueprint declares modes.                                                      |
+| `group`               | string              | no       | Mutual-exclusion group. The components of one group are alternatives — the ways one harness authenticates — and a Config that enables two of them is rejected.          |
+| `connector`           | object              | no       | The definition of the [connector](../concepts/connectors.md) the component delivers. `connector` components only. See below.                                            |
+| `volumes`             | list of mount       | no       | Host bind mounts added to the container: `source`, an absolute `target`, `readOnly`. A source may use `${KUKEON_RUN_PATH}` or `${KUKEOND_SOCKET_DIR}`.                  |
+| `tmpfs`               | list of tmpfs mount | no       | Tmpfs mounts added to the container: an absolute `path`, `sizeBytes`, `options`.                                                                                        |
+| `privileged`          | bool                | no       | Runs the container privileged.                                                                                                                                          |
+| `nestedCgroupRuntime` | bool                | no       | Delegates a cgroup subtree to the cell, for a container runtime inside it. Applies to the cell.                                                                         |
+
+A component carrying `volumes`, `tmpfs`, `privileged` or `nestedCgroupRuntime` is how a blueprint offers a security posture a Config enables, instead of fixing it in `spec.cell` (issue #1911). The blueprints `kuke team` renders declare four: `root`, `kuke-binary`, `kukeon-install` and `kukeond-socket` — see [Security posture](../concepts/blueprint-contract.md#security-posture).
 
 #### Component connector
 
@@ -99,7 +105,7 @@ The concerns the blueprint is assembled from. Each component bundles the paramet
 | `fields`      | list            | no       | Schema of the identity's readable fields: `name`, `type` (`string`, `list`, `person`, `secret`), `required`, `enum`, `secretTypes`, `help`. |
 | `optional`    | bool            | no       | A cell may be created while the connector has no identity.                                                                                  |
 
-A component never declares a git credential: git authenticates only from a [`git`](container.md#containergit) block. Two enabled components — or a component and the template — that set the same env key or the same secret destination fail the render.
+A component never declares a git credential: git authenticates only from a [`git`](container.md#containergit) block. Two enabled components — or a component and the template — that set the same env key, the same secret destination or a mount at the same target fail the render.
 
 #### Component mode
 

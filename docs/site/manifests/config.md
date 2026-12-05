@@ -25,6 +25,11 @@ spec:
       secretRef:
         name: anthropic-token
         realm: kuke-system
+    # service-auth:         # a slot the blueprint does not declare,
+    #   secretRef: { name: service-account, realm: auth }
+    #   envName: SERVICE_TOKEN   # delivered as this env var
+  # components: [root, kukeond-socket]   # optional components, posture included
+  # env: [REGION=eu-west-1]  # set on the attachable container
 ```
 
 A `CellConfig` is a reusable **binding**: a [`CellBlueprint`](blueprint.md) reference plus the concrete scalar `values` filled into the blueprint's parameters and the structural repo/secret slot fills keyed by the blueprint's slot names. Where a Blueprint answers _"what does this cell look like?"_, a Config answers _"with which values and slot sources?"_. A Config is a **1:N** binding — each `kuke run --from-config <cfg>` (or `kuke create cell --from-config <cfg>`) stamps a **fresh** cell, not a singleton. The cell's identity is its own [`CellDoc`](../concepts/cell.md): it owns its name, spec, and status. The Config name is demoted to the `kukeon.io/config` lineage label every stamped cell carries (epic:cell-identity).
@@ -129,11 +134,20 @@ kukeond refuses on apply, and on create, with an error naming the entry: a sourc
 
 Structural secret slot fills, keyed by the blueprint's secret slot `name`. The blueprint owns the consumption side (env var or file mount) declared on the slot; this map supplies the source side — which `kind: Secret` provides the bytes.
 
+A fill may also name a slot the blueprint does **not** declare, when it states its own `envName`: kukeond delivers that secret as the `envName` environment variable to the cell's attachable container (the one `kuke create cell --env` reaches) and to no other. This is how a secret only one team needs reaches its cells without becoming a slot of a shared blueprint. A fill without `envName` for an undeclared slot is still an apply-time error, and so is an `envName` on a slot the blueprint declares: the blueprint owns that slot's destination. Two fills, or a fill and [`spec.env`](#specenv-array-of-string-optional), may not use the same name, and a name the attachable container already sets is refused when the cell is rendered. A level default never fills such a slot: the Config names the Secret itself.
+
 #### CellConfigSecretFill
 
 | Field       | Type   | Required | Description                                                                                                                                                                                                    |
 | ----------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `secretRef` | object | yes      | Points at the `kind: Secret` that provides the slot's bytes. Same shape as [Container `secretRef`](container.md) — `name` + `realm` (required), `space` / `stack` / `cell` (optional, deepest-non-empty wins). |
+| `envName`   | string | no       | Only for a slot the blueprint does not declare: the environment variable the secret is delivered as, on the attachable container. A letter or `_`, then letters, digits or `_`.                                |
+
+### `spec.env` (array of string, optional)
+
+`KEY=VALUE` entries kukeond sets on the cell's attachable container — the one `kuke create cell --env` reaches — and on no other container. The order is the blueprint's environment, then `spec.env`, then the cell's own `--env`: a later one wins for the same name, with the same merge `--env` uses. Values are literal; `${KEY}` is not substituted. A key is a letter or `_`, then letters, digits or `_`, and may appear once.
+
+`kuke team` writes a role's `needs.params` here, with the role's default or the TeamDefaults `spec.parameters` value, so the shared blueprint does not declare them.
 
 ### `spec.requires` (array of string, optional)
 
@@ -144,6 +158,8 @@ Image capabilities this Config's cells need on top of the blueprint's and its en
 The blueprint's **optional** components to enable, by name. A component that is not optional is always on and need not be listed; naming a component the blueprint does not declare is an apply-time error. Enabling a component adds its parameters, env, secret slots and required capabilities to the cell. Components that share a `group` are alternatives: enabling two of one group — `claude-subscription-key` and `claude-api-key`, say — is an apply-time error.
 
 A `connector` component makes its [connector](../concepts/connectors.md) a requirement of the Config's cells. Which identity fills it is resolved at render time: a per-cell `--connector`, else this Config's `spec.secrets` fill (or `spec.git.identityRef`), else the Stack, Space and Realm defaults.
+
+A `posture` component is part of the cell's security posture: running as root with a nested container runtime, or a host mount. The blueprints `kuke team` renders declare four, all optional: `root` (privileged, the nested container runtime, its tmpfs mounts and `/opt/cni`; it requires the `root` capability), `kuke-binary`, `kukeon-install` and `kukeond-socket`. A Config that enables none of them creates an unprivileged cell with no host mount. See [Security posture](../concepts/blueprint-contract.md#security-posture).
 
 ### `spec.modes` (object, optional)
 
@@ -310,7 +326,7 @@ status:
 
 A `CellConfig` fills the structural slots a [`CellBlueprint`](blueprint.md) declares. Slot matching is by **name**, across all of the blueprint's containers — the same slot name on two containers shares a single Config-side entry. The validation gates are:
 
-- A Config that fills a slot the blueprint does not declare is an apply-time error (unknown repo slot / unknown secret slot).
+- A Config that fills a slot the blueprint does not declare is an apply-time error (unknown repo slot / unknown secret slot) — except a secret fill that states its own [`envName`](#specsecrets-mapstringsecretfill-optional).
 - A _required_ slot the blueprint declares that the Config leaves unfilled is an apply-time error. A slot is treated as required if **any** declaration of that name across the blueprint's containers is required.
 - Optional unfilled slots are dropped silently from the materialized container.
 
@@ -369,7 +385,7 @@ The [`status.schedule`](#status) of a scheduled Config is stored beside the docu
 - **One Config → N cells (1:N binding).** Each `kuke run --from-config` / `kuke create cell --from-config` stamps a fresh `<prefix>-<6hex>` cell (or a `--name`-pinned one); the cell's identity is its [`CellDoc`](../concepts/cell.md), and the Config name lives on only as the `kukeon.io/config` lineage label.
 - **Lineage label.** Every stamped cell carries the `kukeon.io/config=<name>` label, so an operator can list all of a Config's cells with `kuke get cells -l kukeon.io/config=<name>`.
 - **Persisted provenance.** Every stamped cell records its binding in `Spec.Provenance` (kind, scoped ref, resolved params, `--env` and `--connector` overrides), so `kuke restart <cell>` can re-resolve it from the Config without re-supplying values.
-- **Apply-time slot validation.** A Config that fills an undeclared slot, or that leaves a required slot unfilled, errors at apply time against the referenced blueprint's current shape — not at run time. So does a Config whose `spec.sources` its blueprint has no sources list for, or does not fit that list's root.
+- **Apply-time slot validation.** A Config that fills an undeclared slot without its own `envName`, or that leaves a required slot unfilled, errors at apply time against the referenced blueprint's current shape — not at run time. So does a Config whose `spec.sources` its blueprint has no sources list for, or does not fit that list's root.
 - **Cross-scope references.** A Config may reference a Blueprint in a different scope; the same is true of the `secretRef` inside each secret slot fill.
 - **A schedule is not part of the cell.** `spec.schedule` decides when kukeond creates cells from the Config, never what they contain: editing it leaves existing cells in sync, and a scheduled cell differs from a hand-started one only by its name, its `kukeon.io/schedule` label and being self-deleting.
 

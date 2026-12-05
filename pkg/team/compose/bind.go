@@ -23,6 +23,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eminwux/kukeon/internal/cellblueprint"
+	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/gitcred"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/component"
@@ -33,6 +35,9 @@ import (
 // labelTrue is the value of a boolean label, such as kukeon.io/template or
 // kukeon.io/host-identity.
 const labelTrue = "true"
+
+// roleParam is the parameter that defaults to the role's path in its source.
+const roleParam = "ROLE"
 
 // planSecrets decides, for one pair, which optional components it enables and
 // which runtime secret fills each blueprint secret slot.
@@ -45,7 +50,8 @@ const labelTrue = "true"
 // `harnesses.<h>.secrets` / `needs.secrets`. A secret name selects, in order:
 // the component slot of that name or that lists it as an alias (`gh-token`
 // enables the github connector), the harness or harness-mode slot of that
-// name, and otherwise an optional slot the shared blueprint gains for it.
+// name, and otherwise a fill the Config delivers as its own environment
+// variable, which the shared blueprint does not declare (issue #1911).
 //
 // A slot is filled in the Config only when its identity was chosen: by the
 // team's `connectors`, or by a recorded or TeamDefaults binding that names
@@ -142,9 +148,17 @@ func planSecrets(
 			fill(harnessSlots[i], binding, isDefault)
 			continue
 		}
+		if i := slices.IndexFunc(plan.extraSecrets, func(s api.BlueprintSecretSlot) bool {
+			return s.EnvName == binding.EnvName
+		}); i >= 0 {
+			return fmt.Errorf("secrets %q and %q: conflicting secret environment destinations (%s)",
+				plan.extraSecrets[i].Name, name, binding.EnvName)
+		}
 		slot := api.BlueprintSecretSlot{Name: name, Mode: api.BlueprintSecretModeEnv, EnvName: binding.EnvName}
 		plan.extraSecrets = append(plan.extraSecrets, slot)
-		fill(slot, binding, isDefault)
+		// No slot of the blueprint can take a scope default, so the Config
+		// always names the Secret, the default one included.
+		fill(slot, binding, false)
 	}
 	// The slots of the enabled components.
 	for _, c := range lib {
@@ -277,7 +291,7 @@ func planParameters(plan *pairPlan, cfg *config.TeamDefaults) error {
 				plan.paramDefaults = map[string]string{}
 			}
 			plan.paramDefaults[name] = *param.Default
-		} else if _, supplied := cfg.Spec.Parameters[name]; !supplied && name != "ROLE" {
+		} else if _, supplied := cfg.Spec.Parameters[name]; !supplied && name != roleParam {
 			return fmt.Errorf("spec.parameters: missing required parameter %q", name)
 		}
 		if !slices.Contains(plan.extraParams, name) {
@@ -315,9 +329,17 @@ func bind(
 	}
 	pair := Pair{Role: plan.selection.Name, Harness: plan.hsel.Name, Image: plan.image, Blueprint: bp, Config: cc}
 
-	// Capabilities the role needs beyond what the blueprint already requires.
+	// Capabilities the role needs beyond what the blueprint and the
+	// components the Config enables already require (`root` comes with the
+	// root component, #1911).
+	covered := slices.Clone(bp.Spec.Requires)
+	for _, c := range bp.Spec.Components {
+		if !c.Optional || slices.Contains(cc.Spec.Components, c.Name) {
+			covered = append(covered, c.Requires...)
+		}
+	}
 	for _, need := range plan.needs {
-		if !slices.Contains(bp.Spec.Requires, need) && need != plan.hsel.Name {
+		if !slices.Contains(covered, need) && need != plan.hsel.Name {
 			cc.Spec.Requires = append(cc.Spec.Requires, need)
 		}
 	}
@@ -325,6 +347,9 @@ func bind(
 		return Pair{}, err
 	}
 	if err := bindSources(plan, cc, team); err != nil {
+		return Pair{}, err
+	}
+	if err := checkConfigDestinations(plan, bp); err != nil {
 		return Pair{}, err
 	}
 	// The identity the team chose for git goes into the Config (issue #1548).
@@ -337,11 +362,17 @@ func bind(
 		// A default is not a fill: the Config inherits it from the scope
 		// defaults when a cell is created.
 		if !fill.isDefault {
-			cc.Spec.Secrets[fill.slot.Name] = api.CellConfigSecretFill{
+			out := api.CellConfigSecretFill{
 				SecretRef: &api.ContainerSecretRef{
 					Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
 				},
 			}
+			// A secret the blueprint has no slot for names its own
+			// environment variable (#1911).
+			if plan.isExtraSecret(fill.slot.Name) {
+				out.EnvName = fill.slot.EnvName
+			}
+			cc.Spec.Secrets[fill.slot.Name] = out
 		}
 		var source *config.SecretSource
 		if fill.binding.Source != nil {
@@ -417,7 +448,7 @@ func bindValues(plan *pairPlan, bp *api.CellBlueprintDoc, cfg *config.TeamDefaul
 		if override, set := cfg.Spec.Parameters[name]; set && !composed[name] {
 			value, ok = override, true
 		}
-		if !ok && name == "ROLE" {
+		if !ok && name == roleParam {
 			value, ok = plan.selection.Path, true
 		}
 		if !ok {
@@ -430,12 +461,77 @@ func bindValues(plan *pairPlan, bp *api.CellBlueprintDoc, cfg *config.TeamDefaul
 		}
 		cc.Spec.Values[name] = value
 	}
+	// A role's own parameters go to the Config's spec.env, in the order the
+	// role lists them: the blueprint does not declare them (#1911).
+	for _, name := range plan.extraParams {
+		value, ok := defaults[name]
+		if override, set := cfg.Spec.Parameters[name]; set {
+			value, ok = override, true
+		}
+		if !ok && name == roleParam {
+			value = plan.selection.Path
+		}
+		cc.Spec.Env = append(cc.Spec.Env, name+"="+value)
+	}
 	for _, name := range plan.role.Spec.Needs.ParamNames() {
-		if _, ok := declared[name]; !ok {
+		if _, ok := declared[name]; !ok && !slices.Contains(plan.extraParams, name) {
 			return fmt.Errorf("template did not declare required parameter %q", name)
 		}
 	}
 	return nil
+}
+
+// checkConfigDestinations refuses a role parameter or secret the Config sets on
+// the attachable container (#1911) under a name the blueprint already uses
+// there. The blueprint is flattened with every component and every mode, as
+// checkDestinations does for the blueprint itself: a name that collides only
+// in one mode, or only with one connector, would otherwise surface when a cell
+// is created that way.
+func checkConfigDestinations(plan *pairPlan, bp *api.CellBlueprintDoc) error {
+	if len(plan.extraParams) == 0 && len(plan.extraSecrets) == 0 {
+		return nil
+	}
+	view, err := cellblueprint.Flatten(*bp, cellblueprint.FlattenOptions{All: true})
+	if err != nil {
+		return err
+	}
+	owner := map[string]string{}
+	for _, c := range view.Doc.Spec.Cell.Containers {
+		if c.ID != workContainer {
+			continue
+		}
+		for _, entry := range c.Env {
+			owner[envName(entry)] = "the blueprint's environment"
+		}
+		for _, slot := range c.Secrets {
+			if slot.Mode != api.BlueprintSecretModeFile && slot.EnvName != "" {
+				owner[slot.EnvName] = fmt.Sprintf("secret slot %q", slot.Name)
+			}
+		}
+	}
+	for _, name := range plan.extraParams {
+		if by, taken := owner[name]; taken {
+			return fmt.Errorf("%w: role needs.params %q: blueprint %s already sets it (%s)",
+				errdefs.ErrConfigEnv, name, bp.Metadata.Name, by)
+		}
+	}
+	for _, slot := range plan.extraSecrets {
+		if by, taken := owner[slot.EnvName]; taken {
+			return fmt.Errorf("%w: secret %q: destination %s is already set by blueprint %s (%s)",
+				errdefs.ErrConfigSecretFillEnvName, slot.Name, slot.EnvName, bp.Metadata.Name, by)
+		}
+		if slices.Contains(plan.extraParams, slot.EnvName) {
+			return fmt.Errorf("%w: secret %q: destination %s is also a role parameter",
+				errdefs.ErrConfigSecretFillEnvName, slot.Name, slot.EnvName)
+		}
+	}
+	return nil
+}
+
+// isExtraSecret reports whether name is a role secret no blueprint slot
+// covers, which the Config fills with its own envName.
+func (p *pairPlan) isExtraSecret(name string) bool {
+	return slices.ContainsFunc(p.extraSecrets, func(s api.BlueprintSecretSlot) bool { return s.Name == name })
 }
 
 // stateVolume names the Volume holding the pair's harness state: the pair's

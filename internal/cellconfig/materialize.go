@@ -43,7 +43,11 @@ import (
 //   - Structural slot fills (repo URLs, secret sources) come from cfg.Spec.Repos
 //     and cfg.Spec.Secrets, keyed by slot name. Unknown fills and unfilled
 //     required slots are rejected via ValidateSlotFill; optional unfilled slots
-//     are dropped from the materialized container.
+//     are dropped from the materialized container. A secret fill for a slot
+//     the blueprint does not declare, with its own envName, is delivered to
+//     the attachable container (#1911).
+//   - cfg.Spec.Env is set on the attachable container over the blueprint's
+//     environment (#1911).
 //
 // The materialized cell carries the cellconfig.LabelConfig lineage label (AC
 // of #625) plus every label the operator set on cfg.Metadata.Labels, and a
@@ -101,6 +105,26 @@ func MaterializeWithName(
 	// (#1017). Shares cellblueprint's expansion so blueprint and config bindings
 	// behave identically.
 	cellblueprint.ExpandPerCellVolumes(cellName, containers)
+	spec := v1beta1.CellSpec{
+		ID:                  cellName,
+		RealmID:             defaultScope(cfg.Metadata.Realm, consts.KukeonDefaultRealmName),
+		SpaceID:             defaultScope(cfg.Metadata.Space, consts.KukeonDefaultSpaceName),
+		StackID:             defaultScope(cfg.Metadata.Stack, consts.KukeonDefaultStackName),
+		Tty:                 cloneCellTty(resolved.Spec.Cell.Tty),
+		Containers:          containers,
+		AutoDelete:          resolved.Spec.Cell.AutoDelete || cfg.Spec.AutoDelete,
+		NestedCgroupRuntime: resolved.Spec.Cell.NestedCgroupRuntime,
+		Provenance:          configProvenance(cfg),
+	}
+	// What the Config decides for the attachable container alone (#1911):
+	// secrets for slots the blueprint does not declare, and spec.env over the
+	// blueprint's environment. A cell's own --env is applied by the caller,
+	// after this, so it wins over both.
+	_, declaredSecrets := declaredSlots(resolved)
+	if err = addConfigSecrets(&spec, cfg, declaredSecrets); err != nil {
+		return v1beta1.CellDoc{}, fmt.Errorf("config %q: %w", cfg.Metadata.Name, err)
+	}
+	applyConfigEnv(&spec, cfg.Spec.Env)
 	return v1beta1.CellDoc{
 		APIVersion: v1beta1.APIVersionV1Beta1,
 		Kind:       v1beta1.KindCell,
@@ -108,17 +132,7 @@ func MaterializeWithName(
 			Name:   cellName,
 			Labels: mergeConfigLabel(cfg.Metadata.Labels, cfg.Metadata.Name),
 		},
-		Spec: v1beta1.CellSpec{
-			ID:                  cellName,
-			RealmID:             defaultScope(cfg.Metadata.Realm, consts.KukeonDefaultRealmName),
-			SpaceID:             defaultScope(cfg.Metadata.Space, consts.KukeonDefaultSpaceName),
-			StackID:             defaultScope(cfg.Metadata.Stack, consts.KukeonDefaultStackName),
-			Tty:                 cloneCellTty(resolved.Spec.Cell.Tty),
-			Containers:          containers,
-			AutoDelete:          resolved.Spec.Cell.AutoDelete || cfg.Spec.AutoDelete,
-			NestedCgroupRuntime: resolved.Spec.Cell.NestedCgroupRuntime,
-			Provenance:          configProvenance(cfg),
-		},
+		Spec: spec,
 	}, nil
 }
 

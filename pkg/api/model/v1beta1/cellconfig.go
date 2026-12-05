@@ -99,8 +99,17 @@ type CellConfigSpec struct {
 	// Requires adds image capabilities this Config's cells need on top of the
 	// blueprint's and its enabled components' (e.g. [go]).
 	Requires []string `json:"requires,omitempty"   yaml:"requires,omitempty"`
-	// Components enables the blueprint's optional components, by name.
+	// Components enables the blueprint's optional components, by name. This
+	// is also where a Config chooses its security posture: a blueprint
+	// carries running as root, privileged mode and host mounts as optional
+	// components (issue #1911).
 	Components []string `json:"components,omitempty" yaml:"components,omitempty"`
+	// Env lists `KEY=VALUE` entries kukeond sets on the cell's attachable
+	// container (the one `kuke create cell --env` reaches) and on no other.
+	// They win over a value the blueprint sets for the same name; a cell's
+	// own `--env` wins over both. Values are literal: no ${PARAM}
+	// substitution. Issue #1911.
+	Env []string `json:"env,omitempty"        yaml:"env,omitempty"`
 	// Modes selects which of the blueprint's harness modes this Config's
 	// cells may be created in, and the default. Unset allows every mode the
 	// blueprint declares.
@@ -268,8 +277,18 @@ type CellConfigSource struct {
 // declared (a BlueprintSecretSlot). The blueprint owns the consumption side
 // (env var or file mount); this supplies the source side — which kind: Secret
 // provides the bytes. SecretRef is required.
+//
+// A fill may also name a slot the blueprint does not declare, when it states
+// its own EnvName: the secret is then delivered as that environment variable
+// to the cell's attachable container (issue #1911). A secret only one team
+// needs no longer has to be a slot of a shared blueprint.
 type CellConfigSecretFill struct {
 	// SecretRef points at the kind: Secret that provides the slot's bytes.
 	// Required.
 	SecretRef *ContainerSecretRef `json:"secretRef,omitempty" yaml:"secretRef,omitempty"`
+	// EnvName is the environment variable a fill for a slot the blueprint
+	// does not declare is delivered as, on the attachable container. It must
+	// be empty for a slot the blueprint declares: the blueprint owns that
+	// slot's destination.
+	EnvName string `json:"envName,omitempty"   yaml:"envName,omitempty"`
 }

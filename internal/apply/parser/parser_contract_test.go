@@ -156,7 +156,7 @@ func TestValidateDocument_BlueprintContract_Rejections(t *testing.T) {
 			name:   "component kind",
 			mutate: func(d *v1beta1.CellBlueprintDoc) { d.Spec.Components[1].Kind = "plugin" },
 			want:   errdefs.ErrBlueprintComponent,
-			detail: "must be harness, connector or forge",
+			detail: "must be harness, connector, forge or posture",
 		},
 		{
 			name:   "duplicate component",

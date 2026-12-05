@@ -664,7 +664,7 @@ func TestValidateDeclaration_Rejections(t *testing.T) {
 			name:   "component kind",
 			mutate: func(d *v1beta1.CellBlueprintDoc) { d.Spec.Components[1].Kind = "plugin" },
 			sentry: errdefs.ErrBlueprintComponent,
-			want:   "must be harness, connector or forge",
+			want:   "must be harness, connector, forge or posture",
 		},
 		{
 			name: "component parameter type",

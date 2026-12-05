@@ -6,13 +6,15 @@ harnesses select it with `spec.renderer: kukeon/bundled`. Go embeds the files in
 the executable; composition does not need a renderer checkout or network access.
 
 `pkg/team/harness` owns the strict, single-document `v1beta1 Harness` schema.
-`pkg/team/compose` resolves it into `rendererInput` (input contract revision **2**),
+`pkg/team/compose` resolves it into `rendererInput` (input contract revision **3**),
 then executes the bundled blueprint and shared partials. That contract renders a
-**shared** blueprint — one per harness × security profile, with no role facts in
-it — and carries typed parameters, the harness / connector / forge components,
-environment entries, secret slots, mounts, state path, the root of its sources
-list, realm, execution profile, and ordered scripts. Role facts (image, role path, settings, repositories,
-secrets, enabled connectors) are bound in each role's CellConfig instead.
+**shared** blueprint — one per harness, with nothing a team decides in it — and
+carries typed parameters, the harness / connector / forge components, the four
+optional posture components (`root`, `kuke-binary`, `kukeon-install`,
+`kukeond-socket`; issue #1911), environment entries, mounts, state path, the
+root of its sources list, realm, and ordered scripts. Role facts (image, role
+path, settings, sources, secrets, role parameters as `spec.env`, enabled
+connectors and posture) are bound in each role's CellConfig instead.
 It contains no JSON lists or shell fragments standing in for structural fields.
 The generated document uses the pinned kukeon `v1beta1` models; these are a
 separate API from the local Harness and the renderer input contract.

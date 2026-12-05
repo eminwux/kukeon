@@ -1803,6 +1803,28 @@ test("config references navigate across realms and missing targets report errors
   await expect(page.getByLabel("Complete blueprints JSON")).toContainText('"realm": "library"');
 });
 
+test("config overview shows the enabled components and spec.env", async ({ page }) => {
+  await mockCatalog(page, url => {
+    if (url.pathname !== "/api/catalog/configs/shared-name") return undefined;
+    const document = catalogDoc("configs", ["prod", "shared", "services"]);
+    document.metadata.name = "shared-name";
+    document.spec = { ...document.spec, components: ["github", "root", "kukeond-socket"], env: ["REGION=eu-test", "AGENTS_REPO=eminwux/agents"] };
+    return { json: document };
+  });
+  await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
+  const overview = page.locator(".details-grid");
+  for (const name of ["github", "root", "kukeond-socket"]) await expect(overview.getByText(name, { exact: true })).toBeVisible();
+  await expect(overview.getByText("REGION=eu-test", { exact: true })).toBeVisible();
+  await expect(overview.getByText("AGENTS_REPO=eminwux/agents", { exact: true })).toBeVisible();
+});
+
+test("config overview says when nothing is enabled or set", async ({ page }) => {
+  await mockCatalog(page);
+  await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
+  const overview = page.locator(".details-grid");
+  await expect(overview.getByText("None enabled", { exact: true })).toBeVisible();
+});
+
 test("config lineage lists Cells with an Open terminal action and no Workspace copy", async ({ page }) => {
   await mockCatalog(page);
   await page.route("**/api/realms/prod/spaces/shared/stacks/services/cells", route => {

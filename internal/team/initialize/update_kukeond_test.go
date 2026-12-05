@@ -146,10 +146,9 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 	}
 	g.moveHarness("MOVED")
 	p := preview()
-	want := []string{
-		"update Team acme", "update CellConfig acme-dev-codex",
-		"create CellBlueprint codex-root", "delete CellBlueprint codex",
-	}
+	// The posture moves in the Config (#1911); the moved harness changes
+	// the one codex blueprint.
+	want := []string{"update Team acme", "update CellConfig acme-dev-codex", "update CellBlueprint codex"}
 	if got := documentNames(p); !slices.Equal(got, want) || p.File.Edited != EditedYes {
 		t.Fatalf("documents = %v, want %v (%+v)", got, want, p.File)
 	}
@@ -162,7 +161,7 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 	}
 	upToDate("after the update")
 	blueprints, err := client.ListBlueprints(ctx, "", "", "")
-	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex-root" {
+	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex" {
 		t.Fatalf("blueprints = %+v, %v", blueprints, err)
 	}
 	cfg, err := client.GetConfig(ctx, api.CellConfigDoc{
@@ -180,8 +179,8 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 }
 
 // TestUpdateOverwritesAgainstKukeond: the update composes a Config that is
-// stored as another team's. The preview shows it as replaced, and shows that
-// the shared blueprint only it still used goes, as kukeond then does.
+// stored as another team's. The preview shows it as replaced; the shared
+// blueprint stays, since a posture change is the Configs' alone (#1911).
 func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
 	ctx := context.Background()
 	g := setupGitTeams(t)
@@ -212,7 +211,7 @@ func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
 	}
 	store()
 
-	// Both roles need the root image, so nothing will use codex any more.
+	// Both roles need the root image: their Configs enable the root component.
 	g.write(g.project, map[string]string{teamFileName: rootFile +
 		"    - {name: ops, source: kukeon, path: team/roles/majordomo, harness: codex, needs: {image: [go, root]}}\n"})
 	preview := func() *UpdatePreview {
@@ -224,10 +223,7 @@ func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
 		return p
 	}
 	p := preview()
-	want := []string{
-		"update Team acme", "update CellConfig acme-dev-codex", "update CellConfig acme-ops-codex",
-		"create CellBlueprint codex-root", "delete CellBlueprint codex",
-	}
+	want := []string{"update Team acme", "update CellConfig acme-dev-codex", "update CellConfig acme-ops-codex"}
 	if names := documentNames(p); !slices.Equal(names, want) || len(p.SharedBlueprint) != 0 {
 		t.Fatalf("documents = %v, want %v (%+v)", names, want, p.SharedBlueprint)
 	}
@@ -240,7 +236,7 @@ func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
 		t.Fatal(err)
 	}
 	blueprints, err := client.ListBlueprints(ctx, "", "", "")
-	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex-root" {
+	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex" {
 		t.Fatalf("blueprints = %+v, %v", blueprints, err)
 	}
 	if p = preview(); !p.UpToDate {

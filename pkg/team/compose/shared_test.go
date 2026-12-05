@@ -60,10 +60,11 @@ func editFile(source fstest.MapFS, file, old, replacement string) {
 	source[file].Data = bytes.ReplaceAll(source[file].Data, []byte(old), []byte(replacement))
 }
 
-// TestBlueprintsAreSharedPerHarnessAndProfile is step 12's core contract: one
-// blueprint per harness × security profile, referenced by every role config
-// that uses it, with role-specific leftovers unioned into the shared form.
-func TestBlueprintsAreSharedPerHarnessAndProfile(t *testing.T) {
+// TestBlueprintsAreSharedPerHarness is step 12's core contract, as #1911 left
+// it: one blueprint per harness, referenced by every role config that uses it,
+// whatever the role's posture, with everything role-specific in the role's
+// own config.
+func TestBlueprintsAreSharedPerHarness(t *testing.T) {
 	cfg, opts := fixture(t)
 	allHarnesses(cfg)
 	cfg.Spec.Defaults.Harnesses = cfg.Spec.Defaults.Harnesses[:2]
@@ -88,7 +89,7 @@ func TestBlueprintsAreSharedPerHarnessAndProfile(t *testing.T) {
 	for _, bp := range result.Blueprints {
 		names = append(names, bp.Metadata.Name)
 	}
-	if want := []string{"codex", "claude", "codex-root", "claude-root"}; !slices.Equal(names, want) {
+	if want := []string{"codex", "claude"}; !slices.Equal(names, want) {
 		t.Fatalf("blueprints = %v, want %v", names, want)
 	}
 	if len(result.Pairs) != 6 {
@@ -99,26 +100,28 @@ func TestBlueprintsAreSharedPerHarnessAndProfile(t *testing.T) {
 		byConfig[pair.Config.Metadata.Name] = pair
 	}
 	majordomo, reviewer, builder := byConfig["root-majordomo-codex"], byConfig["root-reviewer-codex"], byConfig["root-builder-codex"]
-	if majordomo.Blueprint != reviewer.Blueprint || majordomo.Blueprint != result.Blueprints[0] {
-		t.Fatal("roles on the same harness and profile must share one blueprint document")
+	if majordomo.Blueprint != reviewer.Blueprint || majordomo.Blueprint != result.Blueprints[0] ||
+		builder.Blueprint != majordomo.Blueprint {
+		t.Fatal("roles on the same harness must share one blueprint document, whatever their posture")
 	}
-	if builder.Blueprint == majordomo.Blueprint || builder.Config.Spec.Blueprint.Name != "codex-root" {
-		t.Fatal("a root role must use the root blueprint variant")
+	if !slices.Contains(builder.Config.Spec.Components, "root") ||
+		slices.Contains(majordomo.Config.Spec.Components, "root") {
+		t.Fatal("only the root role's config enables the root component")
 	}
-	// The reviewer's secret is an optional slot of the shared blueprint: its
-	// cell gets the secret, the operator's does not.
-	slots := majordomo.Blueprint.Spec.Cell.Containers[0].Secrets
-	if len(slots) != 1 || slots[0].Name != "service-auth" || slots[0].Required {
+	// The reviewer's secret is a fill of its own config, with its own
+	// envName: its cell gets the secret, the operator's does not, and the
+	// shared blueprint declares no slot for it.
+	if slots := majordomo.Blueprint.Spec.Cell.Containers[0].Secrets; len(slots) != 0 {
 		t.Fatalf("shared blueprint slots = %+v", slots)
+	}
+	if fill := reviewer.Config.Spec.Secrets["service-auth"]; fill.EnvName != "SERVICE_AUTH" {
+		t.Fatalf("reviewer fill = %+v", fill)
 	}
 	if got := work(t, reviewer, interactive).Secrets; len(got) != 1 || got[0].Name != "SERVICE_AUTH" {
 		t.Fatalf("reviewer secrets = %+v", got)
 	}
 	if got := work(t, majordomo, interactive).Secrets; len(got) != 0 {
 		t.Fatalf("majordomo inherited another role's secret: %+v", got)
-	}
-	if len(builder.Blueprint.Spec.Cell.Containers[0].Secrets) != 0 {
-		t.Fatal("a role's leftover leaked into a blueprint it does not use")
 	}
 	// Each role keeps its own state volume and identity in its config.
 	for name, pair := range byConfig {
@@ -134,7 +137,7 @@ func TestBlueprintsAreSharedPerHarnessAndProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Count(raw, []byte("kind: CellBlueprint")) != 4 || bytes.Count(raw, []byte("kind: CellConfig")) != 6 {
+	if bytes.Count(raw, []byte("kind: CellBlueprint")) != 2 || bytes.Count(raw, []byte("kind: CellConfig")) != 6 {
 		t.Fatal("document stream must carry each shared blueprint once")
 	}
 	if bytes.Index(raw, []byte("kind: CellConfig")) < bytes.LastIndex(raw, []byte("kind: CellBlueprint")) {
@@ -142,9 +145,10 @@ func TestBlueprintsAreSharedPerHarnessAndProfile(t *testing.T) {
 	}
 }
 
-// Two roles sharing a blueprint cannot bind different secrets to one
-// environment variable: the blueprint would hold both slots.
-func TestSharedBlueprintRejectsCollidingRoleSecrets(t *testing.T) {
+// Two roles sharing a blueprint may bind different secrets to one environment
+// variable: each fill is in the role's own config, and the blueprint declares
+// neither (#1911).
+func TestRolesBindOwnSecretsToOneEnvironmentVariable(t *testing.T) {
 	cfg, opts := fixture(t)
 	source := copiedSource(t)
 	opts.Sources["kukeon"] = source
@@ -158,9 +162,34 @@ func TestSharedBlueprintRejectsCollidingRoleSecrets(t *testing.T) {
 		{Name: "second-auth", EnvName: "AUTH_TOKEN", SecretRef: config.SecretRef{Name: "b", Realm: "auth"}},
 	}
 	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
-	if err == nil || result != nil || !strings.Contains(err.Error(), "conflicting secret") {
-		t.Fatalf("result=%v err=%v", result, err)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if len(result.Blueprints) != 1 {
+		t.Fatalf("blueprints = %d, want 1", len(result.Blueprints))
+	}
+	for _, tc := range []struct{ config, slot, secret string }{
+		{"root-majordomo-codex", "first-auth", "a"},
+		{"root-reviewer-codex", "second-auth", "b"},
+	} {
+		pair := pairByConfig(t, result, tc.config)
+		got := work(t, pair, interactive).Secrets
+		if len(got) != 1 || got[0].Name != "AUTH_TOKEN" || got[0].SecretRef.Name != tc.secret {
+			t.Fatalf("%s secrets = %+v", tc.config, got)
+		}
+	}
+}
+
+// pairByConfig returns the pair whose Config has the given name.
+func pairByConfig(t *testing.T, result *compose.Result, name string) compose.Pair {
+	t.Helper()
+	for _, pair := range result.Pairs {
+		if pair.Config.Metadata.Name == name {
+			return pair
+		}
+	}
+	t.Fatalf("no config %q", name)
+	return compose.Pair{}
 }
 
 // hostMount is one rendered host bind: source and read-only flag by target.
@@ -190,23 +219,24 @@ func mergeMounts(sets ...map[string]hostMount) map[string]hostMount {
 	return out
 }
 
-// Host mounts are part of the security posture, so they select a blueprint
-// variant instead of being a config toggle.
-func TestHostMountProfiles(t *testing.T) {
+// Host mounts are part of the security posture: each is an optional component
+// of the one blueprint of the harness, which the Config enables (#1911).
+func TestHostMountComponents(t *testing.T) {
 	daemon := mergeMounts(socketMounts, binaryMounts)
 	all := mergeMounts(socketMounts, binaryMounts, installMounts)
 	for _, tc := range []struct {
-		name, mounts, want string
-		root               bool
-		targets            map[string]hostMount
+		name, mounts string
+		want         []string
+		root         bool
+		targets      map[string]hostMount
 	}{
-		{"host", "[kukeond-socket, kuke-binary]", "codex-host", false, daemon},
-		{"host-root", "[ssh, kuke-binary, kukeond-socket]", "codex-root-host", true, daemon},
-		{"all", "[kukeond-socket, kuke-binary, kukeon-install]", "codex-kuke-binary-kukeon-install-kukeond-socket", false, all},
-		{"all-root", "[kukeon-install, ssh, kuke-binary, kukeond-socket]", "codex-root-kuke-binary-kukeon-install-kukeond-socket", true, all},
-		{"partial", "[kuke-binary]", "codex-kuke-binary", false, binaryMounts},
-		{"socket", "[kukeond-socket]", "codex-kukeond-socket", false, socketMounts},
-		{"ssh-only", "[ssh]", "codex", false, map[string]hostMount{}},
+		{"host", "[kukeond-socket, kuke-binary]", []string{"kuke-binary", "kukeond-socket"}, false, daemon},
+		{"host-root", "[ssh, kuke-binary, kukeond-socket]", []string{"root", "kuke-binary", "kukeond-socket"}, true, daemon},
+		{"all", "[kukeond-socket, kuke-binary, kukeon-install]", []string{"kuke-binary", "kukeon-install", "kukeond-socket"}, false, all},
+		{"all-root", "[kukeon-install, ssh, kuke-binary, kukeond-socket]", []string{"root", "kuke-binary", "kukeon-install", "kukeond-socket"}, true, all},
+		{"partial", "[kuke-binary]", []string{"kuke-binary"}, false, binaryMounts},
+		{"socket", "[kukeond-socket]", []string{"kukeond-socket"}, false, socketMounts},
+		{"ssh-only", "[ssh]", nil, false, map[string]hostMount{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, opts := fixture(t)
@@ -221,8 +251,18 @@ func TestHostMountProfiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			pair := result.Pairs[0]
-			if pair.Blueprint.Metadata.Name != tc.want || pair.Blueprint.Spec.Prefix != tc.want {
-				t.Fatalf("blueprint = %q, want %q", pair.Blueprint.Metadata.Name, tc.want)
+			if pair.Blueprint.Metadata.Name != "codex" || pair.Blueprint.Spec.Prefix != "codex" {
+				t.Fatalf("blueprint = %q, want codex", pair.Blueprint.Metadata.Name)
+			}
+			var posture []string
+			for _, name := range pair.Config.Spec.Components {
+				if name == "root" ||
+					slices.Contains([]string{"kuke-binary", "kukeon-install", "kukeond-socket"}, name) {
+					posture = append(posture, name)
+				}
+			}
+			if !slices.Equal(posture, tc.want) {
+				t.Fatalf("posture components = %v, want %v", posture, tc.want)
 			}
 			_, socket := tc.targets["/run/kukeon/kukeond"]
 			// The standard layout renders the literal paths of before #1710;
@@ -435,12 +475,23 @@ func TestBlueprintIsASelfDescribingForm(t *testing.T) {
 		byName[c.Name] = c
 		order = append(order, c.Name)
 	}
-	// The harness, the ways it authenticates (one exclusive group), then the
-	// connectors and forges a role may enable.
+	// The harness, the ways it authenticates (one exclusive group), the
+	// connectors and forges a role may enable, then the security posture
+	// (#1911).
 	if want := []string{
 		"codex", "codex-manual", "codex-api-key", "codex-access-token", "git", "github", "github-issues",
+		"root", "kuke-binary", "kukeon-install", "kukeond-socket",
 	}; !slices.Equal(order, want) {
 		t.Fatalf("components = %v, want %v", order, want)
+	}
+	for _, name := range []string{"root", "kuke-binary", "kukeon-install", "kukeond-socket"} {
+		if c := byName[name]; c.Kind != api.ComponentKindPosture || !c.Optional || len(c.Volumes) == 0 {
+			t.Fatalf("posture component %s = %+v", name, c)
+		}
+	}
+	if root := byName["root"]; !root.Privileged || !root.NestedCgroupRuntime || len(root.Tmpfs) != 2 ||
+		!slices.Equal(root.Requires, []string{"root"}) {
+		t.Fatalf("root component = %+v", root)
 	}
 	harnessComp, connector, forge := byName["codex"], byName["github"], byName["github-issues"]
 	for _, name := range []string{"codex-manual", "codex-api-key", "codex-access-token"} {
@@ -832,8 +883,8 @@ func TestComposedParametersCannotBeOverridden(t *testing.T) {
 		t.Fatal(err)
 	}
 	values := result.Pairs[0].Config.Spec.Values
-	if values["AGENTS_REPO"] != "fork/agents" || values["AGENT_NAME"] != "custom" {
-		t.Fatalf("values = %v", values)
+	if configEnv(result.Pairs[0].Config.Spec.Env)["AGENTS_REPO"] != "fork/agents" || values["AGENT_NAME"] != "custom" {
+		t.Fatalf("values = %v env = %v", values, result.Pairs[0].Config.Spec.Env)
 	}
 	if envOf(work(t, result.Pairs[0], interactive))["AGENTS_REPO"] != "fork/agents" {
 		t.Fatal("AGENTS_REPO did not reach the cell")
