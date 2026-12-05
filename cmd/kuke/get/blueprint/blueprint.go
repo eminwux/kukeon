@@ -210,15 +210,25 @@ func printBlueprints(cmd *cobra.Command, blueprints []v1beta1.CellBlueprintDoc, 
 			cmd.Println("No blueprints found.")
 			return nil
 		}
-		headers := []string{"NAME", "REALM", "SPACE", "STACK"}
+		// A harness Blueprint shows where it was rendered from (issue
+		// #1731); any other has "-" there.
+		headers := []string{"NAME", "REALM", "SPACE", "STACK", "SOURCE", "PATH", "COMMIT", "KUKE"}
 		rows := make([][]string, 0, len(blueprints))
 		for i := range blueprints {
 			b := &blueprints[i]
+			origin := v1beta1.CellBlueprintOrigin{}
+			if b.Metadata.Origin != nil {
+				origin = *b.Metadata.Origin
+			}
 			rows = append(rows, []string{
 				b.Metadata.Name,
 				dashIfEmpty(b.Metadata.Realm),
 				dashIfEmpty(b.Metadata.Space),
 				dashIfEmpty(b.Metadata.Stack),
+				dashIfEmpty(origin.Source),
+				dashIfEmpty(origin.Path),
+				dashIfEmpty(shortCommit(origin.Commit)),
+				dashIfEmpty(origin.KukeVersion),
 			})
 		}
 		shared.PrintTable(cmd, headers, rows)
@@ -226,6 +236,16 @@ func printBlueprints(cmd *cobra.Command, blueprints []v1beta1.CellBlueprintDoc, 
 	default:
 		return shared.PrintYAML(cmd, blueprints)
 	}
+}
+
+// commitWidth is the length a harness Blueprint's commit is printed at.
+const commitWidth = 12
+
+func shortCommit(commit string) string {
+	if len(commit) > commitWidth {
+		return commit[:commitWidth]
+	}
+	return commit
 }
 
 // dashIfEmpty renders an unset scope coordinate as "-" so the table column

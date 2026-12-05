@@ -208,7 +208,16 @@ func TestAddOverrideErrors(t *testing.T) {
 		want string
 	}{
 		{"unknown default role", func(o *AddOptions) { o.Roles = []string{"ghost"} }, "no default role of that name"},
-		{"unknown default harness", func(o *AddOptions) { o.Harnesses = []string{"ghost"} }, "no default harness"},
+		// A harness is a name; one with no installed Blueprint fails
+		// before any write and lists the installed ones (issue #1731).
+		{
+			"uninstalled harness", func(o *AddOptions) { o.Harnesses = []string{"codex", "ghost"} },
+			`harness "ghost" is not installed (installed: claude, codex, opencode, script, shell)`,
+		},
+		{
+			"removed harness form", func(o *AddOptions) { o.Harnesses = []string{"codex=kukeon:team/harnesses/codex"} },
+			"list the harness name",
+		},
 		{"malformed selection", func(o *AddOptions) { o.Roles = []string{"name=nopath"} }, "[NAME=]SOURCE:PATH"},
 		{"unregistered source", func(o *AddOptions) { o.Roles = []string{"nope:roles/x"} }, "nope"},
 	} {
@@ -232,7 +241,7 @@ func TestAddExistingTeamNeedsForce(t *testing.T) {
 	opts, f := setupProject(t, workerFile)
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Harnesses = []config.Harness{
-			{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"},
+			{Name: "opencode"},
 		}
 	})
 	opts.Sources["project"] = fstest.MapFS{"kuketeam.yaml": {Data: []byte(strings.ReplaceAll(
@@ -277,7 +286,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 	opts, f := setupProject(t, workerFile)
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Harnesses = append(cfg.Spec.Defaults.Harnesses,
-			config.Harness{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"})
+			config.Harness{Name: "opencode"})
 		// The variable is unset: reading it would fail the command.
 		cfg.Spec.Secrets = []config.SecretBinding{binding(&config.SecretSource{Env: "DRY_RUN_UNSET_TOKEN"})}
 	})
@@ -315,7 +324,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	editTeam(t, f, "chosen", func(team *config.Team) {
-		team.Spec.Harnesses = []config.Harness{{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"}}
+		team.Spec.Harnesses = []config.Harness{{Name: "codex"}}
 	})
 	writes := len(f.writes)
 	plan := Options{Client: f, Sources: opts.Sources, DryRun: true}
@@ -424,7 +433,7 @@ func TestApplyFile(t *testing.T) {
 	// The edit drops projectSource and selects a harness that needs the
 	// recorded binding.
 	raw = []byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: filed}\nspec:\n" +
-		"  harnesses:\n    - {name: opencode, source: kukeon, path: team/harnesses/opencode}\n")
+		"  harnesses:\n    - opencode\n")
 	f.secrets[api.SecretMetadata{Name: "kept-key", Realm: "default"}] = "present"
 	if out, err = ApplyFile(t.Context(), opts, raw, "filed.yaml"); err != nil {
 		t.Fatal(err)

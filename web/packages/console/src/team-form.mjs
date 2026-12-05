@@ -256,7 +256,7 @@ export function selectedIndex(items, source, path, available = []) {
 export function withInherit(form, field, inherit, inherited = [], seed) {
   const current = form?.[field] ?? { inherit: true, items: [] };
   if (inherit) return { ...form, [field]: { inherit: true, items: [] } };
-  const items = current.inherit ? list(inherited).map(item => field === "roles" ? seededRole(roleItem(item), seed) : { name: text(item.name), source: text(item.source), path: text(item.path) }) : list(current.items);
+  const items = current.inherit ? list(inherited).map(item => field === "roles" ? seededRole(roleItem(item), seed) : { name: text(item.name) }) : list(current.items);
   return { ...form, [field]: { inherit: false, items } };
 }
 
@@ -300,12 +300,12 @@ export function withRolePatch(form, index, patch) {
   return { ...form, roles: { ...form.roles, items } };
 }
 
-// withHarness selects or drops one offered harness; available as withRole.
-export function withHarness(form, harness, on, inherited = [], available = []) {
+// withHarness selects or drops one installed harness, by name (#1731).
+export function withHarness(form, name, on, inherited = []) {
   const next = withInherit(form, "harnesses", false, inherited);
   const items = [...next.harnesses.items];
-  const at = selectedIndex(items, harness.source, harness.path, available);
-  if (on && at < 0) items.push({ name: harness.name, source: harness.source, path: harness.path });
+  const at = items.findIndex(item => text(item?.name) === name);
+  if (on && at < 0) items.push({ name });
   if (!on && at >= 0) items.splice(at, 1);
   return { ...next, harnesses: { inherit: false, items } };
 }

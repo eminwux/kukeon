@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -401,4 +402,50 @@ func TestNewBlueprintCmd_ListOutputShape(t *testing.T) {
 			t.Errorf("populated list JSON has %d items, want 2; got:\n%s", len(items), out)
 		}
 	})
+}
+
+// TestNewBlueprintCmd_HarnessOrigin is #1731: the table shows where a harness
+// Blueprint was rendered from (Source, path, commit, kuke version), and "-"
+// for a Blueprint that is not a harness.
+func TestNewBlueprintCmd_HarnessOrigin(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	cmd := blueprint.NewBlueprintCmd()
+	buf := &bytes.Buffer{}
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	fake := &fakeClient{listBlueprintsFn: func(_, _, _ string) ([]v1beta1.CellBlueprintDoc, error) {
+		return []v1beta1.CellBlueprintDoc{
+			{
+				Metadata: v1beta1.CellBlueprintMetadata{
+					Name:  "claude",
+					Realm: "default",
+					Origin: &v1beta1.CellBlueprintOrigin{
+						Source: "kukeon", Path: "team/harnesses/claude",
+						Commit: "0123456789abcdef0123456789abcdef01234567", KukeVersion: "v0.13.0",
+					},
+				},
+			},
+			{Metadata: v1beta1.CellBlueprintMetadata{Name: "web", Realm: "default"}},
+		}, nil
+	}}
+	cmd.SetContext(context.WithValue(context.Background(), blueprint.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetArgs(nil)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	want := [][]string{
+		{"NAME", "REALM", "SPACE", "STACK", "SOURCE", "PATH", "COMMIT", "KUKE"},
+		{"claude", "default", "-", "-", "kukeon", "team/harnesses/claude", "0123456789ab", "v0.13.0"},
+		{"web", "default", "-", "-", "-", "-", "-", "-"},
+	}
+	var got [][]string
+	for _, line := range lines {
+		if fields := strings.Fields(line); len(fields) > 0 && !strings.HasPrefix(fields[0], "-") {
+			got = append(got, fields)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("table:\n%s", buf.String())
+	}
 }

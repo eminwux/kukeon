@@ -74,7 +74,7 @@ func TestUpgradeRepinsTheKukeonSource(t *testing.T) {
 	// The opencode harness consumes the binding, so composition keeps it.
 	editTeam(t, f, "kuke", func(team *config.Team) {
 		team.Spec.Harnesses = append(team.Spec.Harnesses,
-			config.Harness{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"})
+			config.Harness{Name: "opencode"})
 		team.Spec.Secrets = []config.SecretBinding{binding(nil)}
 	})
 	before := storedTeam(t, f, "kuke")

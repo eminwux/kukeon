@@ -47,8 +47,9 @@ func NewCreateTeamCommandWith(deps Deps) *cobra.Command {
 			"DIRECTORY reads the local checkout's kuketeam.yaml, origin and branch.\n" +
 			"The project and every source the declaration defines with an address are stored as Sources " +
 			"(kuke get sources) unless one of the name is; the Team refers to them by name.\n" +
-			"--role and --harness replace the corresponding list: a bare NAME picks the default of that name, " +
-			"[NAME=]SOURCE:PATH names any role in a source the team lists or a stored Source. -f FILE replaces " +
+			"--role and --harness replace the corresponding list: a bare role NAME picks the default of that " +
+			"name, [NAME=]SOURCE:PATH names any role in a source the team lists or a stored Source, and " +
+			"--harness NAME selects an installed harness (kuke team init installs them). -f FILE replaces " +
 			"the whole declaration and --no-repo-file ignores the repository's file.\n" +
 			"create fails when the team is stored; use kuke team apply NAME to recompose it " +
 			"or --force to replace its declaration (the recorded secret bindings are kept).\n" +
@@ -132,7 +133,7 @@ func NewCreateTeamCommandWith(deps Deps) *cobra.Command {
 	cmd.Flags().StringArrayVar(&opts.Roles, "role", nil,
 		"Replace the roles: a default role's NAME or [NAME=]SOURCE:PATH (repeatable)")
 	cmd.Flags().StringArrayVar(&opts.Harnesses, "harness", nil,
-		"Replace the harnesses: a default harness's NAME or [NAME=]SOURCE:PATH (repeatable)")
+		"Replace the harnesses: the NAME of an installed harness (repeatable)")
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Use the Team document in FILE as the whole declaration")
 	cmd.Flags().BoolVar(&opts.NoRepoFile, "no-repo-file", false, "Ignore the repository's kuketeam.yaml")
 	cmd.Flags().BoolVar(&opts.Force, "force", false, "Replace a stored team of the same name")

@@ -111,7 +111,7 @@ func summarize(d *teamconfig.TeamDefaults) summary {
 		out.Roles = append(out.Roles, r.Name+"="+r.Source+":"+r.Path)
 	}
 	for _, h := range d.Spec.Defaults.Harnesses {
-		out.Harnesses = append(out.Harnesses, h.Name+"="+h.Source+":"+h.Path)
+		out.Harnesses = append(out.Harnesses, h.Name)
 	}
 	return out
 }

@@ -128,7 +128,7 @@ func (b *Exec) DeleteSource(name, realm string) error {
 }
 
 // sourceUsers names what references the Source name in realm: the default
-// roles and harnesses that name it, and the stored teams with an entry, a
+// roles that name it, and the stored teams with an entry, a
 // project or a role or harness of their own that resolves to it. A legacy
 // entry that carries its own url defines its repository and does not count.
 func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
@@ -145,11 +145,6 @@ func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
 		for _, role := range doc.Spec.Defaults.Roles {
 			if role.Source == name {
 				users = append(users, "default role "+role.Name)
-			}
-		}
-		for _, h := range doc.Spec.Defaults.Harnesses {
-			if h.Source == name {
-				users = append(users, "default harness "+h.Name)
 			}
 		}
 	case !errors.Is(err, errdefs.ErrTeamDefaultsNotFound):
@@ -170,13 +165,18 @@ func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
 		}
 	}
 	slices.Sort(teamUsers)
-	return append(users, teamUsers...), nil
+	harnessUsers, err := b.harnessSourceUsers(name, realm)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(users, harnessUsers...), teamUsers...), nil
 }
 
 // TeamReferencesSource reports whether a team declaration references the
 // stored Source name: an entry or the project resolving to it (its source
 // field, else its alias; the project's default is the team name), or a role
-// or harness of its own naming it where no alias of that name exists.
+// of its own naming it where no alias of that name exists. A harness is
+// selected by name and names no Source (issue #1731).
 func TeamReferencesSource(team string, spec config.TeamSpec, name string) bool {
 	resolves := func(entry config.Source, fallback string) bool {
 		stored := entry.Stored
@@ -201,8 +201,7 @@ func TeamReferencesSource(team string, spec config.TeamSpec, name string) bool {
 	if aliases[name] {
 		return false
 	}
-	return slices.ContainsFunc(spec.Roles, func(r config.Role) bool { return r.Source == name }) ||
-		slices.ContainsFunc(spec.Harnesses, func(h config.Harness) bool { return h.Source == name })
+	return slices.ContainsFunc(spec.Roles, func(r config.Role) bool { return r.Source == name })
 }
 
 func summarizeSource(source intmodel.Source) (SourceSummary, error) {

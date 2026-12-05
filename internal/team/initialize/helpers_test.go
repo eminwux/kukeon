@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"io/fs"
+	"sync"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/team/teamtest"
@@ -243,4 +244,33 @@ func editTeam(t *testing.T, f *fakeClient, name string, edit func(*config.Team))
 func (f *fakeClient) sourceURL(t *testing.T, name string) string {
 	t.Helper()
 	return storedSource(t, f, name).URL
+}
+
+// shippedOnce renders the harnesses of the repository once per test binary.
+//
+//nolint:gochecknoglobals // rendered once per test binary, read-only.
+var shippedOnce = sync.OnceValues(func() ([]RenderedHarness, error) {
+	return RenderHarnesses(sourceFS()[config.KukeonSourceName], config.KukeonSourceName, "", nil)
+})
+
+// shipped is every harness the repository ships, rendered as kuke team init
+// renders it (issue #1731).
+func shipped(t testing.TB) []RenderedHarness {
+	t.Helper()
+	rendered, err := shippedOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rendered
+}
+
+// composeT composes with the shipped harnesses installed.
+func composeT(
+	t testing.TB, cfg *config.TeamDefaults, team *config.Team, opts compose.Options,
+) (*compose.Result, error) {
+	t.Helper()
+	if opts.Harnesses == nil {
+		opts.Harnesses = installedOf(shipped(t))
+	}
+	return compose.Compose(cfg, team, opts)
 }

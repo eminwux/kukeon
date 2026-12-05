@@ -7683,7 +7683,7 @@ function teamsWorld() {
     project: { alias: "project", stored: "web", url: "example.test/web", ref: "branch main", clonePath: "/home/user/web", identity: "git-ssh", declared: true },
     sources: { inherited: true, items: [{ alias: "agents", stored: "agents", url: "example.test/agents", ref: "branch main", clonePath: "/home/user/agents", declared: false }] },
     roles: { inherited: false, items: [{ name: "dev", source: "agents", path: "dev", image: ["go"], secrets: [], allTasks: true, selected: [] }] },
-    harnesses: { inherited: true, items: [{ name: "claude", source: "kukeon", path: "team/harnesses/claude" }] },
+    harnesses: { inherited: true, items: [{ name: "claude" }] },
     connectors: { inherited: true, items: [] },
     tasks: [{ role: "dev", task: "health-sweep", config: "web-dev-claude-health-sweep", scope: ["default", "web", "default"], schedule: { cron: "@hourly", suspend: true }, status: { lastScheduleTime: "2026-11-01T03:00:00Z", skippedFires: 0, lastError: "" } }],
     configs: [{ name: "web-dev-claude", scope: ["default", "web", "default"], role: "dev" }, { name: "web-dev-claude-health-sweep", scope: ["default", "web", "default"], role: "dev", task: "health-sweep" }],
@@ -7693,10 +7693,10 @@ function teamsWorld() {
     teams: [summary("kuke", { system: true, roles: ["majordomo"], rolesInherited: false, configs: ["kuke-majordomo-claude"] }), summary("web", { projectUrl: "https://example.test/web", projectRef: "main", configs: ["web-dev-claude", "web-dev-claude-health-sweep"], rolesInherited: false, roles: ["dev"] })],
     sources: {
       sources: [
-        { name: "agents", url: "https://example.test/agents", branch: "main", usedBy: [{ team: "web", as: "role", name: "dev" }, { as: "default role", name: "dev" }], defaultRoles: [{ name: "dev", source: "agents", path: "dev" }], defaultHarnesses: [] },
-        { name: "kukeon", url: "github.com/eminwux/kukeon", tag: "v1", identity: "git-ssh", usedBy: [], defaultRoles: [], defaultHarnesses: [] },
+        { name: "agents", url: "https://example.test/agents", branch: "main", usedBy: [{ team: "web", as: "role", name: "dev" }, { as: "default role", name: "dev" }], defaultRoles: [{ name: "dev", source: "agents", path: "dev" }] },
+        { name: "kukeon", url: "github.com/eminwux/kukeon", tag: "v1", identity: "git-ssh", usedBy: [], defaultRoles: [] },
       ],
-      defaultRoles: [{ name: "dev", source: "agents", path: "dev" }], defaultHarnesses: [{ name: "claude", source: "kukeon", path: "team/harnesses/claude" }],
+      defaultRoles: [{ name: "dev", source: "agents", path: "dev" }], defaultHarnesses: [{ name: "claude" }], installedHarnesses: ["claude", "codex", "opencode", "script", "shell"],
     },
     secrets: [{ metadata: { name: "git-ssh", realm: "default" }, spec: { connector: "git", type: "ssh-key" } }, { metadata: { name: "other", realm: "dev" }, spec: { connector: "git" } }],
     draft(body) {
@@ -7929,7 +7929,7 @@ test("a team page shows its project, roles and tasks, the connectors and sources
   await expect(rows.nth(1)).toContainText("(stored, not listed)");
   await expect(sources.locator(".team-subhead h3")).toHaveText(["Sources", "Harnesses"]);
   await expect(sources.locator(".team-subhead .team-origin")).toHaveText(["inherited", "inherited"]);
-  await expect(sources.getByRole("list", { name: "Team harnesses" })).toContainText("claude kukeon:team/harnesses/claude");
+  await expect(sources.getByRole("list", { name: "Team harnesses" })).toContainText("claude");
   await page.reload();
   await expect(sources.locator("details")).toHaveAttribute("open", "");
   await expect(connectors.locator("details")).not.toHaveAttribute("open", "");
@@ -8221,7 +8221,7 @@ test("Edit team switches one schedule off and moves the project ref without YAML
 // names the harness of each task Config.
 test("Edit team switches a task's schedule on for one harness of a two-harness role", async ({ page }) => {
   const world = await mockTeams(page);
-  world.webView.harnesses.items.push({ name: "codex", source: "kukeon", path: "team/harnesses/codex" });
+  world.webView.harnesses.items.push({ name: "codex" });
   const sweep = harness => ({ role: "dev", task: "health-sweep", harness, config: `web-dev-${harness}-health-sweep`, scope: ["default", "web", "default"], schedule: { cron: "@hourly", suspend: true } });
   world.webView.tasks = [sweep("claude"), sweep("codex")];
 

@@ -23,6 +23,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -153,41 +154,28 @@ func TestUpdateComparesWithTheStoredTeam(t *testing.T) {
 	}
 }
 
-// TestUpdateShowsDefinitionChanges: a harness that changed shows as a moved
-// commit and a changed blueprint while the Team stays the same, with the
-// other teams' Configs that use it.
-func TestUpdateShowsDefinitionChanges(t *testing.T) {
+// TestUpdateLeavesHarnessBlueprintsAlone: a harness that changed in Source
+// kukeon shows as a moved commit only. The team's update writes no
+// Blueprint: the installed harness changes through kuke harness update
+// (issue #1731), and the team's Configs keep fitting the installed one.
+func TestUpdateLeavesHarnessBlueprintsAlone(t *testing.T) {
 	g := setupGitTeams(t)
 	g.addFile()
 	old := g.commit("kukeon")
-	for _, cfg := range []struct{ name, team string }{{"beta-dev", "beta"}, {"handmade", ""}} {
-		doc := api.CellConfigDoc{
-			APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellConfig,
-			Metadata: api.CellConfigMetadata{Name: cfg.name, Realm: "default"},
-			Spec:     api.CellConfigSpec{Blueprint: api.CellConfigBlueprintRef{Name: "codex", Realm: "default"}},
-		}
-		if cfg.team != "" {
-			doc.Metadata.Labels = map[string]string{api.LabelTeam: cfg.team}
-		}
-		g.f.configs = append(g.f.configs, doc)
-	}
+	installed := g.f.blueprints["default/codex"]
 	moved := g.moveHarness("MOVED")
 	p := g.preview(g.update())
-	if got := documentNames(p); !slices.Equal(got, []string{"update CellBlueprint codex"}) {
+	if got := documentNames(p); len(got) != 0 {
 		t.Fatalf("documents = %v", got)
-	}
-	if doc := p.Documents[0]; strings.Contains(doc.Before, "MOVED") || !strings.Contains(doc.After, "MOVED") {
-		t.Fatal("the blueprint's change is not shown")
 	}
 	i := slices.IndexFunc(p.Sources, func(s UpdateSource) bool { return s.Name == "kukeon" })
 	if len(p.Sources) != 2 || !p.CommitsChanged || p.Sources[i].Before.Commit != old ||
-		p.Sources[i].After.Commit != moved {
-		t.Fatalf("sources = %+v", p.Sources)
+		p.Sources[i].After.Commit != moved || len(p.SharedBlueprint) != 0 {
+		t.Fatalf("sources = %+v shared = %+v", p.Sources, p.SharedBlueprint)
 	}
-	if len(p.SharedBlueprint) != 2 || p.SharedBlueprint[0].Team != "" ||
-		!slices.Equal(p.SharedBlueprint[1].Configs, []string{"beta-dev"}) ||
-		p.SharedBlueprint[1].Blueprint != "codex" {
-		t.Fatalf("shared blueprints = %+v", p.SharedBlueprint)
+	g.apply(p)
+	if g.commit("kukeon") != moved || !reflect.DeepEqual(g.f.blueprints["default/codex"], installed) {
+		t.Fatal("the team's update changed the installed harness Blueprint")
 	}
 }
 
@@ -262,7 +250,7 @@ func TestUpdateEquivalentReferences(t *testing.T) {
 func TestUpdateKeepsRecordedBindings(t *testing.T) {
 	g := setupGitTeams(t)
 	file := strings.Replace(rootFile, "harness: codex, needs: {image: [go, root]}", "harness: opencode", 1) +
-		"  harnesses:\n    - {name: opencode, source: kukeon, path: team/harnesses/opencode}\n"
+		"  harnesses:\n    - opencode\n"
 	g.write(g.project, map[string]string{teamFileName: file})
 	g.add()
 	editTeam(t, g.f, "acme", func(team *config.Team) { team.Spec.Secrets = []config.SecretBinding{binding(nil)} })
@@ -381,10 +369,10 @@ func TestUpdateNeedsTheFileItUses(t *testing.T) {
 func TestUpdateAppliesThePreviewedCommits(t *testing.T) {
 	g := setupGitTeams(t)
 	g.addFile()
-	previewed := g.moveHarness("PREVIEWED")
+	previewed := g.moveRole("PREVIEWED")
 	project := g.write(g.project, map[string]string{"README": "previewed"})
 	p := g.preview(g.update())
-	g.moveHarness("LATER")
+	g.moveRole("LATER")
 	g.write(g.project, map[string]string{teamFileName: strings.Replace(rootFile, "name: dev", "name: ops", 1)})
 	g.apply(p)
 	if g.commit("kukeon") != previewed || g.commit("project") != project {
@@ -396,11 +384,11 @@ func TestUpdateAppliesThePreviewedCommits(t *testing.T) {
 	}
 }
 
-// refusesAfter previews an update that moves the harness, makes change, and
+// refusesAfter previews an update that moves the role, makes change, and
 // expects the apply of that preview to be out of date and write nothing.
 func (g *gitTeams) refusesAfter(opts UpdateOptions, change func(*gitTeams)) {
 	g.t.Helper()
-	g.moveHarness("MOVED")
+	g.moveRole("MOVED")
 	p := g.preview(opts)
 	change(g)
 	writes := len(g.f.writes)
@@ -533,11 +521,11 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 	t.Run("defaults the team inherits", func(t *testing.T) {
 		g := setupGitTeams(t)
 		g.add()
-		g.moveHarness("MOVED")
+		g.moveRole("MOVED")
 		p := g.preview(g.update())
 		defaults := storedDefaults(t, g.f)
 		defaults.Spec.Defaults.Harnesses = append(defaults.Spec.Defaults.Harnesses,
-			config.Harness{Name: "claude", Source: "kukeon", Path: "team/harnesses/claude"})
+			config.Harness{Name: "claude"})
 		storeRawDefaults(t, g.f, defaults)
 		if _, err := ApplyUpdate(t.Context(), g.update(), p.Token); !errors.Is(err, errdefs.ErrTeamChanged) {
 			t.Fatalf("err = %v, want ErrTeamChanged", err)
@@ -620,9 +608,10 @@ func TestUpdateMasksTheWholePreview(t *testing.T) {
 	}
 }
 
-// TestUpdateListsCells: the update changes no cell. It lists the running ones
-// that need a restart or a recreate, other teams' included, and a failure to
-// list them does not fail the update.
+// TestUpdateListsCells: the update changes no cell. It lists the team's
+// running ones that need a restart or a recreate, and a failure to list them
+// does not fail the update. Another team's cells are not listed: the update
+// writes only this team's Configs, never a harness Blueprint (issue #1731).
 func TestUpdateListsCells(t *testing.T) {
 	cell := func(name, cfg string, state api.CellState) api.CellDoc {
 		return api.CellDoc{
@@ -659,13 +648,12 @@ func TestUpdateListsCells(t *testing.T) {
 			"stopped":    {ConfigFound: true, Reasons: drift, ChangeType: "breaking"},
 			"unrelated":  {ConfigFound: true, Reasons: drift, ChangeType: "breaking"},
 		}
-		g.moveHarness("MOVED")
+		g.moveRole("MOVED")
 		return g, g.preview(g.update())
 	}
 	g, p := setup(t)
 	want := []CellUpdate{
 		{Cell: "default/default/default/a-orphaned", Config: "acme-dev-codex", Action: CellOrphaned},
-		{Cell: "default/default/default/b-recreate", Config: "beta-dev", Action: CellRecreate},
 		{Cell: "default/default/default/c-restart", Config: "acme-dev-codex", Action: CellRestart},
 	}
 	if out := g.apply(p); !slices.Equal(out.Cells, want) {
@@ -689,7 +677,7 @@ func TestUpdateWithoutAProject(t *testing.T) {
 		[]byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: acme}\nspec: {}\n"), "acme.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	moved := g.moveHarness("MOVED")
+	moved := g.moveRole("MOVED")
 	p := g.preview(g.update())
 	if p.File.Found || p.File.Used || !p.CommitsChanged {
 		t.Fatalf("preview = %+v", p)

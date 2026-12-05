@@ -100,13 +100,14 @@ func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, 
 		sources = map[string]config.SourceSpec{config.KukeonSourceName: config.KukeonSourceSpec()}
 	}
 	return run(ctx, opts.Options, request{
-		command:  command,
-		origin:   Origin{Kind: OriginInitial},
-		defaults: defaults,
-		team:     config.DefaultTeam(),
-		have:     injectedSources(opts.Sources),
-		sources:  sources,
-		file:     &fileRecord{},
+		command:   command,
+		origin:    Origin{Kind: OriginInitial},
+		defaults:  defaults,
+		team:      config.DefaultTeam(),
+		have:      injectedSources(opts.Sources),
+		installed: opts.installed,
+		sources:   sources,
+		file:      &fileRecord{},
 	})
 }
 

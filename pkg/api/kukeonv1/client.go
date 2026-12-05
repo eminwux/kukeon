@@ -330,6 +330,9 @@ type Client interface {
 	// precondition on the stored Team and the secrets to create, all handled
 	// under kukeond's team lock (issue #1849).
 	ApplyTeam(ctx context.Context, req ApplyTeamRequest) (ApplyDocumentsResult, error)
+	// ApplyHarnesses writes harness Blueprints, the documents `kuke team
+	// init` and `kuke harness update` render (issue #1731).
+	ApplyHarnesses(ctx context.Context, req ApplyHarnessesRequest) (ApplyDocumentsResult, error)
 	// DeleteDocuments is the file-driven counterpart to ApplyDocuments —
 	// `kuke delete -f` sends the raw YAML over the wire so deletes honor
 	// `--host` routing the same way applies do. Per-resource cascade/force
@@ -653,6 +656,7 @@ const (
 	MethodRefreshAll      = ServiceName + ".RefreshAll"
 	MethodApplyDocuments  = ServiceName + ".ApplyDocuments"
 	MethodApplyTeam       = ServiceName + ".ApplyTeam"
+	MethodApplyHarnesses  = ServiceName + ".ApplyHarnesses"
 	MethodDeleteDocuments = ServiceName + ".DeleteDocuments"
 
 	MethodPing      = ServiceName + ".Ping"

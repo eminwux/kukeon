@@ -384,10 +384,48 @@ type Needs struct {
 	Secrets []string `yaml:"secrets,omitempty"`
 }
 
+// Harness selects an installed harness by name (issue #1731): `kuke team
+// init` renders one Blueprint per shipped harness and stores it under the
+// harness name, and a team composes against it. An entry is written as the
+// bare name, `harnesses: [claude, codex]`.
 type Harness struct {
-	Name   string `yaml:"name"`
-	Source string `yaml:"source"`
-	Path   string `yaml:"path"`
+	Name string
+}
+
+// errHarnessEntry is the refusal of the removed `{ name, source, path }`
+// entry form.
+const errHarnessEntry = "a harness entry is a name: list it as `- %s`; " +
+	"the { name, source, path } form was removed, and kuke team init installs the harnesses"
+
+// UnmarshalYAML reads a harness entry, which is a name. A mapping, the
+// removed `{ name, source, path }` form, is refused with the fix.
+func (h *Harness) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		return node.Decode(&h.Name)
+	}
+	name := "NAME"
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value == "name" && node.Content[i+1].Value != "" {
+				name = node.Content[i+1].Value
+			}
+		}
+	}
+	return fmt.Errorf("line %d: "+errHarnessEntry, node.Line, name)
+}
+
+// MarshalYAML writes a harness entry as its name.
+func (h Harness) MarshalYAML() (any, error) {
+	return h.Name, nil
+}
+
+// HarnessNames lists the names of harness entries.
+func HarnessNames(list []Harness) []string {
+	out := make([]string, 0, len(list))
+	for _, h := range list {
+		out = append(out, h.Name)
+	}
+	return out
 }
 
 // Selects reports whether a role composes with a harness from its effective

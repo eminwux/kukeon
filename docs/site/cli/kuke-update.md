@@ -57,7 +57,7 @@ A requested switch to stable while edge is ahead is not remembered: until a newe
 4. Run the new `kuke version --strict` and require `Daemon: <target>`.
 5. Remove the previous kukeond image from the `kuke-system` realm (`kuke image delete`, then a prune). A failure here is a warning.
 6. Print `updated <current> -> <target> (<channel>)`.
-7. Run the new `kuke team init --upgrade`, which moves the `kukeon` source of the stored `kuke` team and of the `TeamDefaults` to the new build's commit (edge) or tag (stable) and recomposes the `kuke` team. A failure is a warning naming `kuke team init --upgrade`: the new binaries and daemon stay. A target `kuke` without `--upgrade` (an older `--version`) skips the step with one line. `--skip-team` skips it.
+7. Run the new `kuke team init --upgrade`, which moves the `kukeon` source of the stored `kuke` team and of the `TeamDefaults` to the new build's commit (edge) or tag (stable), renders every installed harness Blueprint again (the shipped ones at that revision, so each records the new `kuke` version), and recomposes the `kuke` team. A failure is a warning naming `kuke team init --upgrade`: the new binaries and daemon stay. A harness that could not be rendered again keeps its Blueprint, and the warning names it and `kuke harness update NAME`; until then a `kuke team apply` of a team that selects it stops before writing and names the same command. A target `kuke` without `--upgrade` (an older `--version`) skips the step with one line. `--skip-team` skips it.
 
 ## Failure and restore
 

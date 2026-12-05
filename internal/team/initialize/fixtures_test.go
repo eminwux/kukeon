@@ -200,7 +200,7 @@ func composeLegacyShape(t *testing.T, fx teamFixture) *compose.Result {
 		Sources:   []config.Source{config.MajordomoSource()},
 		Harnesses: config.MajordomoHarnesses(),
 	}
-	result, err := compose.Compose(defaults, team, compose.Options{
+	result, err := composeT(t, defaults, team, compose.Options{
 		Sources: fixtureSources(t, fx), Scope: compose.Scope{Realm: config.DefaultRealm},
 	})
 	if err != nil {

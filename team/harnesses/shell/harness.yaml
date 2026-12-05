@@ -1,0 +1,23 @@
+apiVersion: v1beta1
+kind: Harness
+metadata:
+  name: shell
+spec:
+  renderer: kukeon/bundled
+  # The renderer handles this harness by name (issue #1731): the attachable
+  # container runs COMMAND, or the image's own command when COMMAND is empty,
+  # so nothing here assumes bash. It has no role, loads no skills, requires
+  # no image capability and no git, and is never a team harness.
+  shell: /bin/sh
+  modes:
+    interactive:
+      description: Attachable session running COMMAND, or the image's own command.
+      onInit:
+        # Typed into the command when it is a shell: start in INITIAL_PATH,
+        # where a Config's source is cloned. Plain sh, never fatal.
+        - script: |
+            cd "${INITIAL_PATH:-$HOME}" 2>/dev/null || cd
+  # The default image is the published shared base; IMAGE takes any image.
+  images:
+    - name: base-user
+      capabilities: [shell]

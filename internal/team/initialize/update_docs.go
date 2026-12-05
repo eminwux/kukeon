@@ -344,7 +344,8 @@ func prunedBlueprints(
 	var out []api.CellBlueprintDoc
 	for _, bp := range listed {
 		key := blueprintDocKey(bp.Metadata)
-		if composed[key] {
+		// A harness Blueprint stays installed (issue #1731).
+		if composed[key] || bp.Metadata.Origin != nil {
 			continue
 		}
 		if bp.Metadata.Labels[api.LabelTeam] != team {

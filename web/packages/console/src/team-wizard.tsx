@@ -12,7 +12,7 @@ import {
 } from "./team-form.mjs";
 import type { Available, ProjectInput } from "./team-form.mjs";
 import { editPayload, needsForce, originLabel, projectRefChanged, refLabel, teamsAPI } from "./teams.mjs";
-import type { Draft, FormConnector, FormRole, RoleConnectorView, Selection, SourceContents, Sources, TeamForm, TeamOutcome, TeamView, ViewTask } from "./teams.mjs";
+import type { Draft, FormConnector, FormHarness, FormRole, RoleConnectorView, Selection, SourceContents, Sources, TeamForm, TeamOutcome, TeamView, ViewTask } from "./teams.mjs";
 import { navigate } from "./router";
 import { sourcesLink, teamsLink } from "./routes";
 
@@ -123,8 +123,8 @@ function Through({ items, source, path, available }: { items: { source: string; 
 // seed is the connector catalog on a new team: a role selected here starts with every per-role connector on
 // (#1745). An edit passes none, so a role keeps its stored switches. defaultRoles are the default roles in the
 // form's shape (#1746): switching off "Use the default roles" starts from them as the defaults declare them.
-function RolesStep({ form, available, inspected, inheritedRoles, defaultRoles, inheritedHarnesses, seed, disabled, onInspect, onForm }: {
-  form: TeamForm; available: Available[]; inspected: Inspected; inheritedRoles: Selection[]; defaultRoles: unknown[]; inheritedHarnesses: Selection[]; seed?: Connector[]; disabled: boolean;
+function RolesStep({ form, available, inspected, inheritedRoles, defaultRoles, inheritedHarnesses, installedHarnesses, seed, disabled, onInspect, onForm }: {
+  form: TeamForm; available: Available[]; inspected: Inspected; inheritedRoles: Selection[]; defaultRoles: unknown[]; inheritedHarnesses: FormHarness[]; installedHarnesses: string[]; seed?: Connector[]; disabled: boolean;
   onInspect: (source: Available) => void; onForm: (form: TeamForm) => void;
 }) {
   const offeredRole = (role: FormRole) => inspected[role.source]?.contents?.roles.find(item => cleanPath(item.path) === cleanPath(role.path));
@@ -152,15 +152,15 @@ function RolesStep({ form, available, inspected, inheritedRoles, defaultRoles, i
     <fieldset className="schema-object" aria-label="Harnesses"><legend>Harnesses</legend>
       <label className="schema-check"><input type="checkbox" checked={form.harnesses.inherit} disabled={disabled} onChange={event => onForm(withInherit(form, "harnesses", event.target.checked, inheritedHarnesses))} />Use the default harnesses</label>
       {form.harnesses.inherit ? <p className="description">{inheritedHarnesses.map(h => h.name).join(", ") || "The defaults have no harnesses."}</p> : <>
-        <ul className="state-list">{form.harnesses.items.map(h => <li key={`${h.source}:${h.path}`}>{h.name} <span className="description"><code>{h.source}</code>:{h.path}</span> <button type="button" className="text-button" disabled={disabled} onClick={() => onForm(withHarness(form, h, false))}>Remove</button></li>)}</ul>
-        {available.map(source => <SourceGroup key={source.alias} source={source} inspected={inspected} onInspect={onInspect}>{contents => contents.harnesses.length ? <div className="team-picker">{contents.harnesses.map(h => <label key={h.path} className="schema-check"><input type="checkbox" aria-label={`Harness ${h.name} from ${source.alias}`} checked={selectedIndex(form.harnesses.items, source.alias, h.path, available) >= 0} disabled={disabled} onChange={event => onForm(withHarness(form, { name: h.name, source: source.alias, path: h.path }, event.target.checked, [], available))} /><span>{h.name} <span className="description">{h.path}</span><Through items={form.harnesses.items} source={source.alias} path={h.path} available={available} /></span></label>)}</div> : <p className="description">No harness.</p>}</SourceGroup>)}
+        <p className="description">A team selects installed harnesses by name. <code>kuke team init</code> installs the shipped ones; <code>kuke harness update</code> re-renders one.</p>
+        {[...new Set([...installedHarnesses, ...form.harnesses.items.map(h => h.name)])].length ? <div className="team-picker">{[...new Set([...installedHarnesses, ...form.harnesses.items.map(h => h.name)])].map(name => <label key={name} className="schema-check"><input type="checkbox" aria-label={`Harness ${name}`} checked={form.harnesses.items.some(h => h.name === name)} disabled={disabled} onChange={event => onForm(withHarness(form, name, event.target.checked))} /><span>{name}{!installedHarnesses.includes(name) && <span className="description"> — not installed</span>}</span></label>)}</div> : <p className="description">No harness is installed. Run <code>kuke team init</code>.</p>}
       </>}
     </fieldset>
   </div>;
 }
 
 function TasksStep({ form, available, inspected, configured, inheritedHarnesses, disabled, onInspect, onForm }: {
-  form: TeamForm; available: Available[]; inspected: Inspected; configured: ViewTask[]; inheritedHarnesses: Selection[]; disabled: boolean;
+  form: TeamForm; available: Available[]; inspected: Inspected; configured: ViewTask[]; inheritedHarnesses: FormHarness[]; disabled: boolean;
   onInspect: (source: Available) => void; onForm: (form: TeamForm) => void;
 }) {
   if (form.roles.inherit) return <div className="wizard-step"><p className="description">The team uses the default roles, with every task each declares. To choose tasks and schedules, select the roles in Roles and harnesses.</p></div>;
@@ -428,7 +428,7 @@ export function TeamWizard({ mode, team, onChanged, onRefChanged }: { mode: Mode
         {mode === "edit" && !form && <ErrorNotice error={{ code: "invalid", message: team?.problem ?? "The team's form could not be read; edit it as YAML." }} kind="Team" />}
         {key === "project" && <ProjectStep project={project} sources={sources.data} draft={draft} pending={pending === "draft"} error={pending ? undefined : error} onChange={next => { setProject(old => ({ ...old, ...next })); setDraft(undefined); setForm(undefined); setError(undefined); }} onRead={() => void readRepository()} />}
         {form && key === "sources" && <SourcesStep mode={mode} form={form} draft={draft} sources={sources.data} disabled={disabled} onForm={changeForm} />}
-        {form && key === "roles" && <RolesStep form={form} available={available} inspected={inspected} inheritedRoles={inheritedRoles} defaultRoles={defaultRoles} inheritedHarnesses={inheritedHarnesses} seed={mode === "new" ? connectors.data : undefined} disabled={disabled} onInspect={source => void inspect(source)} onForm={changeForm} />}
+        {form && key === "roles" && <RolesStep form={form} available={available} inspected={inspected} inheritedRoles={inheritedRoles} defaultRoles={defaultRoles} inheritedHarnesses={inheritedHarnesses} installedHarnesses={sources.data?.installedHarnesses ?? []} seed={mode === "new" ? connectors.data : undefined} disabled={disabled} onInspect={source => void inspect(source)} onForm={changeForm} />}
         {form && key === "tasks" && <TasksStep form={form} available={available} inspected={inspected} configured={configured} inheritedHarnesses={inheritedHarnesses} disabled={disabled} onInspect={source => void inspect(source)} onForm={changeForm} />}
         {form && key === "credentials" && <CredentialsStep form={form} connectors={connectors} defaultConnectors={defaultConnectors} missing={preview?.plan.missingSecrets ?? []} inheritedRoles={inheritedRoles} viewRows={resolved?.rows ?? team?.view?.connectors.roles ?? []} resolving={resolving} notes={resolved?.notes ?? []} resolveError={resolveError} disabled={disabled} onForm={changeForm} />}
         {form && key === "review" && <div className="wizard-step">

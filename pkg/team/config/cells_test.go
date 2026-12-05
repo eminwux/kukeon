@@ -94,6 +94,10 @@ func TestRoleCellsValidation(t *testing.T) {
 			`spec.roles[1].cells[0].name: duplicate cell name "crew-dev-0" (also spec.roles[0].cells[0])`,
 		},
 		{"harness", "harness: codex, start", "harness: Co dex, start", `spec.roles[0].cells[1].harness: invalid harness name`},
+		{
+			"shell harness", "harness: codex, start", "harness: shell, start",
+			`spec.roles[0].cells[1].harness: shell is not a role harness`,
+		},
 		{"template", "spec:\n", "spec:\n  configs: template\n", "spec.roles[0].cells[0]: a template team"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -114,7 +118,7 @@ func TestDefaultsRoleCellsRejected(t *testing.T) {
 	cfg := EmptyDefaults(DefaultRealm)
 	cfg.Spec.Defaults = Defaults{
 		Sources:   []Source{{Name: "agents", URL: "https://example.test/agents", Branch: "main"}},
-		Harnesses: []Harness{{Name: "claude", Source: "agents", Path: "claude"}},
+		Harnesses: []Harness{{Name: "claude"}},
 		Roles: []Role{
 			{Name: "dev", Source: "agents", Path: "dev"},
 			{Name: "rev", Source: "agents", Path: "rev", Cells: []RoleCell{{Name: "x"}}},

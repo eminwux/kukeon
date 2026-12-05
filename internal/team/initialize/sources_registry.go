@@ -128,6 +128,13 @@ func SetDefaults(ctx context.Context, opts Options, roles, harnesses []string) (
 	if err = checkDefaultsSources(defaults, stored); err != nil {
 		return DefaultsChange{}, fmt.Errorf("defaults set: %w", err)
 	}
+	// A default harness is the name of an installed one (issue #1731).
+	if harnesses != nil {
+		names := config.HarnessNames(defaults.Spec.Defaults.Harnesses)
+		if err = checkInstalledNames(ctx, opts.Client, names, nil); err != nil {
+			return DefaultsChange{}, fmt.Errorf("defaults set: %w", err)
+		}
+	}
 	change, err := writeDefaults(ctx, opts.Client, defaults)
 	change.Action = actionUpdated
 	return change, err
@@ -298,9 +305,12 @@ func Discover(tree fs.FS, sourceName string, defaults *config.TeamDefaults) (*So
 			}
 			out.Harnesses = append(out.Harnesses, SourceItem{
 				Name: h.Metadata.Name, Path: dir,
-				Default: slices.ContainsFunc(defaults.Spec.Defaults.Harnesses, func(x config.Harness) bool {
-					return x.Source == sourceName && path.Clean(x.Path) == dir
-				}),
+				// A default harness is a name (issue #1731), and only the
+				// harnesses kukeon ships are installed, from Source kukeon.
+				Default: sourceName == config.KukeonSourceName && dir == path.Join(HarnessesDir, h.Metadata.Name) &&
+					slices.ContainsFunc(defaults.Spec.Defaults.Harnesses, func(x config.Harness) bool {
+						return x.Name == h.Metadata.Name
+					}),
 			})
 		}
 		return nil

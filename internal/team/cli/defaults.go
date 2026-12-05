@@ -40,8 +40,8 @@ func newDefaultsSetCommand(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set [--role R]... [--harness H]...",
 		Short: "Replace the default role or harness list",
-		Long: "Each --role and --harness is a current default's NAME or [NAME=]SOURCE:PATH in a registered " +
-			"source; the flags given replace their list whole. Teams that inherit the defaults change only " +
+		Long: "Each --role is a current default's NAME or [NAME=]SOURCE:PATH in a registered source; each " +
+			"--harness is the NAME of an installed harness. The flags given replace their list whole. Teams that inherit the defaults change only " +
 			"when recomposed with kuke team apply NAME.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -66,6 +66,6 @@ func newDefaultsSetCommand(deps Deps) *cobra.Command {
 	conn.register(cmd)
 	cmd.Flags().StringArrayVar(&roles, "role", nil, "A default role: NAME or [NAME=]SOURCE:PATH (repeatable)")
 	cmd.Flags().StringArrayVar(&harnesses, "harness", nil,
-		"A default harness: NAME or [NAME=]SOURCE:PATH (repeatable)")
+		"A default harness: the NAME of an installed harness (repeatable)")
 	return cmd
 }

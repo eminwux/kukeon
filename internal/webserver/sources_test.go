@@ -18,6 +18,7 @@ package webserver
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,12 +37,24 @@ func TestSourcesListCreateInspectDelete(t *testing.T) {
 	w := connectorRequest(t, h, http.MethodGet, "/api/sources", "")
 	list := decodeBody[sourcesListView](t, w)
 	if w.Code != http.StatusOK || len(list.Sources) != 2 || list.Sources[0].Name != "kukeon" ||
-		len(list.DefaultHarnesses) != 3 || list.DefaultRoles == nil {
+		len(list.DefaultHarnesses) != 3 || list.DefaultRoles == nil ||
+		!slices.Equal(list.InstalledHarnesses, []string{"claude", "codex", "opencode", "script", "shell"}) {
 		t.Fatalf("list: %d %s", w.Code, w.Body)
 	}
 	kukeon, proj := list.Sources[0], list.Sources[1]
-	if len(kukeon.DefaultHarnesses) != 3 || len(kukeon.DefaultRoles) != 0 || proj.Name != "proj" {
+	if len(kukeon.DefaultRoles) != 0 || proj.Name != "proj" {
 		t.Fatalf("sources = %+v", list.Sources)
+	}
+	// The installed harness Blueprints were rendered from Source kukeon
+	// (issue #1731).
+	var harnessUses []string
+	for _, use := range kukeon.UsedBy {
+		if use.As == "harness blueprint" {
+			harnessUses = append(harnessUses, use.Name)
+		}
+	}
+	if !slices.Equal(harnessUses, []string{"claude", "codex", "opencode", "script", "shell"}) {
+		t.Fatalf("kukeon used by = %+v", kukeon.UsedBy)
 	}
 	uses := map[string]string{}
 	for _, use := range proj.UsedBy {
@@ -116,7 +129,7 @@ func TestSourcesListCreateInspectDelete(t *testing.T) {
 
 	w = connectorRequest(t, h, http.MethodPost, "/api/sources/kukeon/delete", "{}")
 	expectError(t, w, w.Body.Bytes(), http.StatusConflict, "in_use")
-	if !strings.Contains(w.Body.String(), "default harness") {
+	if !strings.Contains(w.Body.String(), "harness blueprint codex") {
 		t.Fatalf("refusal does not name the use: %s", w.Body)
 	}
 	w = connectorRequest(t, h, http.MethodPost, "/api/sources/extra/delete", "{}")

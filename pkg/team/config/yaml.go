@@ -156,6 +156,18 @@ func checkNode(n *yaml.Node, typ reflect.Type, field string, active map[*yaml.No
 		}
 		return nil
 	}
+	// A harness entry is a name (issue #1731); the removed mapping form is
+	// refused with the fix.
+	if typ == reflect.TypeOf(Harness{}) {
+		if n.Kind == yaml.ScalarNode && n.Tag == strTag {
+			return nil
+		}
+		var h Harness
+		if err := h.UnmarshalYAML(n); err != nil {
+			return fmt.Errorf("%s: %w", location(field), err)
+		}
+		return fmt.Errorf("%s: expected a harness name", location(field))
+	}
 	// Check scalar types before YAML can coerce them into strings.
 	switch typ.Kind() { //nolint:exhaustive // Other kinds cannot occur in this schema.
 	case reflect.Struct:
@@ -185,12 +197,6 @@ func checkNode(n *yaml.Node, typ reflect.Type, field string, active map[*yaml.No
 					"%s: spec.git was removed; store your git identity with kuke connector import git --default (line %d)",
 					next,
 					key.Line,
-				)
-			}
-			if !ok && name == "default" && strings.Contains(field, "harnesses[") {
-				return fmt.Errorf(
-					"%s: removed; every listed harness is selected, use roles[].harness to narrow (line %d)",
-					next, key.Line,
 				)
 			}
 			if !ok {

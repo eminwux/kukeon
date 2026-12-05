@@ -150,6 +150,12 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 		}
 	}
 
+	// Harness Blueprints are written only through ApplyHarnesses, and never
+	// replace or are replaced by another Blueprint (issue #1731).
+	if err := b.checkHarnessWrites(docs, extra.harnesses); err != nil {
+		return result, err
+	}
+
 	// A Team is stored only together with what was composed from it, so its
 	// name must be the team the call is for (issue #1618, D6).
 	pendingTeam, teamErr := b.pendingTeam(docs, team)
@@ -744,8 +750,10 @@ func (b *Exec) pruneSharedBlueprints(
 		}
 		for _, bp := range blueprints {
 			md := bp.Metadata
+			// A harness Blueprint stays installed whether or not a team uses
+			// it (issue #1731).
 			if scopedRefFromMetadata(md.Name, md.Realm, md.Space, md.Stack) != ref ||
-				md.Labels[v1beta1.LabelShared] != "true" {
+				md.Labels[v1beta1.LabelShared] != "true" || md.Origin != nil {
 				continue
 			}
 			pruneResult := ResourceResult{

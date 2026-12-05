@@ -1167,6 +1167,21 @@ func (c *Client) ApplyTeam(
 	return kukeonv1.ApplyDocumentsResult{Resources: convertResourceResults(res.Resources)}, nil
 }
 
+// ApplyHarnesses writes harness Blueprints (issue #1731).
+func (c *Client) ApplyHarnesses(
+	_ context.Context, req kukeonv1.ApplyHarnessesRequest,
+) (kukeonv1.ApplyDocumentsResult, error) {
+	docs, err := parseApply(req.RawYAML)
+	if err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, err
+	}
+	res, err := c.ctrl.ApplyHarnesses(docs)
+	if err != nil {
+		return kukeonv1.ApplyDocumentsResult{}, err
+	}
+	return kukeonv1.ApplyDocumentsResult{Resources: convertResourceResults(res.Resources)}, nil
+}
+
 func (c *Client) applyDocuments(
 	_ context.Context, rawYAML []byte, team string,
 ) (kukeonv1.ApplyDocumentsResult, error) {

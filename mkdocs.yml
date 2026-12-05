@@ -125,6 +125,7 @@ nav:
       - cli/kuke-team-init.md
       - cli/kuke-source.md
       - cli/kuke-connector.md
+      - cli/kuke-harness.md
       - cli/kuke-serve.md
       - cli/kuke-cloud.md
       - cli/kuke-uninstall.md

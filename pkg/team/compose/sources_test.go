@@ -97,7 +97,7 @@ func TestKukeonTeamSources(t *testing.T) {
 // clones: the kukeon source, the role's own, as role-source at
 // /home/user/kukeon-src.
 func TestAgentTemplateSources(t *testing.T) {
-	result, err := compose.Compose(emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
+	result, err := composeInstalled(t, emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestSourceOutsideHomeRefusedOnApply(t *testing.T) {
 	team.Spec.Sources = []config.Source{
 		{Name: "kukeon", URL: "https://example.test/roles", Branch: "main", ClonePath: "/opt/roles"},
 	}
-	result, err := compose.Compose(cfg, team, opts)
+	result, err := composeInstalled(t, cfg, team, opts)
 	if err != nil {
 		t.Fatal(err)
 	}

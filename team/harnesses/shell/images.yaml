@@ -1,0 +1,9 @@
+apiVersion: v1beta1
+kind: HarnessImageCatalog
+metadata:
+  name: shell
+spec:
+  images:
+    - image: ghcr.io/eminwux/kukeon/base-user:v0.12.0
+      capabilities:
+        - shell

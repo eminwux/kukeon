@@ -152,7 +152,7 @@ func TestValidate(t *testing.T) {
 		{
 			"blank harness name",
 			func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Name = "" },
-			"harnesses[0].name:",
+			"harnesses[0]:",
 		},
 		{"duplicate source", func(c *config.TeamDefaults) {
 			c.Spec.Defaults.Sources = append(c.Spec.Defaults.Sources, c.Spec.Defaults.Sources[0])
@@ -162,7 +162,7 @@ func TestValidate(t *testing.T) {
 		}, "roles[2].name: duplicate"},
 		{"duplicate harness", func(c *config.TeamDefaults) {
 			c.Spec.Defaults.Harnesses = append(c.Spec.Defaults.Harnesses, c.Spec.Defaults.Harnesses[0])
-		}, "harnesses[2].name: duplicate"},
+		}, "harnesses[2]: duplicate"},
 		{"cross-list names", func(c *config.TeamDefaults) {
 			c.Spec.Defaults.Roles[0].Name = "kuketeams"
 			c.Spec.Defaults.Harnesses[0].Name = "kuketeams"
@@ -173,9 +173,9 @@ func TestValidate(t *testing.T) {
 			"roles[0].source: unknown",
 		},
 		{
-			"unknown harness source",
-			func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Source = "missing" },
-			"harnesses[0].source: unknown",
+			"invalid harness name",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Name = "Not A Name" },
+			"harnesses[0]: invalid harness name",
 		},
 		{
 			"blank source reference",
@@ -186,6 +186,17 @@ func TestValidate(t *testing.T) {
 			"unknown harness",
 			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = "missing" },
 			"roles[0].harness: unknown harness",
+		},
+		// Issue #1731: no role runs on the shell harness.
+		{
+			"shell harness",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Name = "shell" },
+			"harnesses[0]: shell is not a role harness",
+		},
+		{
+			"shell role harness",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = "shell" },
+			"roles[0].harness: shell is not a role harness",
 		},
 		{
 			"blank harness reference",
@@ -223,14 +234,10 @@ func TestValidate(t *testing.T) {
 
 func TestDefinitionPaths(t *testing.T) {
 	for _, definition := range []string{"", " ", "/roles/dev", "..", "../dev", "roles/../../dev", `C:\roles\dev`, `roles\..\dev`, "//host/dev", "file:dev", "role\x00dev"} {
-		for _, selection := range []string{"role", "harness"} {
+		for _, selection := range []string{"role"} {
 			t.Run(selection+"/"+definition, func(t *testing.T) {
 				cfg := fixture(t, "global")
-				if selection == "role" {
-					cfg.Spec.Defaults.Roles[0].Path = definition
-				} else {
-					cfg.Spec.Defaults.Harnesses[0].Path = definition
-				}
+				cfg.Spec.Defaults.Roles[0].Path = definition
 				assertError(t, config.Validate(cfg), ".path:")
 			})
 		}
@@ -301,7 +308,7 @@ func TestStrictDecode(t *testing.T) {
 		{
 			"removed harness default",
 			header + "spec: {defaults: {harnesses: [{default: 'true'}]}}",
-			"spec.defaults.harnesses[0].default: removed",
+			"spec.defaults.harnesses[0]: line 3: a harness entry is a name",
 		},
 		{"nonstring key", header + "spec: {1: bad}", "spec: expected string field name"},
 		{"complex key", header + "spec: {? [x]: bad}", "spec: expected string field name"},
@@ -461,9 +468,7 @@ func TestInvalidUTF8(t *testing.T) {
 		{"spec.defaults.roles[0].path", func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Path = invalid }},
 		{"spec.defaults.roles[0].harness", func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = invalid }},
 		{"spec.defaults.roles[0].needs.image[0]", func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Needs.Image[0] = invalid }},
-		{"spec.defaults.harnesses[0].name", func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Name = invalid }},
-		{"spec.defaults.harnesses[0].source", func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Source = invalid }},
-		{"spec.defaults.harnesses[0].path", func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Path = invalid }},
+		{"spec.defaults.harnesses[0]", func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses[0].Name = invalid }},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			cfg := fixture(t, "global")

@@ -64,9 +64,9 @@ func TestDirectoryAddDiscoveryAndRepeat(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// One blueprint, one config, the Team and, the first time,
-				// the project's Source (#1643).
-				if out.Result.Resources != 4-attempt || out.Result.Team != expectedName {
+				// One config, the Team and, the first time, the project's
+				// Source (#1643); the harness Blueprint is installed.
+				if out.Result.Resources != 3-attempt || out.Result.Team != expectedName {
 					t.Fatalf("result=%+v", out.Result)
 				}
 				assertDirectoryEntry(t, opts, expectedName, mode, commit)
@@ -159,7 +159,7 @@ func TestDirectoryDeclarationPrecedence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if out.Result.Team != expectedName || out.Result.Resources != 4 {
+			if out.Result.Team != expectedName || out.Result.Resources != 3 {
 				t.Fatalf("result = %+v", out.Result)
 			}
 			if out.Plan.Origin.Kind != OriginDirectory || !strings.HasSuffix(out.Plan.Origin.Detail, "kuketeam.yaml") {

@@ -121,7 +121,6 @@ type Plan struct {
 	// sourceDocs are the Sources the team's definitions create (D7).
 	sourceDocs [][]byte
 	pending    []pendingSecret
-	superseded []supersededCopy
 }
 
 // Blueprints names the shared blueprints the plan's Configs reference, in
@@ -193,6 +192,14 @@ type request struct {
 	// onlyIfMoved plans but applies nothing when every source is at its
 	// recorded commit already.
 	onlyIfMoved bool
+	// installed are harnesses the command rendered and composes against
+	// in place of the stored ones: init's own, before (or, on a dry run,
+	// instead of) writing them.
+	installed map[string]compose.Installed
+	// write are rendered harness Blueprints the commit writes, through
+	// ApplyHarnesses, after the plan composed and before the team's apply:
+	// a composition that fails leaves the realm's harnesses unchanged.
+	write []RenderedHarness
 }
 
 // status is what the application records beside the Team.
@@ -245,6 +252,9 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 			return nil, err
 		}
 	}
+	if err = checkInstalledNames(ctx, client, selectedHarnessNames(effective), req.installed); err != nil {
+		return nil, err
+	}
 	trees := req.have
 	pins := map[string]string{}
 	if trees == nil || !trees.injected {
@@ -273,10 +283,19 @@ func plan(ctx context.Context, client Client, req request) (*Plan, error) {
 			return nil, err
 		}
 	}
+	// The harnesses are the installed Blueprints, read at their origin
+	// (issue #1731).
+	harnesses := newHarnessTrees(identityOf(client, team.Metadata.Realm), stored, trees)
+	defer harnesses.cleanup()
+	installed, err := loadInstalled(ctx, client, selectedHarnessNames(effective), req.installed, harnesses)
+	if err != nil {
+		return nil, err
+	}
 	composed, err := compose.Compose(defaults, team, compose.Options{
-		Sources: trees.trees,
-		Secrets: req.recorded,
-		Scope:   compose.Scope{Realm: team.Metadata.Realm},
+		Harnesses: installed,
+		Sources:   trees.trees,
+		Secrets:   req.recorded,
+		Scope:     compose.Scope{Realm: team.Metadata.Realm},
 		// A role that does not declare spec.hostIdentity cannot pick a host
 		// login identity (issue #1877).
 		HostVolume: hostVolumeLookup(ctx, client),

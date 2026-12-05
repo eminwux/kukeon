@@ -56,7 +56,7 @@ func taskNames(pair compose.Pair) []string {
 func TestRoleTasksRenderHeadlessConfigs(t *testing.T) {
 	cfg, opts := fixture(t)
 	opts.Sources["kukeon"] = taskSource(t, roleTasks)
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,14 +112,6 @@ func TestRoleTasksRenderHeadlessConfigs(t *testing.T) {
 	if n := bytes.Count(raw, []byte("kind: CellConfig")); n != 3 || result.Configs() != 3 {
 		t.Fatalf("document stream has %d configs, Configs() = %d; want 3", n, result.Configs())
 	}
-
-	// A renamed blueprint repoints the task configs too.
-	result.RenameBlueprint(pair.Blueprint, "renamed")
-	for _, task := range result.Pairs[0].Tasks {
-		if task.Spec.Blueprint.Name != "renamed" {
-			t.Fatalf("%s still references %s", task.Metadata.Name, task.Spec.Blueprint.Name)
-		}
-	}
 }
 
 // without copies values without the dropped key.
@@ -156,7 +148,7 @@ func TestRoleTaskSelection(t *testing.T) {
 			cfg, opts := fixture(t)
 			opts.Sources["kukeon"] = taskSource(t, roleTasks)
 			cfg.Spec.Defaults.Roles[0].Tasks = tc.tasks
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("err = %v, want %q", err, tc.err)
@@ -183,7 +175,7 @@ func TestRoleTaskHarnessPin(t *testing.T) {
 	allHarnesses(cfg)
 	opts.Sources["kukeon"] = taskSource(t, roleTasks)
 	cfg.Spec.Defaults.Roles[0].Harness = "claude"
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +210,7 @@ func TestRoleTaskErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, opts := fixture(t)
 			opts.Sources["kukeon"] = taskSource(t, tc.tasks)
-			_, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			_, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err == nil || !strings.Contains(err.Error(), tc.err) {
 				t.Fatalf("err = %v, want %q", err, tc.err)
 			}
@@ -231,7 +223,7 @@ func TestRoleTasksSkipHarnessWithoutHeadless(t *testing.T) {
 	source := taskSource(t, roleTasks)
 	editFile(source, "team/harnesses/codex/harness.yaml", "    headless:", "    batch:")
 	opts.Sources["kukeon"] = source
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +244,7 @@ func TestRoleTasksSkipHarnessWithoutHeadless(t *testing.T) {
 func TestTaskConfigMaterializesHeadlessCell(t *testing.T) {
 	cfg, opts := fixture(t)
 	opts.Sources["kukeon"] = taskSource(t, roleTasks)
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +343,7 @@ func TestRoleTaskSchedules(t *testing.T) {
 			cfg, opts := fixture(t)
 			opts.Sources["kukeon"] = taskSource(t, scheduledRoleTasks)
 			cfg.Spec.Defaults.Roles[0].Tasks = tc.tasks
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -463,7 +455,7 @@ func TestRoleTaskScheduleRejections(t *testing.T) {
 			cfg, opts := fixture(t)
 			opts.Sources["kukeon"] = taskSource(t, tc.roleTasks)
 			cfg.Spec.Defaults.Roles[0].Tasks = tc.tasks
-			_, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			_, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err == nil || !strings.Contains(err.Error(), tc.err) {
 				t.Fatalf("err = %v, want %q", err, tc.err)
 			}
@@ -538,7 +530,7 @@ func TestRoleTaskHarnessSchedules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.entry.Name = "health-sweep"
 			cfg, team, opts := twoHarnessTasks(t, tc.roleDefault, &[]config.TaskSelection{tc.entry})
-			result, err := compose.Compose(cfg, team, opts)
+			result, err := composeInstalled(t, cfg, team, opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -630,7 +622,7 @@ func TestRoleTaskHarnessRejections(t *testing.T) {
 			tc.entry.Name = "health-sweep"
 			cfg, team, opts := twoHarnessTasks(t, tc.roleDefault, &[]config.TaskSelection{tc.entry})
 			cfg.Spec.Defaults.Roles[0].Harness = tc.pin
-			_, err := compose.Compose(cfg, team, opts)
+			_, err := composeInstalled(t, cfg, team, opts)
 			if err == nil {
 				t.Fatal("Compose() succeeded")
 			}

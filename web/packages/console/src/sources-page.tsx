@@ -5,7 +5,7 @@ import { useFailureReport, useNotify, useShown } from "./notifications";
 import { sendJSON, toFailure } from "./connector-ui";
 import { GitIdentitySelect, RefFields } from "./team-plan";
 import { InitializePrompt } from "./initialize";
-import { defaultsAPI, inheritingNote, isDefault, needsForce, offersLabel, refLabel, searchSources, sourceErrors, sourceFormOf, sourceItems, sourcePayload, sourcesAPI, sourceTeams, taskLabel, toggledDefaults, usedByDefaults, usesLabel } from "./teams.mjs";
+import { defaultsAPI, inheritingNote, isDefault, isDefaultHarness, isInstalledHarness, needsForce, offersLabel, refLabel, searchSources, sourceErrors, sourceFormOf, sourceItems, sourcePayload, sourcesAPI, sourceTeams, taskLabel, toggledDefaults, usedByDefaults, usedByHarnesses, usesLabel } from "./teams.mjs";
 import type { DefaultsChange, SourceChange, SourceContents, SourceForm, Sources, StoredSource } from "./teams.mjs";
 import { navigate } from "./router";
 import { sourcesLink, teamsLink } from "./routes";
@@ -117,7 +117,7 @@ function SourceFormPanel({ existing, onSaved, onCancel }: { existing?: StoredSou
     </div>
     {existing && confirming && <SourceDialog title="Replace source" name={existing.name} confirm="Replace source" enabled onCancel={() => setConfirming(false)} onConfirm={() => void save()}>
       <p>Replacing {existing.name} changes what its users read on their next apply:</p>
-      <ul className="state-list" aria-label="Used by">{sourceTeams(existing).map(team => <li key={team}>team {team}</li>)}{usedByDefaults(existing) && <li>the defaults</li>}</ul>
+      <ul className="state-list" aria-label="Used by">{sourceTeams(existing).map(team => <li key={team}>team {team}</li>)}{usedByDefaults(existing) && <li>the defaults</li>}{usedByHarnesses(existing).map(name => <li key={`harness:${name}`}>harness {name}, on its next <code>kuke harness update</code></li>)}</ul>
     </SourceDialog>}
   </section>;
 }
@@ -209,7 +209,7 @@ function SourceDetail({ source, sources, saved, onChanged }: { source: StoredSou
         {!items.roles.length && <p className="description">No role.</p>}
         <div className="table-scroll"><table aria-label={`Harnesses in ${name}`}><thead><tr><th>Harness</th><th>Path</th><th>Default</th></tr></thead><tbody>
           {items.harnesses.map(harness => <tr key={harness.path}><td>{harness.name}</td><td className="mono-id">{harness.path}</td>
-            <td><input type="checkbox" aria-label={`Default harness ${harness.name}`} checked={isDefault(sources, "harness", name, harness.path)} disabled={!!pending} onChange={event => void act<DefaultsChange>("toggle", defaultsAPI, toggledDefaults(sources, "harness", { name: harness.name, source: name, path: harness.path }, event.target.checked), toggled)} /></td></tr>)}
+            <td><input type="checkbox" aria-label={`Default harness ${harness.name}`} checked={isDefaultHarness(sources, harness.name)} disabled={!!pending || !isInstalledHarness(sources, harness.name)} title={isInstalledHarness(sources, harness.name) ? undefined : "Not installed: a default harness is an installed one"} onChange={event => void act<DefaultsChange>("toggle", defaultsAPI, toggledDefaults(sources, "harness", { name: harness.name }, event.target.checked), toggled)} /></td></tr>)}
         </tbody></table></div>
         {!items.harnesses.length && <p className="description">No harness.</p>}
       </div>

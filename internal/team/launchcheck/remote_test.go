@@ -294,7 +294,7 @@ func (d *remoteDriver) initialize() {
 			},
 		},
 		Roles:     []config.Role{{Name: "majordomo", Source: "kukeon", Path: "team/roles/majordomo"}},
-		Harnesses: []config.Harness{{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"}},
+		Harnesses: []config.Harness{{Name: "codex"}},
 	}
 	teamPath := filepath.Join(d.home, "kuke.yaml")
 	d.writeYAML(teamPath, declaration)

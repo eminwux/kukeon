@@ -43,8 +43,8 @@ func composeTeam(t *testing.T, change func(*config.TeamDefaults)) *compose.Resul
 			}},
 			Roles: []config.Role{{Name: "majordomo", Source: "kukeon", Path: "team/roles/majordomo"}},
 			Harnesses: []config.Harness{
-				{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"},
-				{Name: "claude", Source: "kukeon", Path: "team/harnesses/claude"},
+				{Name: "codex"},
+				{Name: "claude"},
 			},
 		},
 	}}
@@ -52,7 +52,7 @@ func composeTeam(t *testing.T, change func(*config.TeamDefaults)) *compose.Resul
 		change(cfg)
 	}
 	team := inheritingTeam(name)
-	result, err := compose.Compose(cfg, team, compose.Options{Sources: sourceFS()})
+	result, err := composeT(t, cfg, team, compose.Options{Sources: sourceFS()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +110,10 @@ func configReferencing(name, team string, ref api.CellConfigBlueprintRef) api.Ce
 	}
 }
 
-// Resources are counted per document applied: each shared blueprint once, each
-// config once. Two roles on one harness share its blueprint.
-func TestResourceAccountingCountsSharedBlueprintsOnce(t *testing.T) {
+// Resources are counted per document applied: each config once. Two roles on
+// one harness share its installed blueprint, which the apply does not write
+// (issue #1731).
+func TestResourceAccountingCountsConfigsOnly(t *testing.T) {
 	f := newFake()
 	result := composeTeam(t, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Roles = append(cfg.Spec.Defaults.Roles,
@@ -126,9 +127,9 @@ func TestResourceAccountingCountsSharedBlueprintsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	kinds, names := appliedDocs(t, f.raw)
-	// Two shared blueprints, four configs and the Team.
-	if done.resources != 7 || len(kinds) != 7 || kinds[6] != "Team" ||
-		!slices.Equal(names["CellBlueprint"], []string{"codex", "claude"}) || len(names["CellConfig"]) != 4 {
+	// Four configs and the Team; no blueprint.
+	if done.resources != 5 || len(kinds) != 5 || kinds[4] != "Team" ||
+		len(names["CellBlueprint"]) != 0 || len(names["CellConfig"]) != 4 {
 		t.Fatalf("resources=%d docs=%v", done.resources, names)
 	}
 	if len(done.notes) != 0 || len(done.missing) != 0 {
@@ -142,304 +143,8 @@ func TestResourceAccountingCountsSharedBlueprintsOnce(t *testing.T) {
 		{Action: "created"},
 	}
 	if _, err = apply(t.Context(), f, result); err == nil ||
-		!strings.Contains(err.Error(), "4 of 7 resources accepted") {
+		!strings.Contains(err.Error(), "4 of 5 resources accepted") {
 		t.Fatalf("err=%v", err)
-	}
-}
-
-// TestSharedBlueprintNames covers how application names a shared blueprint when
-// the realm already holds one under its plain name (#1560): a blueprint kuke
-// team rendered is replaced in place, whoever uses it; only a hand-written one
-// makes this team's copy take a content-digest suffix.
-func TestSharedBlueprintNames(t *testing.T) {
-	plain := api.CellConfigBlueprintRef{Name: "codex", Realm: "default"}
-	for _, tc := range []struct {
-		name    string
-		prepare func(*fakeClient, *compose.Result)
-		renamed bool
-		// users is the other configs the replacement note names; empty means
-		// no replacement note.
-		users string
-	}{
-		{"absent", func(*fakeClient, *compose.Result) {}, false, ""},
-		{"same-content", func(f *fakeClient, r *compose.Result) {
-			f.blueprints["default/codex"] = storedShared("codex", r.Blueprints[0].Metadata.Labels[api.LabelContentDigest])
-			// Even when another team uses it: identical content is the same blueprint.
-			f.configs = []api.CellConfigDoc{configReferencing("other-majordomo-codex", "other", plain)}
-		}, false, ""},
-		{"different-content-used-by-another-team", func(f *fakeClient, _ *compose.Result) {
-			f.blueprints["default/codex"] = storedShared("codex", "0000000000000000")
-			f.configs = []api.CellConfigDoc{
-				configReferencing("root-majordomo-codex", "root", plain),
-				configReferencing("other-majordomo-codex", "other", plain),
-				configReferencing("other-pm-codex", "other", plain),
-			}
-		}, false, "team other (other-majordomo-codex, other-pm-codex)"},
-		{"different-content-used-by-a-hand-written-config", func(f *fakeClient, _ *compose.Result) {
-			f.blueprints["default/codex"] = storedShared("codex", "0000000000000000")
-			f.configs = []api.CellConfigDoc{configReferencing("mine", "", plain)}
-		}, false, "configs without a team (mine)"},
-		{"different-content-used-only-by-this-team", func(f *fakeClient, _ *compose.Result) {
-			f.blueprints["default/codex"] = storedShared("codex", "0000000000000000")
-			f.configs = []api.CellConfigDoc{configReferencing("root-majordomo-codex", "root", plain)}
-		}, false, ""},
-		{"different-content-unreferenced", func(f *fakeClient, _ *compose.Result) {
-			f.blueprints["default/codex"] = storedShared("codex", "0000000000000000")
-		}, false, ""},
-		{"another-team-references-a-same-named-blueprint-elsewhere", func(f *fakeClient, _ *compose.Result) {
-			f.blueprints["default/codex"] = storedShared("codex", "0000000000000000")
-			f.configs = []api.CellConfigDoc{
-				configReferencing("other-realm", "other", api.CellConfigBlueprintRef{Name: "codex", Realm: "auth"}),
-				configReferencing("other-scope", "other", api.CellConfigBlueprintRef{Name: "codex", Realm: "default", Space: "default"}),
-				configReferencing("other-name", "other", api.CellConfigBlueprintRef{Name: "claude", Realm: "default"}),
-			}
-		}, false, ""},
-		// A blueprint kuke team did not render is never overwritten, used or not.
-		{"not-shared", func(f *fakeClient, _ *compose.Result) {
-			doc := storedShared("codex", "")
-			doc.Metadata.Labels = map[string]string{api.LabelTeam: "legacy"}
-			f.blueprints["default/codex"] = doc
-		}, true, ""},
-		{"not-shared-used-by-another-team", func(f *fakeClient, _ *compose.Result) {
-			doc := storedShared("codex", "")
-			doc.Metadata.Labels = nil
-			f.blueprints["default/codex"] = doc
-			f.configs = []api.CellConfigDoc{configReferencing("other-majordomo-codex", "other", plain)}
-		}, true, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFake()
-			result := composeTeam(t, nil)
-			codex := result.Blueprints[0]
-			digest := codex.Metadata.Labels[api.LabelContentDigest]
-			tc.prepare(f, result)
-			for attempt := range 2 {
-				if attempt == 1 {
-					// A rerun recomposes from scratch and must settle on the same name.
-					result = composeTeam(t, nil)
-					codex = result.Blueprints[0]
-				}
-				done, err := apply(t.Context(), f, result)
-				if err != nil {
-					t.Fatal(err)
-				}
-				want := "codex"
-				if tc.renamed {
-					want = "codex-" + digest
-				}
-				_, names := appliedDocs(t, f.raw)
-				if codex.Metadata.Name != want || !slices.Equal(names["CellBlueprint"], []string{want, "claude"}) {
-					t.Fatalf("attempt %d: blueprint applied as %v, want %s", attempt, names["CellBlueprint"], want)
-				}
-				for _, pair := range result.Pairs {
-					wantRef := pair.Harness
-					if pair.Harness == "codex" {
-						wantRef = want
-					}
-					if pair.Config.Spec.Blueprint.Name != wantRef {
-						t.Fatalf(
-							"%s references %q, want %q",
-							pair.Config.Metadata.Name,
-							pair.Config.Spec.Blueprint.Name,
-							wantRef,
-						)
-					}
-				}
-				var wantNote string
-				switch {
-				case tc.renamed:
-					wantNote = "blueprint codex already exists in realm default with different content; " +
-						"applied this team's as " + want
-				case tc.users != "" && attempt == 0:
-					// The rerun finds its own content in place: nothing to report.
-					wantNote = "blueprint codex in realm default replaced in place (content 0000000000000000 → " +
-						digest + "); also used by " + tc.users + ", whose cells pick up the new content on restart"
-				}
-				if wantNote == "" && len(done.notes) != 0 ||
-					wantNote != "" && !slices.Equal(done.notes, []string{wantNote}) {
-					t.Fatalf("attempt %d: notes = %q, want %q", attempt, done.notes, wantNote)
-				}
-				if done.resources != 5 {
-					t.Fatalf("resources = %d", done.resources)
-				}
-				if tc.renamed {
-					// The hand-written blueprint is left exactly as it was.
-					if kept := f.blueprints["default/codex"]; kept.Metadata.Labels[api.LabelContentDigest] == digest {
-						t.Fatal("hand-written blueprint overwritten")
-					}
-					if f.blueprints["default/"+want].Metadata.Labels[api.LabelContentDigest] != digest {
-						t.Fatal("digest-named blueprint not stored")
-					}
-				} else if f.blueprints["default/codex"].Metadata.Labels[api.LabelContentDigest] != digest {
-					t.Fatal("plain-named blueprint does not hold this team's content")
-				}
-				if _, forked := f.blueprints["default/codex-"+digest]; forked && !tc.renamed {
-					t.Fatal("a digest-named copy was created for a shared blueprint")
-				}
-			}
-		})
-	}
-}
-
-// forkedRealm is the realm state #1560 reports: another team on the plain
-// shared blueprint, and this team (root) on the digest-named copy an earlier
-// application forked under the pre-#1560 rule.
-func forkedRealm(t *testing.T, f *fakeClient, result *compose.Result, otherOnFork bool) string {
-	t.Helper()
-	digest := result.Blueprints[0].Metadata.Labels[api.LabelContentDigest]
-	fork := "codex-" + digest
-	f.blueprints["default/codex"] = storedShared("codex", "0000000000000000")
-	f.blueprints["default/"+fork] = storedShared(fork, digest)
-	f.configs = []api.CellConfigDoc{
-		configReferencing("root-majordomo-codex", "root", api.CellConfigBlueprintRef{Name: fork, Realm: "default"}),
-		configReferencing("other-pm-codex", "other", api.CellConfigBlueprintRef{Name: "codex", Realm: "default"}),
-	}
-	if otherOnFork {
-		f.configs = append(f.configs, configReferencing(
-			"third-dev-codex", "third", api.CellConfigBlueprintRef{Name: fork, Realm: "default"}))
-	}
-	return fork
-}
-
-// A team still on a digest-named fork is moved back onto the plain name, which
-// it replaces in place; the fork, once nothing references it, is removed by
-// the daemon's per-team prune, and the note says so.
-func TestSharedBlueprintForkIsMigrated(t *testing.T) {
-	f := newFake()
-	f.prune = true
-	result := composeTeam(t, nil)
-	digest := result.Blueprints[0].Metadata.Labels[api.LabelContentDigest]
-	fork := forkedRealm(t, f, result, false)
-	done, err := apply(t.Context(), f, result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, names := appliedDocs(t, f.raw)
-	if !slices.Equal(names["CellBlueprint"], []string{"codex", "claude"}) {
-		t.Fatalf("blueprints applied as %v", names["CellBlueprint"])
-	}
-	for _, cfg := range f.configs {
-		if cfg.Metadata.Name == "root-majordomo-codex" && cfg.Spec.Blueprint.Name != "codex" {
-			t.Fatalf("this team's config still references %q", cfg.Spec.Blueprint.Name)
-		}
-	}
-	if f.blueprints["default/codex"].Metadata.Labels[api.LabelContentDigest] != digest {
-		t.Fatal("plain-named blueprint not replaced in place")
-	}
-	if _, kept := f.blueprints["default/"+fork]; kept {
-		t.Fatal("unreferenced fork not pruned")
-	}
-	want := []string{
-		"blueprint codex in realm default replaced in place (content 0000000000000000 → " + digest +
-			"); also used by team other (other-pm-codex), whose cells pick up the new content on restart",
-		"blueprint " + fork + " in realm default removed: this team's configs now use codex",
-	}
-	if !slices.Equal(done.notes, want) {
-		t.Fatalf("notes = %q, want %q", done.notes, want)
-	}
-	// Once migrated, a rerun has nothing left to report.
-	if done, err = apply(t.Context(), f, composeTeam(t, nil)); err != nil ||
-		len(done.notes) != 0 {
-		t.Fatalf("rerun notes = %q err=%v", done.notes, err)
-	}
-}
-
-// A fork another team still uses is kept, and the note names who uses it.
-func TestSharedBlueprintForkStillReferencedIsReported(t *testing.T) {
-	f := newFake()
-	f.prune = true
-	result := composeTeam(t, nil)
-	fork := forkedRealm(t, f, result, true)
-	done, err := apply(t.Context(), f, result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, kept := f.blueprints["default/"+fork]; !kept {
-		t.Fatal("a fork another team references was pruned")
-	}
-	want := "blueprint " + fork + " in realm default is no longer used by this team (its configs now use codex) " +
-		"but is kept: still referenced by team third (third-dev-codex)"
-	if len(done.notes) != 2 || done.notes[1] != want {
-		t.Fatalf("notes = %q, want %q last", done.notes, want)
-	}
-}
-
-// When the daemon does not report the fork pruned and nothing else references
-// it, the note says how to remove it.
-func TestSharedBlueprintForkNotPrunedIsReported(t *testing.T) {
-	f := newFake()
-	result := composeTeam(t, nil)
-	fork := forkedRealm(t, f, result, false)
-	done, err := apply(t.Context(), f, result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "blueprint " + fork + " in realm default is no longer used by this team (its configs now use codex); " +
-		"once nothing references it, remove it with kuke delete blueprint " + fork + " --realm default"
-	if len(done.notes) != 2 || done.notes[1] != want {
-		t.Fatalf("notes = %q, want %q last", done.notes, want)
-	}
-}
-
-// Only a shared `<prefix>-<16 hex>` name is treated as a fork: a hand-written
-// blueprint this team's configs happen to reference is not reported.
-func TestIsDigestName(t *testing.T) {
-	for name, want := range map[string]bool{
-		"codex-0123456789abcdef":      true,
-		"codex-host-0123456789abcdef": false,
-		"codex":                       false,
-		"codex-0123456789abcde":       false,
-		"codex-0123456789ABCDEF":      false,
-		"codex-host":                  false,
-		"claude-0123456789abcdef":     false,
-		"codex-0123456789abcdef0":     false,
-		"codex-host-0123456789abcdeg": false,
-		"codexx-0123456789abcdef":     false,
-		"codex--0123456789abcdef":     false,
-	} {
-		if got := isDigestName(name, "codex"); got != want {
-			t.Errorf("isDigestName(%q, codex) = %v, want %v", name, got, want)
-		}
-	}
-	if !isDigestName("codex-host-0123456789abcdef", "codex-host") || isDigestName("x-0123456789abcdef", "") {
-		t.Error("prefix handling")
-	}
-}
-
-func TestSharedBlueprintLookupFailureAppliesNothing(t *testing.T) {
-	f := newFake()
-	f.blueprintErr = errors.New("permission denied: sensitive-detail")
-	_, err := apply(t.Context(), f, composeTeam(t, nil))
-	if err == nil || !strings.Contains(err.Error(), "blueprint codex lookup") ||
-		strings.Contains(err.Error(), "sensitive-detail") || f.applies != 0 || f.creates != 0 {
-		t.Fatalf("err=%v applies=%d", err, f.applies)
-	}
-}
-
-// The replacement note reaches the operator through the init result.
-func TestInitReportsReplacedSharedBlueprint(t *testing.T) {
-	opts, f := setupInit(t)
-	f.blueprints["default/claude"] = storedShared("claude", "0000000000000000")
-	f.configs = []api.CellConfigDoc{
-		configReferencing("other-dev-claude", "other", api.CellConfigBlueprintRef{Name: "claude", Realm: "default"}),
-	}
-	out, err := Init(t.Context(), opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := out.Result
-	const replaced = "blueprint claude in realm default replaced in place (content 0000000000000000 → "
-	if len(result.Notes) != 1 || !strings.HasPrefix(result.Notes[0], replaced) ||
-		!strings.Contains(result.Notes[0], "also used by team other (other-dev-claude)") ||
-		result.Resources != 7 {
-		t.Fatalf("notes=%v resources=%d", result.Notes, result.Resources)
-	}
-	// The plan carried the same note before anything was written.
-	if !slices.Equal(out.Plan.Notes, result.Notes) {
-		t.Fatalf("plan notes = %v", out.Plan.Notes)
-	}
-	if _, names := appliedDocs(t, f.raw); !slices.Contains(names["CellBlueprint"], "claude") {
-		t.Fatalf("blueprints applied as %v, want claude under its plain name", names["CellBlueprint"])
 	}
 }
 
@@ -454,7 +159,7 @@ func TestApplyLeavesTheStackGitAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kinds, _ := appliedDocs(t, f.raw); done.resources != 5 || slices.Contains(kinds, "Stack") ||
+	if kinds, _ := appliedDocs(t, f.raw); done.resources != 3 || slices.Contains(kinds, "Stack") ||
 		f.stackDefaults.Git.Author.Name != "Kept" {
 		t.Fatalf("resources=%d kinds=%v", done.resources, kinds)
 	}

@@ -37,6 +37,9 @@ type TeamApply struct {
 	IfRevision string
 	// Secrets are created before the documents, unless they already exist.
 	Secrets []intmodel.Secret
+	// harnesses marks ApplyHarnesses: the call that may write harness
+	// Blueprints (issue #1731).
+	harnesses bool
 }
 
 // TeamRevision identifies a stored Team by its file, which holds its

@@ -196,10 +196,9 @@ func shellPrompt(prompt string) string {
 // components; nothing comes from a role or a team (issue #1911), so every team
 // on the harness renders the same blueprint.
 func render(
-	name string, g *group, lib []component.Component, catalog *connector.Catalog, opts Options,
+	h *harness.Harness, images *harness.ImageCatalog, lib []component.Component, catalog *connector.Catalog,
+	realm string,
 ) (*api.CellBlueprintDoc, error) {
-	first := g.plans[0]
-	h := first.definition
 	if err := h.Validate(); err != nil {
 		return nil, err
 	}
@@ -217,7 +216,7 @@ func render(
 	if err != nil {
 		return nil, fmt.Errorf("bundled renderer: %w", err)
 	}
-	ctx, err := blueprintInputs(name, g, lib, catalog, opts)
+	ctx, err := blueprintInputs(h, images, lib, catalog, realm)
 	if err != nil {
 		return nil, err
 	}
@@ -352,12 +351,6 @@ func contentDigest(bp *api.CellBlueprintDoc) (string, error) {
 	return hex.EncodeToString(sum[:digestBytes]), nil
 }
 
-// DigestName is the name a shared blueprint takes when the realm already holds
-// a blueprint kuke team did not render under its plain name.
-func DigestName(bp *api.CellBlueprintDoc) string {
-	return bp.Spec.Prefix + "-" + bp.Metadata.Labels[api.LabelContentDigest]
-}
-
 // yamlIndent serializes structural inputs, including opaque shell scripts, rather
 // than constructing YAML or shell source by concatenating user-supplied values.
 func yamlIndent(indent int, value any) (string, error) {
@@ -380,10 +373,10 @@ func text(value string) *string { return &value }
 //
 //nolint:gocyclo,cyclop,funlen // one linear assembly; each step feeds the next.
 func blueprintInputs(
-	name string, g *group, lib []component.Component, catalog *connector.Catalog, opts Options,
+	h *harness.Harness, images *harness.ImageCatalog, lib []component.Component, catalog *connector.Catalog,
+	realm string,
 ) (rendererInput, error) {
-	first := g.plans[0]
-	h := first.definition
+	name := resourceName(h.Metadata.Name)
 	legacy := len(h.Spec.Modes) == 0
 
 	// Documented harness inputs. A role fact is no longer a literal: it
@@ -392,6 +385,11 @@ func blueprintInputs(
 		"HOME": home, "ROLE_SOURCE_DIR": "${ROLE_SOURCE_DIR}", "ROLE_PATH": "${ROLE_PATH}",
 		"INITIAL_PATH": "${INITIAL_PATH}", "ROLE_NAME": "${ROLE_NAME}", "SETTINGS": "${HARNESS_SETTINGS}",
 		"SANDBOX": "${SANDBOX}", "APPROVAL": "${APPROVAL}", "PERMISSIONS": "${PERMISSIONS}",
+	}
+	shell := h.Metadata.Name == ShellHarness
+	if shell {
+		// No role: the shell harness reads only where it starts.
+		values = map[string]string{"HOME": home, "INITIAL_PATH": "${INITIAL_PATH}"}
 	}
 	used := map[string]bool{}
 	resolve := inputResolver(values, used)
@@ -403,10 +401,13 @@ func blueprintInputs(
 	}
 	// The default is the unprivileged image; a Config enabling `root` sets
 	// the root-capable one.
-	if fallback, err := SelectImage(first.catalog, h.Metadata.Name, nil); err == nil {
+	if fallback, err := SelectImage(images, h.Metadata.Name, nil); err == nil {
 		image.Default = text(fallback.Image)
 	} else {
 		image.Required = true
+	}
+	if shell {
+		image.Description = "Container image. Any image: the shell harness requires no capability."
 	}
 	parameters := []api.CellBlueprintParameter{
 		image,
@@ -436,7 +437,27 @@ func blueprintInputs(
 		"ROLE_SOURCE_DIR=${ROLE_SOURCE_DIR}", "ROLE_PATH=${ROLE_PATH}", "INITIAL_PATH=${INITIAL_PATH}",
 		"PROJECT_DIR=${PROJECT_DIR}", "HARNESS_SETTINGS=${HARNESS_SETTINGS}", "AGENT_NAME=${AGENT_NAME}",
 	}
-	if first.hsel.Name != scriptHarness {
+	if shell {
+		// Of the role inputs it keeps where the command starts and the
+		// project checkout; the attachable container runs COMMAND.
+		parameters = []api.CellBlueprintParameter{
+			image,
+			{
+				Name: "INITIAL_PATH", Type: api.ParameterTypePath, Default: text(home), Group: groupRole,
+				Description: "Directory the command starts in.",
+			},
+			{
+				Name: "PROJECT_DIR", Type: api.ParameterTypePath, Default: text(home + "/project"), Group: groupRole,
+				Description: "In-cell checkout of the project repository.",
+			},
+			{
+				Name: shellCommand, Default: text(""), Group: groupHarness,
+				Description: "Program the attachable container runs; empty runs the image's own command.",
+			},
+		}
+		environment = []string{"INITIAL_PATH=${INITIAL_PATH}", "PROJECT_DIR=${PROJECT_DIR}"}
+	}
+	if h.Metadata.Name != scriptHarness && !shell {
 		// The role installer reads it; the script harness installs no
 		// skills. kukeond derives true when nothing sets it (#1876), and
 		// false on a host login identity's state volume (#1877).
@@ -461,6 +482,10 @@ func blueprintInputs(
 	comp := api.BlueprintComponent{
 		Kind: api.ComponentKindHarness, Name: h.Metadata.Name, Requires: []string{h.Metadata.Name},
 		Secrets: slices.Clone(h.Spec.Secrets),
+	}
+	if shell {
+		// Any image: no capability is required of it.
+		comp.Requires = nil
 	}
 	reserved := maps.Clone(values)
 	for _, p := range parameters {
@@ -615,13 +640,22 @@ func blueprintInputs(
 		components = append(components, rendered)
 	}
 
-	components = append(components, postureComponents()...)
-	return rendererInput{
-		Name: name, Realm: opts.Scope.Realm, Shell: h.Spec.Shell, Prompt: shellPrompt(h.Metadata.Name + "> "),
+	input := rendererInput{
+		Name: name, Realm: realm, Shell: h.Spec.Shell, Prompt: shellPrompt(h.Metadata.Name + "> "),
 		Requires: []string{"git"}, Environment: environment,
 		Parameters: parameters, Components: components, Mounts: mounts,
 		StatePath: statePath, SourcesRoot: home, OnInit: onInit,
-	}, nil
+	}
+	if shell {
+		// No git (an image without it starts; kuketty clones only the
+		// sources a Config lists), no posture components, and the container
+		// runs COMMAND, or the image's own command when it is empty.
+		input.Requires = []string{}
+		input.Shell = "${" + shellCommand + "}"
+		return input, nil
+	}
+	input.Components = append(input.Components, postureComponents()...)
+	return input, nil
 }
 
 // dockerTmpfsBytes sizes each tmpfs a root cell's inner runtime keeps its

@@ -48,6 +48,20 @@ type gitTeams struct {
 	f               *fakeClient
 	opts            Options
 	kukeon, project string
+	// harnesses are the installed harness Blueprints.
+	harnesses []RenderedHarness
+}
+
+// render renders the shipped harnesses at commit of the kukeon repository.
+func (g *gitTeams) render(commit string) []RenderedHarness {
+	g.t.Helper()
+	dir := g.t.TempDir()
+	fixtureGit(g.t, g.kukeon, "worktree", "add", "--detach", dir, commit)
+	rendered, err := RenderHarnesses(os.DirFS(dir), config.KukeonSourceName, commit, nil)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return rendered
 }
 
 func setupGitTeams(t *testing.T) *gitTeams {
@@ -70,8 +84,14 @@ func setupGitTeams(t *testing.T) *gitTeams {
 	for _, dir := range []string{g.kukeon, g.project} {
 		fixtureGit(t, dir, "init", "--initial-branch=main")
 	}
-	g.write(g.kukeon, files)
+	installedAt := g.write(g.kukeon, files)
 	g.write(g.project, map[string]string{"README": "acme"})
+	// The installed harnesses were rendered from the kukeon repository's
+	// first commit, as kuke team init leaves them (issue #1731).
+	g.harnesses = g.render(installedAt)
+	for _, h := range g.harnesses {
+		g.f.blueprints[blueprintKey(h.Blueprint.Metadata)] = *h.Blueprint
+	}
 	storeDefaults(t, g.f, addDefaults())
 	g.f.storeSource(config.KukeonSourceName, config.SourceSpec{URL: gitKukeonURL, Branch: "main"})
 	g.opts = Options{Client: g.f}
@@ -108,6 +128,22 @@ func (g *gitTeams) moveHarness(marker string) string {
 		g.t.Fatal("the codex harness no longer has the line the tests change")
 	}
 	return g.write(g.kukeon, map[string]string{codexHarness: edited})
+}
+
+// moveRole commits a majordomo role whose Config carries marker, a change a
+// team's update writes (a harness change is not, issue #1731).
+func (g *gitTeams) moveRole(marker string) string {
+	g.t.Helper()
+	raw, err := os.ReadFile(filepath.Join("../../..", teamtest.MajordomoRole))
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	edited := strings.Replace(string(raw), "  needs:\n",
+		"  needs:\n    params: [{name: MOVED_MARKER, default: "+marker+"}]\n", 1)
+	if edited == string(raw) {
+		g.t.Fatal("the majordomo role no longer has the needs the tests extend")
+	}
+	return g.write(g.kukeon, map[string]string{teamtest.MajordomoRole: edited})
 }
 
 func (g *gitTeams) add() Outcome {
@@ -162,7 +198,7 @@ func TestRecordedVersions(t *testing.T) {
 	if status.RepositoryFile == nil || status.RepositoryFile.Used {
 		t.Fatalf("repository file = %+v, want recorded as not used", status.RepositoryFile)
 	}
-	g.moveHarness("MOVED")
+	g.moveRole("MOVED")
 	g.write(g.project, map[string]string{"README": "moved"})
 
 	stored := slices.Clone(g.f.teams["acme"])
@@ -212,7 +248,7 @@ func TestTaskChangeReadsRecordedVersions(t *testing.T) {
 	first := g.write(g.kukeon, map[string]string{teamtest.MajordomoRole: string(raw)})
 	g.add()
 	editTeam(t, g.f, "acme", func(team *config.Team) { team.Spec.Roles = config.Majordomo().Spec.Roles })
-	g.moveHarness("MOVED")
+	g.moveRole("MOVED")
 	if _, err = SetTaskSchedule(t.Context(), g.opts, TaskChange{
 		Team: "acme", Role: "majordomo", Task: "health-sweep", Enable: true,
 	}); err != nil {
@@ -229,7 +265,7 @@ func TestEditMovesOnlyChangedSources(t *testing.T) {
 	g := setupGitTeams(t)
 	g.add()
 	kukeon := g.commit("kukeon")
-	g.moveHarness("MOVED")
+	g.moveRole("MOVED")
 	fixtureGit(t, g.project, "checkout", "-q", "-b", "next")
 	next := g.write(g.project, map[string]string{"README": "next"})
 
@@ -263,7 +299,7 @@ func TestNothingRecorded(t *testing.T) {
 	g := setupGitTeams(t)
 	g.add()
 	g.f.statuses = map[string][]byte{}
-	first := g.moveHarness("FIRST")
+	first := g.moveRole("FIRST")
 	out, err := ApplyStored(t.Context(), g.opts, "acme", "")
 	if err != nil {
 		t.Fatal(err)
@@ -276,7 +312,7 @@ func TestNothingRecorded(t *testing.T) {
 	if file := g.status("acme").RepositoryFile; file != nil {
 		t.Fatalf("repository file = %+v, want not recorded", file)
 	}
-	g.moveHarness("SECOND")
+	g.moveRole("SECOND")
 	if out, err = ApplyStored(t.Context(), g.opts, "acme", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -301,19 +337,23 @@ func TestUnreadableRecordedVersions(t *testing.T) {
 			t.Fatalf("err = %v, writes = %v", err, g.f.writes[writes:])
 		}
 	})
-	for _, tc := range []struct{ team, want string }{
-		{"acme", "kuke team update acme"}, {"kuke", upgradeCommand}, {"default", upgradeCommand},
+	for _, tc := range []struct{ team, want, role string }{
+		{"acme", "kuke team update acme", teamtest.MajordomoRole},
+		{"kuke", upgradeCommand, teamtest.MajordomoRole},
+		{"default", upgradeCommand, "team/roles/agent/role.yaml"},
 	} {
 		t.Run("unreadable "+tc.team, func(t *testing.T) {
 			g := setupGitTeams(t)
-			raw, err := os.ReadFile(filepath.Join(g.kukeon, codexHarness))
+			// A role is read at the team's recorded commit; a harness at its
+			// installed Blueprint's origin (issue #1731).
+			raw, err := os.ReadFile(filepath.Join(g.kukeon, tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
 			old := g.write(g.kukeon, map[string]string{
-				codexHarness: strings.Replace(string(raw), "apiVersion: v1beta1", "apiVersion: v0", 1),
+				tc.role: strings.Replace(string(raw), "apiVersion: v1beta1", "apiVersion: v0", 1),
 			})
-			fixed := g.write(g.kukeon, map[string]string{codexHarness: string(raw)})
+			fixed := g.write(g.kukeon, map[string]string{tc.role: string(raw)})
 			switch tc.team {
 			case "acme":
 				g.add()
@@ -356,7 +396,7 @@ func TestUpgradeMovesSystemTeamsAlongABranch(t *testing.T) {
 		}
 	}
 	at("init", first)
-	second := g.moveHarness("MOVED")
+	second := g.moveRole("MOVED")
 	if _, err := Init(t.Context(), InitOptions{Options: g.opts, Reapply: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +430,7 @@ func TestExportAndApplyIgnoreTheStatus(t *testing.T) {
 		}
 	}
 	before, status := slices.Clone(g.f.teams["acme"]), slices.Clone(g.f.statuses["acme"])
-	g.moveHarness("MOVED")
+	g.moveRole("MOVED")
 	printed := string(before) + "status:\n    sources:\n        - {name: kukeon, url: '" + gitKukeonURL +
 		"', ref: branch main, commit: " + g.head(g.kukeon) + "}\n"
 	if _, err := ApplyFile(t.Context(), g.opts, []byte(printed), "acme.yaml"); err != nil {

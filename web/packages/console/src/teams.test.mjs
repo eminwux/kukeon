@@ -3,15 +3,16 @@ import test from "node:test";
 import {
   connectorsDigest, roleConnectors, sourceAddress, sourcesDigest, taskState, teamConfigLinks,
   blueprintUseLabel, cellUpdateLabel, declaredCellLabel, declaredCellsFailed, documentLabel, projectRefChanged, updateHeadings, updateState,
-  configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
-  newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults,
+  configRoute, deleteSummary, editPayload, exportAPI, inheritingNote, isDefault, isDefaultHarness, isInstalledHarness, listOrigin, needsForce, originLabel, pairRows, planSections, refErrors, refLabel, refOf,
+  newSourceRoute, offersLabel, searchSources, searchTeams, sourceFormOf, usedByDefaults, usedByHarnesses,
   repositoryFromSource, sourceErrors, sourceItems, sourcePayload, sourceTeams, sourcesAPI, sourcesRoute, taskLabel, teamConfigs, teamsAPI, teamsRoute, toggledDefaults, usesLabel, validName,
 } from "./teams.mjs";
 
 const defaults = {
   sources: [{ name: "kukeon", url: "https://github.com/eminwux/kukeon", branch: "main" }, { name: "agents", url: "https://example.test/agents", branch: "main" }],
   defaultRoles: [{ name: "dev", source: "agents", path: "dev" }],
-  defaultHarnesses: [{ name: "claude", source: "kukeon", path: "team/harnesses/claude" }, { name: "codex", source: "kukeon", path: "team/harnesses/codex" }],
+  defaultHarnesses: [{ name: "claude" }, { name: "codex" }],
+  installedHarnesses: ["claude", "codex", "script"],
 };
 
 test("route and API paths encode the team and source names", () => {
@@ -79,9 +80,15 @@ test("pair rows and task labels carry schedules", () => {
 test("toggling a default keeps the others by name and adds the new one by path", () => {
   assert.deepEqual(toggledDefaults(defaults, "role", { name: "pm", source: "agents", path: "pm" }, true), { roles: ["dev", "pm=agents:pm"] });
   assert.deepEqual(toggledDefaults(defaults, "role", { name: "dev", source: "agents", path: "dev" }, false), { roles: [] });
-  assert.deepEqual(toggledDefaults(defaults, "harness", { name: "codex", source: "kukeon", path: "team/harnesses/codex" }, false), { harnesses: ["claude"] });
+  // A default harness is an installed one, by name (#1731).
+  assert.deepEqual(toggledDefaults(defaults, "harness", { name: "codex" }, false), { harnesses: ["claude"] });
+  assert.deepEqual(toggledDefaults(defaults, "harness", { name: "script" }, true), { harnesses: ["claude", "codex", "script"] });
   assert.equal(isDefault(defaults, "role", "agents", "dev"), true);
   assert.equal(isDefault(defaults, "harness", "agents", "dev"), false);
+  assert.equal(isDefaultHarness(defaults, "codex"), true);
+  assert.equal(isDefaultHarness(defaults, "script"), false);
+  assert.equal(isInstalledHarness(defaults, "script"), true);
+  assert.equal(isInstalledHarness(defaults, "ghost"), false);
 });
 
 test("offered items default their flags and lists; tasks carry their schedules", () => {
@@ -139,6 +146,11 @@ test("a Source's uses name the teams once, and the defaults", () => {
   assert.equal(usedByDefaults({ usedBy: [{ team: "web", as: "role", name: "dev" }] }), false);
   assert.equal(usesLabel(source.usedBy[1]), "team web (role dev)");
   assert.equal(usesLabel(source.usedBy[2]), "default role dev");
+  // A harness Blueprint rendered from the Source is not a default (#1731).
+  const rendered = { usedBy: [{ as: "harness blueprint", name: "claude" }, { as: "harness blueprint", name: "codex" }] };
+  assert.equal(usedByDefaults(rendered), false);
+  assert.deepEqual(usedByHarnesses(rendered), ["claude", "codex"]);
+  assert.equal(usesLabel(rendered.usedBy[0]), "harness blueprint claude");
 });
 
 test("a New Cell repository copies a Source's name, address and ref", () => {

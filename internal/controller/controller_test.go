@@ -382,7 +382,9 @@ func (f *fakeRunner) GetBlueprint(bp intmodel.CellBlueprint) (intmodel.CellBluep
 	if f.GetBlueprintFn != nil {
 		return f.GetBlueprintFn(bp)
 	}
-	return intmodel.CellBlueprint{}, errors.New("unexpected call to GetBlueprint")
+	// An empty store: the harness guards of every write look the Blueprint
+	// up (issue #1731).
+	return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
 }
 
 func (f *fakeRunner) ListBlueprints(realmName, spaceName, stackName string) ([]intmodel.CellBlueprint, error) {

@@ -176,7 +176,7 @@ kuke get teamdefaults
 TeamDefaults of realm default
 
 Default roles:     dev=agents:dev
-Default harnesses: codex=kukeon:team/harnesses/codex, claude=kukeon:team/harnesses/claude
+Default harnesses: codex, claude
 Sources: kuke get sources
 ```
 

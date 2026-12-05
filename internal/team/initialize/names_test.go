@@ -128,7 +128,7 @@ func TestBuiltInNamesPassSharedRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := compose.Compose(defaults, team, compose.Options{
+	result, err := composeT(t, defaults, team, compose.Options{
 		Sources: map[string]fs.FS{"kukeon": kukeon, "agents": fixtureAgentsTree(), "project": kukeon},
 		Scope:   compose.Scope{Realm: config.DefaultRealm},
 	})

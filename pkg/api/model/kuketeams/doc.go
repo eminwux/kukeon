@@ -59,20 +59,3 @@ const (
 type Metadata struct {
 	Name string `json:"name" yaml:"name"`
 }
-
-// KnownHarnesses is the set of harness names the v1beta1 contract recognizes. Role
-// harness keys, Harness.metadata.name, and ImageCatalog images[].harness are all
-// validated against this set.
-//
-//nolint:gochecknoglobals // package-level membership set, read-only.
-var KnownHarnesses = map[string]bool{
-	"claude":   true,
-	"codex":    true,
-	"opencode": true,
-	"script":   true,
-}
-
-// IsKnownHarness reports whether name is a recognized harness.
-func IsKnownHarness(name string) bool {
-	return KnownHarnesses[name]
-}

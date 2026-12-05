@@ -563,6 +563,9 @@ type digestInput struct {
 	Realm         []byte     `json:"realm"`
 	Sources       [][]byte   `json:"sources"`
 	CreateSecrets []string   `json:"createSecrets"`
+	// Harnesses are the installed harness Blueprints the Configs were
+	// composed against (issue #1731).
+	Harnesses []byte `json:"harnesses"`
 }
 
 // digest identifies what the update was compared with and everything it would
@@ -585,6 +588,10 @@ func (u *update) digest() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	harnesses, err := json.Marshal(u.plan.composed.Blueprints)
+	if err != nil {
+		return "", fmt.Errorf("encode harnesses: %w", err)
+	}
 	users := make([]string, 0, len(u.changes.users))
 	for _, use := range u.changes.users {
 		users = append(users, use.blueprint+": "+describeUsers(use.users))
@@ -594,6 +601,7 @@ func (u *update) digest() (string, error) {
 		Documents: u.changes.documents, Users: users,
 		Team: team, Status: status, Composed: composed,
 		Realm: u.plan.realmDoc, Sources: u.plan.sourceDocs, CreateSecrets: u.plan.CreateSecrets,
+		Harnesses: harnesses,
 	})
 	if err != nil {
 		return "", fmt.Errorf("identify the preview: %w", err)

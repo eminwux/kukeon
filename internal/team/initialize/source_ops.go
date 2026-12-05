@@ -67,8 +67,8 @@ type SourceChange struct {
 type SourceUse struct {
 	// Team is the team that uses it; empty for the TeamDefaults.
 	Team string `json:"team,omitempty"`
-	// How is project, declared (a team's sources entry), role, harness,
-	// default role or default harness.
+	// How is project, declared (a team's sources entry), role, default
+	// role or harness blueprint.
 	How string `json:"how"`
 	// Name is the alias, role or harness that uses it.
 	Name string `json:"name"`
@@ -83,12 +83,13 @@ func (u SourceUse) String() string {
 
 // Uses of a Source, by how a document reaches it.
 const (
-	UseProject        = "project"
-	UseDeclared       = "declared"
-	UseRole           = "role"
-	UseHarness        = "harness"
-	UseDefaultRole    = "default role"
-	UseDefaultHarness = "default harness"
+	UseProject     = "project"
+	UseDeclared    = "declared"
+	UseRole        = "role"
+	UseDefaultRole = "default role"
+	// UseHarnessBlueprint is an installed harness Blueprint rendered from
+	// the Source (issue #1731).
+	UseHarnessBlueprint = "harness blueprint"
 )
 
 // CreateSource stores a Source (kuke create source, #1643 Step 6): it checks
@@ -320,11 +321,11 @@ func DeleteSource(ctx context.Context, opts Options, name string) error {
 	return nil
 }
 
-// SourceUsers lists, per stored Source name, the teams and defaults that use
-// it and how (Step 6): a team's project, its sources entries, its roles and
-// harnesses (its own lists, else the defaults'), and the default roles and
-// harnesses. A name no Source stores may appear: kukeond accepts a
-// reference to it (D8).
+// SourceUsers lists, per stored Source name, the teams, defaults and harness
+// Blueprints that use it and how (Step 6): a team's project, its sources
+// entries, its roles (its own list, else the defaults'), the default roles,
+// and the installed harness Blueprints its origin names (issue #1731). A
+// name no Source stores may appear: kukeond accepts a reference to it (D8).
 func SourceUsers(ctx context.Context, client Client) (map[string][]SourceUse, error) {
 	defaults, err := Defaults(ctx, client)
 	if err != nil {
@@ -343,8 +344,12 @@ func SourceUsers(ctx context.Context, client Client) (map[string][]SourceUse, er
 	for _, role := range defaults.Spec.Defaults.Roles {
 		add(role.Source, SourceUse{How: UseDefaultRole, Name: role.Name})
 	}
-	for _, harness := range defaults.Spec.Defaults.Harnesses {
-		add(harness.Source, SourceUse{How: UseDefaultHarness, Name: harness.Name})
+	installed, err := installedHarnesses(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	for _, bp := range installed {
+		add(bp.Metadata.Origin.Source, SourceUse{How: UseHarnessBlueprint, Name: bp.Metadata.Name})
 	}
 	for _, team := range teams {
 		name := team.Metadata.Name
@@ -371,13 +376,6 @@ func SourceUsers(ctx context.Context, client Client) (map[string][]SourceUse, er
 		}
 		for _, role := range roles {
 			add(resolve(role.Source), SourceUse{Team: name, How: UseRole, Name: role.Name})
-		}
-		harnesses := team.Spec.Harnesses
-		if harnesses == nil {
-			harnesses = defaults.Spec.Defaults.Harnesses
-		}
-		for _, harness := range harnesses {
-			add(resolve(harness.Source), SourceUse{Team: name, How: UseHarness, Name: harness.Name})
 		}
 	}
 	for source := range out {

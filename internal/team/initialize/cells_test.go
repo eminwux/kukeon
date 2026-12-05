@@ -108,8 +108,8 @@ func (c *cellsFake) created() []string {
 func cellsTeam(entries string) []byte {
 	return []byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: crew}\nspec:\n" +
 		"  harnesses:\n" +
-		"    - {name: codex, source: kukeon, path: team/harnesses/codex}\n" +
-		"    - {name: claude, source: kukeon, path: team/harnesses/claude}\n" +
+		"    - codex\n" +
+		"    - claude\n" +
 		"  roles:\n" +
 		"    - name: dev\n      source: kukeon\n      path: team/roles/majordomo\n" +
 		"      cells:\n" + entries)
@@ -343,7 +343,7 @@ func TestDeclaredCellsSurviveAnUpdate(t *testing.T) {
 		t.Fatalf("created = %v started = %v", c.created(), c.started)
 	}
 
-	g.moveHarness("MOVED")
+	g.moveRole("MOVED")
 	g.f.diffs = map[string]kukeonv1.DiffCellFromConfigResult{
 		"acme-dev-1": {ConfigFound: true, Reasons: []string{"image changed"}, ChangeType: "breaking"},
 	}

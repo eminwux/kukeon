@@ -253,11 +253,6 @@ func hydrate(
 		sources[i].ClonePath = path
 		taken[path] = true
 	}
-	for _, harness := range harnesses {
-		if _, ok := known[harness.Source]; !ok {
-			return nil, nil, unknownSource("harness "+harness.Name, harness.Source)
-		}
-	}
 	if err := checkDefaultsSources(defaults, all); err != nil {
 		return nil, nil, err
 	}
@@ -265,17 +260,12 @@ func hydrate(
 	return &outDefaults, outTeam, nil
 }
 
-// checkDefaultsSources names a default role or harness whose source no
+// checkDefaultsSources names a default role whose source no
 // Source stores: kukeond accepts it (D8), composition cannot.
 func checkDefaultsSources(defaults *config.TeamDefaults, all map[string]config.SourceSpec) error {
 	for _, role := range defaults.Spec.Defaults.Roles {
 		if _, ok := all[role.Source]; !ok {
 			return unknownSource("default role "+role.Name, role.Source)
-		}
-	}
-	for _, harness := range defaults.Spec.Defaults.Harnesses {
-		if _, ok := all[harness.Source]; !ok {
-			return unknownSource("default harness "+harness.Name, harness.Source)
 		}
 	}
 	return nil

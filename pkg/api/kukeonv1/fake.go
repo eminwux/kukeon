@@ -348,6 +348,10 @@ func (FakeClient) ApplyTeam(context.Context, ApplyTeamRequest) (ApplyDocumentsRe
 	return ApplyDocumentsResult{}, ErrUnexpectedCall
 }
 
+func (FakeClient) ApplyHarnesses(context.Context, ApplyHarnessesRequest) (ApplyDocumentsResult, error) {
+	return ApplyDocumentsResult{}, ErrUnexpectedCall
+}
+
 func (FakeClient) DeleteDocuments(context.Context, []byte, bool, bool) (DeleteDocumentsResult, error) {
 	return DeleteDocumentsResult{}, ErrUnexpectedCall
 }

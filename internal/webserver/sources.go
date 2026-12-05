@@ -64,11 +64,12 @@ func toSourceView(s config.Source) sourceView {
 	}
 }
 
-// selectionView is a default role or harness.
+// selectionView is a default role or harness. A harness is a name: it has
+// no source or path (issue #1731).
 type selectionView struct {
 	Name   string `json:"name"`
-	Source string `json:"source"`
-	Path   string `json:"path"`
+	Source string `json:"source,omitempty"`
+	Path   string `json:"path,omitempty"`
 }
 
 // sourceUseView is one use of a Source: a team's project, sources entry,
@@ -83,9 +84,10 @@ type sourceUseView struct {
 type storedSourceView struct {
 	sourceView
 
-	UsedBy           []sourceUseView `json:"usedBy"`
-	DefaultRoles     []selectionView `json:"defaultRoles"`
-	DefaultHarnesses []selectionView `json:"defaultHarnesses"`
+	UsedBy       []sourceUseView `json:"usedBy"`
+	DefaultRoles []selectionView `json:"defaultRoles"`
+	// A default harness is a name and belongs to no Source (issue #1731):
+	// the list's DefaultHarnesses holds them.
 }
 
 // sourcesListView lists the stored Sources and the whole default lists,
@@ -94,6 +96,9 @@ type sourcesListView struct {
 	Sources          []storedSourceView `json:"sources"`
 	DefaultRoles     []selectionView    `json:"defaultRoles"`
 	DefaultHarnesses []selectionView    `json:"defaultHarnesses"`
+	// InstalledHarnesses are the names of the installed harnesses (issue
+	// #1731): what a team or the defaults can select.
+	InstalledHarnesses []string `json:"installedHarnesses"`
 	// DefaultForm is the default roles and connector choices in the team
 	// form's shape (#1746): what the wizard starts from when a team stops
 	// inheriting them.
@@ -121,12 +126,17 @@ func (a *teamAPI) listSources(ctx context.Context, client kukeonv1.Client, _ *ht
 	if err != nil {
 		return nil, err
 	}
+	installed, err := initialize.InstalledHarnessNames(ctx, client)
+	if err != nil {
+		return nil, err
+	}
 	d := defaults.Spec.Defaults
 	view := sourcesListView{
-		Sources:          make([]storedSourceView, 0, len(stored)),
-		DefaultRoles:     make([]selectionView, 0, len(d.Roles)),
-		DefaultHarnesses: make([]selectionView, 0, len(d.Harnesses)),
-		DefaultForm:      defaultsFormOf(d, a.catalog),
+		Sources:            make([]storedSourceView, 0, len(stored)),
+		DefaultRoles:       make([]selectionView, 0, len(d.Roles)),
+		DefaultHarnesses:   make([]selectionView, 0, len(d.Harnesses)),
+		InstalledHarnesses: append([]string{}, installed...),
+		DefaultForm:        defaultsFormOf(d, a.catalog),
 	}
 	for _, role := range d.Roles {
 		view.DefaultRoles = append(
@@ -137,7 +147,7 @@ func (a *teamAPI) listSources(ctx context.Context, client kukeonv1.Client, _ *ht
 	for _, h := range d.Harnesses {
 		view.DefaultHarnesses = append(
 			view.DefaultHarnesses,
-			selectionView{Name: h.Name, Source: h.Source, Path: h.Path},
+			selectionView{Name: h.Name},
 		)
 	}
 	for _, name := range slices.Sorted(maps.Keys(stored)) {
@@ -147,16 +157,11 @@ func (a *teamAPI) listSources(ctx context.Context, client kukeonv1.Client, _ *ht
 				Name: name, URL: spec.URL, Branch: spec.Branch, Tag: spec.Tag, Commit: spec.Commit,
 				Identity: identityName(spec.Git),
 			},
-			UsedBy: usesView(users[name]), DefaultRoles: []selectionView{}, DefaultHarnesses: []selectionView{},
+			UsedBy: usesView(users[name]), DefaultRoles: []selectionView{},
 		}
 		for _, role := range view.DefaultRoles {
 			if role.Source == name {
 				item.DefaultRoles = append(item.DefaultRoles, role)
-			}
-		}
-		for _, h := range view.DefaultHarnesses {
-			if h.Source == name {
-				item.DefaultHarnesses = append(item.DefaultHarnesses, h)
 			}
 		}
 		view.Sources = append(view.Sources, item)

@@ -52,9 +52,8 @@ spec:
         harness: script,
         tasks: [{ name: tick, suspend: true }],
       }
-  # Harness definitions, contexts and image catalogs live in this repository
-  # (team/harnesses/); `project` names spec.projectSource above.
-  harnesses:
-    - { name: claude, source: project, path: team/harnesses/claude }
-    - { name: codex, source: project, path: team/harnesses/codex }
-    - { name: script, source: project, path: team/harnesses/script }
+  # Harnesses are selected by name: kuke team init installs each shipped one
+  # (team/harnesses/) as a Blueprint rendered at the installed kuke's
+  # revision. Try a harness change from a branch with
+  # `kuke harness update NAME --ref BRANCH`.
+  harnesses: [claude, codex, script]

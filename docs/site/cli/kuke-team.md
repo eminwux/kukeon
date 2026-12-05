@@ -387,10 +387,11 @@ kuke team defaults set [--role R]... [--harness H]...
 ```
 
 Replace the default role list, the default harness list, or both; a list whose
-flag is not given is left as it is. Each `--role` and `--harness` is a current
-default's `NAME` or `[NAME=]SOURCE:PATH` in a stored Source; without
-`NAME=` the entry is named after the path's last element (`agents:dev` is
-`dev`).
+flag is not given is left as it is. Each `--role` is a current default's
+`NAME` or `[NAME=]SOURCE:PATH` in a stored Source; without `NAME=` the entry is
+named after the path's last element (`agents:dev` is `dev`). Each `--harness`
+is the `NAME` of an installed harness (`kuke get blueprints`); one that is not
+installed, and `shell`, which is not a role harness, are refused.
 
 ```sh
 kuke team defaults set --role dev --role pm=agents:pm --harness claude

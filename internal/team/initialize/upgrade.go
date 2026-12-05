@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -39,7 +40,7 @@ const upgradeCommand = "kuke team init --upgrade"
 // that inherit the defaults are named in the notes.
 //
 //nolint:gocyclo,cyclop,funlen // one decision per stored document
-func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
+func upgrade(ctx context.Context, opts *InitOptions) (Outcome, error) {
 	if opts.Force || opts.Reapply {
 		return Outcome{}, errors.New("init: --upgrade excludes --force and --reapply: " +
 			"--upgrade re-pins the kukeon source of the stored kuke team, --force replaces the team, " +
@@ -95,7 +96,32 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 	}
 	changed := sourceChanged
 
+	// Every installed harness is rendered again before the kuke team is
+	// recomposed (issue #1731); a team composes against the new ones.
+	after := maps.Clone(sources)
+	maps.Copy(after, writes)
+	refresh, err := refreshHarnesses(ctx, *opts, after, pin)
+	opts.cleanup = refresh.cleanup
+	if err != nil {
+		return Outcome{}, fmt.Errorf("init: %w", err)
+	}
+	opts.installed = installedOf(refresh.rendered)
+	notes = append(notes, refresh.notes(opts.DryRun)...)
+	// writeRefresh writes the rendered harnesses when no team apply does.
+	writeRefresh := func() error {
+		if opts.DryRun || len(refresh.rendered) == 0 {
+			return nil
+		}
+		if writeErr := writeHarnesses(ctx, opts.Client, refresh.rendered); writeErr != nil {
+			return fmt.Errorf("init: install harnesses: %w", writeErr)
+		}
+		return nil
+	}
+
 	if stored == nil {
+		if err = writeRefresh(); err != nil {
+			return Outcome{}, err
+		}
 		if changed && !opts.DryRun {
 			if err = applySources(ctx, opts.Client, writes, defaults, false); err != nil {
 				return Outcome{}, fmt.Errorf("init: %w", err)
@@ -119,6 +145,9 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 	// branch may: recompositions stay at the recorded commits, so this is
 	// what moves the system teams along it (#1849).
 	if !changed && kukeon.Branch == "" && !followsBranch(record) {
+		if err = writeRefresh(); err != nil {
+			return Outcome{}, err
+		}
 		notes = append(notes, "Source kukeon already at "+pin.Revision())
 		return Outcome{Notes: notes}, nil
 	}
@@ -132,11 +161,20 @@ func upgrade(ctx context.Context, opts InitOptions) (Outcome, error) {
 		sources:     writes,
 		stored:      record,
 		onlyIfMoved: !changed,
+		installed:   opts.installed,
+		write:       refresh.rendered,
 	})
 	if err != nil {
+		// The harnesses that were not rendered again are named with it.
+		if len(refresh.warnings) > 0 {
+			err = fmt.Errorf("%w; %s", err, strings.Join(refresh.warnings, "; "))
+		}
 		return out, err
 	}
 	if out.Plan == nil {
+		if err = writeRefresh(); err != nil {
+			return Outcome{}, err
+		}
 		notes = append(notes, "Source kukeon already at "+pin.Revision())
 		return Outcome{Notes: notes}, nil
 	}

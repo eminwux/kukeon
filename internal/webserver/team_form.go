@@ -174,10 +174,9 @@ type formHarnesses struct {
 	Items   []formHarness `json:"items"`
 }
 
+// formHarness is a harness the team selects, by name (issue #1731).
 type formHarness struct {
-	Name   string `json:"name"`
-	Source string `json:"source"`
-	Path   string `json:"path"`
+	Name string `json:"name"`
 }
 
 type formConnectors struct {
@@ -247,7 +246,7 @@ func formOf(team *config.Team, catalog *connector.Catalog) teamForm {
 		out.Roles.Items = append(out.Roles.Items, item)
 	}
 	for _, h := range s.Harnesses {
-		out.Harnesses.Items = append(out.Harnesses.Items, formHarness{Name: h.Name, Source: h.Source, Path: h.Path})
+		out.Harnesses.Items = append(out.Harnesses.Items, formHarness{Name: h.Name})
 	}
 	for name, choice := range s.Connectors {
 		out.Connectors.Items[name] = formConnector{
@@ -408,10 +407,7 @@ func (f teamForm) apply(base *config.Team, inherited []config.Role, catalog *con
 	if !f.Harnesses.Inherit {
 		out.Spec.Harnesses = make([]config.Harness, 0, len(f.Harnesses.Items))
 		for _, item := range f.Harnesses.Items {
-			out.Spec.Harnesses = append(out.Spec.Harnesses, config.Harness{
-				Name: strings.TrimSpace(item.Name), Source: strings.TrimSpace(item.Source),
-				Path: strings.TrimSpace(item.Path),
-			})
+			out.Spec.Harnesses = append(out.Spec.Harnesses, config.Harness{Name: strings.TrimSpace(item.Name)})
 		}
 	}
 	out.Spec.Connectors = nil

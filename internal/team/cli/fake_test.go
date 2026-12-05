@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/user"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/connector/hostlogin"
@@ -58,12 +59,52 @@ type store struct {
 	// volumes are the stored Volumes, by name: the host login identities
 	// --identity CONNECTOR=host links (issue #1878).
 	volumes map[string]api.VolumeDoc
+	// blueprints are the stored CellBlueprints by name: the installed
+	// harnesses (issue #1731).
+	blueprints map[string]api.CellBlueprintDoc
 }
 
+// shipped renders the harnesses of this repository once per test binary, as
+// kuke team init installs them.
+//
+//nolint:gochecknoglobals // rendered once per test binary, read-only.
+var shipped = sync.OnceValues(func() ([]initialize.RenderedHarness, error) {
+	return initialize.RenderHarnesses(os.DirFS("../../.."), config.KukeonSourceName, "", nil)
+})
+
 func newStore() *store {
-	return &store{
+	s := &store{
 		teams: map[string][]byte{}, statuses: map[string][]byte{}, sources: map[string][]byte{},
-		volumes: map[string]api.VolumeDoc{},
+		volumes: map[string]api.VolumeDoc{}, blueprints: map[string]api.CellBlueprintDoc{},
+	}
+	rendered, err := shipped()
+	if err != nil {
+		panic(err)
+	}
+	for _, h := range rendered {
+		s.blueprints[h.Name] = *h.Blueprint
+	}
+	return s
+}
+
+// ApplyHarnesses stores harness Blueprints, as kukeond does.
+func (s *store) ApplyHarnesses(
+	_ context.Context, req kukeonv1.ApplyHarnessesRequest,
+) (kukeonv1.ApplyDocumentsResult, error) {
+	s.writes++
+	var out kukeonv1.ApplyDocumentsResult
+	decoder := yaml.NewDecoder(bytes.NewReader(req.RawYAML))
+	for {
+		var doc api.CellBlueprintDoc
+		if err := decoder.Decode(&doc); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil {
+			return kukeonv1.ApplyDocumentsResult{}, err
+		}
+		s.blueprints[doc.Metadata.Name] = doc
+		out.Resources = append(out.Resources, kukeonv1.ApplyResourceResult{
+			Kind: string(api.KindCellBlueprint), Name: doc.Metadata.Name, Action: "created",
+		})
 	}
 }
 
@@ -157,8 +198,12 @@ func (s *store) CreateSecret(context.Context, api.SecretDoc) (kukeonv1.CreateSec
 	return kukeonv1.CreateSecretResult{Created: true}, nil
 }
 
-func (s *store) GetBlueprint(context.Context, api.CellBlueprintDoc) (kukeonv1.GetBlueprintResult, error) {
-	return kukeonv1.GetBlueprintResult{}, nil
+func (s *store) GetBlueprint(_ context.Context, doc api.CellBlueprintDoc) (kukeonv1.GetBlueprintResult, error) {
+	got, ok := s.blueprints[doc.Metadata.Name]
+	if !ok {
+		return kukeonv1.GetBlueprintResult{}, nil
+	}
+	return kukeonv1.GetBlueprintResult{Blueprint: got, MetadataExists: true}, nil
 }
 
 func (s *store) ListConfigs(context.Context, string, string, string) ([]api.CellConfigDoc, error) {
@@ -349,15 +394,16 @@ func (h *harness) command() *cobra.Command {
 	root := &cobra.Command{Use: "kuke", SilenceUsage: true}
 	create := &cobra.Command{Use: "create", SilenceUsage: true}
 	create.AddCommand(cli.NewCreateTeamCommandWith(h.deps()), cli.NewCreateSourceCommandWith(h.deps()))
-	root.AddCommand(cli.NewTeamCommandWith(h.deps()), create, cli.NewSourceCommandWith(h.deps()))
+	root.AddCommand(cli.NewTeamCommandWith(h.deps()), create, cli.NewSourceCommandWith(h.deps()),
+		cli.NewHarnessCommandWith(h.deps()))
 	return root
 }
 
 // run executes `kuke args...` and returns stdout and the error. Arguments
-// that do not start with create or source are `kuke team`'s.
+// that do not start with create, source or harness are `kuke team`'s.
 func (h *harness) run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	if len(args) == 0 || (args[0] != "create" && args[0] != "source") {
+	if len(args) == 0 || (args[0] != "create" && args[0] != "source" && args[0] != "harness") {
 		args = append([]string{"team"}, args...)
 	}
 	cmd := h.command()
@@ -384,5 +430,10 @@ func writeFile(t *testing.T, name, content string) string {
 }
 
 func (s *store) ListBlueprints(context.Context, string, string, string) ([]api.CellBlueprintDoc, error) {
-	return nil, nil
+	out := make([]api.CellBlueprintDoc, 0, len(s.blueprints))
+	for _, name := range slices.Sorted(maps.Keys(s.blueprints)) {
+		bp := s.blueprints[name]
+		out = append(out, api.CellBlueprintDoc{APIVersion: bp.APIVersion, Kind: bp.Kind, Metadata: bp.Metadata})
+	}
+	return out, nil
 }

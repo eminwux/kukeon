@@ -47,7 +47,7 @@ type fakeClient struct {
 	pingErr, lookupErr, createErr, applyErr               error
 	missingRealm, missingSpace, missingStack, missingCell bool
 	secrets                                               map[api.SecretMetadata]string
-	lookups, creates, applies                             int
+	lookups, creates, applies, harnessWrites              int
 	competeAt                                             int
 	resources                                             []kukeonv1.ApplyResourceResult
 	raw                                                   []byte
@@ -124,10 +124,20 @@ func (f *fakeClient) ReleaseGitFetch(_ context.Context, id string) error {
 }
 
 func newFake() *fakeClient {
-	return &fakeClient{
+	f := &fakeClient{
 		secrets: map[api.SecretMetadata]string{}, blueprints: map[string]api.CellBlueprintDoc{},
 		teams: map[string][]byte{}, statuses: map[string][]byte{},
 	}
+	// The realm has the shipped harnesses installed, as kuke team init
+	// leaves it (issue #1731).
+	rendered, err := shippedOnce()
+	if err != nil {
+		panic(err)
+	}
+	for _, h := range rendered {
+		f.blueprints[blueprintKey(h.Blueprint.Metadata)] = *h.Blueprint
+	}
+	return f
 }
 
 func blueprintKey(md api.CellBlueprintMetadata) string { return md.Realm + "/" + md.Name }
@@ -372,6 +382,35 @@ func (f *fakeClient) ApplyTeam(
 		delete(f.teams, req.Team)
 	}
 	return result, err
+}
+
+// ApplyHarnesses stores harness Blueprints, as kukeond does (issue #1731):
+// each must carry an origin, and none may replace a Blueprint without one.
+func (f *fakeClient) ApplyHarnesses(
+	_ context.Context, req kukeonv1.ApplyHarnessesRequest,
+) (kukeonv1.ApplyDocumentsResult, error) {
+	f.writes = append(f.writes, "apply-harnesses")
+	f.harnessWrites++
+	var out kukeonv1.ApplyDocumentsResult
+	nodes := decodeStream(req.RawYAML)
+	for i := range nodes {
+		var doc api.CellBlueprintDoc
+		if err := nodes[i].Decode(&doc); err != nil {
+			panic(err)
+		}
+		if doc.Kind != api.KindCellBlueprint || doc.Metadata.Origin == nil {
+			return kukeonv1.ApplyDocumentsResult{}, errdefs.ErrHarnessBlueprint
+		}
+		if stored, ok := f.blueprints[blueprintKey(doc.Metadata)]; ok && stored.Metadata.Origin == nil {
+			return kukeonv1.ApplyDocumentsResult{}, errdefs.ErrHarnessBlueprint
+		}
+	}
+	for i := range nodes {
+		kind, name := docHeader(&nodes[i])
+		f.persist(kind, &nodes[i], "")
+		out.Resources = append(out.Resources, kukeonv1.ApplyResourceResult{Kind: kind, Name: name, Action: "created"})
+	}
+	return out, nil
 }
 
 func (f *fakeClient) applyDocumentsForTeam(raw []byte, team string) (kukeonv1.ApplyDocumentsResult, error) {
@@ -632,7 +671,7 @@ func (f *fakeClient) pruneShared(previous []string, applied map[string]bool) []k
 	var out []kukeonv1.ApplyResourceResult
 	for _, key := range previous {
 		stored, ok := f.blueprints[key]
-		if !ok || stored.Metadata.Labels[api.LabelShared] != "true" ||
+		if !ok || stored.Metadata.Labels[api.LabelShared] != "true" || stored.Metadata.Origin != nil ||
 			applied["CellBlueprint/"+stored.Metadata.Name] || slices.Contains(inUse, key) {
 			continue
 		}
@@ -662,13 +701,11 @@ func compositionFor(t *testing.T, harness string, bindings []config.SecretBindin
 					ClonePath: "/home/user/kukeon-src",
 				},
 			},
-			Roles: []config.Role{{Name: "majordomo", Source: "kukeon", Path: "team/roles/majordomo"}},
-			Harnesses: []config.Harness{
-				{Name: harness, Source: "kukeon", Path: "team/harnesses/" + harness},
-			},
+			Roles:     []config.Role{{Name: "majordomo", Source: "kukeon", Path: "team/roles/majordomo"}},
+			Harnesses: []config.Harness{{Name: harness}},
 		}, Secrets: bindings,
 	}}
-	result, err := compose.Compose(
+	result, err := composeT(t,
 		cfg,
 		team,
 		compose.Options{Sources: sourceFS()},
@@ -861,7 +898,7 @@ func TestApplyOutcomes(t *testing.T) {
 		{name: "total", resources: []kukeonv1.ApplyResourceResult{{Action: "failed", Error: "invalid blueprint"}, {Action: "failed", Error: "missing config"}}, want: "0 accepted, 2 failures"},
 		{name: "partial", resources: []kukeonv1.ApplyResourceResult{{Action: "created"}, {Action: "failed", Error: "bad config"}}, want: "1 accepted, 1 failures"},
 		{name: "missing-replies", resources: []kukeonv1.ApplyResourceResult{}, want: "incomplete apply response"},
-		{name: "pruned", resources: []kukeonv1.ApplyResourceResult{{Action: "updated"}, {Action: "unchanged"}, {Action: "pruned"}, {Kind: "Team", Action: "created"}}},
+		{name: "pruned", resources: []kukeonv1.ApplyResourceResult{{Action: "updated"}, {Action: "pruned"}, {Kind: "Team", Action: "created"}}},
 		{name: "prune-failure", resources: []kukeonv1.ApplyResourceResult{{Action: "updated"}, {Action: "unchanged"}, {Action: "failed", Error: "prune denied"}}, want: "prune denied"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -886,7 +923,6 @@ func TestApplyReportsResourceWarnings(t *testing.T) {
 	const warning = `config "proj-pm-codex": volume "dev-state" is also the login identity of role proj/dev`
 	f := newFake()
 	f.resources = []kukeonv1.ApplyResourceResult{
-		{Kind: "CellBlueprint", Action: "unchanged"},
 		{Kind: "CellConfig", Name: "proj-pm-codex", Action: "updated", Warnings: []string{warning}},
 		{Kind: "Team", Action: "created"},
 	}

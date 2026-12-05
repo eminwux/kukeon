@@ -70,9 +70,7 @@ spec:
       source: kukeon
       path: team/roles/agent
       initialPath: $HOME
-  harnesses:
-    - { name: codex, source: kukeon, path: team/harnesses/codex }
-    - { name: claude, source: kukeon, path: team/harnesses/claude }
+  harnesses: [codex, claude]
 ```
 
 - **The `agent` role** knows only that it runs in a kukeon cell: its home, what
@@ -189,21 +187,28 @@ spec:
     - { name: agents, url: github.com/eminwux/agents, branch: main }
   roles:
     - { name: dev, source: agents, path: dev }
-  harnesses: [] # [] selects none
+  harnesses: [claude, codex] # installed harnesses, by name; [] selects none
   connectors: {}
 ```
+
+A harness entry is the **name** of an installed harness Blueprint
+([Shared blueprints](#shared-blueprints)): `kuke team init` installs the ones
+kukeon ships, and a team never reads a harness from its own sources. An entry
+with `source` or `path` (the earlier `{ name, source, path }` form) is
+rejected, and the error says to list the name (`- claude`); so is
+`--harness NAME=SOURCE:PATH`.
 
 kukeond stores it without addresses. Every entry of `spec.sources`, and
 `spec.projectSource`, is a **reference** to a stored
 [Source](../manifests/source.md):
 
-| Field                     | Meaning                                                                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                    | The alias the team's roles and harnesses use (`source: agents`). The project's is always `project`. `role-source` is reserved: a Config names the role's own source that. |
-| `source`                  | The stored Source behind it. Default: the alias; for the project, the team's name.                                                                                        |
-| `branch`, `tag`, `commit` | At most one: the team's own ref. Without one, the entry reads the Source's ref.                                                                                           |
-| `clonePath`               | Where the team's cells clone it (see [Runtime repository bindings](#runtime-repository-and-parameter-bindings)).                                                          |
-| `url`, `git`              | Only in a declaration: an entry with `url` is a **definition**.                                                                                                           |
+| Field                     | Meaning                                                                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                    | The alias the team's roles use (`source: agents`). The project's is always `project`. `role-source` is reserved: a Config names the role's own source that. |
+| `source`                  | The stored Source behind it. Default: the alias; for the project, the team's name.                                                                          |
+| `branch`, `tag`, `commit` | At most one: the team's own ref. Without one, the entry reads the Source's ref.                                                                             |
+| `clonePath`               | Where the team's cells clone it (see [Runtime repository bindings](#runtime-repository-and-parameter-bindings)).                                            |
+| `url`, `git`              | Only in a declaration: an entry with `url` is a **definition**.                                                                                             |
 
 Creating or applying the team stores a Source for each definition when none of
 that stored name exists, and stores the Team without `url` and `git`; kukeond
@@ -226,7 +231,7 @@ spec:
     - { name: agents, branch: main } # the stored Source agents
   roles:
     - { name: dev, source: agents, path: dev }
-  harnesses: []
+  harnesses: [claude, codex]
   connectors: {}
   secrets: [] # recorded secret bindings (see Secret declarations)
 ```
@@ -313,11 +318,11 @@ source at, and later ones read the same commits:
   `kuke team init --upgrade` for a system team.
 
 Recorded commits give a recomposition the same source versions, not always the
-same result. The `TeamDefaults`, the installed `kuke` and
-[shared blueprints](#shared-blueprints) can still change it. In particular,
-teams share one blueprint per harness, and the last apply
-wins: when two teams record different commits of a harness, applying either one
-replaces the blueprint the other uses.
+same result. The `TeamDefaults`, the installed `kuke` and the
+[harness Blueprints](#shared-blueprints) can still change it. Harnesses are
+not recorded per team: every team composes against the installed harness
+Blueprint, at the commit its origin records, and only `kuke team init`,
+`kuke team init --upgrade` and `kuke harness update NAME` move it.
 
 ### Updating a team
 
@@ -328,8 +333,8 @@ you apply it.
 - **What it compares.** The left side is the stored Team, not an earlier
   `kuketeam.yaml`, so it also finds a field that the file has always had and
   the stored Team does not. The right side is exactly the Team that would be
-  stored. Every Config and blueprint that would be created, changed or pruned
-  is compared too. An address and the stored Source it resolves to are the
+  stored. Every Config that would be created, changed or pruned is compared
+  too; the harness Blueprints never change with a team. An address and the stored Source it resolves to are the
   same.
 - **What it reads.** The file is read at the team's own project ref, which is
   kept; a different ref or repository in the file is reported. Change the ref
@@ -436,17 +441,20 @@ changes them prints the teams that inherit them and the
 definitions, and every stored Source no alias shadows is readable by its own
 name in any team, whether the team lists sources or not.
 
-References are checked against the effective lists. A role's or harness's
-`source` resolves to the team's entry of that alias, else to the stored Source
-of that name; one that resolves to neither fails and names the role and
-`kuke create source`. A team entry has at most one of `branch`, `tag`, or
+References are checked against the effective lists. A role's `source`
+resolves to the team's entry of that alias, else to the stored Source of that
+name; one that resolves to neither fails and names the role and
+`kuke create source`. A harness is a name: one that is not installed fails
+before anything is written, and the error names it and lists the installed
+harnesses. `shell` is refused as a team's harness, in a role entry and in
+`kuke team defaults set --harness`: it is not a role harness. A team entry has at most one of `branch`, `tag`, or
 `commit`, and reads with its own ref, else its Source's. A role with an explicit `harness` selects
 only that harness, and fails if the role does not declare it; otherwise it
 selects every harness in the effective list that the role declares in
 `spec.harnesses`, and fails only if it declares none of them. A team can
 therefore list `[claude, script]` and keep agent roles that declare only
 `claude`. Harness `default` is not supported; use `roles[].harness`.
-Unselected definitions are neither fetched, loaded, nor rendered.
+Unselected role definitions are neither fetched nor loaded.
 
 When a team ends up with no role × harness pair, the error says which input
 was empty — no `kuketeam.yaml` in the repository, no default roles, no default
@@ -458,19 +466,20 @@ selected harness is also a mandatory image capability. One catalog image must
 satisfy the complete set; catalog order breaks ties, and a root-capable image
 is not selected unless `root` is requested. The team name `root` is reserved
 and grants no privilege. Published image references are read from the
-`images.yaml` beside the selected `harness.yaml`; no registry lookup is made.
-Every composition picks the image again from the definitions and catalog at
-the [versions](#source-versions) it reads.
+`images.yaml` beside the harness's `harness.yaml`, at the Source, path and
+commit its harness Blueprint records; no registry lookup is made. Every
+composition picks the image again from that catalog.
 
 ## Sources and defaults
 
 A [Source](../manifests/source.md) is a stored repository: an address, a ref
 and an optional git identity, realm-scoped and owned by no team. The realm's
 `TeamDefaults` is what a team that omits `roles`, `harnesses` or `connectors`
-inherits; its default roles and harnesses name Sources, and it holds no
-sources itself. When the realm has none, `kuke team init` stores the Source
-`kukeon` and creates a `TeamDefaults` with that Source's `codex`, `claude` and
-`script` harnesses, so a project team needs only roles; an existing
+inherits; its default roles name Sources, its default harnesses name installed
+harnesses, and it holds no sources itself. When the realm has none,
+`kuke team init` stores the Source `kukeon` and creates a `TeamDefaults` with
+the harnesses `codex`, `claude` and `script`, so a project team needs only
+roles; an existing
 `TeamDefaults` is never changed by init, and
 [`kuke team init --upgrade`](../cli/kuke-team-init.md#upgrading-the-kuke-team)
 (which `kuke update` and the installer run) moves the `kukeon` Source to the
@@ -488,17 +497,19 @@ kuke get teamdefaults -o yaml
 `create source` checks the address, fetches the source once with its git
 identity and lists what it found; it fails for a stored name unless `--force`,
 and a replacement prints the teams that use the Source. `kuke delete source` is
-refused while a default role or harness or a stored team references the
-Source, and names them; deleting a team deletes no Source. kukeond checks
+refused while a harness Blueprint was rendered from the Source, or a default
+role or a stored team references it, and names them; deleting a team deletes no Source. kukeond checks
 references only on that delete: a `TeamDefaults` or Team naming a Source that is
 not stored is accepted, and composing a team that reads it fails and names
 `kuke create source`.
 
 ### Resolution
 
-For each role and harness a team selects, composition resolves `source` to the
-team's entry of that alias, else to the stored Source of that name, and reads
-the repository at the entry's ref, else the Source's ref. The built-in `kukeon`
+For each role a team selects, composition resolves `source` to the team's
+entry of that alias, else to the stored Source of that name, and reads the
+repository at the entry's ref, else the Source's ref. A harness is read at the
+Source, path and commit its harness Blueprint records, whatever the team's
+sources say. The built-in `kukeon`
 Source is pinned to the binary's revision, while a team that names kukeon with
 `branch: main` on its entry reads `main` of the same repository.
 
@@ -537,9 +548,7 @@ spec:
           initialPath: $HOME,
           harness: codex,
         }
-    harnesses:
-      - { name: codex, source: kukeon, path: team/harnesses/codex }
-      - { name: claude, source: kukeon, path: team/harnesses/claude }
+    harnesses: [codex, claude] # installed harnesses, by name
   parameters: {}
   secrets: []
 ```
@@ -690,15 +699,48 @@ instructions from the same checkout.
 
 ## Shared blueprints
 
-A blueprint rendered by `kuke team` holds the harness and the connectors, and
-nothing a team decides, so it is shared: **one blueprint per harness**, named
-after it (`claude`, `codex`, `opencode`, `script`), realm-wide, used by every
-role and every team in the realm — and by the web UI's _New config_ form. Two
-teams on the same harness render it byte-identical at the same harness
-revision. See [Blueprint contract](blueprint-contract.md).
+A harness's blueprint holds the harness and the connectors, and nothing a team
+decides, so it is shared: **one harness Blueprint per harness**, named after it
+(`claude`, `codex`, `opencode`, `script`, `shell`), in realm `default`, used by
+every role and every team in the realm — and by the web UI's _New config_ form.
+See [Blueprint contract](blueprint-contract.md).
+
+`kuke team init` renders each harness kukeon ships from
+`team/harnesses/<name>/harness.yaml` of Source `kukeon` and stores it. The
+Blueprint records where it was rendered from in `metadata.origin`:
+
+```yaml
+metadata:
+  name: claude
+  realm: default
+  origin:
+    source: kukeon
+    path: team/harnesses/claude
+    commit: 3f9c2d1e8a7b5c40e6f1a2b3c4d5e6f708192a3b
+    kukeVersion: v0.13.0
+```
+
+`kuke get blueprints` shows it in its SOURCE, PATH, COMMIT and KUKE columns. A team selects harnesses by
+name and composes against the installed Blueprints; **a team apply never
+writes one**, and `--dry-run` lists none, so two teams leave each Blueprint as
+it is. Only three commands write one:
+
+| Command                                                                        | Renders                                                                                                                                                              |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`kuke team init`](../cli/kuke-team-init.md)                                   | Every harness kukeon ships, at the revision of the running `kuke`.                                                                                                   |
+| [`kuke team init --upgrade`](../cli/kuke-team-init.md#upgrading-the-kuke-team) | Every installed harness again: the shipped ones at the new revision, any other at its recorded commit. One that does not render keeps its Blueprint, with a warning. |
+| [`kuke harness update NAME [--ref REF]`](../cli/kuke-harness.md)               | That harness, at `REF` (a branch, tag or commit) or the revision of the running `kuke`; it lists the Configs that no longer fit.                                     |
+
+kukeond guards them: `kuke apply -f` of a Blueprint that carries
+`metadata.origin`, or that would replace a harness Blueprint, is refused and
+names `kuke harness update`; `kuke delete blueprint` of one is refused while a
+Config uses it, and names the Configs; and `kuke delete source` is refused for
+a Source a harness Blueprint was rendered from. A team that selects a harness
+Blueprint another `kuke` version rendered stops before writing and names
+`kuke harness update NAME`.
 
 The security posture is the components a role's Config enables. Every shared
-blueprint declares four optional
+blueprint but `shell`'s declares four optional
 [posture components](blueprint-contract.md#security-posture): `root` — a
 privileged cell with a nested container runtime, enabled for a role whose
 `needs.image` contains `root`, which also gets the root-capable image — and
@@ -748,18 +790,30 @@ only its own Configs, not the blueprint every team in the realm shares. A
 naming the source, when one does not. kukeond also refuses a Config whose
 `ROLE_SOURCE_DIR` none of its sources clones.
 
-Blueprints carry `kukeon.io/shared: "true"` and no team label. One realm has
-one copy of each shared blueprint: when a team renders different content under
-a shared name, its apply replaces the blueprint in place, whichever teams'
-Configs reference it, and says so in a note (old → new content digest, and the
-other Configs using it). Their cells turn `OutOfSync` and pick up the new
-content on `kuke restart`. The last apply wins, and
-[recorded versions](#source-versions) do not change that: each team records its
-own, so keep teams on the same harness revision by pinning it in each team's
-sources and updating them together. Only a blueprint kuke
-team did not render — without the shared label — is never overwritten; this
-team's is then applied as `<name>-<content digest>`. A team's apply removes a
-shared blueprint it stopped using only when no other CellConfig references it.
+Harness Blueprints carry `kukeon.io/shared: "true"` and no team label. One
+realm has one copy of each, and every team on a harness uses the same one, at
+the revision its origin records. When a command above renders one again, the
+Configs that use it turn `OutOfSync` and pick up the new content on
+`kuke restart`. A team's apply and `kuke delete team` never remove a harness
+Blueprint.
+
+### The shell harness
+
+The `shell` harness Blueprint runs a **Shell**: one command in any image, with
+no role — the web UI's _Shell_ path. Its Config sets `IMAGE` and `COMMAND`.
+The renderer treats it by name:
+
+- The attachable container runs `COMMAND`; an empty `COMMAND` runs the image's
+  own command. Nothing assumes bash: an image with only `/bin/sh` (Alpine,
+  BusyBox) works.
+- No role: of the role parameters it keeps only `INITIAL_PATH`, where the
+  command starts, and `PROJECT_DIR`. No role installer, no skills.
+- No requirement on the image: no capability and no `git`, so `IMAGE` takes
+  any image, and one without git starts when the Config lists no source.
+- It declares the sources list: a Config's `spec.sources` are cloned under
+  `/home/user`. It declares no posture component (`root`, host mounts).
+- It is never a team's harness: a Team or `TeamDefaults` that lists it, a role
+  entry that names it and `kuke team defaults set --harness shell` are refused.
 
 ### Modes
 

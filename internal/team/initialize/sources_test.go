@@ -116,9 +116,9 @@ func TestMaterializeFailureDoesNotEchoRemoteCredentials(t *testing.T) {
 	}
 }
 
-// Every listed harness is selected unless the role names one, so a harness
-// source no role uses is still fetched (#40), while a narrowed-out one is not.
-func TestMaterializeSelectedHarnessSources(t *testing.T) {
+// A harness is read at its installed Blueprint's origin, so a composition
+// fetches only the sources its roles read (issue #1731).
+func TestMaterializeReadsRoleSourcesOnly(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	repo := t.TempDir()
@@ -140,29 +140,15 @@ func TestMaterializeSelectedHarnessSources(t *testing.T) {
 			{Name: "harnesses", URL: repo, Branch: "main"},
 			{Name: "unused", URL: "/not/a/repo", Branch: "main"},
 		},
-		Roles: []config.Role{{Name: "dev", Source: "roles"}},
-		Harnesses: []config.Harness{
-			{Name: "claude", Source: "harnesses"},
-			{Name: "codex", Source: "harnesses"},
-		},
+		Roles:     []config.Role{{Name: "dev", Source: "roles"}},
+		Harnesses: []config.Harness{{Name: "claude"}, {Name: "codex"}},
 	}
 	sources, cleanup, err := materialize(t.Context(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	if sources["roles"] == nil || sources["harnesses"] == nil || sources["unused"] != nil {
+	if sources["roles"] == nil || sources["harnesses"] != nil || sources["unused"] != nil {
 		t.Fatalf("materialized %v", sources)
-	}
-	// A role narrowed to one harness does not pull other harness sources.
-	d.Roles[0].Harness = "claude"
-	d.Harnesses[1].Source = "unused"
-	narrowed, cleanupNarrowed, err := materialize(t.Context(), d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanupNarrowed()
-	if narrowed["harnesses"] == nil || narrowed["unused"] != nil {
-		t.Fatalf("narrowed materialized %v", narrowed)
 	}
 }

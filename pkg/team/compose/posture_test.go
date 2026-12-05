@@ -74,7 +74,7 @@ func devAndPM(t *testing.T) *compose.Result {
 		Name: "dev", Source: "kukeon", Path: "team/roles/dev", Harness: "claude",
 		Needs: &config.Needs{Image: []string{"root"}},
 	})
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestPostureIsEnabledInTheConfig(t *testing.T) {
 // TestAgentTemplateIsUnprivileged: the agent templates enable none of the
 // posture components, and their cells run unprivileged with no host mount.
 func TestAgentTemplateIsUnprivileged(t *testing.T) {
-	result, err := compose.Compose(emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
+	result, err := composeInstalled(t, emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestTeamsRenderTheSameBlueprint(t *testing.T) {
 	})
 	team := selectedTeam(cfg)
 	team.Metadata.Name = "other"
-	second, err := compose.Compose(cfg, team, opts)
+	second, err := composeInstalled(t, cfg, team, opts)
 	if err != nil {
 		t.Fatal(err)
 	}

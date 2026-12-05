@@ -380,9 +380,7 @@ spec:
     roles:
       - {name: dev, source: defs, path: dev, initialPath: /home/user/work, harness: claude}
       - {name: pm, source: defs, path: pm, initialPath: $HOME}
-    harnesses:
-      - {name: codex, source: defs, path: harnesses/codex}
-      - {name: claude, source: defs, path: harnesses/claude}
+    harnesses: [codex, claude]
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -422,8 +420,8 @@ spec:
 	}
 	// A Team list selects both harnesses for roles without an explicit harness.
 	team.Spec.Harnesses = []config.Harness{
-		{Name: "codex", Source: "defs", Path: "codex"},
-		{Name: "claude", Source: "defs", Path: "claude"},
+		{Name: "codex"},
+		{Name: "claude"},
 	}
 	if _, err = config.Resolve(cfg, team); err != nil {
 		t.Fatal(err)
@@ -434,7 +432,8 @@ spec:
 			t.Fatalf("accepted invalid path %q: %v", value, err)
 		}
 	}
-	// The removed harness default is rejected everywhere with migration guidance.
+	// The removed { name, source, path } entry form, its removed default
+	// included, is rejected everywhere with the fix (issue #1731).
 	for _, kind := range []string{"TeamDefaults", "Team"} {
 		for _, value := range []string{"true", "false"} {
 			harnesses := "  harnesses: [{name: codex, source: defs, path: codex, default: " + value + "}]\n"
@@ -446,8 +445,8 @@ spec:
 			default:
 				_, err = config.DecodeTeam(strings.NewReader(raw))
 			}
-			if err == nil || !strings.Contains(err.Error(), "harnesses[0].default: removed") ||
-				!strings.Contains(err.Error(), "roles[].harness") {
+			if err == nil || !strings.Contains(err.Error(), "harnesses[0]") ||
+				!strings.Contains(err.Error(), "list it as `- codex`") {
 				t.Fatalf("%s accepted harness default: %v", kind, err)
 			}
 		}
@@ -463,7 +462,7 @@ kind: TeamDefaults
 spec:
   defaults:
     sources: [{name: defs, url: github.com/example/defs, branch: main}]
-    harnesses: [{name: claude, source: defs, path: harnesses/claude}]
+    harnesses: [claude]
 `))
 	if err != nil {
 		t.Fatal(err)

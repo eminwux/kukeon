@@ -67,6 +67,11 @@ type Options struct {
 	// Connectors overrides the bundled connector catalog. Nil selects the
 	// catalog shipped with kuke.
 	Connectors fs.FS
+	// Harnesses are the installed harnesses by name (issue #1731): the
+	// harness Blueprint `kuke team init` or `kuke harness update` stored, and
+	// the definitions at its origin. A team composes its Configs against
+	// them and renders no Blueprint.
+	Harnesses map[string]Installed
 	// HostVolume reports whether a login identity the team or a role names
 	// is a host Volume (issue #1877), so composition refuses it for a role
 	// that does not declare spec.hostIdentity. Nil skips the check; kukeond
@@ -76,9 +81,26 @@ type Options struct {
 
 const defaultScope = "default"
 
+// Installed is one installed harness: its stored Blueprint, and the tree its
+// origin names, at the origin's commit, where Path is the harness directory.
+// Composition reads harness.yaml and images.yaml there.
+type Installed struct {
+	Blueprint   *api.CellBlueprintDoc
+	Definitions fs.FS
+	Path        string
+}
+
 // scriptHarness is the non-LLM harness a program role runs on: its cell runs
 // the role's command, loads no skills and needs no AGENTS.md.
 const scriptHarness = "script"
+
+// ShellHarness is the harness of a Shell (issue #1731): a cell that runs a
+// command in any image, with no role. It is never a team harness.
+const ShellHarness = config.ShellHarness
+
+// shellCommand is the shell harness's parameter naming what its container
+// runs.
+const shellCommand = "COMMAND"
 
 // errHarnessNotDeclared is planPair's error for a pair whose role does not
 // declare the harness. Compose skips such a pair for an unpinned role.
@@ -93,8 +115,9 @@ type Result struct {
 	Team *config.Team
 	// Scope is the normalized scope the team's CellConfigs live in.
 	Scope Scope
-	// Blueprints are the shared realm-wide blueprints the pairs reference, one
-	// per harness, in first-use order.
+	// Blueprints are the installed harness Blueprints the pairs reference, one
+	// per harness, in first-use order. A team apply never writes them (issue
+	// #1731).
 	Blueprints []*api.CellBlueprintDoc
 	Pairs      []Pair
 	// SSHSources names the runtime-cloned sources that clone over SSH with no
@@ -192,15 +215,16 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 	if err != nil {
 		return nil, err
 	}
-	// Pass 1: resolve every selected pair, then group pairs by the shared
-	// blueprint they use so the blueprint is rendered once with everything
-	// its pairs need.
+	if err = checkInstalled(effective.Harnesses, opts.Harnesses); err != nil {
+		return nil, err
+	}
+	// Pass 1: resolve every selected pair.
 	var plans []*pairPlan
 	// owners maps each CellConfig name to the pair that takes it: the name
 	// joins the parts with `-`, so two pairs can produce the same one.
 	owners := map[string]*pairPlan{}
-	groups := map[string]*group{}
 	var order []string
+	seen := map[string]bool{}
 	for _, role := range effective.Roles {
 		if err = checkTaskHarnesses(role, effective.Harnesses); err != nil {
 			return nil, err
@@ -232,31 +256,26 @@ func Compose(cfg *config.TeamDefaults, team *config.Team, opts Options) (*Result
 				return nil, err
 			}
 			plans = append(plans, plan)
-			key := plan.blueprintName()
-			if groups[key] == nil {
-				groups[key] = &group{}
-				order = append(order, key)
+			if !seen[h.Name] {
+				seen[h.Name] = true
+				order = append(order, h.Name)
 			}
-			groups[key].add(plan)
 		}
 		if !paired {
 			return nil, fmt.Errorf("compose %s: role %q declares none of the team's harnesses", role.Name, role.Name)
 		}
 	}
-	// Pass 2: one blueprint per group.
+	// Pass 2: the installed blueprint of every harness a pair uses.
 	blueprints := map[string]*api.CellBlueprintDoc{}
-	for _, key := range order {
-		bp, renderErr := render(key, groups[key], lib, catalog, opts)
-		if renderErr != nil {
-			return nil, fmt.Errorf("blueprint %s: %w", key, renderErr)
-		}
-		blueprints[key] = bp
+	for _, name := range order {
+		bp := opts.Harnesses[name].Blueprint
+		blueprints[name] = bp
 		result.Blueprints = append(result.Blueprints, bp)
 	}
 	// Pass 3: one config per pair.
 	declared := map[string]bool{}
 	for _, plan := range plans {
-		bp := blueprints[plan.blueprintName()]
+		bp := blueprints[plan.hsel.Name]
 		pair, bindErr := bind(plan, bp, cfg, team, opts)
 		if bindErr != nil {
 			return nil, fmt.Errorf("compose %s/%s: %w", plan.selection.Name, plan.hsel.Name, bindErr)
@@ -456,23 +475,6 @@ func (p *pairPlan) configName() string {
 	return resourceName(p.team, p.selection.Name, p.hsel.Name)
 }
 
-// blueprintName is the name of the pair's shared blueprint: its harness's
-// (#1911).
-func (p *pairPlan) blueprintName() string {
-	return resourceName(p.hsel.Name)
-}
-
-// group collects the pairs sharing one blueprint. Nothing of a pair goes into
-// the blueprint: its sources, parameters, secrets and posture are all in its
-// own Config (#1910, #1911).
-type group struct {
-	plans []*pairPlan
-}
-
-func (g *group) add(plan *pairPlan) {
-	g.plans = append(g.plans, plan)
-}
-
 // planPair reads and validates everything one selected role/harness pair
 // needs before any document is rendered.
 //
@@ -493,7 +495,8 @@ func planPair(
 		return nil, errors.New("invalid harness selection name")
 	}
 	rfs := opts.Sources[selection.Source]
-	hfs := opts.Sources[hsel.Source]
+	installed := opts.Harnesses[hsel.Name]
+	hfs, hdir := installed.Definitions, installed.Path
 	if rfs == nil || hfs == nil {
 		return nil, errors.New("missing materialized role or harness source")
 	}
@@ -508,17 +511,17 @@ func planPair(
 	if !ok {
 		return nil, errHarnessNotDeclared
 	}
-	definition, err := harness.Load(hfs, hsel.Path)
+	definition, err := harness.Load(hfs, hdir)
 	if err != nil {
 		return nil, err
 	}
 	if definition.Metadata.Name != hsel.Name {
-		return nil, fmt.Errorf("%s/harness.yaml: metadata.name must match selected harness %q", hsel.Path, hsel.Name)
+		return nil, fmt.Errorf("%s/harness.yaml: metadata.name must match selected harness %q", hdir, hsel.Name)
 	}
 	if err = checkAssets(rfs, selection.Path, &role, settings, hsel.Name); err != nil {
 		return nil, err
 	}
-	catalog, err := harness.LoadCatalog(hfs, hsel.Path, definition.Metadata.Name)
+	catalog, err := harness.LoadCatalog(hfs, hdir, definition.Metadata.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +532,7 @@ func planPair(
 	needs := union(role.Spec.Needs.Image, extra)
 	image, err := SelectImage(catalog, hsel.Name, needs)
 	if err != nil {
-		return nil, fmt.Errorf("%s/images.yaml: %w", hsel.Path, err)
+		return nil, fmt.Errorf("%s/images.yaml: %w", hdir, err)
 	}
 	repo, ok := runtimeSource(sources, selection.Source)
 	if !ok {
@@ -666,21 +669,6 @@ func union(a, b []string) []string {
 	return slices.Compact(out)
 }
 
-// RenameBlueprint gives a shared blueprint a new name and repoints every
-// Config that references it. Application uses it to append a content digest
-// when the realm already holds a hand-written blueprint under the same name.
-func (r *Result) RenameBlueprint(bp *api.CellBlueprintDoc, name string) {
-	bp.Metadata.Name = name
-	for i := range r.Pairs {
-		if r.Pairs[i].Blueprint == bp {
-			r.Pairs[i].Config.Spec.Blueprint.Name = name
-			for _, task := range r.Pairs[i].Tasks {
-				task.Spec.Blueprint.Name = name
-			}
-		}
-	}
-}
-
 // Configs counts every CellConfig the result applies: each pair's Config plus
 // its task configs.
 func (r *Result) Configs() int {
@@ -691,7 +679,8 @@ func (r *Result) Configs() int {
 	return n
 }
 
-// MarshalYAML returns only Blueprints then Configs. Secret values and creation
+// MarshalYAML returns the Configs: the harness Blueprints they reference are
+// installed, never written by a team apply (issue #1731). Secret values and creation
 // source declarations are never part of the daemon document stream.
 func (r *Result) MarshalYAML() ([]byte, error) {
 	if r == nil {
@@ -701,11 +690,6 @@ func (r *Result) MarshalYAML() ([]byte, error) {
 	enc := yaml.NewEncoder(&out)
 	const yamlIndent = 2
 	enc.SetIndent(yamlIndent)
-	for _, bp := range r.Blueprints {
-		if err := enc.Encode(bp); err != nil {
-			return nil, err
-		}
-	}
 	for _, p := range r.Pairs {
 		if err := enc.Encode(p.Config); err != nil {
 			return nil, err

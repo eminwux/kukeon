@@ -71,8 +71,11 @@ test("roles: selecting from an inherited list starts from the defaults; dropping
   next = withRolePatch(next, 0, { harness: "claude", image: ["go"] });
   assert.equal(next.roles.items[0].harness, "claude");
   assert.deepEqual(withInherit(next, "roles", true).roles, { inherit: true, items: [] });
-  next = withHarness(form(), { name: "claude", source: "kukeon", path: "h/claude" }, true, [{ name: "codex", source: "kukeon", path: "h/codex" }]);
-  assert.deepEqual(next.harnesses.items.map(h => h.name), ["codex", "claude"]);
+  // A harness is an installed one, selected by name (#1731).
+  next = withHarness(form(), "claude", true, [{ name: "codex" }]);
+  assert.deepEqual(next.harnesses.items, [{ name: "codex" }, { name: "claude" }]);
+  assert.deepEqual(withHarness(next, "claude", true).harnesses.items.length, 2);
+  assert.deepEqual(withHarness(next, "codex", false).harnesses.items, [{ name: "claude" }]);
   assert.deepEqual(rolesErrors({ ...form(), roles: { inherit: false, items: [] } }), ["Select at least one role, or use the default roles."]);
 });
 
@@ -287,20 +290,6 @@ test("a role selected through one alias of a repository is selected in every gro
   const none = { ...start, roles: { inherit: false, items: [] } };
   assert.equal(withRole(none, { name: "dev", source: "project", path: "dev" }, true, [], undefined, available).roles.items[0].source, "project");
   assert.equal(withRole(none, { name: "dev", source: "agents", path: "dev" }, true, [], undefined, available).roles.items[0].source, "agents");
-});
-
-test("a harness selected through project is selected in the stored Source's group of the same address, and the reverse", () => {
-  const kukeon = { ...form(), name: "kukeon", project: { alias: "project", url: "https://github.com/eminwux/kukeon.git" } };
-  const claude = { name: "claude", source: "project", path: "team/harnesses/claude" };
-  const viaProject = { ...kukeon, harnesses: { inherit: false, items: [claude] } };
-  let available = availableSources(viaProject, agentsStored);
-  assert.equal(selectedIndex(viaProject.harnesses.items, "kukeon", "team/harnesses/claude", available), 0);
-  const ticked = withHarness(viaProject, { ...claude, source: "kukeon" }, true, [], available);
-  assert.equal(ticked.harnesses.items.length, 1);
-  const viaStored = { ...kukeon, harnesses: { inherit: false, items: [{ ...claude, source: "kukeon" }] } };
-  available = availableSources(viaStored, agentsStored);
-  assert.equal(selectedIndex(viaStored.harnesses.items, "project", "team/harnesses/claude", available), 0);
-  assert.equal(withHarness(viaStored, claude, true, [], available).harnesses.items.length, 1);
 });
 
 test("addresses compare as gitcred.SameRepository does; paths as path.Clean", () => {
