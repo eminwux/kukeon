@@ -47,6 +47,7 @@ func ConvertCellBlueprintDocToInternal(in ext.CellBlueprintDoc) (intmodel.CellBl
 				Space:  in.Metadata.Space,
 				Stack:  in.Metadata.Stack,
 				Labels: copyLabels(in.Metadata.Labels),
+				Origin: originToInternal(in.Metadata.Origin),
 			},
 			Document: document,
 		}, nil
@@ -93,8 +94,27 @@ func ConvertCellBlueprintMetadataToExternal(in intmodel.CellBlueprint) ext.CellB
 			Space:  in.Metadata.Space,
 			Stack:  in.Metadata.Stack,
 			Labels: copyLabels(in.Metadata.Labels),
+			Origin: originToExternal(in.Metadata.Origin),
 		},
 	}
+}
+
+// originToInternal copies a harness Blueprint's origin onto the carrier.
+func originToInternal(in *ext.CellBlueprintOrigin) *intmodel.CellBlueprintOrigin {
+	if in == nil {
+		return nil
+	}
+	out := intmodel.CellBlueprintOrigin(*in)
+	return &out
+}
+
+// originToExternal is the inverse of originToInternal.
+func originToExternal(in *intmodel.CellBlueprintOrigin) *ext.CellBlueprintOrigin {
+	if in == nil {
+		return nil
+	}
+	out := ext.CellBlueprintOrigin(*in)
+	return &out
 }
 
 // copyLabels returns an independent copy of labels so the internal carrier

@@ -47,7 +47,7 @@ func TestAddProjectFromAStoredSource(t *testing.T) {
 			t.Fatalf("planned project = %+v", planned)
 		}
 	}
-	if _, ok := f.sources[opts.Name]; ok || out.Result.Resources != 3 {
+	if _, ok := f.sources[opts.Name]; ok || out.Result.Resources != 2 {
 		t.Fatalf("resources = %d; the add stored a Source of its own", out.Result.Resources)
 	}
 

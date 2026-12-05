@@ -52,4 +52,17 @@ type CellBlueprintMetadata struct {
 	// the Document round-trip — the labels travel inside the canonical
 	// serialized doc, the carrier just lifts a typed view.
 	Labels map[string]string
+	// Origin lifts the document's metadata.origin (issue #1731): set on a
+	// harness Blueprint, which kukeond guards against hand writes and
+	// deletes while used.
+	Origin *CellBlueprintOrigin
+}
+
+// CellBlueprintOrigin is where a harness Blueprint was rendered from. See
+// external v1beta1.CellBlueprintOrigin.
+type CellBlueprintOrigin struct {
+	Source      string
+	Path        string
+	Commit      string
+	KukeVersion string
 }

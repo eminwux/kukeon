@@ -121,9 +121,6 @@ func Export(ctx context.Context, client Client, name string, opts ExportOptions)
 		for _, role := range out.Spec.Roles {
 			read = append(read, role.Source)
 		}
-		for _, harness := range out.Spec.Harnesses {
-			read = append(read, harness.Source)
-		}
 		for _, source := range read {
 			if declared[source] {
 				continue

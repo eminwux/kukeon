@@ -149,8 +149,6 @@ func TestShowSourceMarksDefaults(t *testing.T) {
 	changeAddConfig(t, AddOptions{Options: opts}, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Roles = append(cfg.Spec.Defaults.Roles,
 			config.Role{Name: "dev", Source: "roles-src", Path: "roles/dev/"})
-		cfg.Spec.Defaults.Harnesses = append(cfg.Spec.Defaults.Harnesses,
-			config.Harness{Name: "codex2", Source: "roles-src", Path: "harnesses/codex"})
 	})
 	contents, err := ShowSource(t.Context(), opts, "roles-src")
 	if err != nil {
@@ -158,7 +156,9 @@ func TestShowSourceMarksDefaults(t *testing.T) {
 	}
 	if contents.Source.Name != "roles-src" || contents.Source.URL != "https://example.test/roles.git" ||
 		len(contents.Roles) != 1 || !contents.Roles[0].Default ||
-		len(contents.Harnesses) != 1 || !contents.Harnesses[0].Default {
+		// A harness of a Source other than kukeon is never a default: the
+		// defaults name installed harnesses (issue #1731).
+		len(contents.Harnesses) != 1 || contents.Harnesses[0].Default {
 		t.Fatalf("contents = %+v", contents)
 	}
 	if len(f.writes) != 0 {
@@ -207,12 +207,15 @@ func TestSourceUsers(t *testing.T) {
 	for source, want := range map[string][]SourceUse{
 		"app-repo":  {{Team: "app", How: UseProject, Name: "project"}},
 		"roles-src": {{Team: "app", How: UseDeclared, Name: "roles"}, {Team: "app", How: UseRole, Name: "dev"}},
+		// A harness names no Source: the installed harness Blueprints
+		// rendered from kukeon use it (issue #1731).
 		"kukeon": {
 			{How: UseDefaultRole, Name: "majordomo"},
-			{How: UseDefaultHarness, Name: "codex"},
-			{Team: "app", How: UseHarness, Name: "codex"},
+			{How: UseHarnessBlueprint, Name: "claude"},
+			{How: UseHarnessBlueprint, Name: "codex"},
+			{How: UseHarnessBlueprint, Name: "opencode"},
+			{How: UseHarnessBlueprint, Name: "script"},
 			{Team: "inherits", How: UseRole, Name: "majordomo"},
-			{Team: "inherits", How: UseHarness, Name: "codex"},
 		},
 	} {
 		if !slices.Equal(users[source], want) {
@@ -267,7 +270,7 @@ func TestApplyDefaults(t *testing.T) {
 	opts := Options{Client: f}
 	storeTeam(t, f, inheritingTeam("inherits"))
 	doc := "apiVersion: v1beta1\nkind: TeamDefaults\nspec:\n  defaults:\n    harnesses:\n" +
-		"      - {name: codex, source: kukeon, path: team/harnesses/codex}\n" +
+		"      - codex\n" +
 		"  parameters: {REGION: eu}\n"
 	change, err := ApplyDefaults(t.Context(), opts, []byte(doc))
 	if err != nil || change.Action != "created" || !slices.Equal(change.Inheriting, []string{"inherits"}) {

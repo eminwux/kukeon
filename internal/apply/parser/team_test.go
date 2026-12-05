@@ -54,7 +54,7 @@ metadata:
 spec:
   defaults:
     harnesses:
-      - {name: claude, source: kukeon, path: team/harnesses/claude}
+      - claude
 `
 
 // parseAndValidate returns the first error of parsing then validating raw.

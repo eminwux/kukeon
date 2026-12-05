@@ -196,10 +196,9 @@ func shellPrompt(prompt string) string {
 // components; nothing comes from a role or a team (issue #1911), so every team
 // on the harness renders the same blueprint.
 func render(
-	name string, g *group, lib []component.Component, catalog *connector.Catalog, opts Options,
+	h *harness.Harness, images *harness.ImageCatalog, lib []component.Component, catalog *connector.Catalog,
+	realm string,
 ) (*api.CellBlueprintDoc, error) {
-	first := g.plans[0]
-	h := first.definition
 	if err := h.Validate(); err != nil {
 		return nil, err
 	}
@@ -217,7 +216,7 @@ func render(
 	if err != nil {
 		return nil, fmt.Errorf("bundled renderer: %w", err)
 	}
-	ctx, err := blueprintInputs(name, g, lib, catalog, opts)
+	ctx, err := blueprintInputs(h, images, lib, catalog, realm)
 	if err != nil {
 		return nil, err
 	}
@@ -352,12 +351,6 @@ func contentDigest(bp *api.CellBlueprintDoc) (string, error) {
 	return hex.EncodeToString(sum[:digestBytes]), nil
 }
 
-// DigestName is the name a shared blueprint takes when the realm already holds
-// a blueprint kuke team did not render under its plain name.
-func DigestName(bp *api.CellBlueprintDoc) string {
-	return bp.Spec.Prefix + "-" + bp.Metadata.Labels[api.LabelContentDigest]
-}
-
 // yamlIndent serializes structural inputs, including opaque shell scripts, rather
 // than constructing YAML or shell source by concatenating user-supplied values.
 func yamlIndent(indent int, value any) (string, error) {
@@ -380,10 +373,10 @@ func text(value string) *string { return &value }
 //
 //nolint:gocyclo,cyclop,funlen // one linear assembly; each step feeds the next.
 func blueprintInputs(
-	name string, g *group, lib []component.Component, catalog *connector.Catalog, opts Options,
+	h *harness.Harness, images *harness.ImageCatalog, lib []component.Component, catalog *connector.Catalog,
+	realm string,
 ) (rendererInput, error) {
-	first := g.plans[0]
-	h := first.definition
+	name := resourceName(h.Metadata.Name)
 	legacy := len(h.Spec.Modes) == 0
 
 	// Documented harness inputs. A role fact is no longer a literal: it
@@ -403,7 +396,7 @@ func blueprintInputs(
 	}
 	// The default is the unprivileged image; a Config enabling `root` sets
 	// the root-capable one.
-	if fallback, err := SelectImage(first.catalog, h.Metadata.Name, nil); err == nil {
+	if fallback, err := SelectImage(images, h.Metadata.Name, nil); err == nil {
 		image.Default = text(fallback.Image)
 	} else {
 		image.Required = true
@@ -436,7 +429,7 @@ func blueprintInputs(
 		"ROLE_SOURCE_DIR=${ROLE_SOURCE_DIR}", "ROLE_PATH=${ROLE_PATH}", "INITIAL_PATH=${INITIAL_PATH}",
 		"PROJECT_DIR=${PROJECT_DIR}", "HARNESS_SETTINGS=${HARNESS_SETTINGS}", "AGENT_NAME=${AGENT_NAME}",
 	}
-	if first.hsel.Name != scriptHarness {
+	if h.Metadata.Name != scriptHarness {
 		// The role installer reads it; the script harness installs no
 		// skills. kukeond derives true when nothing sets it (#1876), and
 		// false on a host login identity's state volume (#1877).
@@ -617,7 +610,7 @@ func blueprintInputs(
 
 	components = append(components, postureComponents()...)
 	return rendererInput{
-		Name: name, Realm: opts.Scope.Realm, Shell: h.Spec.Shell, Prompt: shellPrompt(h.Metadata.Name + "> "),
+		Name: name, Realm: realm, Shell: h.Spec.Shell, Prompt: shellPrompt(h.Metadata.Name + "> "),
 		Requires: []string{"git"}, Environment: environment,
 		Parameters: parameters, Components: components, Mounts: mounts,
 		StatePath: statePath, SourcesRoot: home, OnInit: onInit,

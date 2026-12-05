@@ -163,20 +163,33 @@ export function sourceItems(contents) {
 }
 
 // toggledDefaults is the defaults set body that turns one offered role or
-// harness on or off, keeping the other defaults: the current defaults by
-// name, the newly selected one as NAME=SOURCE:PATH.
+// installed harness on or off, keeping the other defaults: the current
+// defaults by name, a newly selected role as NAME=SOURCE:PATH and a harness
+// by its name, since a harness is an installed one (#1731).
 export function toggledDefaults(current, kind, item, on) {
   const field = kind === "harness" ? "defaultHarnesses" : "defaultRoles";
   const name = trimmed(item?.name);
   const kept = list(current?.[field]).filter(entry => text(entry.name) !== name).map(entry => text(entry.name));
-  const entries = on ? [...kept, `${name}=${trimmed(item?.source)}:${trimmed(item?.path)}`] : kept;
+  const added = kind === "harness" ? name : `${name}=${trimmed(item?.source)}:${trimmed(item?.path)}`;
+  const entries = on ? [...kept, added] : kept;
   return kind === "harness" ? { harnesses: entries } : { roles: entries };
 }
 
-// isDefault reports whether the defaults select a source's role or harness.
+// isDefault reports whether the defaults select a source's role.
 export function isDefault(current, kind, source, path) {
-  const field = kind === "harness" ? "defaultHarnesses" : "defaultRoles";
-  return list(current?.[field]).some(entry => entry.source === source && entry.path === path);
+  if (kind === "harness") return false;
+  return list(current?.defaultRoles).some(entry => entry.source === source && entry.path === path);
+}
+
+// isDefaultHarness reports whether the defaults select an installed harness,
+// by name (#1731).
+export function isDefaultHarness(current, name) {
+  return list(current?.defaultHarnesses).some(entry => text(entry.name) === name);
+}
+
+// isInstalledHarness reports whether a harness of that name is installed.
+export function isInstalledHarness(current, name) {
+  return list(current?.installedHarnesses).includes(name);
 }
 
 // sourcePayload is the POST /api/sources body: kuke create source NAME --url
@@ -216,9 +229,16 @@ export function sourceTeams(source) {
   return [...new Set(list(source?.usedBy).map(use => trimmed(use?.team)).filter(Boolean))].sort();
 }
 
-// usedByDefaults reports whether the defaults use a Source: a use without a team.
+// usedByDefaults reports whether the defaults use a Source: a default role.
+// A use without a team can also be a harness Blueprint rendered from it
+// (#1731), which usedByHarnesses lists.
 export function usedByDefaults(source) {
-  return list(source?.usedBy).some(use => !trimmed(use?.team));
+  return list(source?.usedBy).some(use => !trimmed(use?.team) && text(use?.as) !== "harness blueprint");
+}
+
+// usedByHarnesses lists the installed harnesses rendered from a Source.
+export function usedByHarnesses(source) {
+  return list(source?.usedBy).filter(use => !trimmed(use?.team) && text(use?.as) === "harness blueprint").map(use => text(use.name));
 }
 
 // offersLabel says what a stored Source was found to offer.

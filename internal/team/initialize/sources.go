@@ -59,9 +59,9 @@ type fetched struct {
 	injected bool
 }
 
-// neededSources names the sources a composition reads definitions from: every
-// selected role's source and the sources of the harnesses it pairs with, plus
-// the project source when project is set.
+// neededSources names the sources a composition reads role definitions from:
+// every selected role's source, plus the project source when project is set.
+// A harness is read at its installed Blueprint's origin (issue #1731).
 func neededSources(d config.Defaults, project bool) map[string]bool {
 	needed := map[string]bool{}
 	for _, source := range d.Sources {
@@ -71,11 +71,6 @@ func neededSources(d config.Defaults, project bool) map[string]bool {
 	}
 	for _, role := range d.Roles {
 		needed[role.Source] = true
-		for _, harness := range d.Harnesses {
-			if role.Selects(harness) {
-				needed[harness.Source] = true
-			}
-		}
 	}
 	return needed
 }

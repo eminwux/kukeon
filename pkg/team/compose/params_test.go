@@ -69,7 +69,7 @@ func TestRoleParamDefaultFromRoleSource(t *testing.T) {
 	} {
 		t.Run(url, func(t *testing.T) {
 			cfg, opts := withRoleParams(t, agentsRepoDefault, url)
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,12 +99,12 @@ func TestRoleParamDefaultFromRoleSource(t *testing.T) {
 // the cell environment.
 func TestRoleParamBareName(t *testing.T) {
 	cfg, opts := withRoleParams(t, "    params: [REGION]\n", "")
-	if _, err := compose.Compose(cfg, selectedTeam(cfg), opts); err == nil ||
+	if _, err := composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil ||
 		!strings.Contains(err.Error(), `missing required parameter "REGION"`) {
 		t.Fatalf("err = %v", err)
 	}
 	cfg.Spec.Parameters = map[string]string{"REGION": "eu-test"}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestRoleParamDefaultInterpolation(t *testing.T) {
 			"      - { name: WHERE, default: \"${ROLE_SOURCE_REPO}@${ROLE_PATH}\" }\n"+
 			"      - { name: BLANK, default: \"\" }\n",
 		"https://github.com/eminwux/agents.git")
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestRoleParamDefaultInterpolation(t *testing.T) {
 // role and each param whose default resolved empty.
 func TestRoleParamUnreducibleSource(t *testing.T) {
 	cfg, opts := withRoleParams(t, agentsRepoDefault, "https://gitlab.example.com/group/sub/agents.git")
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestRoleParamUnreducibleSource(t *testing.T) {
 	}
 	// The operator's value silences the note.
 	cfg.Spec.Parameters = map[string]string{"AGENTS_REPO": "group/agents"}
-	result, err = compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestRoleParamDefaultFailures(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, opts := withRoleParams(t, tc.params, "")
-			if _, err := compose.Compose(cfg, selectedTeam(cfg), opts); err == nil ||
+			if _, err := composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil ||
 				!strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}

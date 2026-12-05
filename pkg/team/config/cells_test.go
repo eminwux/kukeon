@@ -114,7 +114,7 @@ func TestDefaultsRoleCellsRejected(t *testing.T) {
 	cfg := EmptyDefaults(DefaultRealm)
 	cfg.Spec.Defaults = Defaults{
 		Sources:   []Source{{Name: "agents", URL: "https://example.test/agents", Branch: "main"}},
-		Harnesses: []Harness{{Name: "claude", Source: "agents", Path: "claude"}},
+		Harnesses: []Harness{{Name: "claude"}},
 		Roles: []Role{
 			{Name: "dev", Source: "agents", Path: "dev"},
 			{Name: "rev", Source: "agents", Path: "rev", Cells: []RoleCell{{Name: "x"}}},

@@ -61,8 +61,6 @@ func sameWord() []sameWordEntry {
 	return []sameWordEntry{
 		// Harness names. A harness and the connector that authenticates it share
 		// a name; the link between them is the connector's spec.harness.
-		{"pkg/api/model/kuketeams/doc.go", "claude", "bundled harness name"},
-		{"pkg/api/model/kuketeams/doc.go", "codex", "bundled harness name"},
 		{"pkg/team/compose/render.go", "claude", "harness renderer"},
 		{"pkg/team/compose/render.go", "codex", "harness renderer"},
 		{"pkg/team/config/team.go", "claude", "default harness selection"},

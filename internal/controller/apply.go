@@ -744,8 +744,10 @@ func (b *Exec) pruneSharedBlueprints(
 		}
 		for _, bp := range blueprints {
 			md := bp.Metadata
+			// A harness Blueprint stays installed whether or not a team uses
+			// it (issue #1731).
 			if scopedRefFromMetadata(md.Name, md.Realm, md.Space, md.Stack) != ref ||
-				md.Labels[v1beta1.LabelShared] != "true" {
+				md.Labels[v1beta1.LabelShared] != "true" || md.Origin != nil {
 				continue
 			}
 			pruneResult := ResourceResult{

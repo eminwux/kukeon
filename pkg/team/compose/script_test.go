@@ -56,11 +56,11 @@ spec:
 `
 
 func scriptSelection() config.Harness {
-	return config.Harness{Name: scriptHarness, Source: "kukeon", Path: "team/harnesses/script"}
+	return config.Harness{Name: scriptHarness}
 }
 
 func claudeSelection() config.Harness {
-	return config.Harness{Name: "claude", Source: "kukeon", Path: "team/harnesses/claude"}
+	return config.Harness{Name: "claude"}
 }
 
 func tickerSelection() config.Role {
@@ -116,7 +116,7 @@ func pairList(result *compose.Result) []string {
 // the task's schedule, with no prompt.
 func TestScriptHarnessRendersConfigs(t *testing.T) {
 	cfg, opts, _ := scriptFixture(t, []config.Harness{scriptSelection()}, tickerSelection())
-	result, err := compose.Compose(cfg, scriptTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, scriptTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestScriptHarnessRendersConfigs(t *testing.T) {
 // GitHub token, the host mounts and the program's state volume.
 func TestScriptTaskMaterializesCell(t *testing.T) {
 	cfg, opts, _ := scriptFixture(t, []config.Harness{scriptSelection()}, tickerSelection())
-	result, err := compose.Compose(cfg, scriptTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, scriptTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestScriptTaskAndSettingChecks(t *testing.T) {
 			if string(source[tc.file].Data) == before {
 				t.Fatal("fixture was not edited")
 			}
-			_, err := compose.Compose(cfg, scriptTeam(cfg), opts)
+			_, err := composeInstalled(t, cfg, scriptTeam(cfg), opts)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -290,7 +290,7 @@ func TestScriptTaskAndSettingChecks(t *testing.T) {
 func TestScriptCommandIsComposed(t *testing.T) {
 	cfg, opts, _ := scriptFixture(t, []config.Harness{scriptSelection()}, tickerSelection())
 	cfg.Spec.Parameters = map[string]string{"COMMAND": "rm -rf /"}
-	result, err := compose.Compose(cfg, scriptTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, scriptTeam(cfg), opts)
 	if err == nil || result != nil || !strings.Contains(err.Error(), "is set by composition") ||
 		!strings.Contains(err.Error(), "COMMAND") {
 		t.Fatalf("result=%v err=%v", result, err)
@@ -304,7 +304,7 @@ func TestScriptHarnessPairing(t *testing.T) {
 	harnesses := []config.Harness{claudeSelection(), scriptSelection()}
 
 	cfg, opts, _ := scriptFixture(t, harnesses, majordomo, tickerSelection())
-	result, err := compose.Compose(cfg, scriptTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, scriptTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,14 +321,14 @@ func TestScriptHarnessPairing(t *testing.T) {
 	pinned := majordomo
 	pinned.Harness = scriptHarness
 	cfg, opts, _ = scriptFixture(t, harnesses, pinned)
-	if _, err = compose.Compose(cfg, scriptTeam(cfg), opts); err == nil ||
+	if _, err = composeInstalled(t, cfg, scriptTeam(cfg), opts); err == nil ||
 		!strings.Contains(err.Error(), "compose majordomo/script: role does not support selected harness") {
 		t.Fatalf("pinned undeclared harness: err = %v", err)
 	}
 
 	// A role that declares none of the team's harnesses fails, naming it.
 	cfg, opts, _ = scriptFixture(t, []config.Harness{scriptSelection()}, majordomo)
-	if _, err = compose.Compose(cfg, scriptTeam(cfg), opts); err == nil ||
+	if _, err = composeInstalled(t, cfg, scriptTeam(cfg), opts); err == nil ||
 		!strings.Contains(err.Error(), `role "majordomo" declares none of the team's harnesses`) {
 		t.Fatalf("role with no pair: err = %v", err)
 	}
@@ -344,7 +344,7 @@ func TestScriptRoleNeedsNoAgentsFile(t *testing.T) {
 			t.Fatalf("ticker fixture holds %s", file)
 		}
 	}
-	if _, err := compose.Compose(cfg, scriptTeam(cfg), opts); err != nil {
+	if _, err := composeInstalled(t, cfg, scriptTeam(cfg), opts); err != nil {
 		t.Fatalf("role.yaml-only role: %v", err)
 	}
 
@@ -354,7 +354,7 @@ func TestScriptRoleNeedsNoAgentsFile(t *testing.T) {
 	} {
 		cfg, opts, source = scriptFixture(t, []config.Harness{claudeSelection()}, config.Majordomo().Spec.Roles[0])
 		delete(source, missing)
-		if _, err := compose.Compose(cfg, scriptTeam(cfg), opts); err == nil ||
+		if _, err := composeInstalled(t, cfg, scriptTeam(cfg), opts); err == nil ||
 			!strings.Contains(err.Error(), "missing role asset "+missing) {
 			t.Fatalf("model harness without %s: err = %v", missing, err)
 		}
@@ -369,14 +369,14 @@ func TestClaudeRoleNeedsClaudeFile(t *testing.T) {
 	const missing = "team/roles/majordomo/CLAUDE.md"
 	cfg, opts, source := scriptFixture(t, []config.Harness{claudeSelection()}, config.Majordomo().Spec.Roles[0])
 	delete(source, missing)
-	if _, err := compose.Compose(cfg, scriptTeam(cfg), opts); err == nil ||
+	if _, err := composeInstalled(t, cfg, scriptTeam(cfg), opts); err == nil ||
 		!strings.Contains(err.Error(), "claude harness requires role instructions "+missing) {
 		t.Fatalf("claude harness without CLAUDE.md: err = %v", err)
 	}
-	codex := config.Harness{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"}
+	codex := config.Harness{Name: "codex"}
 	cfg, opts, source = scriptFixture(t, []config.Harness{codex}, config.Majordomo().Spec.Roles[0])
 	delete(source, missing)
-	if _, err := compose.Compose(cfg, scriptTeam(cfg), opts); err != nil {
+	if _, err := composeInstalled(t, cfg, scriptTeam(cfg), opts); err != nil {
 		t.Fatalf("codex harness without CLAUDE.md: %v", err)
 	}
 }
@@ -464,7 +464,7 @@ func composeKukeonTeam(t *testing.T) *compose.Result {
 	}
 	opts := compose.Options{Sources: map[string]fs.FS{"agents": agents, "project": copiedSource(t)}}
 
-	result, err := compose.Compose(emptyConfig(), team, opts)
+	result, err := composeInstalled(t, emptyConfig(), team, opts)
 	if err != nil {
 		t.Fatal(err)
 	}

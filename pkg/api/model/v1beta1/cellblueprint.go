@@ -60,6 +60,25 @@ type CellBlueprintMetadata struct {
 	// Labels are copied onto every cell materialized from this blueprint, in
 	// addition to the kukeon.io/blueprint back-reference label.
 	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	// Origin marks a harness Blueprint (issue #1731): what `kuke team init`
+	// or `kuke harness update` rendered it from. A Blueprint with an origin
+	// is written only by those two commands; teams select it by its name.
+	Origin *CellBlueprintOrigin `json:"origin,omitempty" yaml:"origin,omitempty"`
+}
+
+// CellBlueprintOrigin records where a harness Blueprint was rendered from: the
+// Source and the harness directory in it, the commit the Source was read at,
+// and the version of the kuke that rendered it (issue #1731). Composition
+// reads the harness definition and its image catalog at that origin.
+type CellBlueprintOrigin struct {
+	// Source names the stored Source the harness was read from.
+	Source string `json:"source"                yaml:"source"`
+	// Path is the harness directory inside Source.
+	Path string `json:"path"                  yaml:"path"`
+	// Commit is the commit Source was read at.
+	Commit string `json:"commit,omitempty"      yaml:"commit,omitempty"`
+	// KukeVersion is the version of the kuke that rendered the Blueprint.
+	KukeVersion string `json:"kukeVersion,omitempty" yaml:"kukeVersion,omitempty"`
 }
 
 // CellBlueprintSpec carries the scalar parameter declarations plus the cell

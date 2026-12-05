@@ -21,6 +21,6 @@ spec:
   # Harness definitions, contexts and image catalogs live in this repository
   # (team/harnesses/); `project` is the source the create verb adds for it.
   harnesses:
-    - { name: claude, source: project, path: team/harnesses/claude }
-    - { name: codex, source: project, path: team/harnesses/codex }
-    - { name: script, source: project, path: team/harnesses/script }
+    - claude
+    - codex
+    - script

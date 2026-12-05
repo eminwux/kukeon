@@ -63,6 +63,7 @@ type Client interface {
 	GetTeamDefaults(context.Context, string) (kukeonv1.GetTeamDefaultsResult, error)
 	ApplyDocuments(context.Context, []byte) (kukeonv1.ApplyDocumentsResult, error)
 	ApplyTeam(context.Context, kukeonv1.ApplyTeamRequest) (kukeonv1.ApplyDocumentsResult, error)
+	ApplyHarnesses(context.Context, kukeonv1.ApplyHarnessesRequest) (kukeonv1.ApplyDocumentsResult, error)
 	GetSource(context.Context, kukeonv1.SourceRef) (kukeonv1.GetSourceResult, error)
 	ListSources(context.Context, string) ([]kukeonv1.GetSourceResult, error)
 	DeleteSource(context.Context, kukeonv1.SourceRef) (kukeonv1.DeleteSourceResult, error)
@@ -107,13 +108,6 @@ func preflight(ctx context.Context, client Client, plan *Plan) error {
 	if err := checkScope(ctx, client, scope, plan.Command); err != nil {
 		return err
 	}
-	// Settle shared blueprint names before anything references them.
-	renamed, superseded, err := resolveSharedNames(ctx, client, result)
-	if err != nil {
-		return err
-	}
-	plan.Notes = append(plan.Notes, renamed...)
-	plan.superseded = superseded
 	// Slots the Configs leave to the scope defaults get a Realm default once;
 	// a default that is already set — at any level — is the operator's.
 	needsGit := needsGitIdentity(result)
@@ -150,7 +144,9 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 	if err != nil {
 		return result, err
 	}
-	expected := len(plan.composed.Blueprints) + plan.composed.Configs()
+	// The harness Blueprints the Configs reference are installed; a team
+	// apply never writes them (issue #1731).
+	expected := plan.composed.Configs()
 	var prefix [][]byte
 	if plan.realmDoc != nil {
 		prefix = append(prefix, plan.realmDoc)
@@ -211,7 +207,7 @@ func commit(ctx context.Context, client Client, plan *Plan) (Result, error) {
 	if err = checkResults(response, expected, plan.Command); err != nil {
 		return result, err
 	}
-	result.Notes = append(slices.Clone(plan.Notes), supersededNotes(plan.superseded, response)...)
+	result.Notes = slices.Clone(plan.Notes)
 	result.MissingSecrets = plan.MissingSecrets
 	result.Resources = expected
 	for _, r := range response.Resources {
@@ -236,165 +232,6 @@ func secretError(docs []api.SecretDoc, command string) error {
 	return fmt.Errorf("%w (one of %s): no document was applied, and the write was not retried; "+
 		"check permissions and scope, then rerun %s to check existence",
 		errdefs.ErrCreateTeamSecret, strings.Join(names, ", "), command)
-}
-
-// resolveSharedNames decides the name each shared blueprint is stored under
-// (issue #1560). Kukeon has one operator, so a blueprint kuke team rendered
-// (`kukeon.io/shared: "true"`) keeps its plain `<harness>[-<profile>]` name
-// and is replaced in place whichever teams' configs use it: they all see the
-// new content, and their cells go OutOfSync until restarted. A note names the
-// replaced blueprint, its old and new digest, and the other configs using it.
-// Only a blueprint kuke team did not render is never overwritten: this team's
-// copy then takes a content-digest suffix and its configs follow.
-//
-// The second return lists the digest-named copies this team's configs used
-// until now and stop using (forks from before #1560, or an earlier revision of
-// a hand-written-plain-name fork): the daemon prunes each one nothing else
-// references, and the caller reports the outcome.
-func resolveSharedNames(
-	ctx context.Context, client Client, result *compose.Result,
-) ([]string, []supersededCopy, error) {
-	var notes []string
-	team := result.Team.Metadata.Name
-	refs := &configRefs{client: client}
-	for _, bp := range result.Blueprints {
-		md := bp.Metadata
-		got, err := lookupBlueprint(ctx, client, md.Name, md.Realm)
-		if err != nil {
-			return nil, nil, err
-		}
-		if !got.MetadataExists {
-			continue
-		}
-		existing := got.Blueprint.Metadata.Labels
-		digest := md.Labels[api.LabelContentDigest]
-		switch {
-		case existing[api.LabelShared] != labelTrue:
-			// Hand-written: overwriting it would destroy the operator's content.
-			name := compose.DigestName(bp)
-			notes = append(notes, fmt.Sprintf(
-				"blueprint %s already exists in realm %s with different content; applied this team's as %s",
-				md.Name, md.Realm, name,
-			))
-			result.RenameBlueprint(bp, name)
-		case existing[api.LabelContentDigest] == digest:
-		default:
-			users, usersErr := refs.users(ctx, md.Realm, md.Name, team)
-			if usersErr != nil {
-				return nil, nil, usersErr
-			}
-			if len(users) == 0 {
-				// Only this team uses it: an ordinary new harness revision.
-				continue
-			}
-			old := existing[api.LabelContentDigest]
-			if old == "" {
-				old = "unknown"
-			}
-			notes = append(notes, fmt.Sprintf(
-				"blueprint %s in realm %s replaced in place (content %s → %s); also used by %s, "+
-					"whose cells pick up the new content on restart",
-				md.Name, md.Realm, old, digest, describeUsers(users),
-			))
-		}
-	}
-	superseded, err := supersededCopies(ctx, client, result, refs, team)
-	if err != nil {
-		return nil, nil, err
-	}
-	return notes, superseded, nil
-}
-
-// supersededCopy is a digest-named shared blueprint this team's configs
-// referenced before this application and no longer do.
-type supersededCopy struct {
-	name, realm, now string
-	// users are the configs outside this team that still reference it.
-	users []configUser
-}
-
-// supersededCopies finds the realm-scoped `<prefix>-<digest>` shared
-// blueprints this team's stored configs reference while this application names
-// that blueprint differently.
-func supersededCopies(
-	ctx context.Context, client Client, result *compose.Result, refs *configRefs, team string,
-) ([]supersededCopy, error) {
-	used, err := refs.teamRefs(ctx, team)
-	if err != nil {
-		return nil, err
-	}
-	var out []supersededCopy
-	seen := map[api.CellConfigBlueprintRef]bool{}
-	for _, ref := range used {
-		if seen[ref] || ref.Space != "" || ref.Stack != "" {
-			continue
-		}
-		seen[ref] = true
-		i := slices.IndexFunc(result.Blueprints, func(bp *api.CellBlueprintDoc) bool {
-			return bp.Metadata.Realm == ref.Realm && bp.Metadata.Name != ref.Name &&
-				isDigestName(ref.Name, bp.Spec.Prefix)
-		})
-		if i < 0 {
-			continue
-		}
-		got, lookupErr := lookupBlueprint(ctx, client, ref.Name, ref.Realm)
-		if lookupErr != nil {
-			return nil, lookupErr
-		}
-		if !got.MetadataExists || got.Blueprint.Metadata.Labels[api.LabelShared] != labelTrue {
-			continue
-		}
-		users, usersErr := refs.users(ctx, ref.Realm, ref.Name, team)
-		if usersErr != nil {
-			return nil, usersErr
-		}
-		out = append(out, supersededCopy{
-			name: ref.Name, realm: ref.Realm, now: result.Blueprints[i].Metadata.Name, users: users,
-		})
-	}
-	return out, nil
-}
-
-// isDigestName reports whether name is prefix followed by the content-digest
-// suffix compose.DigestName appends.
-func isDigestName(name, prefix string) bool {
-	const digestLength = 16
-	suffix, ok := strings.CutPrefix(name, prefix+"-")
-	return ok && prefix != "" && len(suffix) == digestLength &&
-		strings.Trim(suffix, "0123456789abcdef") == ""
-}
-
-// supersededNotes reports, after a successful application, what became of
-// each superseded copy: the daemon's per-team prune removes it once nothing
-// references it.
-func supersededNotes(superseded []supersededCopy, response kukeonv1.ApplyDocumentsResult) []string {
-	var notes []string
-	for _, copied := range superseded {
-		pruned := slices.ContainsFunc(response.Resources, func(r kukeonv1.ApplyResourceResult) bool {
-			return r.Kind == string(api.KindCellBlueprint) && r.Name == copied.name && r.Action == actionPruned &&
-				(r.Details["realm"] == "" || r.Details["realm"] == copied.realm)
-		})
-		switch {
-		case pruned:
-			notes = append(notes, fmt.Sprintf(
-				"blueprint %s in realm %s removed: this team's configs now use %s",
-				copied.name, copied.realm, copied.now,
-			))
-		case len(copied.users) > 0:
-			notes = append(notes, fmt.Sprintf(
-				"blueprint %s in realm %s is no longer used by this team (its configs now use %s) "+
-					"but is kept: still referenced by %s",
-				copied.name, copied.realm, copied.now, describeUsers(copied.users),
-			))
-		default:
-			notes = append(notes, fmt.Sprintf(
-				"blueprint %s in realm %s is no longer used by this team (its configs now use %s); "+
-					"once nothing references it, remove it with kuke delete blueprint %s --realm %s",
-				copied.name, copied.realm, copied.now, copied.name, copied.realm,
-			))
-		}
-	}
-	return notes
 }
 
 func lookupBlueprint(ctx context.Context, client Client, name, realm string) (kukeonv1.GetBlueprintResult, error) {

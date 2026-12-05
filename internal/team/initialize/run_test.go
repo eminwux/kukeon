@@ -60,13 +60,14 @@ func TestInitAppliesTheKukeTeamAndCreatesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two blueprints, two configs, the TeamDefaults, the kukeon Source and
-	// the Team.
-	if out.Result == nil || out.Result.Resources != 7 || out.Result.Team != "kuke" {
+	// Two configs, the TeamDefaults, the kukeon Source and the Team. The
+	// harness Blueprints are written before, in a call of their own (issue
+	// #1731).
+	if out.Result == nil || out.Result.Resources != 5 || out.Result.Team != "kuke" {
 		t.Fatalf("result = %+v", out.Result)
 	}
-	if !slices.Equal(f.writes, []string{"apply-team kuke", "apply-team default"}) {
-		t.Fatalf("writes = %v, want the kuke team's apply, then the default team's", f.writes)
+	if !slices.Equal(f.writes, []string{"apply-harnesses", "apply-team kuke", "apply-team default"}) {
+		t.Fatalf("writes = %v, want the harnesses, the kuke team's apply, then the default team's", f.writes)
 	}
 	kinds, _ := appliedDocs(t, f.byTeam["kuke"])
 	if kinds[0] != "TeamDefaults" || kinds[len(kinds)-1] != "Team" {
@@ -154,7 +155,7 @@ func TestInitLeavesAUserDefaultTeam(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(f.writes, []string{"apply-team kuke"}) || storedTeam(t, f, "kuke") == nil {
+		if !slices.Equal(f.writes, []string{"apply-harnesses", "apply-team kuke"}) || storedTeam(t, f, "kuke") == nil {
 			t.Fatalf("force=%v writes = %v, want the kuke team only", force, f.writes)
 		}
 		if !bytes.Equal(before, f.teams["default"]) {
@@ -178,7 +179,8 @@ func TestInitKeepsAStoredDefaultTeam(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(f.writes, []string{"apply-team kuke"}) || !hasNote(out.Also[0].Notes, "--reapply") {
+	if !slices.Equal(f.writes, []string{"apply-harnesses", "apply-team kuke"}) ||
+		!hasNote(out.Also[0].Notes, "--reapply") {
 		t.Fatalf("writes = %v also = %+v", f.writes, out.Also)
 	}
 	opts.Force = true
@@ -304,8 +306,8 @@ func TestInitForceResetsTheTeamAndNeverTheDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out.Result.Resources != 5 {
-			t.Fatalf("resources = %d, want 2 blueprints, 2 configs and the Team", out.Result.Resources)
+		if out.Result.Resources != 3 {
+			t.Fatalf("resources = %d, want 2 configs and the Team", out.Result.Resources)
 		}
 		kukeKinds, _ := appliedDocs(t, f.byTeam["kuke"])
 		defaultKinds, _ := appliedDocs(t, f.byTeam["default"])

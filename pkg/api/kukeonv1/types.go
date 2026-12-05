@@ -1183,6 +1183,21 @@ type ApplyTeamArgs struct {
 	Request ApplyTeamRequest
 }
 
+// ApplyHarnessesArgs carries one write of harness Blueprints (issue #1731).
+// It is a method of its own for the reason ApplyTeamArgs is: an older kukeond
+// refuses it instead of writing the Blueprints as plain documents.
+type ApplyHarnessesArgs struct {
+	Request ApplyHarnessesRequest
+}
+
+// ApplyHarnessesRequest writes harness Blueprints: `kind: CellBlueprint`
+// documents that carry metadata.origin, which only `kuke team init` and `kuke
+// harness update` write. kukeond refuses any other document, and a harness
+// Blueprint whose name a Blueprint without an origin already holds.
+type ApplyHarnessesRequest struct {
+	RawYAML []byte
+}
+
 // ApplyTeamRequest is a team apply: ApplyDocumentsForTeam's documents, plus
 // what kukeond checks and writes with them while it holds the team lock.
 type ApplyTeamRequest struct {

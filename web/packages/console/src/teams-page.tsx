@@ -315,7 +315,7 @@ function TeamOverview({ name, data, readError, refChanged, onChanged, onUpdating
           {view.project || view.sources.items.length ? <SourcesTable project={view.project} items={view.sources.items} /> : <p className="description">No project and no source.</p>}
           {view.sources.inherited && <p className="description">The team lists no sources: its roles and harnesses read stored Sources by name.</p>}
           <div className="team-subhead"><h3>Harnesses</h3><Origin list={view.harnesses} /></div>
-          {view.harnesses.items.length ? <ul className="state-list" aria-label="Team harnesses">{view.harnesses.items.map(h => <li key={h.name}>{h.name} <span className="description"><code>{h.source}</code>:{h.path}</span></li>)}</ul> : <p className="description">No harness.</p>}
+          {view.harnesses.items.length ? <ul className="state-list" aria-label="Team harnesses">{view.harnesses.items.map(h => <li key={h.name}>{h.name}</li>)}</ul> : <p className="description">No harness.</p>}
         </div>
       </StoredDisclosure>
     </>}

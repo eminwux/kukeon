@@ -17,9 +17,5 @@ spec:
         path: team/roles/dev
         harness: claude
     harnesses:
-      - name: codex
-        source: kukeon
-        path: team/harnesses/codex
-      - name: claude
-        source: kukeon
-        path: team/harnesses/claude
+      - codex
+      - claude

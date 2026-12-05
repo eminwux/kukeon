@@ -20,7 +20,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eminwux/kukeon/pkg/team/compose"
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
@@ -35,7 +34,7 @@ func TestCleanSkillsParameter(t *testing.T) {
 			if set != "" {
 				cfg.Spec.Parameters = map[string]string{"CLEAN_SKILLS": set}
 			}
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -81,7 +80,7 @@ func TestCleanSkillsParameter(t *testing.T) {
 // The script harness installs no skills, so its blueprint has no CLEAN_SKILLS.
 func TestCleanSkillsSkipsScript(t *testing.T) {
 	cfg, opts, _ := scriptFixture(t, []config.Harness{scriptSelection()}, tickerSelection())
-	result, err := compose.Compose(cfg, scriptTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, scriptTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +101,7 @@ func TestCleanSkillsRefusesOtherValues(t *testing.T) {
 			!strings.Contains(err.Error(), "CLEAN_SKILLS must be true or false") {
 			t.Fatalf("Validate(CLEAN_SKILLS=%q) = %v", value, err)
 		}
-		if _, err := compose.Compose(cfg, selectedTeam(cfg), opts); err == nil ||
+		if _, err := composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil ||
 			!strings.Contains(err.Error(), "CLEAN_SKILLS") {
 			t.Fatalf("Compose(CLEAN_SKILLS=%q) = %v", value, err)
 		}

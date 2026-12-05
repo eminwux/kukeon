@@ -69,7 +69,7 @@ func TestSharedRendererProfiles(t *testing.T) {
 			if root {
 				cfg.Spec.Defaults.Roles[0].Needs.Image = append(cfg.Spec.Defaults.Roles[0].Needs.Image, "root")
 			}
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -122,7 +122,7 @@ func TestExternalRendererContract(t *testing.T) {
 	source[filename].Data = raw
 	// External local files cannot override the release-owned template namespace.
 	source["team/harnesses/codex/blueprint.tmpl.yaml"] = &fstest.MapFile{Data: []byte("{{ malformed startup")}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestExternalRendererContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	source[filename].Data = modeRaw
-	result, err = compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestExternalRendererContract(t *testing.T) {
 				t.Fatal(marshalErr)
 			}
 			source[filename].Data = changedRaw
-			_, composeErr := compose.Compose(cfg, selectedTeam(cfg), opts)
+			_, composeErr := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if composeErr == nil || !strings.Contains(composeErr.Error(), test.want) {
 				t.Fatalf("wanted %s: %v", test.want, composeErr)
 			}
@@ -250,7 +250,7 @@ func runPackagedStartup(t *testing.T, name, prompt string, conflict bool) {
 		}
 	}
 	cfg.Spec.Defaults.Roles[0].InitialPath = initial
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}

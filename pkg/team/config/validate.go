@@ -342,11 +342,11 @@ func checkSelections(d *Defaults, sources map[string]bool) error {
 	}
 	for i, h := range d.Harnesses {
 		field := fmt.Sprintf("spec.defaults.harnesses[%d]", i)
-		if err := unique(field+".name", h.Name, harnesses); err != nil {
+		if err := unique(field, h.Name, harnesses); err != nil {
 			return err
 		}
-		if err := selection(field, h.Source, h.Path, sources); err != nil {
-			return err
+		if !ValidName(h.Name) {
+			return fmt.Errorf("%s: invalid harness name %q", field, h.Name)
 		}
 	}
 	for i, role := range d.Roles {

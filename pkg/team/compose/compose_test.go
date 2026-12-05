@@ -98,7 +98,7 @@ func TestRootDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,10 +125,12 @@ func TestRootDefaults(t *testing.T) {
 	if _, set := envOf(work(t, result.Pairs[0], interactive))["GH_TOKEN"]; set {
 		t.Fatal("GH_TOKEN reached a cell that did not enable the connector")
 	}
-	if bytes.Count(raw, []byte("kind: CellBlueprint")) != 1 || bytes.Count(raw, []byte("kind: CellConfig")) != 1 {
+	// The installed Blueprint is not part of a team's documents (issue #1731).
+	if bytes.Count(raw, []byte("kind: CellBlueprint")) != 0 || bytes.Count(raw, []byte("kind: CellConfig")) != 1 ||
+		len(result.Blueprints) != 1 {
 		t.Fatal("incorrect document stream")
 	}
-	again, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	again, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,9 +152,9 @@ func TestRootDefaults(t *testing.T) {
 
 func allHarnesses(cfg *config.TeamDefaults) {
 	cfg.Spec.Defaults.Harnesses = []config.Harness{
-		{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"},
-		{Name: "claude", Source: "kukeon", Path: "team/harnesses/claude"},
-		{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"},
+		{Name: "codex"},
+		{Name: "claude"},
+		{Name: "opencode"},
 	}
 }
 
@@ -177,7 +179,7 @@ func TestSelectedHarnessesAndBindings(t *testing.T) {
 	cfg.Spec.Secrets = []config.SecretBinding{routerBinding()}
 	// There is deliberately no local source and no environment lookup. An existing
 	// scoped secret reference is enough for structural composition.
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,18 +220,15 @@ func TestSelectedHarnessesAndBindings(t *testing.T) {
 	}
 	cfg.Spec.Secrets = nil
 	cfg.Spec.Defaults.Roles[0].Harness = "codex"
-	// The explicit override must not require OpenCode auth or even load the
-	// unselected definitions.
-	cfg.Spec.Defaults.Harnesses[1].Path = "absent/claude"
-	cfg.Spec.Defaults.Harnesses[2].Path = "absent/opencode"
-	result, err = compose.Compose(cfg, selectedTeam(cfg), opts)
+	// The explicit override must not require OpenCode auth.
+	result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil || len(result.Pairs) != 1 {
 		t.Fatalf("override: %v", err)
 	}
 	team := selectedTeam(cfg)
 	team.Spec.Roles = []config.Role{}
 	team.Spec.Harnesses = []config.Harness{}
-	result, err = compose.Compose(cfg, team, opts)
+	result, err = composeInstalled(t, cfg, team, opts)
 	if err != nil || len(result.Pairs) != 0 {
 		t.Fatalf("empty selection: %v", err)
 	}
@@ -260,7 +259,7 @@ func TestMandatoryRequirementsAndSourceDeclarations(t *testing.T) {
 			Realm: "auth",
 		}, Source: &config.SecretSource{File: "/does/not/exist/credentials"},
 	}}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +336,7 @@ func TestActionableFailures(t *testing.T) {
 		}},
 		{
 			"source",
-			"missing materialized",
+			"is not installed",
 			func(_ *config.TeamDefaults, o *compose.Options, _ fstest.MapFS) { o.Sources = nil },
 		},
 		{
@@ -416,7 +415,7 @@ func TestActionableFailures(t *testing.T) {
 			source := copiedSource(t)
 			opts.Sources["kukeon"] = source
 			tc.change(cfg, &opts, source)
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err == nil || result != nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("result=%v err=%v; wanted %q", result, err, tc.want)
 			}
@@ -432,12 +431,12 @@ func TestEnvironmentIsNeverRead(t *testing.T) {
 	binding.Source = &config.SecretSource{Env: "LOCAL_OPERATOR_AUTH"}
 	cfg.Spec.Secrets = []config.SecretBinding{binding}
 	t.Setenv("LOCAL_OPERATOR_AUTH", "secret-canary-must-never-appear")
-	first, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	first, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("LOCAL_OPERATOR_AUTH", "")
-	second, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	second, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,7 +595,7 @@ func TestRenderedLaunchScriptsAndExplicitProjectRepo(t *testing.T) {
 		},
 	)
 	opts.Scope = compose.Scope{Realm: "ops", Space: "agents", Stack: "root"}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -669,7 +668,7 @@ func TestSecretDestinationConflicts(t *testing.T) {
 		{Name: "first-auth", EnvName: "AUTH_TOKEN", SecretRef: config.SecretRef{Name: "a", Realm: "auth"}},
 		{Name: "second-auth", EnvName: "AUTH_TOKEN", SecretRef: config.SecretRef{Name: "b", Realm: "auth"}},
 	}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err == nil || result != nil || !strings.Contains(err.Error(), "conflicting secret") {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
@@ -691,7 +690,7 @@ func TestSecretDestinationConflicts(t *testing.T) {
 		{"GH_TOKEN", `GH_TOKEN is already set by blueprint codex (secret slot "github-token")`},
 	} {
 		cfg.Spec.Secrets[0].EnvName = tc.destination
-		result, err = compose.Compose(cfg, selectedTeam(cfg), opts)
+		result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts)
 		if err == nil || result != nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: result=%v err=%v", tc.destination, result, err)
 		}
@@ -725,7 +724,7 @@ func TestSecretBindingsGeneratedAndRecorded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg.Spec.Secrets = tc.global
 			opts.Secrets = tc.recorded
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -760,7 +759,7 @@ func TestSecretBindingsGeneratedAndRecorded(t *testing.T) {
 			// Recomposing from the recorded entry alone yields the same bindings.
 			cfg.Spec.Secrets = nil
 			opts.Secrets = result.Team.Spec.Secrets
-			again, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			again, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil || !reflect.DeepEqual(again.Team.Spec.Secrets, result.Team.Spec.Secrets) {
 				t.Fatalf("recompose: %v %+v", err, again)
 			}
@@ -778,7 +777,7 @@ func TestHarnessSecretDestinationIsFixed(t *testing.T) {
 	moved := routerBinding()
 	moved.EnvName = "ROUTER_KEY"
 	cfg.Spec.Secrets = []config.SecretBinding{moved}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err == nil || result != nil || !strings.Contains(err.Error(), "differs from the harness destination") ||
 		!strings.Contains(err.Error(), "OPENROUTER_API_KEY") {
 		t.Fatalf("result=%v err=%v", result, err)
@@ -796,7 +795,7 @@ func TestGeneratedSecretDestinationConflicts(t *testing.T) {
 	)
 	// The generated default destination of a secret named prompt is PROMPT,
 	// which the headless mode's parameter owns.
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err == nil || result != nil || !errors.Is(err, errdefs.ErrConfigSecretFillEnvName) ||
 		!strings.Contains(err.Error(), "PROMPT") {
 		t.Fatalf("result=%v err=%v", result, err)
@@ -808,7 +807,7 @@ func TestParametersAcrossSelectedHarnesses(t *testing.T) {
 	allHarnesses(cfg)
 	cfg.Spec.Defaults.Harnesses = cfg.Spec.Defaults.Harnesses[:2]
 	cfg.Spec.Parameters = map[string]string{"ANTHROPIC_MODEL": "sonnet", "PROMPT": "hello"}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -826,7 +825,7 @@ func TestParametersAcrossSelectedHarnesses(t *testing.T) {
 		}
 	}
 	cfg.Spec.Defaults.Roles[0].Harness = "codex"
-	if result, err = compose.Compose(cfg, selectedTeam(cfg), opts); err == nil || result != nil ||
+	if result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil || result != nil ||
 		!strings.Contains(err.Error(), `unsupported parameter "ANTHROPIC_MODEL"`) {
 		t.Fatalf("unselected harness accepted parameter: %v", err)
 	}
@@ -845,7 +844,7 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 		{Name: "project", URL: "https://example.test/project", Tag: "v3", ClonePath: "/home/user/project"},
 		{Name: "definitions-only", URL: "https://example.test/defs", Tag: "v1"},
 	}
-	result, err := compose.Compose(cfg, team, opts)
+	result, err := composeInstalled(t, cfg, team, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -889,7 +888,7 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 		}
 	}
 	team.Spec.Sources[0].ClonePath = ""
-	if result, err = compose.Compose(cfg, team, opts); err == nil || result != nil ||
+	if result, err = composeInstalled(t, cfg, team, opts); err == nil || result != nil ||
 		!strings.Contains(err.Error(), "clonePath") {
 		t.Fatalf("required role clone silently inferred: %v", err)
 	}
@@ -944,7 +943,7 @@ func TestLaunchPreservesSourceRevision(t *testing.T) {
 				[]byte("  needs:\n    repos: [project]"),
 			)
 			opts.Sources["kukeon"] = source
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1006,7 +1005,7 @@ func TestStateVolumeIsConfigNamePlusState(t *testing.T) {
 	team := selectedTeam(cfg)
 	team.Metadata.Name = "esp32"
 	cfg.Spec.Defaults.Roles[0].Name = "rev"
-	result, err := compose.Compose(cfg, team, opts)
+	result, err := composeInstalled(t, cfg, team, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1061,7 +1060,7 @@ func TestStateVolumeNames(t *testing.T) {
 		team := selectedTeam(cfg)
 		team.Metadata.Name = tc.team
 		cfg.Spec.Defaults.Roles[0].Name = tc.role
-		result, err := compose.Compose(cfg, team, opts)
+		result, err := composeInstalled(t, cfg, team, opts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1101,7 +1100,7 @@ func TestComposeRejectsCollidingPairNames(t *testing.T) {
 	second := first
 	second.Name = "a.majordomo"
 	cfg.Spec.Defaults.Roles = []config.Role{first, second}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err == nil || result != nil {
 		t.Fatalf("Compose = %v, %v; want a name collision error and no result", result, err)
 	}
@@ -1147,7 +1146,7 @@ func TestReadableResourceNamesAndIsolatedState(t *testing.T) {
 				team := selectedTeam(cfg)
 				team.Metadata.Name = selection.team
 				cfg.Spec.Defaults.Roles[0].Name = selection.role
-				result, err := compose.Compose(cfg, team, opts)
+				result, err := composeInstalled(t, cfg, team, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1207,7 +1206,7 @@ func TestReadableResourceNamesAndIsolatedState(t *testing.T) {
 						}
 					}
 				}
-				repeated, err := compose.Compose(cfg, team, opts)
+				repeated, err := composeInstalled(t, cfg, team, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1271,7 +1270,7 @@ func TestInitialPathLaunchAcrossHarnesses(t *testing.T) {
 				[]byte("  needs:\n    repos: [project]"),
 			)
 			opts.Sources["kukeon"] = source
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1356,7 +1355,7 @@ func TestInitialPathLaunchAcrossHarnesses(t *testing.T) {
 // required.
 func TestFreshMajordomoComposition(t *testing.T) {
 	base := emptyConfig()
-	result, err := compose.Compose(base, majordomo(), compose.Options{Sources: shippedSource()})
+	result, err := composeInstalled(t, base, majordomo(), compose.Options{Sources: shippedSource()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1449,7 +1448,7 @@ func defaultTeam() *config.Team {
 // templates stamped kukeon.io/template, on the default-posture blueprints a
 // team without templates gets too.
 func TestFreshDefaultComposition(t *testing.T) {
-	result, err := compose.Compose(emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
+	result, err := composeInstalled(t, emptyConfig(), defaultTeam(), compose.Options{Sources: shippedSource()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1492,7 +1491,7 @@ func TestFreshDefaultComposition(t *testing.T) {
 	plain := defaultTeam()
 	plain.Metadata.Name = "plain"
 	plain.Spec.Configs = ""
-	other, err := compose.Compose(emptyConfig(), plain, compose.Options{Sources: shippedSource()})
+	other, err := composeInstalled(t, emptyConfig(), plain, compose.Options{Sources: shippedSource()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1519,7 +1518,7 @@ func TestMajordomoSweepOptIn(t *testing.T) {
 	role.Tasks = &[]config.TaskSelection{{
 		Name: "health-sweep", Suspend: &on, Args: "--file-issues example/kukeon-ops",
 	}}
-	result, err := compose.Compose(base, team, compose.Options{Sources: shippedSource()})
+	result, err := composeInstalled(t, base, team, compose.Options{Sources: shippedSource()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1596,7 +1595,7 @@ func TestInheritedHarnessListAndRoleOverride(t *testing.T) {
 		{"claude", []string{"claude"}},
 	} {
 		cfg.Spec.Defaults.Roles[0].Harness = test.harness
-		result, err := compose.Compose(cfg, inheritingTeam(), opts)
+		result, err := composeInstalled(t, cfg, inheritingTeam(), opts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1610,7 +1609,9 @@ func TestInheritedHarnessListAndRoleOverride(t *testing.T) {
 	}
 }
 
-func TestCatalogFollowsSelectedSourceAndPath(t *testing.T) {
+// TestCatalogFollowsInstalledOrigin: composition reads a harness's image
+// catalog at the origin of its installed Blueprint (issue #1731).
+func TestCatalogFollowsInstalledOrigin(t *testing.T) {
 	cfg, opts := fixture(t)
 	source := copiedSource(t)
 	external := fstest.MapFS{}
@@ -1627,14 +1628,13 @@ func TestCatalogFollowsSelectedSourceAndPath(t *testing.T) {
 		[]byte(publishedCodexImage(t)),
 		[]byte("registry.test/custom/codex:v9"),
 	)
-	cfg.Spec.Defaults.Sources = append(
-		cfg.Spec.Defaults.Sources,
-		config.Source{Name: "external", URL: "https://github.com/example/external", Tag: "v9"},
-	)
-	cfg.Spec.Defaults.Harnesses[0].Source = "external"
-	cfg.Spec.Defaults.Harnesses[0].Path = "nested/runtime"
-	opts.Sources["external"] = external
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	opts = install(t, opts)
+	bp, err := compose.RenderHarness(external, "nested/runtime", compose.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Harnesses["codex"] = compose.Installed{Blueprint: bp, Definitions: external, Path: "nested/runtime"}
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1666,7 +1666,7 @@ func TestCatalogFollowsSelectedSourceAndPath(t *testing.T) {
 			} else {
 				external[catalogPath] = &fstest.MapFile{Data: test.raw}
 			}
-			_, composeErr := compose.Compose(cfg, selectedTeam(cfg), opts)
+			_, composeErr := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if composeErr == nil || !strings.Contains(composeErr.Error(), test.want) ||
 				!strings.Contains(composeErr.Error(), catalogPath) {
 				t.Fatalf("catalog error: %v", composeErr)

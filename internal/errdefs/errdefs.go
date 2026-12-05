@@ -668,9 +668,19 @@ var (
 	// ErrBlueprintAlreadyExists is a create that would overwrite a stored
 	// Blueprint: the web UI's New blueprint never replaces one (issue #1855).
 	ErrBlueprintAlreadyExists = errors.New("blueprint already exists")
-	ErrGetBlueprint           = errors.New("failed to get blueprint")
-	ErrListBlueprints         = errors.New("failed to list blueprints")
-	ErrDeleteBlueprint        = errors.New("failed to delete blueprint document")
+	// ErrHarnessNotInstalled is a team that selects a harness with no
+	// installed harness Blueprint (issue #1731).
+	ErrHarnessNotInstalled = errors.New("harness not installed")
+	// ErrHarnessBlueprint refuses a write or a delete of a harness Blueprint
+	// that only kuke team init and kuke harness update may make, or that a
+	// Config still uses (issue #1731).
+	ErrHarnessBlueprint = errors.New("harness blueprint")
+	// ErrHarnessStale is a team apply that selects a harness Blueprint
+	// another kuke version rendered (issue #1731).
+	ErrHarnessStale    = errors.New("harness blueprint is stale")
+	ErrGetBlueprint    = errors.New("failed to get blueprint")
+	ErrListBlueprints  = errors.New("failed to list blueprints")
+	ErrDeleteBlueprint = errors.New("failed to delete blueprint document")
 	// ErrBlueprintStructuralSlots fires when `kuke run -b` is asked to run a
 	// blueprint that declares structural slots (secret slots, or repo slots
 	// with no url) the inline scalar-param path cannot fill. Such blueprints

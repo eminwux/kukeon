@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -64,6 +66,38 @@ type teamClient struct {
 	// with no connectors.
 	preview  func(kukeonv1.CellFromConfigRequest) (kukeonv1.PreviewCellFromConfigResult, error)
 	rendered []string
+	// blueprints are the stored CellBlueprints by name: the installed
+	// harnesses (issue #1731).
+	blueprints map[string]v1beta1.CellBlueprintDoc
+}
+
+// shippedHarnesses renders this repository's harnesses once per test
+// binary, as kuke team init installs them.
+//
+//nolint:gochecknoglobals // rendered once per test binary, read-only.
+var shippedHarnesses = sync.OnceValues(func() ([]initialize.RenderedHarness, error) {
+	return initialize.RenderHarnesses(os.DirFS("../.."), config.KukeonSourceName, "", nil)
+})
+
+// ApplyHarnesses stores harness Blueprints, as kukeond does.
+func (c *teamClient) ApplyHarnesses(
+	_ context.Context, req kukeonv1.ApplyHarnessesRequest,
+) (kukeonv1.ApplyDocumentsResult, error) {
+	c.writes++
+	var out kukeonv1.ApplyDocumentsResult
+	decoder := yaml.NewDecoder(bytes.NewReader(req.RawYAML))
+	for {
+		var doc v1beta1.CellBlueprintDoc
+		if err := decoder.Decode(&doc); errors.Is(err, io.EOF) {
+			return out, nil
+		} else if err != nil {
+			return kukeonv1.ApplyDocumentsResult{}, err
+		}
+		c.blueprints[doc.Metadata.Name] = doc
+		out.Resources = append(out.Resources, kukeonv1.ApplyResourceResult{
+			Kind: string(v1beta1.KindCellBlueprint), Name: doc.Metadata.Name, Action: "created",
+		})
+	}
 }
 
 func (c *teamClient) PreviewCellFromConfig(
@@ -77,9 +111,18 @@ func (c *teamClient) PreviewCellFromConfig(
 }
 
 func newTeamClient() *teamClient {
-	return &teamClient{
+	c := &teamClient{
 		teams: map[string][]byte{}, statuses: map[string][]byte{}, sources: map[string][]byte{},
+		blueprints: map[string]v1beta1.CellBlueprintDoc{},
 	}
+	rendered, err := shippedHarnesses()
+	if err != nil {
+		panic(err)
+	}
+	for _, h := range rendered {
+		c.blueprints[h.Name] = *h.Blueprint
+	}
+	return c
 }
 
 func (c *teamClient) storeSource(t *testing.T, name string, spec config.SourceSpec) {
@@ -176,8 +219,14 @@ func (c *teamClient) GetSecret(context.Context, v1beta1.SecretDoc) (kukeonv1.Get
 	return kukeonv1.GetSecretResult{}, nil
 }
 
-func (c *teamClient) GetBlueprint(context.Context, v1beta1.CellBlueprintDoc) (kukeonv1.GetBlueprintResult, error) {
-	return kukeonv1.GetBlueprintResult{}, nil
+func (c *teamClient) GetBlueprint(
+	_ context.Context, doc v1beta1.CellBlueprintDoc,
+) (kukeonv1.GetBlueprintResult, error) {
+	got, ok := c.blueprints[doc.Metadata.Name]
+	if !ok {
+		return kukeonv1.GetBlueprintResult{}, nil
+	}
+	return kukeonv1.GetBlueprintResult{Blueprint: got, MetadataExists: true}, nil
 }
 
 func (c *teamClient) ListConfigs(context.Context, string, string, string) ([]v1beta1.CellConfigDoc, error) {
@@ -947,5 +996,10 @@ func TestTeamInitSourceFetchFailure(t *testing.T) {
 }
 
 func (c *teamClient) ListBlueprints(context.Context, string, string, string) ([]v1beta1.CellBlueprintDoc, error) {
-	return nil, nil
+	out := make([]v1beta1.CellBlueprintDoc, 0, len(c.blueprints))
+	for _, name := range slices.Sorted(maps.Keys(c.blueprints)) {
+		bp := c.blueprints[name]
+		out = append(out, v1beta1.CellBlueprintDoc{APIVersion: bp.APIVersion, Kind: bp.Kind, Metadata: bp.Metadata})
+	}
+	return out, nil
 }

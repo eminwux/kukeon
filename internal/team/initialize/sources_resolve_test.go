@@ -32,7 +32,7 @@ func resolveTeam(name, alias string, sources ...config.Source) *config.Team {
 	team := inheritingTeam(name)
 	team.Spec.Sources = sources
 	team.Spec.Roles = []config.Role{{Name: "dev", Source: alias, Path: "dev"}}
-	team.Spec.Harnesses = []config.Harness{{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"}}
+	team.Spec.Harnesses = []config.Harness{{Name: "codex"}}
 	return team
 }
 

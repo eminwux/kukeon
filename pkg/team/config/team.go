@@ -59,10 +59,7 @@ func MajordomoSource() Source {
 // MajordomoHarnesses are the shipped agent harnesses of the kukeon source, the
 // ones the kuke team and the default team run on.
 func MajordomoHarnesses() []Harness {
-	return []Harness{
-		{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"},
-		{Name: "claude", Source: "kukeon", Path: "team/harnesses/claude"},
-	}
+	return []Harness{{Name: "codex"}, {Name: "claude"}}
 }
 
 // InitialHarnesses are the harnesses of the kukeon source kuke team init
@@ -72,7 +69,7 @@ func MajordomoHarnesses() []Harness {
 // declares, so it skips script.
 func InitialHarnesses() []Harness {
 	return append(MajordomoHarnesses(),
-		Harness{Name: "script", Source: "kukeon", Path: "team/harnesses/script"})
+		Harness{Name: "script"})
 }
 
 // Majordomo returns the self-contained initial declaration of the kuke team:

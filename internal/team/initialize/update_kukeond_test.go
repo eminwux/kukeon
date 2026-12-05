@@ -92,8 +92,27 @@ func (g *gitTeams) realKukeond() *local.Client {
 			g.t.Fatalf("seed: %+v, %v", result, applyErr)
 		}
 	}
+	if err = writeHarnesses(context.Background(), client, g.harnesses); err != nil {
+		g.t.Fatalf("seed harnesses: %v", err)
+	}
 	g.opts = Options{Client: client}
 	return client
+}
+
+// installedUnchanged checks kukeond holds the installed harness Blueprints and
+// no other: a team's update neither writes nor prunes them (issue #1731).
+func (g *gitTeams) installedUnchanged(ctx context.Context, client *local.Client) {
+	g.t.Helper()
+	blueprints, err := client.ListBlueprints(ctx, "", "", "")
+	if err != nil || len(blueprints) != len(g.harnesses) {
+		g.t.Fatalf("blueprints = %+v, %v", blueprints, err)
+	}
+	for i := range blueprints {
+		origin := blueprints[i].Metadata.Origin
+		if origin == nil || origin.Commit != g.harnesses[0].Blueprint.Metadata.Origin.Commit {
+			g.t.Fatalf("blueprint %s origin = %+v", blueprints[i].Metadata.Name, origin)
+		}
+	}
 }
 
 // TestUpdateAgainstKukeond: what a preview shows is what kukeond stores. A
@@ -147,8 +166,9 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 	g.moveHarness("MOVED")
 	p := preview()
 	// The posture moves in the Config (#1911); the moved harness changes
-	// the one codex blueprint.
-	want := []string{"update Team acme", "update CellConfig acme-dev-codex", "update CellBlueprint codex"}
+	// no Blueprint: the installed one changes through kuke harness update
+	// (issue #1731).
+	want := []string{"update Team acme", "update CellConfig acme-dev-codex"}
 	if got := documentNames(p); !slices.Equal(got, want) || p.File.Edited != EditedYes {
 		t.Fatalf("documents = %v, want %v (%+v)", got, want, p.File)
 	}
@@ -160,10 +180,7 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 		t.Fatalf("cells = %+v", out.Cells)
 	}
 	upToDate("after the update")
-	blueprints, err := client.ListBlueprints(ctx, "", "", "")
-	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex" {
-		t.Fatalf("blueprints = %+v, %v", blueprints, err)
-	}
+	g.installedUnchanged(ctx, client)
 	cfg, err := client.GetConfig(ctx, api.CellConfigDoc{
 		Metadata: api.CellConfigMetadata{
 			Name: "acme-dev-codex", Realm: "default", Space: "default", Stack: "default",
@@ -235,10 +252,7 @@ func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
 	if _, err = ApplyUpdate(ctx, g.update(), preview().Token); err != nil {
 		t.Fatal(err)
 	}
-	blueprints, err := client.ListBlueprints(ctx, "", "", "")
-	if err != nil || len(blueprints) != 1 || blueprints[0].Metadata.Name != "codex" {
-		t.Fatalf("blueprints = %+v, %v", blueprints, err)
-	}
+	g.installedUnchanged(ctx, client)
 	if p = preview(); !p.UpToDate {
 		t.Fatalf("after the update: %v", documentNames(p))
 	}

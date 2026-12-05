@@ -76,8 +76,8 @@ func TestPreflightCompositionNamesTheSkewedSource(t *testing.T) {
 	if strings.Contains(err.Error(), "after fixing the prerequisite") {
 		t.Errorf("error %q blames a local prerequisite", err)
 	}
-	if len(fake.raw) != 0 {
-		t.Errorf("a failed preflight must apply nothing:\n%s", fake.raw)
+	if len(fake.raw) != 0 || len(fake.writes) != 0 {
+		t.Errorf("a failed render must write nothing: %v\n%s", fake.writes, fake.raw)
 	}
 }
 
@@ -125,10 +125,11 @@ func TestSourceSkewHintNamesUpgradeForAStaleKukeonSource(t *testing.T) {
 	}
 }
 
-// kuke team init --force composes from the stored kukeon Source at its
-// revision; when that revision is not the binary's, the skew error names
-// kuke team init --upgrade.
-func TestForceInitOverAStaleKukeonSourceNamesUpgrade(t *testing.T) {
+// kuke team init renders the shipped harnesses from Source kukeon at the
+// binary's own revision (issue #1731), whatever revision the stored kukeon
+// Source is at: a harness that does not render stops init before anything is
+// written, and names the harness file.
+func TestInitStopsOnAHarnessThatDoesNotRender(t *testing.T) {
 	opts, fake := setupInit(t)
 	const old = "122e0cfde8b89ecbd90b96eaad7bb8e103a937be"
 	fake.storeSource(config.KukeonSourceName, config.SourceSpec{URL: config.KukeonSourceURL, Commit: old})
@@ -151,10 +152,8 @@ func TestForceInitOverAStaleKukeonSourceNamesUpgrade(t *testing.T) {
 		t.Fatal("init must reject a harness with the renamed renderer")
 	}
 	for _, want := range []string{
-		`spec.renderer: "kukeon/v1beta1" was renamed to kukeon/bundled`,
-		"fetched sources kukeon (" + config.KukeonSourceURL + ", commit " + old + ")",
-		"run kuke team init --upgrade to re-pin Source kukeon to this binary's " + config.KukeonSource().Revision(),
-		"then rerun kuke team init",
+		"render harnesses",
+		harnessPath + `: spec.renderer: "kukeon/v1beta1" was renamed to kukeon/bundled`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)

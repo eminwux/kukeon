@@ -189,7 +189,7 @@ func (r *Exec) collectBlueprintsInScope(out *[]intmodel.CellBlueprint, realm, sp
 		if !ok {
 			continue
 		}
-		labels := r.readLabelsFromDoc(fs.BlueprintPath(r.opts.RunPath, realm, space, stack, name))
+		labels, origin := r.readBlueprintMetadata(fs.BlueprintPath(r.opts.RunPath, realm, space, stack, name))
 		*out = append(*out, intmodel.CellBlueprint{
 			Metadata: intmodel.CellBlueprintMetadata{
 				Name:   name,
@@ -197,6 +197,7 @@ func (r *Exec) collectBlueprintsInScope(out *[]intmodel.CellBlueprint, realm, sp
 				Space:  space,
 				Stack:  stack,
 				Labels: labels,
+				Origin: origin,
 			},
 		})
 	}
@@ -210,6 +211,41 @@ type labelsOnlyDoc struct {
 	Metadata struct {
 		Labels map[string]string `yaml:"labels"`
 	} `yaml:"metadata"`
+}
+
+// readBlueprintMetadata reads a stored Blueprint's metadata.labels and
+// metadata.origin (issue #1731), best-effort like readLabelsFromDoc: a
+// document that does not parse contributes neither.
+func (r *Exec) readBlueprintMetadata(path string) (map[string]string, *intmodel.CellBlueprintOrigin) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		r.logger.DebugContext(r.ctx, "read blueprint metadata: read file", "path", path, "error", err)
+		return nil, nil
+	}
+	var doc struct {
+		Metadata struct {
+			Labels map[string]string `yaml:"labels"`
+			Origin *struct {
+				Source      string `yaml:"source"`
+				Path        string `yaml:"path"`
+				Commit      string `yaml:"commit"`
+				KukeVersion string `yaml:"kukeVersion"`
+			} `yaml:"origin"`
+		} `yaml:"metadata"`
+	}
+	if err = yaml.Unmarshal(data, &doc); err != nil {
+		r.logger.DebugContext(r.ctx, "read blueprint metadata: parse yaml", "path", path, "error", err)
+		return nil, nil
+	}
+	labels := doc.Metadata.Labels
+	if len(labels) == 0 {
+		labels = nil
+	}
+	if doc.Metadata.Origin == nil {
+		return labels, nil
+	}
+	origin := intmodel.CellBlueprintOrigin(*doc.Metadata.Origin)
+	return labels, &origin
 }
 
 // readLabelsFromDoc reads path and returns the parsed metadata.labels map,

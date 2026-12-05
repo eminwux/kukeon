@@ -108,6 +108,11 @@ func (s *WireService) GetBlueprint(a *kukeonv1.GetBlueprintArgs, r *kukeonv1.Get
 	return nil
 }
 
+func (s *WireService) ListBlueprints(a *kukeonv1.ListBlueprintsArgs, r *kukeonv1.ListBlueprintsReply) error {
+	r.Blueprints, _ = s.Client.ListBlueprints(context.Background(), a.RealmName, a.SpaceName, a.StackName)
+	return nil
+}
+
 func (s *WireService) ListConfigs(a *kukeonv1.ListConfigsArgs, r *kukeonv1.ListConfigsReply) error {
 	r.Configs, _ = s.Client.ListConfigs(context.Background(), a.RealmName, a.SpaceName, a.StackName)
 	return nil
@@ -128,6 +133,13 @@ func (s *WireService) ApplyDocuments(a *kukeonv1.ApplyDocumentsArgs, r *kukeonv1
 func (s *WireService) ApplyTeam(a *kukeonv1.ApplyTeamArgs, r *kukeonv1.ApplyDocumentsReply) error {
 	var err error
 	r.Result, err = s.Client.ApplyTeam(context.Background(), a.Request)
+	r.Err = kukeonv1.ToAPIError(err)
+	return nil
+}
+
+func (s *WireService) ApplyHarnesses(a *kukeonv1.ApplyHarnessesArgs, r *kukeonv1.ApplyDocumentsReply) error {
+	var err error
+	r.Result, err = s.Client.ApplyHarnesses(context.Background(), a.Request)
 	r.Err = kukeonv1.ToAPIError(err)
 	return nil
 }

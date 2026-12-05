@@ -72,7 +72,7 @@ spec:
         - {name: pick-bug, schedule: "*/15 * * * *", suspend: false, args: --label bug}
     - {name: pm, source: agents, path: pm, needs: {}, tasks: []}
   harnesses:
-    - {name: claude, source: kukeon, path: team/harnesses/claude}
+    - claude
 `
 
 const legacyOptIn = `apiVersion: v1beta1
@@ -117,8 +117,8 @@ spec:
             codex: {schedule: "@daily", suspend: true}
         - {name: pick-bug, suspend: true, harnesses: {codex: {schedule: "@weekly"}}}
   harnesses:
-    - {name: claude, source: kukeon, path: team/harnesses/claude}
-    - {name: codex, source: kukeon, path: team/harnesses/codex}
+    - claude
+    - codex
 `
 
 // formFixtures are the Teams the round trip covers: the two repository

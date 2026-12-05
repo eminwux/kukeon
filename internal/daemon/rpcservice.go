@@ -821,6 +821,16 @@ func (s *KukeonV1Service) ApplyTeam(args *kukeonv1.ApplyTeamArgs, reply *kukeonv
 	return nil
 }
 
+// ApplyHarnesses writes harness Blueprints (issue #1731).
+func (s *KukeonV1Service) ApplyHarnesses(
+	args *kukeonv1.ApplyHarnessesArgs, reply *kukeonv1.ApplyDocumentsReply,
+) error {
+	result, err := s.core.ApplyHarnesses(s.ctx, args.Request)
+	reply.Result = result
+	reply.Err = kukeonv1.ToAPIError(err)
+	return nil
+}
+
 // ---- Delete (file-driven) ----
 
 func (s *KukeonV1Service) DeleteDocuments(

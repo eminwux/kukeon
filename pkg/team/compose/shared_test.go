@@ -31,6 +31,7 @@ import (
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/compose"
 	"github.com/eminwux/kukeon/pkg/team/config"
+	"gopkg.in/yaml.v3"
 )
 
 const majordomoRole = "team/roles/majordomo/role.yaml"
@@ -81,7 +82,7 @@ func TestBlueprintsAreSharedPerHarness(t *testing.T) {
 			Needs: &config.Needs{Image: []string{"root"}},
 		},
 	)
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,11 +138,11 @@ func TestBlueprintsAreSharedPerHarness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Count(raw, []byte("kind: CellBlueprint")) != 2 || bytes.Count(raw, []byte("kind: CellConfig")) != 6 {
-		t.Fatal("document stream must carry each shared blueprint once")
-	}
-	if bytes.Index(raw, []byte("kind: CellConfig")) < bytes.LastIndex(raw, []byte("kind: CellBlueprint")) {
-		t.Fatal("blueprints must precede the configs that reference them")
+	// The two harness Blueprints are installed; the team's stream carries
+	// only its Configs (issue #1731).
+	if len(result.Blueprints) != 2 || bytes.Count(raw, []byte("kind: CellBlueprint")) != 0 ||
+		bytes.Count(raw, []byte("kind: CellConfig")) != 6 {
+		t.Fatal("document stream must carry only the configs")
 	}
 }
 
@@ -161,7 +162,7 @@ func TestRolesBindOwnSecretsToOneEnvironmentVariable(t *testing.T) {
 		{Name: "first-auth", EnvName: "AUTH_TOKEN", SecretRef: config.SecretRef{Name: "a", Realm: "auth"}},
 		{Name: "second-auth", EnvName: "AUTH_TOKEN", SecretRef: config.SecretRef{Name: "b", Realm: "auth"}},
 	}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +247,7 @@ func TestHostMountComponents(t *testing.T) {
 			if tc.root {
 				cfg.Spec.Defaults.Roles[0].Needs.Image = append(cfg.Spec.Defaults.Roles[0].Needs.Image, "root")
 			}
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -332,7 +333,7 @@ func TestHarnessModesPerCell(t *testing.T) {
 		"      settings: config/claude.settings.json",
 		"      settings: config/claude.settings.json\n      secrets: [claude-code-oauth-token, anthropic-api-key]",
 	)
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +437,7 @@ func secretNames(c api.ContainerSpec) []string {
 //nolint:gocyclo,cyclop // a flat list of independent assertions on one result.
 func TestBlueprintIsASelfDescribingForm(t *testing.T) {
 	cfg, opts := fixture(t)
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -611,7 +612,7 @@ func TestGitHubConnector(t *testing.T) {
 			if string(source[majordomoRole].Data) == before {
 				t.Fatal("role fixture was not edited")
 			}
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -678,7 +679,7 @@ func TestGitHubConnector(t *testing.T) {
 			}
 			// Recomposing from the recorded entry keeps the same wiring.
 			opts.Secrets = result.Team.Spec.Secrets
-			again, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			again, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil || !reflect.DeepEqual(again.Pairs[0].Config, result.Pairs[0].Config) {
 				t.Fatalf("recompose changed the config: %v", err)
 			}
@@ -696,7 +697,7 @@ func TestUnknownComponentsAreRejected(t *testing.T) {
 		source := copiedSource(t)
 		opts.Sources["kukeon"] = source
 		editRole(source, "  needs:", tc.role)
-		result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+		result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 		if err == nil || result != nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%q: result=%v err=%v", tc.role, result, err)
 		}
@@ -720,7 +721,7 @@ spec:
 	source := copiedSource(t)
 	opts.Sources["kukeon"] = source
 	editRole(source, "  needs:", "  connectors: [tracker]\n  needs:")
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -744,7 +745,7 @@ spec:
 		t.Fatalf("components of an overridden library = %v", names)
 	}
 	opts.Components = fstest.MapFS{"bad/component.yaml": &fstest.MapFile{Data: []byte("kind: Component\n")}}
-	if result, err = compose.Compose(cfg, selectedTeam(cfg), opts); err == nil || result != nil ||
+	if result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil || result != nil ||
 		!strings.Contains(err.Error(), "component library") {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
@@ -765,7 +766,7 @@ func TestPerSourceGitIdentity(t *testing.T) {
 	cfg.Spec.Defaults.Sources = append(cfg.Spec.Defaults.Sources, config.Source{
 		Name: "project", URL: "https://example.test/work", Branch: "main", ClonePath: "/home/user/work",
 	})
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,7 +837,7 @@ func TestSSHSourcesAreReported(t *testing.T) {
 			cfg, opts := fixture(t)
 			sshSource(cfg)
 			tc.change(cfg)
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -868,7 +869,7 @@ func TestComposedParametersCannotBeOverridden(t *testing.T) {
 	for _, name := range []string{"IMAGE", "ROLE_PATH", "ROLE_SOURCE_DIR", "STATE_VOLUME", "SANDBOX", "PROJECT_DIR"} {
 		cfg, opts := fixture(t)
 		cfg.Spec.Parameters = map[string]string{name: "override"}
-		result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+		result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 		if err == nil || result != nil || !strings.Contains(err.Error(), "is set by composition") ||
 			!strings.Contains(err.Error(), name) {
 			t.Fatalf("%s: result=%v err=%v", name, result, err)
@@ -878,7 +879,7 @@ func TestComposedParametersCannotBeOverridden(t *testing.T) {
 	// operator's value overrides a role-declared default.
 	cfg, opts := withRoleParams(t, agentsRepoDefault, "git@github.com:eminwux/agents")
 	cfg.Spec.Parameters = map[string]string{"AGENTS_REPO": "fork/agents", "AGENT_NAME": "custom"}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -892,76 +893,9 @@ func TestComposedParametersCannotBeOverridden(t *testing.T) {
 	// ROLE_SOURCE_REPO is a fact for role defaults, never an operator input.
 	cfg, opts = fixture(t)
 	cfg.Spec.Parameters = map[string]string{"ROLE_SOURCE_REPO": "x/y"}
-	if _, err = compose.Compose(cfg, selectedTeam(cfg), opts); err == nil ||
+	if _, err = composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil ||
 		!strings.Contains(err.Error(), "unsupported parameter") {
 		t.Fatalf("ROLE_SOURCE_REPO override: err = %v", err)
-	}
-}
-
-// TestRenameBlueprintOnContentConflict covers the helpers application uses to
-// keep a different same-named blueprint in the realm from being overwritten.
-func TestRenameBlueprintOnContentConflict(t *testing.T) {
-	cfg, opts := fixture(t)
-	allHarnesses(cfg)
-	cfg.Spec.Defaults.Harnesses = cfg.Spec.Defaults.Harnesses[:2]
-	source := copiedSource(t)
-	opts.Sources["kukeon"] = source
-	addRole(source, "reviewer")
-	cfg.Spec.Defaults.Roles = append(cfg.Spec.Defaults.Roles,
-		config.Role{Name: "reviewer", Source: "kukeon", Path: "team/roles/reviewer"})
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	codex := result.Blueprints[0]
-	digest := codex.Metadata.Labels[api.LabelContentDigest]
-	name := compose.DigestName(codex)
-	if name != "codex-"+digest || len(digest) != 16 || !config.ValidName(name) {
-		t.Fatalf("digest name = %q", name)
-	}
-	result.RenameBlueprint(codex, name)
-	// Renaming twice must not stack suffixes: the name derives from the prefix.
-	if compose.DigestName(codex) != name {
-		t.Fatalf("digest name is not stable after a rename: %q", compose.DigestName(codex))
-	}
-	for _, pair := range result.Pairs {
-		want := pair.Harness
-		if pair.Harness == "codex" {
-			want = name
-		}
-		if pair.Config.Spec.Blueprint.Name != want || pair.Blueprint.Metadata.Name != want {
-			t.Fatalf("%s references %q, want %q", pair.Config.Metadata.Name, pair.Config.Spec.Blueprint.Name, want)
-		}
-	}
-	raw, err := result.MarshalYAML()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Count(raw, []byte("name: "+name+"\n")) != 3 { // blueprint metadata + two config refs
-		t.Fatalf("renamed blueprint not reflected in the document stream:\n%s", raw)
-	}
-
-	// The digest follows content, not the name or the team: a harness revision
-	// changes it, another team rendering the same harness does not.
-	other := selectedTeam(cfg)
-	other.Metadata.Name = "other"
-	same, err := compose.Compose(cfg, other, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if same.Blueprints[1].Metadata.Labels[api.LabelContentDigest] != result.Blueprints[1].Metadata.Labels[api.LabelContentDigest] {
-		t.Fatal("two teams rendered different content for the same harness")
-	}
-	editFile(source, "team/harnesses/claude/harness.yaml", "default: opus", "default: sonnet")
-	changed, err := compose.Compose(cfg, other, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if changed.Blueprints[1].Metadata.Labels[api.LabelContentDigest] == result.Blueprints[1].Metadata.Labels[api.LabelContentDigest] {
-		t.Fatal("a harness revision did not change the content digest")
-	}
-	if changed.Blueprints[0].Metadata.Labels[api.LabelContentDigest] != digest {
-		t.Fatal("an unrelated harness revision changed the codex digest")
 	}
 }
 
@@ -973,14 +907,24 @@ func TestRenameBlueprintOnContentConflict(t *testing.T) {
 func TestComposedDocumentsPassApplyValidation(t *testing.T) {
 	cfg, opts := fixture(t)
 	allHarnesses(cfg)
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := result.MarshalYAML()
+	configs, err := result.MarshalYAML()
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The installed harness Blueprints go through the same validation.
+	var raw []byte
+	for _, bp := range result.Blueprints {
+		doc, marshalErr := yaml.Marshal(bp)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		raw = append(append(raw, doc...), "---\n"...)
+	}
+	raw = append(raw, configs...)
 	documents, err := parser.ParseDocuments(bytes.NewReader(raw))
 	if err != nil {
 		t.Fatal(err)

@@ -1033,6 +1033,18 @@ func (c *UnixClient) applyDocuments(
 	return reply.Result, nil
 }
 
+// ApplyHarnesses implements Client.
+func (c *UnixClient) ApplyHarnesses(ctx context.Context, req ApplyHarnessesRequest) (ApplyDocumentsResult, error) {
+	reply := &ApplyDocumentsReply{}
+	if err := c.call(ctx, MethodApplyHarnesses, &ApplyHarnessesArgs{Request: req}, reply); err != nil {
+		return ApplyDocumentsResult{}, err
+	}
+	if reply.Err != nil {
+		return reply.Result, FromAPIError(reply.Err)
+	}
+	return reply.Result, nil
+}
+
 // ApplyTeam implements Client.
 func (c *UnixClient) ApplyTeam(ctx context.Context, req ApplyTeamRequest) (ApplyDocumentsResult, error) {
 	if req.Team == "" {

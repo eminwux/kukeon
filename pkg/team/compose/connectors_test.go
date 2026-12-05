@@ -113,7 +113,7 @@ func TestTeamConnectorChoices(t *testing.T) {
 			cfg.Spec.Defaults.Harnesses = cfg.Spec.Defaults.Harnesses[:2] // codex, claude
 			cfg.Spec.Defaults.Connectors = tc.team
 			cfg.Spec.Defaults.Roles[0].Connectors = tc.role
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +165,7 @@ func TestLegacySecretNamesSelectAMethod(t *testing.T) {
 	if string(source[majordomoRole].Data) == before {
 		t.Fatal("role fixture was not edited")
 	}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestLegacySecretNamesSelectAMethod(t *testing.T) {
 
 	// A team choice overrides what the role's secret names imply.
 	cfg.Spec.Defaults.Connectors = map[string]config.ConnectorChoice{"claude": {Method: "manual"}}
-	if result, err = compose.Compose(cfg, selectedTeam(cfg), opts); err != nil {
+	if result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts); err != nil {
 		t.Fatal(err)
 	}
 	if pair = pairOf(t, result, "claude"); !slices.Equal(pair.Config.Spec.Components, []string{"claude-manual"}) {
@@ -212,7 +212,7 @@ func TestHarnessDeclaringItsOwnAuthSlots(t *testing.T) {
 	editRole(source,
 		"      settings: config/claude.settings.json\n",
 		"      settings: config/claude.settings.json\n      secrets: [claude-code-oauth-token]\n")
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestGitConnectorOnAConfig(t *testing.T) {
 				Name: "project", URL: "https://example.test/work.git", ClonePath: "/home/user/work/project", Tag: "v2",
 			})
 		}
-		result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+		result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -292,7 +292,7 @@ func TestConnectorIsData(t *testing.T) {
 	cfg, opts := fixture(t)
 	opts.Connectors = connectortest.FS(t)
 	cfg.Spec.Defaults.Roles[0].Connectors = map[string]config.ConnectorChoice{connectortest.Name: {}}
-	result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+	result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestConnectorIsData(t *testing.T) {
 
 	// The team names an identity: it becomes the Config's fill.
 	cfg.Spec.Defaults.Connectors = map[string]config.ConnectorChoice{connectortest.Name: {Identity: "example-work"}}
-	if result, err = compose.Compose(cfg, selectedTeam(cfg), opts); err != nil {
+	if result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts); err != nil {
 		t.Fatal(err)
 	}
 	fill := result.Pairs[0].Config.Spec.Secrets[connectortest.Slot]
@@ -335,7 +335,7 @@ func TestConnectorIsData(t *testing.T) {
 
 	// Without the file the connector does not exist.
 	opts.Connectors = nil
-	if result, err = compose.Compose(cfg, selectedTeam(cfg), opts); err == nil || result != nil ||
+	if result, err = composeInstalled(t, cfg, selectedTeam(cfg), opts); err == nil || result != nil ||
 		!strings.Contains(err.Error(), "unknown connector") {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
@@ -387,7 +387,7 @@ func TestConnectorChoiceRejections(t *testing.T) {
 			cfg, opts := fixture(t)
 			cfg.Spec.Defaults.Connectors = tc.team
 			cfg.Spec.Defaults.Roles[0].Connectors = tc.role
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err == nil || result != nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("result=%v err=%v, want %q", result, err, tc.want)
 			}
@@ -448,7 +448,7 @@ func TestTeamHarnessState(t *testing.T) {
 			base, baseOpts := fixture(t)
 			allHarnesses(base)
 			base.Spec.Defaults.Harnesses = base.Spec.Defaults.Harnesses[:2] // codex, claude
-			plain, err := compose.Compose(base, selectedTeam(base), baseOpts)
+			plain, err := composeInstalled(t, base, selectedTeam(base), baseOpts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -459,7 +459,7 @@ func TestTeamHarnessState(t *testing.T) {
 			cfg.Spec.Defaults.Harnesses = cfg.Spec.Defaults.Harnesses[:2]
 			cfg.Spec.Defaults.Connectors = tc.team
 			cfg.Spec.Defaults.Roles[0].Connectors = tc.role
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -511,7 +511,7 @@ func TestSubscriptionDefaultServesEveryRole(t *testing.T) {
 	cfg.Spec.Defaults.Connectors = map[string]config.ConnectorChoice{"claude": {Method: "subscription-key"}}
 	team := selectedTeam(cfg)
 	team.Spec.Harnesses = slices.Clone(cfg.Spec.Defaults.Harnesses)
-	result, err := compose.Compose(cfg, team, opts)
+	result, err := composeInstalled(t, cfg, team, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,7 +579,7 @@ func TestTeamHostLoginIdentity(t *testing.T) {
 				asked = append(asked, ref)
 				return ref.Name == "host-claude", nil
 			}
-			result, err := compose.Compose(cfg, selectedTeam(cfg), opts)
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
 			if tc.wantErr {
 				if err == nil || !strings.Contains(err.Error(), "spec.hostIdentity") {
 					t.Fatalf("err = %v, want the role refusal", err)

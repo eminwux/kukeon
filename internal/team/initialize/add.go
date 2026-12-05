@@ -417,9 +417,9 @@ func mergeProject(declared, project *config.Source, address string) (*config.Sou
 }
 
 // applyOverrides replaces the declaration's role and harness lists with the
-// command line's (AC9). A bare NAME picks the default of that name;
-// [NAME=]SOURCE:PATH names any role or harness in a source the team lists or
-// a stored Source.
+// command line's (AC9). A bare role NAME picks the default of that name;
+// [NAME=]SOURCE:PATH names any role in a source the team lists or a stored
+// Source. A harness is a name (issue #1731).
 func applyOverrides(team *config.Team, defaults *config.TeamDefaults, roles, harnesses []string) error {
 	if roles != nil {
 		list := []config.Role{}
@@ -435,7 +435,7 @@ func applyOverrides(team *config.Team, defaults *config.TeamDefaults, roles, har
 	if harnesses != nil {
 		list := []config.Harness{}
 		for _, spec := range harnesses {
-			h, err := parseHarness(spec, defaults.Spec.Defaults.Harnesses)
+			h, err := parseHarness(spec)
 			if err != nil {
 				return err
 			}
@@ -497,23 +497,20 @@ func parseRole(spec string, defaults []config.Role) (config.Role, error) {
 	return config.Role{Name: name, Source: sel.source, Path: sel.dir}, nil
 }
 
-func parseHarness(spec string, defaults []config.Harness) (config.Harness, error) {
-	sel, err := parseSelection(spec)
-	if err != nil {
-		return config.Harness{}, fmt.Errorf("--harness %w", err)
-	}
-	name := sel.name
-	if !sel.qualified {
-		for _, h := range defaults {
-			if h.Name == name {
-				return h, nil
-			}
-		}
+// parseHarness reads a --harness value: the name of an installed harness
+// (issue #1731). The NAME=SOURCE:PATH form was removed with the team entry's
+// { name, source, path } form.
+func parseHarness(spec string) (config.Harness, error) {
+	name := strings.TrimSpace(spec)
+	if strings.ContainsAny(name, "=:") {
 		return config.Harness{}, fmt.Errorf(
-			"--harness %s: no default harness of that name; name it as SOURCE:PATH in a source the team "+
-				"lists or one stored with kuke create source", name)
+			"--harness %s: list the harness name; NAME=SOURCE:PATH was removed, and kuke team init "+
+				"installs the harnesses", spec)
 	}
-	return config.Harness{Name: name, Source: sel.source, Path: sel.dir}, nil
+	if !config.ValidName(name) {
+		return config.Harness{}, fmt.Errorf("--harness %q: invalid harness name", spec)
+	}
+	return config.Harness{Name: name}, nil
 }
 
 // readTreeTeam reads the kuketeam.yaml at the root of a fetched tree, or nil

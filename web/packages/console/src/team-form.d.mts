@@ -31,7 +31,7 @@ export function withInherit(form: TeamForm, field: "roles" | "harnesses", inheri
 export function seededRole<T extends { connectors?: FormRoleConnector[] }>(role: T, seed?: ConnectorSeed): T;
 export function withRole(form: TeamForm, role: { name: string; source: string; path: string }, on: boolean, inherited?: unknown[], seed?: ConnectorSeed, available?: Available[]): TeamForm;
 export function withRolePatch(form: TeamForm, index: number, patch: Record<string, unknown>): TeamForm;
-export function withHarness(form: TeamForm, harness: { name: string; source: string; path: string }, on: boolean, inherited?: unknown[], available?: Available[]): TeamForm;
+export function withHarness(form: TeamForm, name: string, on: boolean, inherited?: unknown[]): TeamForm;
 export function imageList(value: string): string[];
 export function switchOf(task: { suspend?: boolean | null } | undefined): string;
 export function suspendOf(state: string): boolean | null;

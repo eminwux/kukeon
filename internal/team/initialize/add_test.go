@@ -171,9 +171,9 @@ func TestAddNativeSSHRevisionsAndRepeat(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// One blueprint, one config and the Team, and the first time
-				// the project's Source.
-				if want := 3 + 1 - attempt; out.Result.Resources != want {
+				// One config and the Team, and the first time the project's
+				// Source. The harness Blueprint is installed (issue #1731).
+				if want := 2 + 1 - attempt; out.Result.Resources != want {
 					t.Fatalf("resources = %d", out.Result.Resources)
 				}
 				if out.Plan.Origin.Kind != OriginDefaults {
@@ -449,7 +449,7 @@ func TestAddReusesScopedSecretsAndNewDefaults(t *testing.T) {
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Roles[0].Name = "updated"
 		cfg.Spec.Defaults.Harnesses = []config.Harness{
-			{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"},
+			{Name: "opencode"},
 		}
 		cfg.Spec.Secrets = []config.SecretBinding{binding(&config.SecretSource{File: "/nonexistent/host-token"})}
 	})
@@ -476,7 +476,7 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 	opts, _ := setupAdd(t)
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Harnesses = []config.Harness{
-			{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"},
+			{Name: "opencode"},
 		}
 		cfg.Spec.Secrets = nil
 	})
@@ -520,7 +520,7 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 	editTeam(t, fake, opts.Name, func(team *config.Team) { team.Spec.Secrets[0].EnvName = "OPENROUTER_API_KEY" })
 	// Deselecting the requirement drops its binding.
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
-		cfg.Spec.Defaults.Harnesses = []config.Harness{{Name: "codex", Source: "kukeon", Path: "team/harnesses/codex"}}
+		cfg.Spec.Defaults.Harnesses = []config.Harness{{Name: "codex"}}
 	})
 	if _, err = Add(t.Context(), opts); err != nil {
 		t.Fatal(err)
@@ -671,7 +671,7 @@ func configureAddFailure(t *testing.T, opts *AddOptions, fake *fakeClient, mode 
 	case "secret-lookup":
 		changeAddConfig(t, *opts, func(cfg *config.TeamDefaults) {
 			cfg.Spec.Defaults.Harnesses = []config.Harness{
-				{Name: "opencode", Source: "kukeon", Path: "team/harnesses/opencode"},
+				{Name: "opencode"},
 			}
 			cfg.Spec.Secrets = []config.SecretBinding{binding(nil)}
 		})

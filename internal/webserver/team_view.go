@@ -210,7 +210,7 @@ func teamViewOf(r *initialize.ResolvedTeam, catalog *connector.Catalog) teamDeta
 		out.Roles.Items = append(out.Roles.Items, item)
 	}
 	for _, h := range harnesses {
-		out.Harnesses.Items = append(out.Harnesses.Items, formHarness{Name: h.Name, Source: h.Source, Path: h.Path})
+		out.Harnesses.Items = append(out.Harnesses.Items, formHarness{Name: h.Name})
 	}
 	for _, name := range slices.Sorted(maps.Keys(connectors)) {
 		choice := connectors[name]
@@ -275,9 +275,6 @@ func teamViewOf(r *initialize.ResolvedTeam, catalog *connector.Catalog) teamDeta
 	var read []string
 	for _, role := range roles {
 		read = append(read, role.Source)
-	}
-	for _, h := range harnesses {
-		read = append(read, h.Source)
 	}
 	for _, name := range read {
 		if listed[name] {

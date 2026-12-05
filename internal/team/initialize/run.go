@@ -31,6 +31,7 @@ import (
 	"io/fs"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/pkg/team/compose"
 	"github.com/eminwux/kukeon/pkg/team/config"
 	"gopkg.in/yaml.v3"
 )
@@ -89,6 +90,12 @@ type InitOptions struct {
 	// Pin replaces config.KukeonSource() as Upgrade's target revision
 	// (tests).
 	Pin *config.Source
+
+	// installed are the harnesses init rendered (issue #1731): the teams it
+	// applies compose against them, written or, on a dry run, not.
+	installed map[string]compose.Installed
+	// cleanup removes the tree installed is read from.
+	cleanup func()
 }
 
 // Init applies the kuke team (issue #1618, AC7), then the system default team
@@ -96,7 +103,10 @@ type InitOptions struct {
 // default team after the kuke team was applied returns the kuke team's
 // outcome with an error wrapping errdefs.ErrDefaultTeamInit.
 func Init(ctx context.Context, opts InitOptions) (Outcome, error) {
-	out, err := initKuke(ctx, opts)
+	out, err := initKuke(ctx, &opts)
+	if opts.cleanup != nil {
+		defer opts.cleanup()
+	}
 	if err != nil {
 		return out, err
 	}
@@ -112,14 +122,15 @@ func Init(ctx context.Context, opts InitOptions) (Outcome, error) {
 // stored kuke Team. When the realm has no TeamDefaults, init creates one in
 // the same apply, with the kukeon source's claude, codex and script
 // harnesses, so a project team needs only roles; an existing TeamDefaults is never
-// changed. Partial daemon application is not rolled back; a forced rerun
+// changed. Before it, every shipped harness is rendered and installed (issue
+// #1731). Partial daemon application is not rolled back; a forced rerun
 // converges the team.
-func initKuke(ctx context.Context, opts InitOptions) (Outcome, error) {
+func initKuke(ctx context.Context, opts *InitOptions) (Outcome, error) {
 	if err := opts.check(); err != nil {
 		return Outcome{}, err
 	}
 	if opts.Upgrade {
-		return upgrade(ctx, opts)
+		return upgrade(ctx, *opts)
 	}
 	if opts.Reapply {
 		if opts.Force {
@@ -162,6 +173,13 @@ func initKuke(ctx context.Context, opts InitOptions) (Outcome, error) {
 	if !hasSource(stored, config.KukeonSourceName) {
 		sources = map[string]config.SourceSpec{config.KukeonSourceName: config.KukeonSourceSpec()}
 	}
+	// Every shipped harness is rendered and installed first; the teams
+	// compose against them (issue #1731).
+	rendered, cleanup, err := renderShipped(ctx, opts.Client, injectedSources(opts.Sources), stored)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("init: %w", err)
+	}
+	opts.installed, opts.cleanup = installedOf(rendered), cleanup
 	return run(ctx, opts.Options, request{
 		command:     "kuke team init",
 		origin:      Origin{Kind: OriginInitial},
@@ -171,6 +189,8 @@ func initKuke(ctx context.Context, opts InitOptions) (Outcome, error) {
 		defaultsDoc: defaultsDoc,
 		sources:     sources,
 		file:        &fileRecord{},
+		installed:   opts.installed,
+		write:       rendered,
 	})
 }
 
@@ -296,6 +316,11 @@ func run(ctx context.Context, opts Options, req request) (Outcome, error) {
 	}
 	if err = ctx.Err(); err != nil {
 		return Outcome{Plan: p}, err
+	}
+	if len(req.write) > 0 {
+		if err = writeHarnesses(ctx, opts.Client, req.write); err != nil {
+			return Outcome{Plan: p}, withRerun(fmt.Errorf("install harnesses: %w", err), req.command)
+		}
 	}
 	result, err := commit(ctx, opts.Client, p)
 	if err != nil {
