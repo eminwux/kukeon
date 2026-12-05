@@ -63,9 +63,11 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
   const shown = active && teamsLoaded && (!initialized || ready);
   const next = nextStep(items);
   // The rows the user opened or closed, for this next step only: when the next step changes, the open set
-  // resets, so a step done in place folds to its Done line and the new next step opens. Kept in component
-  // state only, never stored.
-  const [opened, setOpened] = useState<{ next: string; rows: Record<string, boolean> }>({ next: "", rows: {} });
+  // resets, so a step done in place folds to its Done line and the new next step opens. Every change resets
+  // it, also back to an earlier next step (a done step undone by a re-read), so toggles made the first time
+  // that step was next do not come back (#1939). Kept in component state only, never stored.
+  const [opened, setOpened] = useState<{ next: string; rows: Record<string, boolean> }>({ next, rows: {} });
+  if (opened.next !== next) setOpened({ next, rows: {} });
   const rows = opened.next === next ? opened.rows : {};
   // Back from a login started here: bring the next step into view and focus its first action. It runs
   // once the re-read data says which step is next, and after the route change has focused the page heading,

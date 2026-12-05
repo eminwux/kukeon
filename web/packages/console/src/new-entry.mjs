@@ -191,6 +191,12 @@ export function pickedSources(picks, project, stored) {
   return { sources, project: sources.includes(project) ? project : "" };
 }
 
+// samePicks says whether two sets of picks name the same Sources, in the same order, and the same project.
+export function samePicks(a, b) {
+  const sources = picks => (Array.isArray(picks?.sources) ? picks.sources : []);
+  return sources(a).join("\n") === sources(b).join("\n") && (a?.project ?? "") === (b?.project ?? "");
+}
+
 // toggleSource adds or removes a pick. Removing the project unmarks it.
 export function toggleSource(picks, project, name) {
   const list = Array.isArray(picks) ? picks : [];
