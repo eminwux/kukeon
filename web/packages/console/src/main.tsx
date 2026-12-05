@@ -7,7 +7,7 @@ import { configForCell, scheduledRun } from "./relationships.mjs";
 import { catalogAPI, referenceScope } from "./catalog-url.mjs";
 import { scheduleText, type Schedule, type ScheduleStatus } from "./schedule-format.mjs";
 import { when } from "./schedule";
-import { TerminalWorkspace, cellId, useTerminalSessions, type SessionAction, type TerminalManager } from "./terminal";
+import { TerminalWorkspace, cellId, unavailableStates, useTerminalSessions, type SessionAction, type TerminalManager } from "./terminal";
 import { CellSidebar } from "./cell-sidebar";
 import { auth, configureAuth, useSession, type AuthAdapter } from "./auth";
 import { useSettings } from "./settings";
@@ -474,7 +474,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
             <AskMajordomo prominent={failureStates.includes(cellState ?? "")} question={cellQuestion(scope, detail.data?.status ?? { state: cellState })} subject={`cell ${scope.join(" / ")}`} />
           </div>
           <span className="cell-toolbar-separator" aria-hidden="true" />
-          <CellLifecycleControls scope={scope} state={cellState} operation={operation} onAction={onLifecycleAction} startInNotice={terminalView} folded={folded} />
+          <CellLifecycleControls scope={scope} state={cellState} operation={operation} onAction={onLifecycleAction} startInNotice={terminalView && unavailableStates.has(cellState ?? "")} folded={folded} />
         </div>
       </div>
     </div>}

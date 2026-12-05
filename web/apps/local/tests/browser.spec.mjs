@@ -13552,12 +13552,13 @@ const wellColour = page => page.evaluate(() => {
   return colour;
 });
 const noSidewaysScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-// A stopped cell whose one container has a log: the terminal shows the last output and its notice.
-const stoppedCell = path => {
+// A cell in the given state whose one container has a log; stopped, the terminal shows the last output and its notice.
+const cellInState = state => path => {
   if (path.endsWith("/containers")) return { json: [{ id: "shell", attachable: true }] };
-  if (path === "/api/realms/dev/spaces/shared/stacks/services/cells/api") return { json: { ...doc(["dev", "shared", "services", "api"]), status: { state: "Stopped" } } };
-  if (path.endsWith("/cells") && path.includes("/dev/")) return { json: fixture(path).map(cell => ({ ...cell, status: { state: "Stopped" } })) };
+  if (path === "/api/realms/dev/spaces/shared/stacks/services/cells/api") return { json: { ...doc(["dev", "shared", "services", "api"]), status: { state } } };
+  if (path.endsWith("/cells") && path.includes("/dev/")) return { json: fixture(path).map(cell => ({ ...cell, status: { state } })) };
 };
+const stoppedCell = cellInState("Stopped");
 
 test("twelve active cells fit a 1440×900 Workbench without scrolling, and one-tile groups add no heading row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -13694,6 +13695,18 @@ test("a stopped cell shows exactly one Start, labelled, in the terminal's notice
   await expect(notice.getByRole("button", { name: "Start", exact: true })).toBeVisible();
   // The cell's details page has no terminal notice, so its toolbar keeps the one Start.
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  await expect(page.locator(".cell-toolbar").getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(1);
+});
+
+test("a Degraded cell keeps its one Start in the toolbar on the terminal view", async ({ page }) => {
+  await mock(page, cellInState("Degraded"));
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  await expect(page.getByRole("region", { name: "Cell status" }).getByText("Degraded", { exact: true })).toBeVisible();
+  await page.locator(".cell-view-switch").click();
+  await expect(page.locator(".cell-terminal-view")).toBeVisible();
+  // Degraded is not an unavailable state: the terminal shows no notice, so the toolbar keeps the Start.
+  await expect(page.locator(".terminal-log-status, .terminal-unavailable")).toHaveCount(0);
   await expect(page.locator(".cell-toolbar").getByRole("button", { name: "Start", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(1);
 });

@@ -524,7 +524,8 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, autoAtt
       : containers.error && !live ? `${headerState}: ${containers.error.message}`
         : staleContainers && !live ? staleContainers
           : current?.message || headerState;
-  // A stopped cell's one Start (#1951) is in the terminal's notice, labelled; the toolbar has none.
+  // An unavailable cell's one Start (#1951) is in the terminal's notice, labelled; the toolbar has none.
+  // Any other state that allows Start (Degraded) shows no notice, so its Start stays in the toolbar.
   const startButton = scope && availableLifecycleActions(cellState).includes("start") && onLifecycleAction
     ? <Button variant="primary" size="sm" className="terminal-start" busy={operation?.phase === "pending" && operation.action === "start"} disabled={operation?.phase === "pending"} onClick={() => onLifecycleAction(scope, "start", cellState)}>Start</Button>
     : null;

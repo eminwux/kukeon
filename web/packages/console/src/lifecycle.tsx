@@ -217,7 +217,8 @@ export function CellRowActions({
 
 // The cell toolbar's lifecycle group (#1951): Start or Stop, Restart and the "more" menu. Stop is neutral;
 // red is kept for the confirmation of a destructive action. Start is labelled. With startInNotice the cell's
-// terminal shows a stopped cell's one Start in its notice, so the group has none. folded are the toolbar's
+// terminal shows an unavailable cell's one Start in its notice, so the group has none; the caller sets it
+// only for the states that show that notice. folded are the toolbar's
 // other actions, which the "more" menu lists when the toolbar is too narrow to show them.
 export function CellLifecycleControls({
   scope,
