@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { secretTypeOf, teamOf } from "./connectors.mjs";
 import { ErrorNotice, useResource } from "./request";
-import { catalogPageLink, catalogTitles, newCellLink, newConfigLink, resourceLink, teamsLink, workspaceLink } from "./routes";
+import { catalogPageLink, catalogTitles, newCellLink, newConfigLink, resourceLink, sourcesLink, teamsLink, workspaceLink } from "./routes";
 import { ScopePath, StateBadge } from "@kukeon/ui";
 import type { InventoryResource, Row } from "./inventory";
 import { cellsForBlueprint, cellsForConfig, configsForBlueprint, configsForStateVolume, volumeMounts, type ConfigDoc } from "./relationships.mjs";
@@ -21,6 +21,9 @@ import { RenameControl, renameConfig } from "./display-name";
 import { BulkActions, SelectAllBox, SelectRowBox, countNoun, useSelection, type BulkAction, type BulkRow } from "./bulk-ui";
 import { apiFetch } from "@kukeon/api-client";
 import { navigate, routeHref } from "./router";
+import { DefaultHarnessToggle, HarnessOriginRows, HarnessUpdatePanel, OutOfDateBadge } from "./harness-blueprint";
+import { deleteRefusal, editRefusal, harnessOrigin, shortCommit } from "./harnesses.mjs";
+import type { Sources } from "./teams.mjs";
 
 type Metadata = { name: string; realm?: string; space?: string; stack?: string; cell?: string; labels?: Record<string, string>; annotations?: Record<string, string> };
 type CatalogDoc = { metadata: Metadata; spec?: Record<string, unknown>; [key: string]: unknown };
@@ -178,6 +181,13 @@ const applyKeeps: Record<string, string> = {
   configs: "Cells already created from it do not change.",
   volumes: "The data in it is kept; kukeond sets its directory's mode and owner again.",
 };
+// blueprintUsers names the Configs that reference a Blueprint: while any does, Delete is refused (#1733).
+function blueprintUsers(configs: RelatedCatalogDoc[] | undefined, doc: CatalogDoc): string[] {
+  if (kindOfDoc(doc) !== "blueprints" || !configs) return [];
+  const blueprint: Reference = { kind: "blueprints", name: doc.metadata.name, realm: doc.metadata.realm ?? "", space: doc.metadata.space, stack: doc.metadata.stack };
+  return configsForBlueprint(configs, blueprint).map(config => config.metadata.name);
+}
+function kindOfDoc(doc: CatalogDoc): string { return doc.kind === "CellBlueprint" ? "blueprints" : ""; }
 // owningTeam names the team a Config's document is edited through, by its kukeon.io/team label; "" for none.
 function owningTeam(kind: string, doc: CatalogDoc): string { return kind === "configs" ? teamOf(doc) : ""; }
 const deleteConsequence: Record<string, string> = {
@@ -265,6 +275,10 @@ async function deleteCatalogDocument(kind: string, scope: string[]): Promise<{ o
 export type CatalogCount = { kind: string; count: number };
 function CatalogList({ kind, revision, inventory, onChanged, onCount }: { kind: string; revision: number; inventory: InventoryResource; onChanged: () => void; onCount: (count?: CatalogCount) => void }) {
   const list = useResource<CatalogDoc[]>(`/catalog/${kind}`, revision);
+  // A harness Blueprint's origin and the Configs that keep a Blueprint from being deleted (#1733).
+  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? "/catalog/configs" : null, revision);
+  const sources = useResource<Sources>(kind === "blueprints" ? "/sources" : null, revision);
+  const refusalOf = (doc: CatalogDoc) => deleteRefusal(blueprintUsers(configs.data, doc));
   // A mount count is shown only from a complete inventory: a partial one would undercount.
   const mountedBy = (doc: CatalogDoc) => kind !== "volumes" || !inventory.data || inventory.data.failures.length || !list.data ? "—" : String(volumeMounts(inventory.data.rows[3], list.data, doc).length);
   const { notify } = useNotify();
@@ -308,7 +322,7 @@ function CatalogList({ kind, revision, inventory, onChanged, onCount }: { kind: 
   const selectedRows: BulkRow[] = listed.filter(doc => selection.has(keyOf(doc))).map(doc => { const scope = [...scopeOf(doc.metadata), doc.metadata.name]; return { key: keyOf(doc), scope, label: scope.join(" / ") }; });
   const noun = countNoun(singular[kind].toLowerCase());
   const bulkDelete: BulkAction<BulkRow>[] = [{ name: "delete", verb: "Delete", danger: true, consequence: deleteConsequence[kind],
-    reasonOf: row => pending.has(row.key) ? "a delete of it is still running" : "",
+    reasonOf: row => pending.has(row.key) ? "a delete of it is still running" : refusalOf(listed.find(doc => keyOf(doc) === row.key) ?? { metadata: { name: "" } }),
     acknowledgment: `I understand this permanently deletes every ${singular[kind].toLowerCase()} listed${kind === "volumes" ? " and its data" : ""}.` }];
   return <>
     {list.error && <ErrorNotice error={list.error} kind={catalogTitles[kind].replace(/s$/, "")} />}
@@ -319,7 +333,7 @@ function CatalogList({ kind, revision, inventory, onChanged, onCount }: { kind: 
       <div className="list-controls"><label className="search-field">Search<input type="search" value={query} placeholder={`Search ${kind}…`} onChange={e => { setQuery(e.target.value); setPage(0); }} /></label><label>Realm<select aria-label="Filter by realm" value={realm} onChange={e => { setRealm(e.target.value); setPage(0); }}><option value="">All realms</option>{[...new Set(list.data?.map(doc => doc.metadata.realm))].sort().map(name => <option key={name}>{name}</option>)}</select></label><span className="result-count">{rows.length} results</span></div>
       {list.loading && <p className="scope-filter" role="status">Loading {kind}…</p>}
       <BulkActions rows={selectedRows} actions={bulkDelete} noun={noun} selection={selection} run={row => runDelete(row.scope, true)} />
-      <div className="table-scroll"><table className="stackable bulk-table"><thead><tr><th className="bulk-column"><SelectAllBox selection={selection} matching={rows.map(keyOf)} label={`Select all ${noun(rows.length)} matching`} /></th><th>Name</th><th>Scope</th>{kind === "volumes" ? <><th>Reclaim policy</th><th>Mounted by</th></> : kind === "configs" ? <><th>Schedule</th><th>Next fire</th></> : <th>Type</th>}<th><span className="sr-only">Actions</span></th></tr></thead><tbody>{rows.slice(currentPage * 25, (currentPage + 1) * 25).map(doc => { const scope = [...scopeOf(doc.metadata), doc.metadata.name]; return <tr key={JSON.stringify(scope)}><td className="bulk-column" data-label="Select"><SelectRowBox selection={selection} rowKey={keyOf(doc)} label={`Select ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} /></td><td data-label="Name"><a className="resource-name" href={catalogLink(kind, scope)}>{doc.metadata.name}</a>{kind === "configs" && isTemplate(doc) && <> <TemplateBadge /></>}{kind === "configs" && <> <NeedsConnectorBadge config={doc} /></>}</td><td className="scope-cell" data-label="Scope"><ScopePath parts={scope.slice(0, -1)} /></td>{kind === "volumes" ? <><td data-label="Reclaim policy">{doc.spec?.reclaimPolicy as string || "Delete"}</td><td data-label="Mounted by" title="Cells in the inventory that mount this Volume">{mountedBy(doc)}</td></> : kind === "configs" ? <><td className="mono-id" data-label="Schedule">{scheduleColumn(doc) || "—"}</td><td className="mono-id" data-label="Next fire">{nextColumn(doc) === "suspended" ? "suspended" : nextColumn(doc) ? <time dateTime={nextColumn(doc)} title={validTime(nextColumn(doc)) ? new Date(nextColumn(doc)).toLocaleString() : undefined}>{nextColumn(doc)}</time> : "—"}</td></> : <td data-label="Type">{doc.kind as string || catalogTitles[kind]}</td>}<td className="row-actions"><RowActions><DocumentRowLink href={catalogLink(kind, scope, true)} label={scope.join(" / ")} />{kind === "configs" && <RowAction icon="create" href={newCellLink(scope)} label={`New cell from config ${scope.join(" / ")}`} title="New cell from this config" />}{kind === "blueprints" && <RowAction icon="create" href={newConfigLink(scope)} label={`New config from blueprint ${scope.join(" / ")}`} title="New config from this blueprint" />}{kind === "secrets" && !secretConnector(doc) && <RowAction icon="edit" href={catalogPageLink(kind, scope, { edit: true })} label={`Replace value of secret ${scope.join(" / ")}`} title="Replace value…" />}{documentKinds.has(kind) && !owningTeam(kind, doc) && <RowAction icon="edit" href={catalogPageLink(kind, scope, { edit: true })} label={`Edit document of ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} title="Edit document" />}<RowAction icon="delete" danger label={`Delete ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} title="Delete…" disabled={pending.has(JSON.stringify(scope))} busy={pending.has(JSON.stringify(scope))} onClick={() => setConfirming(doc)} /></RowActions></td></tr>; })}</tbody></table></div>
+      <div className="table-scroll"><table className="stackable bulk-table"><thead><tr><th className="bulk-column"><SelectAllBox selection={selection} matching={rows.map(keyOf)} label={`Select all ${noun(rows.length)} matching`} /></th><th>Name</th><th>Scope</th>{kind === "volumes" ? <><th>Reclaim policy</th><th>Mounted by</th></> : kind === "configs" ? <><th>Schedule</th><th>Next fire</th></> : kind === "blueprints" ? <><th>Type</th><th>Source</th><th>Path</th><th>Commit</th><th>Kuke version</th></> : <th>Type</th>}<th><span className="sr-only">Actions</span></th></tr></thead><tbody>{rows.slice(currentPage * 25, (currentPage + 1) * 25).map(doc => { const scope = [...scopeOf(doc.metadata), doc.metadata.name]; return <tr key={JSON.stringify(scope)}><td className="bulk-column" data-label="Select"><SelectRowBox selection={selection} rowKey={keyOf(doc)} label={`Select ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} /></td><td data-label="Name"><a className="resource-name" href={catalogLink(kind, scope)}>{doc.metadata.name}</a>{kind === "configs" && isTemplate(doc) && <> <TemplateBadge /></>}{kind === "configs" && <> <NeedsConnectorBadge config={doc} /></>}</td><td className="scope-cell" data-label="Scope"><ScopePath parts={scope.slice(0, -1)} /></td>{kind === "volumes" ? <><td data-label="Reclaim policy">{doc.spec?.reclaimPolicy as string || "Delete"}</td><td data-label="Mounted by" title="Cells in the inventory that mount this Volume">{mountedBy(doc)}</td></> : kind === "configs" ? <><td className="mono-id" data-label="Schedule">{scheduleColumn(doc) || "—"}</td><td className="mono-id" data-label="Next fire">{nextColumn(doc) === "suspended" ? "suspended" : nextColumn(doc) ? <time dateTime={nextColumn(doc)} title={validTime(nextColumn(doc)) ? new Date(nextColumn(doc)).toLocaleString() : undefined}>{nextColumn(doc)}</time> : "—"}</td></> : kind === "blueprints" ? <BlueprintOriginCells doc={doc} running={sources.data?.kukeVersion} /> : <td data-label="Type">{doc.kind as string || catalogTitles[kind]}</td>}<td className="row-actions"><RowActions><DocumentRowLink href={catalogLink(kind, scope, true)} label={scope.join(" / ")} />{kind === "configs" && <RowAction icon="create" href={newCellLink(scope)} label={`New cell from config ${scope.join(" / ")}`} title="New cell from this config" />}{kind === "blueprints" && <RowAction icon="create" href={newConfigLink(scope)} label={`New config from blueprint ${scope.join(" / ")}`} title="New config from this blueprint" />}{kind === "secrets" && !secretConnector(doc) && <RowAction icon="edit" href={catalogPageLink(kind, scope, { edit: true })} label={`Replace value of secret ${scope.join(" / ")}`} title="Replace value…" />}{documentKinds.has(kind) && !owningTeam(kind, doc) && (kind === "blueprints" && harnessOrigin(doc) ? <RowAction icon="edit" label={`Edit document of ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} title={editRefusal} disabled /> : <RowAction icon="edit" href={catalogPageLink(kind, scope, { edit: true })} label={`Edit document of ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} title="Edit document" />)}<RowAction icon="delete" danger label={`Delete ${singular[kind].toLowerCase()} ${scope.join(" / ")}`} title={refusalOf(doc) || "Delete…"} disabled={pending.has(JSON.stringify(scope)) || !!refusalOf(doc)} busy={pending.has(JSON.stringify(scope))} onClick={() => setConfirming(doc)} /></RowActions></td></tr>; })}</tbody></table></div>
       {!list.loading && !rows.length && <div className="empty-state"><h3>{list.error ? "Resources could not be loaded" : list.data?.length ? "No matching resources" : `No ${kind} found`}</h3></div>}
       <div className="pagination"><span>{rows.length ? `${currentPage * 25 + 1}–${Math.min((currentPage + 1) * 25, rows.length)} of ${rows.length}` : "0 results"}</span><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button><button disabled={(currentPage + 1) * 25 >= rows.length} onClick={() => setPage(currentPage + 1)}>Next</button></div>
     </section>
@@ -328,6 +342,13 @@ function CatalogList({ kind, revision, inventory, onChanged, onCount }: { kind: 
 }
 // secretConnector names the connector a Secret is an identity of: such a Secret
 // is rotated on the connector's page, never replaced from the catalog.
+// BlueprintOriginCells are a Blueprint row's Type and origin: a harness Blueprint's Source, path,
+// commit and the kuke version that rendered it; a hand-written one has none.
+function BlueprintOriginCells({ doc, running }: { doc: CatalogDoc; running?: string }) {
+  const origin = harnessOrigin(doc);
+  if (!origin) return <><td data-label="Type">{doc.kind as string || "CellBlueprint"}</td><td data-label="Source" className="description">hand-written</td><td data-label="Path">—</td><td data-label="Commit">—</td><td data-label="Kuke version">—</td></>;
+  return <><td data-label="Type">Harness</td><td data-label="Source"><a href={sourcesLink(origin.source)}>{origin.source}</a></td><td className="mono-id" data-label="Path">{origin.path}</td><td className="mono-id" data-label="Commit" title={origin.commit}>{shortCommit(origin.commit) || "—"}</td><td data-label="Kuke version">{origin.kukeVersion || "—"} <OutOfDateBadge origin={origin} running={running} /></td></>;
+}
 function secretConnector(doc: CatalogDoc): string { return typeof doc.spec?.connector === "string" ? doc.spec.connector : ""; }
 // SecretValue is a Secret page's write side: the Replace value form for an untagged
 // Secret, which the page's header opens, and a link to its connector for an identity.
@@ -396,7 +417,13 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
   // A delete that ends after the person left this page does not navigate.
   const shown = useShown();
   const team = doc ? owningTeam(kind, doc) : "";
-  const editable = !!doc && documentKinds.has(kind) && !team;
+  // A harness Blueprint is written by Update, not Edit document; any Blueprint keeps Delete only while no
+  // Config uses it (#1733).
+  const origin = doc && kind === "blueprints" ? harnessOrigin(doc) : null;
+  const configs = useResource<RelatedCatalogDoc[]>(kind === "blueprints" ? "/catalog/configs" : null, revision);
+  const sources = useResource<Sources>(origin ? "/sources" : null, revision);
+  const refusal = doc ? deleteRefusal(blueprintUsers(configs.data, doc)) : "";
+  const editable = !!doc && documentKinds.has(kind) && !team && !origin;
   const editing = editable && edit && !document;
   // Replace value is a Secret's Edit.
   const replaceable = !!doc && kind === "secrets" && !secretConnector(doc) && !(edit && !document);
@@ -417,23 +444,27 @@ function CatalogDetails({ kind, scope, document, edit = false, revision, invento
   }
   return <>
     {/* The page's actions share one header row, in the guideline's order: Back, Edit, the kind's own, Delete. */}
-    <div className="detail-actions"><a href={routeHref(`/${kind}`)}>← Back to {kind}</a><div>{editable && !editing && <a className="document-action" href={catalogPageLink(kind, scope, { edit: true })}>Edit document</a>}{replaceable && <a className="document-action" href={catalogPageLink(kind, scope, { edit: true })}>Replace value</a>}{doc && askKinds[kind] && <AskMajordomo question={catalogQuestion(askKinds[kind], scope, catalogState(kind, doc))} subject={`${askKinds[kind]} ${scope.join(" / ")}`} />}<a className="document-action" href={catalogLink(kind, scope, !document)}>{document ? "Show overview" : "View document"}</a>
+    <div className="detail-actions"><a href={routeHref(`/${kind}`)}>← Back to {kind}</a><div>{editable && !editing && <a className="document-action" href={catalogPageLink(kind, scope, { edit: true })}>Edit document</a>}{origin && <button type="button" className="document-action" disabled title={editRefusal}>Edit document</button>}{replaceable && <a className="document-action" href={catalogPageLink(kind, scope, { edit: true })}>Replace value</a>}{doc && askKinds[kind] && <AskMajordomo question={catalogQuestion(askKinds[kind], scope, catalogState(kind, doc))} subject={`${askKinds[kind]} ${scope.join(" / ")}`} />}<a className="document-action" href={catalogLink(kind, scope, !document)}>{document ? "Show overview" : "View document"}</a>
       {doc && kind === "configs" && !document && <a className="new-cell-action" href={newCellLink(scope)}>Create Cell from this Config <span aria-hidden="true">→</span></a>}
       {doc && kind === "blueprints" && !document && <a className="new-cell-action" href={newConfigLink(scope)}>Create Config from this Blueprint <span aria-hidden="true">→</span></a>}
-      {doc && <button type="button" className="danger-action" disabled={deleting} onClick={() => setConfirming(true)}>{deleting ? "Deleting…" : "Delete"}</button>}</div></div>
+      {doc && <button type="button" className="danger-action" disabled={deleting || !!refusal} title={refusal || undefined} onClick={() => setConfirming(true)}>{deleting ? "Deleting…" : "Delete"}</button>}</div></div>
+    {refusal && <p className="description" role="note">Delete is unavailable. {refusal}</p>}
+    {origin && <p className="description" role="note">Edit document is unavailable. {editRefusal}</p>}
     {deleteFailure && <div className="error" role="alert"><strong>Delete failed: {scope.join(" / ")}</strong><p>{deleteFailure}</p></div>}
     {detail.loading && <p role="status">Loading {kind} document…</p>}
     {detail.error && <ErrorNotice error={detail.error} kind={catalogTitles[kind].replace(/s$/, "")} />}
     {detail.error && doc && <p className="stale">Stale {kind} document — refresh failed.</p>}
     {kind === "secrets" && <p className="description">Secret values are redacted: they are never shown. The document cannot be edited, because a Secret's value is never returned to the browser.</p>}
     {editing && <StoredDocumentEdit kind={singular[kind]} scope={scope} documentAPI={catalogDocumentAPI(kind, scope)} applyAPI={catalogApplyAPI(kind, scope)} page={catalogPageLink(kind, scope)} description={`Its name and scope cannot be changed. ${applyKeeps[kind]}`} revision={revision} onChanged={onChanged} />}
-    {doc && !editing && <section className="panel"><div className="panel-heading"><h2>{document ? "API document" : "Resource overview"}</h2></div>{document ? <pre tabIndex={0} aria-label={`Complete ${kind} JSON`}>{JSON.stringify(doc, null, 2)}</pre> : <div className="panel-body"><dl className="details-grid"><dt>Name</dt><dd>{doc.metadata.name}{kind === "configs" && isTemplate(doc) && <> <TemplateBadge /></>}</dd>{kind === "configs" && <ConfigDisplayName doc={doc} inventory={inventory} onChanged={onChanged} />}<dt>Scope</dt><dd>{scopeOf(doc.metadata).join(" / ")}</dd><dt>Kind</dt><dd>{doc.kind as string}</dd>{kind === "secrets" && <><dt>Type</dt><dd>{secretTypeOf(doc)}</dd>{secretConnector(doc) && <><dt>Identity of connector</dt><dd><a className="resource-name" href={connectorCatalogLink(secretConnector(doc))}><code>{secretConnector(doc)}</code></a></dd></>}</>}{kind !== "volumes" && <><dt>Labels</dt><dd>{Object.entries(doc.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(doc.metadata.labels ?? {}).length && "No labels"}</dd></>}{team && <><dt>Team</dt><dd>Owned by team <a className="resource-name" href={teamsLink(team)}>{team}</a>. <span className="description">The team's next apply replaces this Config, so its document is not edited here.</span> <a className="document-action" href={teamsLink(team, "edit")}>Edit team</a></dd></>}{kind === "configs" && <ConfigComponentsAndEnv doc={doc} />}{kind === "configs" && !doc.spec?.schedule && <><dt>Schedule</dt><dd>None</dd></>}{kind === "volumes" && <><dt>Reclaim policy</dt><dd>{doc.spec?.reclaimPolicy as string || "Default (Delete)"}</dd></>}</dl><p className="description">Use View document for every API-exposed field.</p></div>}</section>}
+    {doc && !editing && <section className="panel"><div className="panel-heading"><h2>{document ? "API document" : "Resource overview"}</h2></div>{document ? <pre tabIndex={0} aria-label={`Complete ${kind} JSON`}>{JSON.stringify(doc, null, 2)}</pre> : <div className="panel-body"><dl className="details-grid"><dt>Name</dt><dd>{doc.metadata.name}{kind === "configs" && isTemplate(doc) && <> <TemplateBadge /></>}</dd>{kind === "configs" && <ConfigDisplayName doc={doc} inventory={inventory} onChanged={onChanged} />}<dt>Scope</dt><dd>{scopeOf(doc.metadata).join(" / ")}</dd><dt>Kind</dt><dd>{doc.kind as string}</dd>{origin && <HarnessOriginRows origin={origin} running={sources.data?.kukeVersion} />}{kind === "secrets" && <><dt>Type</dt><dd>{secretTypeOf(doc)}</dd>{secretConnector(doc) && <><dt>Identity of connector</dt><dd><a className="resource-name" href={connectorCatalogLink(secretConnector(doc))}><code>{secretConnector(doc)}</code></a></dd></>}</>}{kind !== "volumes" && <><dt>Labels</dt><dd>{Object.entries(doc.metadata.labels ?? {}).map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}{!Object.keys(doc.metadata.labels ?? {}).length && "No labels"}</dd></>}{team && <><dt>Team</dt><dd>Owned by team <a className="resource-name" href={teamsLink(team)}>{team}</a>. <span className="description">The team's next apply replaces this Config, so its document is not edited here.</span> <a className="document-action" href={teamsLink(team, "edit")}>Edit team</a></dd></>}{kind === "configs" && <ConfigComponentsAndEnv doc={doc} />}{kind === "configs" && !doc.spec?.schedule && <><dt>Schedule</dt><dd>None</dd></>}{kind === "volumes" && <><dt>Reclaim policy</dt><dd>{doc.spec?.reclaimPolicy as string || "Default (Delete)"}</dd></>}</dl><p className="description">Use View document for every API-exposed field.</p></div>}</section>}
     {doc && kind === "secrets" && !document && <SecretValue doc={doc} scope={scope} edit={edit} onChanged={onChanged} />}
     {doc && kind === "configs" && !document && !editing && !!doc.spec?.schedule && <ConfigSchedule doc={doc} inventory={inventory} />}
     {doc && kind === "configs" && !document && !editing && <ConfigConnectors doc={doc} scope={scope} revision={revision} onChanged={onChanged} />}
     {doc && kind === "configs" && !document && !editing && <ConfigSources doc={doc} scope={scope} revision={revision} onChanged={onChanged} />}
     {doc && !document && !editing && <RelatedResources doc={doc} revision={revision} />}
     {doc && kind === "configs" && !document && !editing && <ConfigRelationships doc={doc} revision={revision} inventory={inventory} />}
+    {doc && origin && !document && <HarnessUpdatePanel name={doc.metadata.name} onChanged={onChanged} />}
+    {doc && origin && !document && <DefaultHarnessToggle name={doc.metadata.name} sources={sources.data} revision={revision} onChanged={onChanged} />}
     {doc && kind === "blueprints" && !document && !editing && <BlueprintRelationships doc={doc} revision={revision} inventory={inventory} />}
     {doc && kind === "volumes" && !document && !editing && <VolumeRelationships doc={doc} revision={revision} inventory={inventory} />}
     {doc && confirming && <CatalogDeleteConfirmation kind={kind} doc={doc} revision={revision} inventory={inventory} onCancel={() => setConfirming(false)} onConfirm={() => void runDelete()} />}

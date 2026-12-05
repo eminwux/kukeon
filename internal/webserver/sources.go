@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/team/initialize"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
@@ -99,6 +100,9 @@ type sourcesListView struct {
 	// InstalledHarnesses are the names of the installed harnesses (issue
 	// #1731): what a team or the defaults can select.
 	InstalledHarnesses []string `json:"installedHarnesses"`
+	// KukeVersion is the running kuke's version (#1733): a harness Blueprint
+	// another version rendered is out of date.
+	KukeVersion string `json:"kukeVersion"`
 	// DefaultForm is the default roles and connector choices in the team
 	// form's shape (#1746): what the wizard starts from when a team stops
 	// inheriting them.
@@ -136,6 +140,7 @@ func (a *teamAPI) listSources(ctx context.Context, client kukeonv1.Client, _ *ht
 		DefaultRoles:       make([]selectionView, 0, len(d.Roles)),
 		DefaultHarnesses:   make([]selectionView, 0, len(d.Harnesses)),
 		InstalledHarnesses: append([]string{}, installed...),
+		KukeVersion:        buildinfo.Version(),
 		DefaultForm:        defaultsFormOf(d, a.catalog),
 	}
 	for _, role := range d.Roles {

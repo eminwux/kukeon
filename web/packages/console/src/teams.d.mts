@@ -93,7 +93,7 @@ export type StoredSource = Source & { usedBy: SourceUse[]; defaultRoles: Selecti
 // defaultForm is the default roles and connector choices in the form's shape (#1746): what a team starts from
 // when it stops inheriting them.
 export type Sources = {
-  sources: StoredSource[]; defaultRoles: Selection[]; defaultHarnesses: FormHarness[]; installedHarnesses: string[];
+  sources: StoredSource[]; defaultRoles: Selection[]; defaultHarnesses: FormHarness[]; installedHarnesses: string[]; kukeVersion?: string;
   defaultForm?: { roles: FormRole[]; connectors: Record<string, FormConnector> };
 };
 export type OfferedTask = { name: string; schedule?: string; suspend?: boolean; args?: string };

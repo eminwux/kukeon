@@ -1790,6 +1790,106 @@ for (const kind of ["blueprints", "configs", "volumes", "secrets"]) {
   });
 }
 
+// #1733: harness Blueprints on the Blueprints page.
+const harnessNames = ["claude", "codex", "opencode", "script", "shell"];
+const harnessDoc = (name, kukeVersion = "v1.2.0") => ({
+  apiVersion: "v1beta1", kind: "CellBlueprint",
+  metadata: { name, realm: "default", origin: { source: "kukeon", path: `team/harnesses/${name}`, commit: "0123456789abcdef0123456789abcdef01234567", kukeVersion } },
+  spec: { prefix: name, cell: { containers: [{ id: "agent", image: `kukeon.internal/${name}:1` }] } },
+});
+async function mockHarnesses(page) {
+  const world = { posts: [], fail: false, defaults: [{ name: "claude" }] };
+  const blueprints = () => [...harnessNames.map(name => harnessDoc(name, name === "codex" ? "v1.1.0" : "v1.2.0")), { ...catalogDoc("blueprints", ["default"]), metadata: { name: "mine", realm: "default" } }];
+  const usingClaude = { apiVersion: "v1beta1", kind: "CellConfig", metadata: { name: "web-dev-claude", realm: "default" }, spec: { blueprint: { name: "claude", realm: "default" } } };
+  await mockCatalog(page, url => url.pathname === "/api/catalog/blueprints" ? { json: blueprints() }
+    : url.pathname === "/api/catalog/configs" ? { json: [usingClaude] }
+    : url.pathname.startsWith("/api/catalog/blueprints/") ? { json: blueprints().find(doc => doc.metadata.name === decodeURIComponent(url.pathname.split("/").pop())) ?? blueprints()[5] }
+    : undefined);
+  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: [], defaultRoles: [], defaultHarnesses: world.defaults, installedHarnesses: harnessNames, kukeVersion: "v1.2.0" } }));
+  await page.route(url => url.pathname === "/api/teams", route => route.fulfill({ json: { teams: [{ name: "kuke", harnessesInherited: false }, { name: "web", harnessesInherited: true }] } }));
+  await page.route(url => url.pathname.startsWith("/api/harnesses/"), route => {
+    const body = route.request().postDataJSON();
+    world.posts.push({ path: new URL(route.request().url()).pathname, body });
+    if (world.fail) return route.fulfill({ status: 422, json: { error: { code: "team_failed", message: "harness claude: git fetch v9: couldn't find remote ref v9; nothing was written" } } });
+    const written = !new URL(route.request().url()).pathname.endsWith("/preview");
+    return route.fulfill({ json: { name: "claude", before: { commit: "0123456789abcdef" }, after: { commit: "fedcba9876543210" }, users: ["web-dev-claude"], misfits: [], written } });
+  });
+  await page.route(url => url.pathname === "/api/team-defaults", route => {
+    const body = route.request().postDataJSON();
+    world.posts.push({ path: "/api/team-defaults", body });
+    world.defaults = body.harnesses.map(name => ({ name }));
+    return route.fulfill({ json: { action: "updated", inheriting: ["web"] } });
+  });
+  return world;
+}
+
+test("the Blueprints page lists the harness Blueprints with their origin and refuses Edit document and a used Blueprint's Delete (#1733)", async ({ page }) => {
+  await mockHarnesses(page);
+  await page.goto(`${server.url}#/blueprints`);
+  const row = name => page.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  for (const name of harnessNames) {
+    await expect(row(name).locator('td[data-label="Source"]')).toHaveText("kukeon");
+    await expect(row(name).locator('td[data-label="Path"]')).toHaveText(`team/harnesses/${name}`);
+    await expect(row(name).locator('td[data-label="Commit"]')).toHaveText("0123456789ab");
+  }
+  await expect(row("codex").locator('td[data-label="Kuke version"]')).toHaveText("v1.1.0 out of date");
+  await expect(row("claude").locator('td[data-label="Kuke version"]')).toHaveText("v1.2.0");
+  await expect(row("claude").getByRole("button", { name: "Delete blueprint default / claude" })).toBeDisabled();
+  await expect(row("codex").getByRole("button", { name: "Delete blueprint default / codex" })).toBeEnabled();
+  await expect(row("claude").getByRole("button", { name: "Edit document of blueprint default / claude" })).toBeDisabled();
+  // A hand-written Blueprint keeps both.
+  await expect(row("mine").locator('td[data-label="Source"]')).toHaveText("hand-written");
+  await expect(row("mine").getByRole("link", { name: "Edit document of blueprint default / mine" })).toBeVisible();
+  await expect(row("mine").getByRole("button", { name: "Delete blueprint default / mine" })).toBeEnabled();
+
+  await page.goto(`${server.url}#/blueprints/default/claude`);
+  const actions = content(page).locator(".detail-actions");
+  await expect(actions.getByRole("button", { name: "Edit document" })).toBeDisabled();
+  await expect(actions.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await expect(content(page)).toContainText("Delete is unavailable. Config web-dev-claude uses this Blueprint: delete it first.");
+  await expect(content(page)).toContainText("Edit document is unavailable. A harness Blueprint is rendered from its Source: use Update to change it.");
+  await page.goto(`${server.url}#/blueprints/default/mine`);
+  await expect(actions.getByRole("link", { name: "Edit document" })).toBeVisible();
+  await expect(actions.getByRole("button", { name: "Delete" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Update harness" })).toHaveCount(0);
+});
+
+test("Update renders a harness again at a ref, names the Configs going OutOfSync, and shows a failure verbatim (#1733)", async ({ page }) => {
+  const world = await mockHarnesses(page);
+  await page.goto(`${server.url}#/blueprints/default/claude`);
+  const update = page.getByRole("region", { name: "Update harness" });
+  await expect(update.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+  await update.getByRole("textbox", { name: "Ref" }).fill("v2");
+  await update.getByRole("button", { name: "Preview update" }).click();
+  const preview = update.getByRole("status", { name: "Update preview" });
+  await expect(preview).toContainText("Update renders harness claude at fedcba987654 (was 0123456789ab).");
+  await expect(preview).toContainText("Config going OutOfSync: web-dev-claude.");
+  await update.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(update.getByRole("status")).toContainText("Updated harness claude at fedcba987654");
+  expect(world.posts.map(post => [post.path, post.body])).toEqual([["/api/harnesses/claude/update/preview", { ref: "v2" }], ["/api/harnesses/claude/update", { ref: "v2" }]]);
+
+  world.fail = true;
+  await update.getByRole("textbox", { name: "Ref" }).fill("v9");
+  await update.getByRole("button", { name: "Preview update" }).click();
+  await expect(update.getByRole("alert")).toContainText("harness claude: git fetch v9: couldn't find remote ref v9; nothing was written");
+  await expect(update.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+});
+
+test("a harness Blueprint sets whether it is a default harness and lists the inheriting teams; shell has no toggle (#1733)", async ({ page }) => {
+  const world = await mockHarnesses(page);
+  await page.goto(`${server.url}#/blueprints/default/codex`);
+  const defaults = page.getByRole("region", { name: "Default harness" });
+  await expect(defaults).toContainText("Teams inheriting the defaults' harnesses: web.");
+  const toggle = defaults.getByRole("checkbox", { name: "Default harness codex" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(defaults.getByRole("status")).toContainText("Teams inheriting from the defaults: web.");
+  expect(world.posts.at(-1)).toEqual({ path: "/api/team-defaults", body: { harnesses: ["claude", "codex"] } });
+  await page.goto(`${server.url}#/blueprints/default/shell`);
+  await expect(page.getByRole("region", { name: "Update harness" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Default harness" })).toHaveCount(0);
+});
+
 test("config references navigate across realms and missing targets report errors", async ({ page }) => {
   let missing = true;
   await mockCatalog(page, url => url.pathname.endsWith("/blueprints/template") && missing ? { status: 404, json: { error: { code: "not_found", message: "Blueprint is missing" } } } : undefined);
