@@ -199,6 +199,67 @@ func fetchStaged(
 	return fetchSource(ctx, source, commit, dir)
 }
 
+// fetchStagedAt fetches one source at a ref a user named (kuke harness update
+// --ref): a full commit ID is fetched as that commit, any other name as the
+// source's tag or branch of that name, which the remote resolves.
+func fetchStagedAt(
+	ctx context.Context, stage identity, source config.Source, ref, dir string,
+) (string, error) {
+	if ref == "" || isCommitID(ref) {
+		return fetchStaged(ctx, stage, source, ref, dir)
+	}
+	if stage == nil {
+		stage = noIdentity
+	}
+	ctx, release, err := stage(ctx, source)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	tag, branch, err := namedRef(ctx, gitremote.Remote(ctx, source.URL), ref)
+	if err != nil {
+		return "", fmt.Errorf("materialize source %q: %w", source.Name, err)
+	}
+	source.Tag, source.Branch, source.Commit = tag, branch, ""
+	if tag == "" && branch == "" {
+		return "", fmt.Errorf("materialize source %q: %q is no branch, tag or full commit ID of it",
+			source.Name, ref)
+	}
+	return fetchSource(ctx, source, "", dir)
+}
+
+// namedRef finds the tag or branch name stands for on remote. A tag wins over
+// a branch of the same name, as in git's own lookup; a name already spelled
+// refs/tags/... or refs/heads/... is only that ref. Both are empty when the
+// remote has neither.
+func namedRef(ctx context.Context, remote, name string) (string, string, error) {
+	const tags, heads = "refs/tags/", "refs/heads/"
+	candidates := []string{tags + name, heads + name}
+	if strings.HasPrefix(name, tags) || strings.HasPrefix(name, heads) {
+		candidates = []string{name}
+	}
+	output, err := gitremote.Run(ctx, append([]string{"ls-remote", "--", remote}, candidates...)...)
+	if err != nil {
+		return "", "", err
+	}
+	advertised := map[string]bool{}
+	for _, line := range strings.Split(string(output), "\n") {
+		if _, ref, ok := strings.Cut(line, "\t"); ok {
+			advertised[ref] = true
+		}
+	}
+	for _, ref := range candidates {
+		if !advertised[ref] {
+			continue
+		}
+		if short, ok := strings.CutPrefix(ref, tags); ok {
+			return short, "", nil
+		}
+		return "", strings.TrimPrefix(ref, heads), nil
+	}
+	return "", "", nil
+}
+
 // fetchSource shallow-fetches one source into dir and returns the commit it
 // checked out. at, when set, is fetched instead of the declared revision
 // (issue #1849): it is not source.Commit, which a branch or tag wins over.

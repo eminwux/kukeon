@@ -157,7 +157,7 @@ func renderAtOrigin(
 		return RenderedHarness{}, err
 	}
 	defer func() { _ = os.RemoveAll(root) }()
-	commit, err := fetchStaged(ctx, identityOf(opts.Client, config.DefaultRealm), source, opts.Ref, root)
+	commit, err := fetchStagedAt(ctx, identityOf(opts.Client, config.DefaultRealm), source, opts.Ref, root)
 	if err != nil {
 		return RenderedHarness{}, err
 	}

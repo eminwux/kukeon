@@ -91,6 +91,28 @@ func TestUpdateHarnessAtARef(t *testing.T) {
 	if g.f.blueprints["default/claude"].Metadata.Origin.Commit != at {
 		t.Fatal("the update moved another harness")
 	}
+
+	// A branch and an annotated tag render at the commit they name, also
+	// when spelled as full refs.
+	branched := g.moveHarness("BRANCHED")
+	fixtureGit(t, g.kukeon, "branch", "harness-next", branched)
+	tagged := g.moveHarness("TAGGED")
+	fixtureGit(t, g.kukeon, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+		"tag", "-a", "-m", "fixture", "harness-v1", tagged)
+	for _, tc := range []struct{ ref, want string }{
+		{"harness-next", branched},
+		{"harness-v1", tagged},
+		{"refs/heads/harness-next", branched},
+		{"refs/tags/harness-v1", tagged},
+	} {
+		out, err = g.updateHarness("codex", tc.ref, false)
+		if err != nil {
+			t.Fatalf("--ref %s: %v", tc.ref, err)
+		}
+		if out.After.Commit != tc.want || g.f.blueprints["default/codex"].Metadata.Origin.Commit != tc.want {
+			t.Fatalf("--ref %s: update = %+v, want commit %s", tc.ref, out, tc.want)
+		}
+	}
 }
 
 // TestUpdateHarnessRefusals: a harness that is not installed, a ref git would
