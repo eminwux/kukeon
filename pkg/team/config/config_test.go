@@ -183,9 +183,38 @@ func TestValidate(t *testing.T) {
 			"roles[0].source:",
 		},
 		{
-			"unknown harness",
+			// Issue #1733: a role entry's harnesses need not be the team's.
+			"harness outside the team's list",
 			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = "missing" },
-			"roles[0].harness: unknown harness",
+			"",
+		},
+		{
+			"harness and harnesses",
+			func(c *config.TeamDefaults) {
+				c.Spec.Defaults.Roles[0].Harness = "claude"
+				c.Spec.Defaults.Roles[0].Harnesses = []string{"claude"}
+			},
+			"roles[0]: set harness or harnesses, not both",
+		},
+		{
+			"empty harnesses",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harnesses = []string{} },
+			"roles[0].harnesses: name at least one harness",
+		},
+		{
+			"duplicate harnesses",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harnesses = []string{"claude", "claude"} },
+			"roles[0].harnesses[1]",
+		},
+		{
+			"shell in harnesses",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harnesses = []string{"shell"} },
+			"roles[0].harnesses[0]: shell is not a role harness",
+		},
+		{
+			"role harnesses",
+			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harnesses = []string{"claude", "codex"} },
+			"",
 		},
 		// Issue #1731: no role runs on the shell harness.
 		{
@@ -203,7 +232,7 @@ func TestValidate(t *testing.T) {
 			func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = " " },
 			"roles[0].harness:",
 		},
-		{"no harnesses", func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses = nil }, "roles[1].harness:"},
+		{"no harnesses", func(c *config.TeamDefaults) { c.Spec.Defaults.Harnesses = nil }, ""},
 		{"explicit harness", func(c *config.TeamDefaults) { c.Spec.Defaults.Roles[0].Harness = "claude" }, ""},
 		{
 			"blank image",

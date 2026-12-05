@@ -8,7 +8,7 @@ import type { Connector } from "./connectors.mjs";
 import { GitIdentitySelect, OutcomeNotice, PlanView, RefFields } from "./team-plan";
 import {
   availableSources, cleanPath, createBody, draftPayload, editBody, emptyProject, emptySource, imageList, inspectRequest, projectAlias, projectErrors, selectedIndex, stateLabel, stepErrors,
-  roleConnectorRows, roleHarnesses, stepsFor, taskRows, withAllTasks, withConnector, withConnectorsInherit, withHarness, withInherit, withProject, withRole, withRoleConnector, withRolePatch, withSource, withTask,
+  roleConnectorRows, roleHarnesses, stepsFor, taskRows, withAllTasks, withConnector, withConnectorsInherit, withHarness, withInherit, withProject, withRole, withRoleConnector, withRoleHarness, withRoleHarnessesInherit, withRolePatch, roleHarnessChoices, teamHarnessChoices, withSource, withTask,
 } from "./team-form.mjs";
 import type { Available, ProjectInput } from "./team-form.mjs";
 import { editPayload, needsForce, originLabel, projectRefChanged, refLabel, teamsAPI } from "./teams.mjs";
@@ -133,15 +133,23 @@ function RolesStep({ form, available, inspected, inheritedRoles, defaultRoles, i
       <label className="schema-check"><input type="checkbox" checked={form.roles.inherit} disabled={disabled} onChange={event => onForm(withInherit(form, "roles", event.target.checked, defaultRoles, seed))} />Use the default roles</label>
       {form.roles.inherit ? <p className="description">{inheritedRoles.map(role => role.name).join(", ") || "The defaults have no roles."}</p> : <>
         {form.roles.items.map((role, index) => {
-          const harnesses = offeredRole(role)?.harnesses ?? [];
+          const offered = offeredRole(role);
+          const choices = roleHarnessChoices(role, offered);
+          const own = Array.isArray(role.harnesses) ? role.harnesses : null;
           return <div key={`${role.source}:${role.path}`} className="wizard-role" aria-label={`Role ${role.name}`}>
             <div className="schema-array-heading"><h4>{role.name} <span className="description"><code>{role.source}</code>:{role.path}</span></h4><button type="button" className="subtle-button" disabled={disabled} onClick={() => onForm(withRole(form, role, false))}>Remove</button></div>
             <div className="schema-fields">
               <label className="schema-field"><span>Name</span><input value={role.name} disabled={disabled} spellCheck={false} onChange={event => onForm(withRolePatch(form, index, { name: event.target.value }))} /></label>
-              <label className="schema-field"><span>Harness</span><select value={role.harness ?? ""} disabled={disabled} onChange={event => onForm(withRolePatch(form, index, { harness: event.target.value }))}><option value="">Any the role declares</option>{[...new Set([...harnesses, ...(role.harness ? [role.harness] : [])])].map(name => <option key={name} value={name}>{name}</option>)}</select></label>
               <label className="schema-field"><span>Image needs</span><input value={role.image.join(", ")} disabled={disabled} placeholder="go, node" spellCheck={false} onChange={event => onForm(withRolePatch(form, index, { image: imageList(event.target.value) }))} /><small>Capabilities the cell image adds, comma separated.</small></label>
               <label className="schema-field"><span>Initial path</span><input value={role.initialPath ?? ""} disabled={disabled} placeholder="the project's clone" spellCheck={false} onChange={event => onForm(withRolePatch(form, index, { initialPath: event.target.value }))} /></label>
             </div>
+            <fieldset className="schema-object" aria-label={`Harnesses of role ${role.name}`}><legend>Harnesses</legend>
+              {/* A role's own list holds only harnesses it declares, so it is picked only once they are known (#1733). */}
+              <label className="schema-check"><input type="checkbox" aria-label={`Role ${role.name} uses the team's harnesses`} checked={own === null} disabled={disabled || (own === null && !offered)} onChange={event => onForm(withRoleHarnessesInherit(form, index, event.target.checked, offered ? roleHarnesses(form, role, offered, inheritedHarnesses) : []))} />Use the team's harnesses the role declares</label>
+              {own === null ? <><p className="description">{roleHarnesses(form, role, offered, inheritedHarnesses).join(", ") || "None of the team's harnesses."}</p>{!offered && <p className="description">To pick the role's own harnesses, show the contents of <code>{role.source}</code> below.</p>}</>
+                : <>{choices.length > 0 && <div className="team-picker">{choices.map(choice => <label key={choice.name} className="schema-check"><input type="checkbox" aria-label={`Role ${role.name} on harness ${choice.name}`} checked={own.includes(choice.name)} disabled={disabled || !offered} onChange={event => onForm(withRoleHarness(form, index, choice.name, event.target.checked))} /><span>{choice.name}{choice.definition && <span className="description"> — defined by the role: <code>{choice.definition.source}</code>:{choice.definition.path}</span>}</span></label>)}</div>}
+                  {!offered && <p className="description">Show the contents of <code>{role.source}</code> below to list the harnesses the role declares.</p>}</>}
+            </fieldset>
           </div>;
         })}
         {!form.roles.items.length && <p className="description">No role is selected.</p>}
@@ -153,7 +161,7 @@ function RolesStep({ form, available, inspected, inheritedRoles, defaultRoles, i
       <label className="schema-check"><input type="checkbox" checked={form.harnesses.inherit} disabled={disabled} onChange={event => onForm(withInherit(form, "harnesses", event.target.checked, inheritedHarnesses))} />Use the default harnesses</label>
       {form.harnesses.inherit ? <p className="description">{inheritedHarnesses.map(h => h.name).join(", ") || "The defaults have no harnesses."}</p> : <>
         <p className="description">A team selects installed harnesses by name. <code>kuke team init</code> installs the shipped ones; <code>kuke harness update</code> re-renders one.</p>
-        {[...new Set([...installedHarnesses, ...form.harnesses.items.map(h => h.name)])].length ? <div className="team-picker">{[...new Set([...installedHarnesses, ...form.harnesses.items.map(h => h.name)])].map(name => <label key={name} className="schema-check"><input type="checkbox" aria-label={`Harness ${name}`} checked={form.harnesses.items.some(h => h.name === name)} disabled={disabled} onChange={event => onForm(withHarness(form, name, event.target.checked))} /><span>{name}{!installedHarnesses.includes(name) && <span className="description"> — not installed</span>}</span></label>)}</div> : <p className="description">No harness is installed. Run <code>kuke team init</code>.</p>}
+        {teamHarnessChoices(installedHarnesses, form.harnesses.items).length ? <div className="team-picker">{teamHarnessChoices(installedHarnesses, form.harnesses.items).map(name => <label key={name} className="schema-check"><input type="checkbox" aria-label={`Harness ${name}`} checked={form.harnesses.items.some(h => h.name === name)} disabled={disabled} onChange={event => onForm(withHarness(form, name, event.target.checked))} /><span>{name}{!installedHarnesses.includes(name) && <span className="description"> — not installed</span>}</span></label>)}</div> : <p className="description">No harness is installed. Run <code>kuke team init</code>.</p>}
       </>}
     </fieldset>
   </div>;

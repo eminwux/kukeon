@@ -30,7 +30,7 @@ export function resolve(input: { name: string; defaults: Record<string, FormConn
 export function systemNotation(logins: unknown[] | undefined, connector: Connector | undefined): string;
 export function pickOf(choice: unknown, connector: Connector | undefined, system: string, realm?: string): string;
 export function choiceOf(pick: string, connector: Connector | undefined, system: string, state?: string): Choice;
-export function roleRuns(role: { harness?: string } | undefined, teamHarnesses: unknown[] | undefined, connector: Connector | undefined): boolean;
+export function roleRuns(role: { harness?: string; harnesses?: string[] } | undefined, teamHarnesses: unknown[] | undefined, connector: Connector | undefined): boolean;
 export function formRoleChoice(form: TeamForm | undefined, role: string | undefined, connector: string): FormHarnessConnector | undefined;
 export function cellState(input: { row: GridRow; connector: Connector; defaults: Record<string, FormConnector> | undefined; team: TeamView | undefined; system: string }): CellState;
 export function defaultsBody(name: string, choice: Choice | undefined): { connectors: Record<string, Choice | null> };

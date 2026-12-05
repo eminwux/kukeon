@@ -19,6 +19,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -77,34 +78,53 @@ func (b *Exec) storedBlueprint(ref scopedRef) (bool, *v1beta1.CellBlueprintOrigi
 // checkHarnessWrites applies the harness Blueprint rules (issue #1731) to
 // every CellBlueprint of a write, before anything is written:
 //   - a document with metadata.origin is a harness Blueprint, written only by
-//     ApplyHarnesses (kuke team init, kuke harness update);
+//     ApplyHarnesses (kuke team init, kuke harness update), or by a team
+//     apply that names it in extra.Harnesses (issue #1733);
 //   - a document without one may not replace an installed harness Blueprint;
-//   - ApplyHarnesses may not replace a Blueprint that is not a harness one.
-func (b *Exec) checkHarnessWrites(docs []parser.Document, harnesses bool) error {
+//   - ApplyHarnesses may not replace a Blueprint that is not a harness one;
+//   - a team apply installs a harness only where its name is free. Where the
+//     installed one has the same origin source and path it is kept, and kept
+//     returns it so the apply leaves it as it is; any other Blueprint of that
+//     name refuses the write.
+func (b *Exec) checkHarnessWrites(docs []parser.Document, extra TeamApply) (map[scopedRef]bool, error) {
+	kept := map[scopedRef]bool{}
 	for _, doc := range docs {
 		if doc.Kind != v1beta1.KindCellBlueprint || doc.CellBlueprintDoc == nil {
 			continue
 		}
 		md := doc.CellBlueprintDoc.Metadata
-		if md.Origin != nil && !harnesses {
-			return fmt.Errorf("%w: blueprint %s carries metadata.origin: a harness Blueprint is written by "+
+		install := md.Origin != nil && !extra.harnesses && slices.Contains(extra.Harnesses, md.Name)
+		if md.Origin != nil && !extra.harnesses && !install {
+			return nil, fmt.Errorf("%w: blueprint %s carries metadata.origin: a harness Blueprint is written by "+
 				"kuke team init or kuke harness update %s, not applied", errdefs.ErrHarnessBlueprint, md.Name, md.Name)
 		}
-		found, stored, err := b.storedBlueprint(scopedRefFromMetadata(md.Name, md.Realm, md.Space, md.Stack))
+		ref := scopedRefFromMetadata(md.Name, md.Realm, md.Space, md.Stack)
+		found, stored, err := b.storedBlueprint(ref)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		switch {
-		case !harnesses && found && stored != nil:
-			return fmt.Errorf("%w: blueprint %s in realm %s is the installed harness %s; change it with "+
+		case install && found && stored != nil && sameOrigin(*md.Origin, *stored):
+			kept[ref] = true
+		case install && found:
+			return nil, fmt.Errorf("%w: blueprint %s in realm %s was installed since the team was planned; "+
+				"nothing was written; rerun to compose against it", errdefs.ErrHarnessBlueprint, md.Name, md.Realm)
+		case !extra.harnesses && !install && found && stored != nil:
+			return nil, fmt.Errorf("%w: blueprint %s in realm %s is the installed harness %s; change it with "+
 				"kuke harness update %s", errdefs.ErrHarnessBlueprint, md.Name, md.Realm, md.Name, md.Name)
-		case harnesses && found && stored == nil:
-			return fmt.Errorf("%w: blueprint %s in realm %s is not a harness Blueprint (it has no "+
+		case extra.harnesses && found && stored == nil:
+			return nil, fmt.Errorf("%w: blueprint %s in realm %s is not a harness Blueprint (it has no "+
 				"metadata.origin); rename or delete it, then install harness %s", errdefs.ErrHarnessBlueprint,
 				md.Name, md.Realm, md.Name)
 		}
 	}
-	return nil
+	return kept, nil
+}
+
+// sameOrigin reports whether two harness origins name one definition: the
+// same Source and harness directory, whatever commit each was read at.
+func sameOrigin(a, b v1beta1.CellBlueprintOrigin) bool {
+	return a.Source == b.Source && path.Clean(a.Path) == path.Clean(b.Path)
 }
 
 // checkHarnessDelete refuses to delete an installed harness Blueprint that

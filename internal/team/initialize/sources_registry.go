@@ -68,6 +68,16 @@ type SourceRole struct {
 	Tasks     []SourceTask `json:"tasks"`
 	// Default reports that the TeamDefaults' default roles select it.
 	Default bool `json:"default"`
+	// Definitions are where the role defines the harnesses kuke does not
+	// ship (issue #1733), by harness name: the stored Source (the inspected
+	// one when the role names none) and the path.
+	Definitions map[string]SourceDefinition `json:"definitions,omitempty"`
+}
+
+// SourceDefinition is where a role defines a harness.
+type SourceDefinition struct {
+	Source string `json:"source"`
+	Path   string `json:"path"`
 }
 
 // SourceTask is one task a role declares (role.yaml spec.tasks), with the
@@ -281,8 +291,18 @@ func Discover(tree fs.FS, sourceName string, defaults *config.TeamDefaults) (*So
 				return nil
 			}
 			entry := SourceRole{Name: role.Metadata.Name, Path: dir, Harnesses: []string{}, Tasks: []SourceTask{}}
-			for name := range role.Spec.Harnesses {
+			for name, settings := range role.Spec.Harnesses {
 				entry.Harnesses = append(entry.Harnesses, name)
+				if def := settings.Definition; def != nil {
+					if entry.Definitions == nil {
+						entry.Definitions = map[string]SourceDefinition{}
+					}
+					source := def.Source
+					if source == "" {
+						source = sourceName
+					}
+					entry.Definitions[name] = SourceDefinition{Source: source, Path: def.Path}
+				}
 			}
 			sort.Strings(entry.Harnesses)
 			for _, task := range role.Spec.Tasks {

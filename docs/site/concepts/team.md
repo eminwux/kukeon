@@ -193,7 +193,9 @@ spec:
 
 A harness entry is the **name** of an installed harness Blueprint
 ([Shared blueprints](#shared-blueprints)): `kuke team init` installs the ones
-kukeon ships, and a team never reads a harness from its own sources. An entry
+kukeon ships, and a harness kukeon does not ship is installed from the role
+that defines it ([Harnesses a role defines](#harnesses-a-role-defines)). A
+team never reads a harness from its own `spec.harnesses`. An entry
 with `source` or `path` (the earlier `{ name, source, path }` form) is
 rejected, and the error says to list the name (`- claude`); so is
 `--harness NAME=SOURCE:PATH`.
@@ -446,14 +448,38 @@ resolves to the team's entry of that alias, else to the stored Source of that
 name; one that resolves to neither fails and names the role and
 `kuke create source`. A harness is a name: one that is not installed fails
 before anything is written, and the error names it and lists the installed
-harnesses. `shell` is refused as a team's harness, in a role entry and in
-`kuke team defaults set --harness`: it is not a role harness. A team entry has at most one of `branch`, `tag`, or
-`commit`, and reads with its own ref, else its Source's. A role with an explicit `harness` selects
-only that harness, and fails if the role does not declare it; otherwise it
-selects every harness in the effective list that the role declares in
-`spec.harnesses`, and fails only if it declares none of them. A team can
-therefore list `[claude, script]` and keep agent roles that declare only
-`claude`. Harness `default` is not supported; use `roles[].harness`.
+harnesses, unless a role that selects it defines it
+([Harnesses a role defines](#harnesses-a-role-defines)). `shell` is refused
+as a team's harness, in a role entry and in `kuke team defaults set
+--harness`: it is not a role harness. A team entry has at most one of
+`branch`, `tag`, or `commit`, and reads with its own ref, else its Source's.
+
+Each role entry selects its harnesses in one of two ways:
+
+- **Its own list**, `roles[].harnesses: [names]`: exactly those harnesses.
+  The role must declare each one in `role.yaml` `spec.harnesses`, or the
+  apply fails and names the role and the harness. The list need not be a
+  subset of the team's `harnesses`. `roles[].harness: X` is shorthand for
+  `harnesses: [X]`; setting both fails.
+- **No list:** every harness in the team's effective list (its own
+  `harnesses`, else the `TeamDefaults` ones) that the role declares. The
+  apply fails only if the role declares none of them. A team can therefore
+  list `[claude, script]` and keep agent roles that declare only `claude`.
+
+```yaml
+spec:
+  harnesses: [claude] # the team's list
+  roles:
+    - { name: dev, source: agents, path: dev, harnesses: [claude, codex] }
+    - { name: pm, source: agents, path: pm, harnesses: [claude] }
+    - { name: qa, source: agents, path: qa } # inherits: claude, if qa declares it
+```
+
+This renders `dev` on claude and codex, `pm` and `qa` on claude. A role's task
+overrides (`roles[].tasks[].harnesses`) may name only the harnesses its entry
+selects. Harness `default` is not supported; use `roles[].harnesses`.
+A harness a role declares but its entry does not select is not read: a key in
+`spec.harnesses` means the role supports the harness, not that it requires it.
 Unselected role definitions are neither fetched nor loaded.
 
 When a team ends up with no role × harness pair, the error says which input
@@ -722,8 +748,9 @@ metadata:
 
 `kuke get blueprints` shows it in its SOURCE, PATH, COMMIT and KUKE columns. A team selects harnesses by
 name and composes against the installed Blueprints; **a team apply never
-writes one**, and `--dry-run` lists none, so two teams leave each Blueprint as
-it is. Only three commands write one:
+writes one, except to install a harness a role defines
+([Harnesses a role defines](#harnesses-a-role-defines)), so two teams leave
+each Blueprint as it is. Three commands write the others:
 
 | Command                                                                        | Renders                                                                                                                                                              |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -738,6 +765,57 @@ Config uses it, and names the Configs; and `kuke delete source` is refused for
 a Source a harness Blueprint was rendered from. A team that selects a harness
 Blueprint another `kuke` version rendered stops before writing and names
 `kuke harness update NAME`.
+
+### Harnesses a role defines
+
+A role names the harnesses it supports in `role.yaml` `spec.harnesses`, each
+with its per-role settings. A harness kukeon ships is named only. For one it
+does not ship, the role says where it is defined with `definition`:
+
+```yaml
+# role.yaml
+spec:
+  harnesses:
+    claude: { settings: config/claude.settings.json } # shipped: named only
+    foo:
+      definition:
+        path: harnesses/foo # harness.yaml and images.yaml; source omitted: the role's own source
+    bar:
+      definition: { source: acme-harnesses, path: bar } # a Source stored with kuke create source
+```
+
+| Field               | Meaning                                                                                                                                                                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `definition.source` | A stored Source. Omitted: the role's own source, read at the ref the team reads the role at (the role entry's source `branch`, `tag` or `commit`, else the Source's ref). Named: read at that Source's ref. A URL is rejected when the role is read. |
+| `definition.path`   | The harness directory in that source: its `harness.yaml` and `images.yaml`.                                                                                                                                                                          |
+
+When a team selects the harness for the role, the apply checks the realm's
+installed harnesses before writing anything:
+
+- **The name is free:** the apply renders the harness Blueprint and installs
+  it, with its origin (that Source, the path, the commit read and the running
+  `kuke`'s version), in the same kukeond call as the team's Configs: an apply
+  kukeond refuses installs nothing, and one whose name another writer took
+  since the plan fails unless that harness has the same Source and path,
+  which the apply then keeps. The plan says so:
+  `installs harness foo (agents, harnesses/foo), defined by role dev (agents:dev)`.
+  `--dry-run` shows the note and stores nothing.
+- **Installed from the same repository and path:** the definition is a
+  reference, and nothing is written. Repositories compare by the same rule as
+  Source definitions; the ref is not part of the identity, so the installed
+  Blueprint's commit stands until `kuke harness update foo`.
+- **Installed from another repository or path:** the apply fails before
+  anything is written, and the error names the role and both definitions. A
+  role cannot change an installed harness.
+- **No `definition`, and not installed:** the apply fails, naming the role,
+  the harness and `definition`.
+
+A definition that names a Source that is not stored fails, naming the role and
+`kuke create source`. Once installed, a role-defined harness is like any other:
+`kuke harness update foo` renders it again from its origin, and `kuke team
+init --upgrade` renders it at its recorded commit. It gets the generic
+model-harness contract. A `kuke` older than this rejects a `role.yaml` that
+uses `definition`, as `role.yaml` is decoded strictly.
 
 The security posture is the components a role's Config enables. Every shared
 blueprint but `shell`'s declares four optional
@@ -856,7 +934,7 @@ spec:
 ```
 
 Applying the team renders each selected task as its own CellConfig per selected
-harness (the role entry's `harness` pin applies), named
+harness the role entry selects, named
 `<team>-<role>-<harness>-<task>` and labelled `kukeon.io/task: <task>` next to
 the team and role labels. It has the same blueprint, values, repos, secrets, components
 and requires as the pair's config, plus:

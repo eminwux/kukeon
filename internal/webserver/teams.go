@@ -125,6 +125,7 @@ func (a *teamAPI) register(mux *http.ServeMux, dial Dial) {
 	mux.HandleFunc("GET /api/team-defaults", read(a.getDefaults))
 	mux.HandleFunc("POST /api/team-defaults", op(a.setDefaults))
 	a.registerSources(mux, read, op)
+	a.registerHarnesses(mux, op)
 }
 
 // emptyJSONRequest gates an action route whose request carries nothing but

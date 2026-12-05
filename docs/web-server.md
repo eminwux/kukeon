@@ -926,6 +926,28 @@ form: it is part of the Config document, changed with **Edit document** (for a
 team's task Config, on the team's **Edit team** screen on the [Teams](#teams)
 page).
 
+A **harness Blueprint** (#1733) is one `kuke team init` or `kuke harness update`
+rendered: its `metadata.origin` names the Source, the harness directory in it,
+the commit and the kuke version. On a fresh realm the **Blueprints** table
+lists `claude`, `codex`, `opencode`, `script` and `shell` with **Source**
+(linked), **Path**, **Commit** and **Kuke version**; one rendered by another
+kuke version is marked **out of date**. A hand-written Blueprint reads
+`hand-written` there. A harness Blueprint's page shows the same fields and:
+
+- **Update** (`kuke harness update NAME`): an optional ref (a branch, tag or
+  commit), **Preview update** — the commit it would render and the Configs
+  that go OutOfSync, each taking the new Blueprint when its cells restart, and
+  any that no longer fit — then **Update**. A failed update is shown as kuke
+  reported it, and the Blueprint is unchanged.
+- **Defaults**: whether it is one of the `TeamDefaults` harnesses
+  (`kuke team defaults set`), with the teams that inherit them. `shell` has
+  none: no team runs an agent on it.
+
+**Edit document** is disabled on a harness Blueprint, with the reason: only
+`kuke team init` and `kuke harness update` write it. **Delete** is disabled on
+any Blueprint while a Config uses it, naming the Configs. A hand-written
+Blueprint keeps both otherwise.
+
 Config overviews link to their referenced Blueprint and list Cells whose stored
 provenance points to that exact scoped Config. Blueprint overviews list
 referencing Configs and their Cells through Config lineage. Relationship lists
@@ -1579,8 +1601,13 @@ A secret binding's `source.env` / `source.file` is read by that process.
      clone path and, for an address, its git identity.
   3. **Roles and harnesses**: **Use the default roles** / **Use the default
      harnesses**, or the roles and harnesses each source offers (fetched on
-     **Show contents**, once per wizard), and per selected role its harness,
-     image needs and initial path.
+     **Show contents**, once per wizard), and per selected role its harnesses,
+     image needs and initial path. A role's harnesses are the team's ones it
+     declares until **Use the team's harnesses** is switched off; then its own
+     list offers only the harnesses the role declares — a harness the role
+     defines (`definition:` in its `role.yaml`) shows where — and need not be
+     a subset of the team's (#1733). `shell` is in no picker. Nothing else
+     turns an inherited list into the role's own.
   4. **Tasks and schedules**: per selected role, each task it declares:
      selected, its schedule switch (the role's, on or off — `suspend`), its
      cron expression and its arguments, the role's own values as placeholders.
@@ -1609,6 +1636,10 @@ A secret binding's `source.env` / `source.file` is read by that process.
      sources with their commits, each role × harness with Config, image, tasks
      and components, the Configs to create, re-render and prune, missing
      secrets and notes, and the composed YAML — and **Add team** applies it.
+     A harness a role defines that is not installed yet is a note naming the
+     harness, its Source and path, and the role; a definition that conflicts
+     with the installed harness is an error naming both, and **Apply** stays
+     disabled.
      Adding a name that is stored asks before replacing its declaration (the
      CLI's `--force`).
 - **A team's page** (`#/teams/<name>`) is built around the team's roles
@@ -1627,7 +1658,8 @@ A secret binding's `source.env` / `source.file` is read by that process.
     does not resolve** and **The team's setup could not be read**. The Update
     panel and Reapply's outcome sit under it.
   - **Roles**, the page's lead: one row per role with where it comes from
-    (source and path), its image needs, harness, selected tasks, its
+    (source and path), its image needs, its harnesses, marked **per-role**,
+    **team** or **inherited from the defaults**, selected tasks, its
     connectors — a `needs-connector` badge per connector a Config of the role
     does not resolve, linked to that connector's identities, or how many it
     has when all resolve — and the role's own Configs, linked. A Config of the
@@ -1690,9 +1722,10 @@ the teams (and defaults) that use it. A Source belongs to no team and has no
 clone path. Search matches a Source's name and address, and shows the number of
 results. Each row can open, edit and delete its Source. A Source's page
 (`#/sources/<name>`) lists its uses. **Show contents** (`kuke source show`)
-fetches it and lists the roles and harnesses it offers, each with a **Default**
-toggle (`kuke team defaults set`), after which the page names the teams that
-inherit the defaults — they change only when reapplied.
+fetches it and lists the roles and harnesses it offers. Each role has a
+**Default** toggle (`kuke team defaults set`), after which the page names the
+teams that inherit the defaults — they change only when reapplied. Each
+harness links to its installed Blueprint, where its default toggle is (#1733).
 
 - **New source** (`#/new-source`), in the list's page heading, is
   `kuke create source`: name, address, ref and git identity. The new Source's
@@ -2361,26 +2394,28 @@ summaries and results are JSON. Every route that fetches from git is a `POST`
 and gets the creation timeout; `POST /api/teams/init` gets the lifecycle
 timeout (five minutes).
 
-| Method | Path                               | Purpose                                                                                                                      |
-| ------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/teams`                       | `{ "teams": [summary] }`: the teams of realm `default`.                                                                      |
-| `POST` | `/api/teams/init`                  | `kuke team init`: store the `kuke` and `default` teams. Response `{ "teams", "notes" }`. See below.                          |
-| `GET`  | `/api/teams/{name}`                | `{ "summary", "document", "view", "form" }`: one team; `document` is the stored Team as YAML.                                |
-| `POST` | `/api/teams/draft`                 | What an add would start from, read without composing; writes nothing. See below.                                             |
-| `POST` | `/api/teams/preview`               | The plan of an add or an edit; writes nothing. Response `{ "plan" }`.                                                        |
-| `POST` | `/api/teams`                       | Apply an add or an edit. Response `{ "plan", "result" }`.                                                                    |
-| `GET`  | `/api/teams/{name}/export`         | `kuke team export NAME`: `{ "document" }`. `?hostFields=1` and `?explicit=1` are its two options.                            |
-| `POST` | `/api/teams/{name}/reapply`        | Recompose a stored team (`kuke team apply NAME`). Response `{ "plan", "result" }`.                                           |
-| `POST` | `/api/teams/{name}/update/preview` | `kuke team update NAME --dry-run`: the masked preview; writes nothing. See below.                                            |
-| `POST` | `/api/teams/{name}/update`         | Apply one preview. Body `{ "token" }`, response `{ "result", "cells" }`. See below.                                          |
-| `POST` | `/api/teams/{name}/delete`         | `kuke delete team`. Response `{ "deleted", "removed", "liveCells", "keptVolumes" }`.                                         |
-| `GET`  | `/api/sources`                     | `{ "sources", "defaultRoles", "defaultHarnesses" }`: every stored Source and the `TeamDefaults`' lists.                      |
-| `POST` | `/api/sources`                     | `kuke create source`. Body `{ "name", "url", "branch"/"tag"/"commit", "identity", "force" }`.                                |
-| `POST` | `/api/sources/inspect`             | Fetch a Source that is not stored. Body `{ "url", "branch"/"tag"/"commit", "identity" }`.                                    |
-| `POST` | `/api/sources/{name}/inspect`      | `kuke source show`: fetch a stored Source.                                                                                   |
-| `POST` | `/api/sources/{name}/delete`       | `kuke delete source`: `{ "deleted" }`; `in_use` (409) while referenced.                                                      |
-| `GET`  | `/api/team-defaults`               | `{ "exists", "document" }`: the stored `TeamDefaults` as YAML.                                                               |
-| `POST` | `/api/team-defaults`               | Body `{ "roles", "harnesses" }` (`kuke team defaults set`), `{ "connectors" }` or `{ "document" }` (a whole `TeamDefaults`). |
+| Method | Path                                   | Purpose                                                                                                                      |
+| ------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/teams`                           | `{ "teams": [summary] }`: the teams of realm `default`.                                                                      |
+| `POST` | `/api/teams/init`                      | `kuke team init`: store the `kuke` and `default` teams. Response `{ "teams", "notes" }`. See below.                          |
+| `GET`  | `/api/teams/{name}`                    | `{ "summary", "document", "view", "form" }`: one team; `document` is the stored Team as YAML.                                |
+| `POST` | `/api/teams/draft`                     | What an add would start from, read without composing; writes nothing. See below.                                             |
+| `POST` | `/api/teams/preview`                   | The plan of an add or an edit; writes nothing. Response `{ "plan" }`.                                                        |
+| `POST` | `/api/teams`                           | Apply an add or an edit. Response `{ "plan", "result" }`.                                                                    |
+| `GET`  | `/api/teams/{name}/export`             | `kuke team export NAME`: `{ "document" }`. `?hostFields=1` and `?explicit=1` are its two options.                            |
+| `POST` | `/api/teams/{name}/reapply`            | Recompose a stored team (`kuke team apply NAME`). Response `{ "plan", "result" }`.                                           |
+| `POST` | `/api/teams/{name}/update/preview`     | `kuke team update NAME --dry-run`: the masked preview; writes nothing. See below.                                            |
+| `POST` | `/api/teams/{name}/update`             | Apply one preview. Body `{ "token" }`, response `{ "result", "cells" }`. See below.                                          |
+| `POST` | `/api/teams/{name}/delete`             | `kuke delete team`. Response `{ "deleted", "removed", "liveCells", "keptVolumes" }`.                                         |
+| `GET`  | `/api/sources`                         | `{ "sources", "defaultRoles", "defaultHarnesses" }`: every stored Source and the `TeamDefaults`' lists.                      |
+| `POST` | `/api/sources`                         | `kuke create source`. Body `{ "name", "url", "branch"/"tag"/"commit", "identity", "force" }`.                                |
+| `POST` | `/api/sources/inspect`                 | Fetch a Source that is not stored. Body `{ "url", "branch"/"tag"/"commit", "identity" }`.                                    |
+| `POST` | `/api/sources/{name}/inspect`          | `kuke source show`: fetch a stored Source.                                                                                   |
+| `POST` | `/api/sources/{name}/delete`           | `kuke delete source`: `{ "deleted" }`; `in_use` (409) while referenced.                                                      |
+| `GET`  | `/api/team-defaults`                   | `{ "exists", "document" }`: the stored `TeamDefaults` as YAML.                                                               |
+| `POST` | `/api/team-defaults`                   | Body `{ "roles", "harnesses" }` (`kuke team defaults set`), `{ "connectors" }` or `{ "document" }` (a whole `TeamDefaults`). |
+| `POST` | `/api/harnesses/{name}/update/preview` | `kuke harness update NAME --dry-run`. Body `{ "ref" }`, optional. Writes nothing.                                            |
+| `POST` | `/api/harnesses/{name}/update`         | `kuke harness update NAME [--ref REF]`. Response `{ "name", "before", "after", "users", "misfits", "written" }`.             |
 
 - `POST /api/teams/init` takes an empty JSON object and, like reapply and
   delete, requires `Content-Type: application/json`. Its response lists the
@@ -2436,7 +2471,8 @@ timeout (five minutes).
   `sources` is `null` when the team lists none. `roles`, `harnesses` and
   `connectors` are `{ "inherit", "items" }`: `inherit` leaves the list out of
   the declaration (the defaults'). A role is `{ "name", "source", "path",
-"harness", "initialPath", "image", "tasks", "connectors" }` and its `tasks` is
+"harnesses", "initialPath", "image", "tasks", "connectors" }` — `harnesses`
+  `null` composes with the team's list (#1733) — and its `tasks` is
   `{ "all", "items" }` — `all` selects every task the role declares, an
   empty `items` none; a task is
   `{ "name", "schedule", "suspend", "args", "harnesses" }`, `suspend` `false`

@@ -262,7 +262,7 @@ export function withInherit(form, field, inherit, inherited = [], seed) {
 
 function roleItem(role) {
   return {
-    name: text(role?.name), source: text(role?.source), path: text(role?.path), harness: text(role?.harness),
+    name: text(role?.name), source: text(role?.source), path: text(role?.path), harnesses: picksOf(role),
     initialPath: text(role?.initialPath), image: list(role?.image), tasks: role?.tasks ?? { all: true, items: [] },
     connectors: list(role?.connectors).map(item => ({ name: text(item?.name), enabled: !!item?.enabled, identity: text(item?.identity) })),
   };
@@ -300,6 +300,54 @@ export function withRolePatch(form, index, patch) {
   return { ...form, roles: { ...form.roles, items } };
 }
 
+// shellHarness runs a Shell, never a role: no team, role or default picker
+// offers it (#1731, #1733).
+export const shellHarness = "shell";
+
+// picksOf is a role entry's own harness list (#1733): its harnesses, or the
+// one harness a legacy row names; null composes with the team's list.
+function picksOf(role) {
+  if (Array.isArray(role?.harnesses)) return role.harnesses.map(text).filter(Boolean);
+  return text(role?.harness) ? [text(role.harness)] : null;
+}
+
+// teamHarnessChoices are the names the team harness picker offers: the
+// installed harnesses but shell, and any the form selects already.
+export function teamHarnessChoices(installed, selected = []) {
+  const names = list(installed).map(text).filter(name => name && name !== shellHarness);
+  for (const item of list(selected)) if (text(item?.name) && !names.includes(text(item.name))) names.push(text(item.name));
+  return names;
+}
+
+// roleHarnessChoices are the harnesses a role row's selector offers (#1733):
+// the ones the offered role declares but shell, each with the definition the
+// role gives for it, plus any the row selects already. A harness the role
+// defines shows its Source and path.
+export function roleHarnessChoices(role, offeredRole) {
+  const definitions = offeredRole?.definitions ?? {};
+  const names = list(offeredRole?.harnesses).map(text).filter(name => name && name !== shellHarness);
+  for (const name of list(role?.harnesses)) if (text(name) && !names.includes(text(name))) names.push(text(name));
+  return names.map(name => {
+    const definition = definitions[name];
+    return definition ? { name, definition: { source: text(definition.source), path: text(definition.path) } } : { name };
+  });
+}
+
+// withRoleHarnessesInherit switches a role row between the team's harnesses
+// (null) and its own list. Its own list starts from the harnesses the row
+// composes with now (start), so nothing changes until the user picks.
+export function withRoleHarnessesInherit(form, index, inherit, start = []) {
+  return withRolePatch(form, index, { harnesses: inherit ? null : [...new Set(list(start).map(text).filter(Boolean))] });
+}
+
+// withRoleHarness selects or drops one harness of a role row's own list.
+export function withRoleHarness(form, index, name, on) {
+  const role = list(form?.roles?.items)[index];
+  const items = list(role?.harnesses).filter(item => item !== name);
+  if (on) items.push(name);
+  return withRolePatch(form, index, { harnesses: items });
+}
+
 // withHarness selects or drops one installed harness, by name (#1731).
 export function withHarness(form, name, on, inherited = []) {
   const next = withInherit(form, "harnesses", false, inherited);
@@ -329,15 +377,16 @@ export function suspendOf(state) {
 }
 
 // roleHarnesses are the harnesses a role's tasks render a Config on, for the
-// per-harness schedule switches (#1668): the pinned harness when the role
-// names one; else the team's harnesses (the form's, or the inherited ones),
+// per-harness schedule switches (#1668): the role row's own list when it has
+// one (#1733); else the team's harnesses (the form's, or the inherited ones),
 // narrowed to the harnesses the offered role declares when that list is known,
 // or else to the harnesses of the role's task Configs (configured, by label). A harness that already
 // has an override on one of the role's tasks is always listed, so an override
 // is never hidden.
 export function roleHarnesses(form, role, offeredRole, inherited = [], configured = []) {
   let names;
-  if (text(role?.harness)) names = [text(role.harness)];
+  const picks = picksOf(role);
+  if (picks) names = picks;
   else {
     const items = form?.harnesses?.inherit ? list(inherited) : list(form?.harnesses?.items);
     names = items.map(item => text(item?.name)).filter(Boolean);
@@ -450,6 +499,7 @@ export function rolesErrors(form) {
     else if (names.has(role.name)) errors.push(`Role ${role.name} is selected twice; rename one.`);
     names.add(role.name);
     if (!initialPathValid(trimmed(role.initialPath))) errors.push(`Role ${role.name}: the initial path is $HOME, $HOME/<directory> or a clean absolute path (letters, digits, _, ., / and -).`);
+    if (Array.isArray(role.harnesses) && !role.harnesses.length) errors.push(`Role ${role.name}: select at least one harness, or use the team's harnesses.`);
   }
   // The server refuses two harnesses of one name too (validate.go, unique).
   const harnesses = new Set();

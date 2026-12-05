@@ -508,3 +508,112 @@ func TestDefaultsForm(t *testing.T) {
 		t.Fatalf("empty = %s", raw)
 	}
 }
+
+// TestFormRoleHarnesses is #1733: a role row's own harness list round-trips;
+// null composes with the team's list, and a stored `harness: X` shorthand is
+// kept while the list is [X].
+func TestFormRoleHarnesses(t *testing.T) {
+	pinned := []config.Role{{Name: "dev", Source: "agents", Path: "dev", Harness: "claude"}}
+	listed := []config.Role{{Name: "dev", Source: "agents", Path: "dev", Harnesses: []string{"claude", "codex"}}}
+	for _, tc := range []struct {
+		name    string
+		base    []config.Role
+		form    []string
+		harness string
+		list    []string
+	}{
+		{"inherits", nil, nil, "", nil},
+		{"own list", nil, []string{"claude", " codex "}, "", []string{"claude", "codex"}},
+		{"shorthand kept", pinned, []string{"claude"}, "claude", nil},
+		{"shorthand to a list", pinned, []string{"claude", "codex"}, "", []string{"claude", "codex"}},
+		{"list to inherited", listed, nil, "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := formRole{Name: "dev", Source: "agents", Path: "dev", Harnesses: tc.form}.role(tc.base)
+			if got.Harness != tc.harness || strings.Join(got.Harnesses, ",") != strings.Join(tc.list, ",") ||
+				(tc.list == nil) != (got.Harnesses == nil) {
+				t.Fatalf("role = harness %q harnesses %#v", got.Harness, got.Harnesses)
+			}
+		})
+	}
+	// Read back, the shorthand and the list are both a list.
+	for _, base := range [][]config.Role{pinned, listed} {
+		team := &config.Team{Spec: config.TeamSpec{Defaults: config.Defaults{Roles: base}}}
+		form := formOf(team, connectortest.Catalog(t))
+		if want := base[0].Picks(); strings.Join(form.Roles.Items[0].Harnesses, ",") != strings.Join(want, ",") {
+			t.Fatalf("form harnesses = %v, want %v", form.Roles.Items[0].Harnesses, want)
+		}
+	}
+	raw, err := json.Marshal(formRole{Name: "dev"})
+	if err != nil || !bytes.Contains(raw, []byte(`"harnesses":null`)) {
+		t.Fatalf("an inheriting row = %s %v", raw, err)
+	}
+}
+
+// TestViewRoleHarnesses is #1733: the team page marks where each role's
+// harnesses come from.
+func TestViewRoleHarnesses(t *testing.T) {
+	team := []config.Harness{{Name: "claude"}, {Name: "codex"}}
+	got, from := roleHarnessesOf(config.Role{Name: "dev", Harnesses: []string{"codex"}}, team, team, nil, "t")
+	if from != harnessesFromRole || strings.Join(got, ",") != "codex" {
+		t.Fatalf("own list = %v %s", got, from)
+	}
+	if got, from = roleHarnessesOf(config.Role{Name: "dev"}, team, team, nil, "t"); from != harnessesFromTeam ||
+		strings.Join(got, ",") != "claude,codex" {
+		t.Fatalf("team list = %v %s", got, from)
+	}
+	if _, from = roleHarnessesOf(config.Role{Name: "dev"}, nil, team, nil, "t"); from != harnessesFromDefaults {
+		t.Fatalf("defaults = %s", from)
+	}
+}
+
+// TestFormPerRoleHarnessesStoreAsDeclared is #1733: a wizard form with dev on
+// claude and codex and pm on claude stores the roles the YAML form declares.
+func TestFormPerRoleHarnessesStoreAsDeclared(t *testing.T) {
+	declared, err := config.DecodeTeam(strings.NewReader(`apiVersion: v1beta1
+kind: Team
+metadata: { name: web }
+spec:
+  roles:
+    - { name: dev, source: agents, path: dev, harnesses: [claude, codex] }
+    - { name: pm, source: agents, path: pm, harnesses: [claude] }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := teamForm{Name: "web", Roles: formRoles{Items: []formRole{
+		{
+			Name:      "dev",
+			Source:    "agents",
+			Path:      "dev",
+			Harnesses: []string{"claude", "codex"},
+			Image:     []string{},
+			Tasks:     formTasks{All: true},
+		},
+		{
+			Name:      "pm",
+			Source:    "agents",
+			Path:      "pm",
+			Harnesses: []string{"claude"},
+			Image:     []string{},
+			Tasks:     formTasks{All: true},
+		},
+	}}, Harnesses: formHarnesses{Inherit: true}, Connectors: formConnectors{Inherit: true}}
+	got, err := form.apply(nil, nil, connectortest.Catalog(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, have := marshalRoles(t, declared.Spec.Roles), marshalRoles(t, got.Spec.Roles)
+	if want != have {
+		t.Fatalf("stored roles:\n%s\nwant:\n%s", have, want)
+	}
+}
+
+func marshalRoles(t *testing.T, roles []config.Role) string {
+	t.Helper()
+	raw, err := yaml.Marshal(roles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}

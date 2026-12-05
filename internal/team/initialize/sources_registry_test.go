@@ -333,3 +333,24 @@ func TestDefaultsSetRejectsStoredSourcesList(t *testing.T) {
 		t.Fatalf("writes = %v, want none", f.writes)
 	}
 }
+
+// TestDiscoverRoleDefinitions is #1733: a role's harness definitions are
+// offered with their Source and path, the inspected Source when the role
+// names none.
+func TestDiscoverRoleDefinitions(t *testing.T) {
+	tree := fstest.MapFS{"roles/dev/role.yaml": {Data: []byte("apiVersion: v1beta1\nkind: Role\n" +
+		"metadata: {name: dev}\nspec:\n  harnesses:\n    claude: {}\n" +
+		"    foo: {definition: {path: harnesses/foo}}\n    bar: {definition: {source: extras, path: bar}}\n")}}
+	got, err := Discover(tree, "roles-src", addDefaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]SourceDefinition{
+		"foo": {Source: "roles-src", Path: "harnesses/foo"},
+		"bar": {Source: "extras", Path: "bar"},
+	}
+	if len(got.Roles) != 1 || !slices.Equal(got.Roles[0].Harnesses, []string{"bar", "claude", "foo"}) ||
+		fmt.Sprint(got.Roles[0].Definitions) != fmt.Sprint(want) {
+		t.Fatalf("roles = %+v", got.Roles)
+	}
+}

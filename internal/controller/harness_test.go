@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/apply/parser"
+	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -176,5 +177,87 @@ func TestHarnessBlueprintDeleteAndPrune(t *testing.T) {
 	}
 	if slices.Contains(store.blueprintNames(), "codex") {
 		t.Fatal("the unused harness Blueprint was not deleted")
+	}
+}
+
+// TestApplyTeamInstallsHarnesses: a team apply writes the harness Blueprints
+// it names in Harnesses where the name is free, without a team label; keeps
+// an installed one of the same origin as it is; and refuses, writing
+// nothing, one of another origin, a hand-written Blueprint of that name, a
+// harness it does not name, and a failed precondition (issue #1733).
+func TestApplyTeamInstallsHarnesses(t *testing.T) {
+	foo := func(source, commit string) v1beta1.CellBlueprintDoc {
+		doc := harnessBlueprint("foo")
+		doc.Metadata.Origin.Source = source
+		doc.Metadata.Origin.Commit = commit
+		return doc
+	}
+	for _, tc := range []struct {
+		name       string
+		stored     *v1beta1.CellBlueprintDoc
+		harnesses  []string
+		ifRevision bool
+		want       string
+		wantCommit string
+	}{
+		{name: "a free name", harnesses: []string{"foo"}, wantCommit: "new"},
+		{
+			name: "installed with the same origin", stored: ptr(foo("kukeon", "old")),
+			harnesses: []string{"foo"}, wantCommit: "old",
+		},
+		{
+			name: "installed with another origin", stored: ptr(foo("extras", "old")),
+			harnesses: []string{"foo"}, want: "was installed since the team was planned",
+		},
+		{
+			name: "a hand-written Blueprint", stored: ptr(sharedBlueprint("foo")),
+			harnesses: []string{"foo"}, want: "was installed since the team was planned",
+		},
+		{name: "not named", want: "carries metadata.origin"},
+		{name: "a failed precondition", harnesses: []string{"foo"}, ifRevision: true, want: "team"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newTeamStore(t)
+			if tc.stored != nil {
+				store.storeBlueprint(*tc.stored)
+			}
+			runner := store.runner()
+			runner.GetTeamFn = func(intmodel.Team) (intmodel.Team, error) {
+				return intmodel.Team{}, errdefs.ErrTeamNotFound
+			}
+			runner.ListTeamsFn = func(string) ([]intmodel.Team, error) { return nil, nil }
+			docs := []parser.Document{blueprintDocument(foo("kukeon", "new"))}
+			req := controller.TeamApply{Team: "alpha", Harnesses: tc.harnesses}
+			if tc.ifRevision {
+				docs = append(docs, teamDocument(t, 1, "alpha", ""))
+				req.IfRevision = "stale"
+			}
+			before := store.blueprintNames()
+			result, err := setupTestController(t, runner).ApplyTeam(docs, req)
+			if tc.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.want) ||
+					(!errors.Is(err, errdefs.ErrHarnessBlueprint) && !errors.Is(err, errdefs.ErrTeamChanged)) {
+					t.Fatalf("err = %v, want %q", err, tc.want)
+				}
+				if after := store.blueprintNames(); !slices.Equal(after, before) || len(store.deleted) != 0 {
+					t.Fatalf("a refused apply changed the store: %v → %v", before, after)
+				}
+				if stored, ok := store.blueprints["default///foo"]; ok && tc.stored != nil &&
+					stored.Metadata.Origin != nil && stored.Metadata.Origin.Commit != "old" {
+					t.Fatal("a refused apply replaced the installed harness")
+				}
+				return
+			}
+			if err != nil || len(failedResources(result)) != 0 {
+				t.Fatalf("apply: %v %v", err, failedResources(result))
+			}
+			stored := store.blueprints["default///foo"]
+			if stored.Metadata.Origin == nil || stored.Metadata.Origin.Commit != tc.wantCommit {
+				t.Fatalf("stored origin = %+v, want commit %s", stored.Metadata.Origin, tc.wantCommit)
+			}
+			if team := stored.Metadata.Labels[v1beta1.LabelTeam]; team != "" {
+				t.Fatalf("the harness Blueprint carries team label %q", team)
+			}
+		})
 	}
 }

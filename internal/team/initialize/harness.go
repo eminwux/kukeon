@@ -215,9 +215,18 @@ func loadInstalled(
 	return out, nil
 }
 
-// selectedHarnessNames lists the harnesses the team composes with.
-func selectedHarnessNames(effective config.Defaults) []string {
-	return config.HarnessNames(effective.Harnesses)
+// selectedHarnessNames lists the harnesses the team composes with: its
+// effective list and every harness a role entry selects.
+func selectedHarnessNames(effective config.Defaults, selections []compose.RoleHarnesses) []string {
+	names := config.HarnessNames(effective.Harnesses)
+	for _, s := range selections {
+		for _, name := range s.Harnesses {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 // RenderHarnesses renders every harness under team/harnesses of the tree
@@ -283,24 +292,51 @@ func checkHarnessNames(ctx context.Context, client Client, rendered []RenderedHa
 	return nil
 }
 
-// writeHarnesses writes rendered harness Blueprints in one call.
-func writeHarnesses(ctx context.Context, client Client, rendered []RenderedHarness) error {
-	if len(rendered) == 0 {
-		return nil
-	}
+// encodeHarnesses encodes rendered harness Blueprints as one YAML stream.
+func encodeHarnesses(rendered []RenderedHarness) ([]byte, error) {
 	var raw bytes.Buffer
 	enc := yaml.NewEncoder(&raw)
 	const yamlIndent = 2
 	enc.SetIndent(yamlIndent)
 	for _, h := range rendered {
 		if err := enc.Encode(h.Blueprint); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return raw.Bytes(), nil
+}
+
+// harnessDocuments is what a team apply carries for the harnesses it
+// installs (issue #1733): their Blueprints as one YAML stream, and their
+// names. None gives nil.
+func harnessDocuments(rendered []RenderedHarness) ([]byte, []string, error) {
+	if len(rendered) == 0 {
+		return nil, nil, nil
+	}
+	raw, err := encodeHarnesses(rendered)
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode harness blueprints: %w", err)
+	}
+	names := make([]string, 0, len(rendered))
+	for _, h := range rendered {
+		names = append(names, h.Name)
+	}
+	return raw, names, nil
+}
+
+// writeHarnesses writes rendered harness Blueprints in one call.
+func writeHarnesses(ctx context.Context, client Client, rendered []RenderedHarness) error {
+	if len(rendered) == 0 {
+		return nil
+	}
+	raw, err := encodeHarnesses(rendered)
+	if err != nil {
 		return err
 	}
-	response, err := client.ApplyHarnesses(ctx, kukeonv1.ApplyHarnessesRequest{RawYAML: raw.Bytes()})
+	response, err := client.ApplyHarnesses(ctx, kukeonv1.ApplyHarnessesRequest{RawYAML: raw})
 	if err != nil {
 		if errors.Is(err, errdefs.ErrDaemonMethodUnsupported) {
 			return fmt.Errorf("kukeond apply: %w; nothing was written", errdefs.ErrDaemonMethodUnsupported)

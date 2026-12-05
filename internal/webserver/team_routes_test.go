@@ -489,8 +489,9 @@ func TestTeamDefaultsInForm(t *testing.T) {
 		t.Fatalf("sources: %d %s", w.Code, w.Body)
 	}
 	lead := roles[0]
-	if lead.Harness != "claude" || lead.InitialPath != "$HOME/work" || strings.Join(lead.Image, ",") != "go,node" ||
-		lead.Tasks.All || len(lead.Tasks.Items) != 1 || lead.Tasks.Items[0].Schedule != "@daily" {
+	if !slices.Equal(lead.Harnesses, []string{"claude"}) || lead.InitialPath != "$HOME/work" ||
+		strings.Join(lead.Image, ",") != "go,node" || lead.Tasks.All || len(lead.Tasks.Items) != 1 ||
+		lead.Tasks.Items[0].Schedule != "@daily" {
 		t.Fatalf("default role = %+v", lead)
 	}
 	if github := roleSwitch(t, &teamForm{Roles: formRoles{Items: roles}}, "github"); !github.Enabled ||

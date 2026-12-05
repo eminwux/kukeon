@@ -8,7 +8,10 @@ import { InitializePrompt } from "./initialize";
 import { defaultsAPI, inheritingNote, isDefault, isDefaultHarness, isInstalledHarness, needsForce, offersLabel, refLabel, searchSources, sourceErrors, sourceFormOf, sourceItems, sourcePayload, sourcesAPI, sourceTeams, taskLabel, toggledDefaults, usedByDefaults, usedByHarnesses, usesLabel } from "./teams.mjs";
 import type { DefaultsChange, SourceChange, SourceContents, SourceForm, Sources, StoredSource } from "./teams.mjs";
 import { navigate } from "./router";
-import { sourcesLink, teamsLink } from "./routes";
+import { catalogPageLink, sourcesLink, teamsLink } from "./routes";
+
+// The realm kuke installs harness Blueprints in.
+const defaultRealm = "default";
 
 // The Sources pages (#1644, AC6; #1858), a Manage entry of their own: a stored
 // Source belongs to no team. They are kuke get sources with the teams that use
@@ -207,11 +210,11 @@ function SourceDetail({ source, sources, saved, onChanged }: { source: StoredSou
             <td><input type="checkbox" aria-label={`Default role ${role.name}`} checked={isDefault(sources, "role", name, role.path)} disabled={!!pending} onChange={event => void act<DefaultsChange>("toggle", defaultsAPI, toggledDefaults(sources, "role", { name: role.name, source: name, path: role.path }, event.target.checked), toggled)} /></td></tr>)}
         </tbody></table></div>
         {!items.roles.length && <p className="description">No role.</p>}
-        <div className="table-scroll"><table aria-label={`Harnesses in ${name}`}><thead><tr><th>Harness</th><th>Path</th><th>Default</th></tr></thead><tbody>
+        <div className="table-scroll"><table aria-label={`Harnesses in ${name}`}><thead><tr><th>Harness</th><th>Path</th><th>Installed</th></tr></thead><tbody>
           {items.harnesses.map(harness => <tr key={harness.path}><td>{harness.name}</td><td className="mono-id">{harness.path}</td>
-            <td><input type="checkbox" aria-label={`Default harness ${harness.name}`} checked={isDefaultHarness(sources, harness.name)} disabled={!!pending || !isInstalledHarness(sources, harness.name)} title={isInstalledHarness(sources, harness.name) ? undefined : "Not installed: a default harness is an installed one"} onChange={event => void act<DefaultsChange>("toggle", defaultsAPI, toggledDefaults(sources, "harness", { name: harness.name }, event.target.checked), toggled)} /></td></tr>)}
+            <td data-label="Installed">{isInstalledHarness(sources, harness.name) ? <a href={catalogPageLink("blueprints", [defaultRealm, harness.name])}>Blueprint {harness.name}</a> : <span className="description">not installed</span>}{isDefaultHarness(sources, harness.name) && <span className="description"> (a default harness)</span>}</td></tr>)}
         </tbody></table></div>
-        {!items.harnesses.length && <p className="description">No harness.</p>}
+        {!items.harnesses.length ? <p className="description">No harness.</p> : <p className="description">A harness is a default one, or not, on its Blueprint's page.</p>}
       </div>
     </section>}
     {confirming && <DeleteSourceDialog source={source} onCancel={() => setConfirming(false)} onDeleted={() => { if (shown.current) navigate(sourcesLink()); onChanged(); }} />}

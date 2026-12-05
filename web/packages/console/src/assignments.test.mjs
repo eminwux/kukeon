@@ -64,6 +64,8 @@ test("a role runs a harness it pins or the team's, and inheritingTeams are those
   assert.equal(roleRuns({ harness: "agent" }, [], agent), true);
   assert.equal(roleRuns({ harness: "other" }, [{ name: "agent" }], agent), false);
   assert.equal(roleRuns({}, [{ name: "agent" }], agent), true);
+  assert.equal(roleRuns({ harnesses: ["claude"] }, [{ name: "agent" }], agent), false, "the role's own list (#1733)");
+  assert.equal(roleRuns({ harnesses: ["agent"] }, [], agent), true);
   assert.deepEqual(inheritingTeams(teams), ["kuke"]);
 });
 

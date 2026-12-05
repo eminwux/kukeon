@@ -37,6 +37,10 @@ type TeamApply struct {
 	IfRevision string
 	// Secrets are created before the documents, unless they already exist.
 	Secrets []intmodel.Secret
+	// Harnesses names the harness Blueprints the team apply installs (issue
+	// #1733): each is written only when its name is free, and kept when the
+	// installed one has the same origin.
+	Harnesses []string
 	// harnesses marks ApplyHarnesses: the call that may write harness
 	// Blueprints (issue #1731).
 	harnesses bool

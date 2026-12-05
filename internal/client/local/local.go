@@ -1147,7 +1147,7 @@ func (c *Client) ApplyTeam(
 	if err != nil {
 		return kukeonv1.ApplyDocumentsResult{}, err
 	}
-	apply := controller.TeamApply{Team: req.Team, IfRevision: req.IfRevision}
+	apply := controller.TeamApply{Team: req.Team, IfRevision: req.IfRevision, Harnesses: req.Harnesses}
 	if apply.Status, err = apischeme.DecodeTeamStatus(req.Status); err != nil {
 		return kukeonv1.ApplyDocumentsResult{}, fmt.Errorf("%w: %w", errdefs.ErrInvalidTeam, err)
 	}

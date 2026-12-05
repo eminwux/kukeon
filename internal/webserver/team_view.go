@@ -68,13 +68,19 @@ type viewSources struct {
 }
 
 type viewRole struct {
-	Name        string   `json:"name"`
-	Source      string   `json:"source"`
-	Path        string   `json:"path"`
-	Harness     string   `json:"harness,omitempty"`
-	InitialPath string   `json:"initialPath,omitempty"`
-	Image       []string `json:"image"`
-	Secrets     []string `json:"secrets"`
+	Name        string `json:"name"`
+	Source      string `json:"source"`
+	Path        string `json:"path"`
+	InitialPath string `json:"initialPath,omitempty"`
+	// Harnesses are the harnesses the role entry composes with, and
+	// HarnessesFrom where the list comes from (issue #1733): "role" for the
+	// entry's own list, "team" for the team's, "defaults" for the
+	// TeamDefaults'. A team list is narrowed to the harnesses of the role's
+	// stored Configs, when it has any.
+	Harnesses     []string `json:"harnesses"`
+	HarnessesFrom string   `json:"harnessesFrom"`
+	Image         []string `json:"image"`
+	Secrets       []string `json:"secrets"`
 	// AllTasks says the role selects every task it declares; else
 	// Selected lists the selections.
 	AllTasks bool                `json:"allTasks"`
@@ -191,10 +197,12 @@ func teamViewOf(r *initialize.ResolvedTeam, catalog *connector.Catalog) teamDeta
 	}
 	for _, role := range roles {
 		item := viewRole{
-			Name: role.Name, Source: role.Source, Path: role.Path, Harness: role.Harness,
+			Name: role.Name, Source: role.Source, Path: role.Path,
 			InitialPath: role.InitialPath, Image: []string{}, Secrets: []string{}, AllTasks: role.Tasks == nil,
 			Selected: []viewTaskSelection{}, HostIdentity: roleHostIdentity(r.Configs, stored.Metadata.Name, role.Name),
 		}
+		item.Harnesses, item.HarnessesFrom = roleHarnessesOf(
+			role, stored.Spec.Harnesses, harnesses, r.Configs, stored.Metadata.Name)
 		if role.Needs != nil {
 			item.Image = append(item.Image, role.Needs.Image...)
 			item.Secrets = append(item.Secrets, role.Needs.Secrets...)
@@ -322,6 +330,42 @@ const labelTrue = "true"
 // roleHostIdentity reports whether a Config of the team's role carries the
 // kukeon.io/host-identity label: the role declares spec.hostIdentity (issue
 // #1876).
+// Where a role entry's harnesses come from (issue #1733).
+const (
+	harnessesFromRole     = "role"
+	harnessesFromTeam     = "team"
+	harnessesFromDefaults = "defaults"
+)
+
+// roleHarnessesOf is the harnesses a role entry composes with and where the
+// list comes from: the entry's own, else the team's (own the team declares,
+// effective the one it composes with), narrowed to the harnesses of the
+// role's stored Configs when it has any.
+func roleHarnessesOf(
+	role config.Role, own, effective []config.Harness, configs []v1beta1.CellConfigDoc, team string,
+) ([]string, string) {
+	if picks := role.Picks(); picks != nil {
+		return slices.Clone(picks), harnessesFromRole
+	}
+	from := harnessesFromDefaults
+	if own != nil {
+		from = harnessesFromTeam
+	}
+	names := config.HarnessNames(effective)
+	var rendered []string
+	for _, doc := range configs {
+		labels := doc.Metadata.Labels
+		if labels[v1beta1.LabelTeam] == team && labels[v1beta1.LabelRole] == role.Name &&
+			labels[v1beta1.LabelTask] == "" && labels[v1beta1.LabelHarness] != "" {
+			rendered = append(rendered, labels[v1beta1.LabelHarness])
+		}
+	}
+	if len(rendered) > 0 {
+		names = slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(rendered, name) })
+	}
+	return names, from
+}
+
 func roleHostIdentity(configs []v1beta1.CellConfigDoc, team, role string) bool {
 	for _, doc := range configs {
 		labels := doc.Metadata.Labels

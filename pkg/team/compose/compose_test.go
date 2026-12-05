@@ -336,7 +336,7 @@ func TestActionableFailures(t *testing.T) {
 		}},
 		{
 			"source",
-			"is not installed",
+			"missing materialized role source",
 			func(_ *config.TeamDefaults, o *compose.Options, _ fstest.MapFS) { o.Sources = nil },
 		},
 		{

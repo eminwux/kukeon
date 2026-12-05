@@ -21,7 +21,7 @@ export type FormTask = { name: string; schedule?: string; suspend: boolean | nul
 export type FormRoleConnector = { name: string; enabled: boolean; identity?: string };
 // FormHarnessConnector is a role's choice for a connector that authenticates a harness (#1790).
 export type FormHarnessConnector = { name: string; set: boolean; method?: string; identity?: string; state?: string };
-export type FormRole = { name: string; source: string; path: string; harness?: string; initialPath?: string; image: string[]; tasks: { all: boolean; items: FormTask[] }; connectors?: FormRoleConnector[]; harnessConnectors?: FormHarnessConnector[] };
+export type FormRole = { name: string; source: string; path: string; harnesses: string[] | null; initialPath?: string; image: string[]; tasks: { all: boolean; items: FormTask[] }; connectors?: FormRoleConnector[]; harnessConnectors?: FormHarnessConnector[] };
 // FormHarness is an installed harness, by name (#1731).
 export type FormHarness = { name: string };
 export type FormConnector = { method?: string; identity?: string; state?: string };
@@ -32,7 +32,7 @@ export type TeamForm = {
 };
 export type ViewSource = { alias: string; stored?: string; url: string; ref?: string; clonePath?: string; identity?: string; declared: boolean };
 export type ViewRole = {
-  name: string; source: string; path: string; harness?: string; initialPath?: string; image: string[]; secrets: string[];
+  name: string; source: string; path: string; harnesses: string[]; harnessesFrom: "role" | "team" | "defaults"; initialPath?: string; image: string[]; secrets: string[];
   allTasks: boolean; selected: { name: string; schedule?: string; suspend?: boolean; args?: string; harnesses?: Record<string, FormTaskHarness> }[];
 };
 export type ScheduleSpec = { cron: string; timezone?: string; concurrencyPolicy?: string; startingDeadlineSeconds?: number; suspend?: boolean };
@@ -93,11 +93,11 @@ export type StoredSource = Source & { usedBy: SourceUse[]; defaultRoles: Selecti
 // defaultForm is the default roles and connector choices in the form's shape (#1746): what a team starts from
 // when it stops inheriting them.
 export type Sources = {
-  sources: StoredSource[]; defaultRoles: Selection[]; defaultHarnesses: FormHarness[]; installedHarnesses: string[];
+  sources: StoredSource[]; defaultRoles: Selection[]; defaultHarnesses: FormHarness[]; installedHarnesses: string[]; kukeVersion?: string;
   defaultForm?: { roles: FormRole[]; connectors: Record<string, FormConnector> };
 };
 export type OfferedTask = { name: string; schedule?: string; suspend?: boolean; args?: string };
-export type OfferedRole = { name: string; path: string; harnesses: string[]; tasks: OfferedTask[]; default: boolean };
+export type OfferedRole = { name: string; path: string; harnesses: string[]; definitions?: Record<string, { source: string; path: string }>; tasks: OfferedTask[]; default: boolean };
 export type OfferedHarness = { name: string; path: string; default: boolean };
 export type SourceContents = { source: Source; commit?: string; roles: OfferedRole[]; harnesses: OfferedHarness[] };
 export type SourceChange = { action: string; source: Source; usedBy: SourceUse[]; discovered?: SourceContents };
@@ -126,6 +126,7 @@ export function pairRows(plan: Plan | undefined): { key: string; role: string; h
 export function sourceItems(contents: unknown): { roles: OfferedRole[]; harnesses: OfferedHarness[] };
 export function toggledDefaults(current: Sources | undefined, kind: "role" | "harness", item: { name: string; source?: string; path?: string }, on: boolean): { roles?: string[]; harnesses?: string[] };
 export function isDefault(current: Sources | undefined, kind: "role" | "harness", source: string, path: string): boolean;
+export function roleHarnessesCell(role: ViewRole | undefined): { names: string; from: string };
 export function isDefaultHarness(current: Sources | undefined, name: string): boolean;
 export function isInstalledHarness(current: Sources | undefined, name: string): boolean;
 export function sourcePayload(form: Partial<SourceForm>): Record<string, unknown>;

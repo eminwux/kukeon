@@ -750,6 +750,7 @@ td .ask-majordomo { margin-left: 8px; vertical-align: middle; }
 }
 /* Connectors (#1548): identities, scope defaults and the per-Config and per-cell pickers. */
 .badge.needs-connector { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); font-weight: 600; white-space: nowrap; }
+.badge.harness-out-of-date { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-line); font-weight: 600; white-space: nowrap; }
 .connectors-intro, .images-intro { margin: 0 0 14px; }
 .connector-methods { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .connector-status-list li { align-items: start; }

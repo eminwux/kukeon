@@ -1790,6 +1790,108 @@ for (const kind of ["blueprints", "configs", "volumes", "secrets"]) {
   });
 }
 
+// #1733: harness Blueprints on the Blueprints page.
+const harnessNames = ["claude", "codex", "opencode", "script", "shell"];
+const harnessDoc = (name, kukeVersion = "v1.2.0") => ({
+  apiVersion: "v1beta1", kind: "CellBlueprint",
+  metadata: { name, realm: "default", origin: { source: "kukeon", path: `team/harnesses/${name}`, commit: "0123456789abcdef0123456789abcdef01234567", kukeVersion } },
+  spec: { prefix: name, cell: { containers: [{ id: "agent", image: `kukeon.internal/${name}:1` }] } },
+});
+async function mockHarnesses(page) {
+  const world = { posts: [], fail: false, defaults: [{ name: "claude" }] };
+  const blueprints = () => [...harnessNames.map(name => harnessDoc(name, name === "codex" ? "v1.1.0" : "v1.2.0")), { ...catalogDoc("blueprints", ["default"]), metadata: { name: "mine", realm: "default" } }];
+  const usingClaude = { apiVersion: "v1beta1", kind: "CellConfig", metadata: { name: "web-dev-claude", realm: "default" }, spec: { blueprint: { name: "claude", realm: "default" } } };
+  await mockCatalog(page, url => url.pathname === "/api/catalog/blueprints" ? { json: blueprints() }
+    // The Config list is metadata-only, as kukeond's is; the Blueprint references come from config-blueprints.
+    : url.pathname === "/api/catalog/configs" ? { json: [{ ...usingClaude, spec: {} }] }
+    : url.pathname === "/api/catalog/config-blueprints" ? { json: [usingClaude] }
+    : url.pathname.startsWith("/api/catalog/blueprints/") ? { json: blueprints().find(doc => doc.metadata.name === decodeURIComponent(url.pathname.split("/").pop())) ?? blueprints()[5] }
+    : undefined);
+  await page.route(url => url.pathname === "/api/sources", route => route.fulfill({ json: { sources: [], defaultRoles: [], defaultHarnesses: world.defaults, installedHarnesses: harnessNames, kukeVersion: "v1.2.0" } }));
+  await page.route(url => url.pathname === "/api/teams", route => route.fulfill({ json: { teams: [{ name: "kuke", harnessesInherited: false }, { name: "web", harnessesInherited: true }] } }));
+  await page.route(url => url.pathname.startsWith("/api/harnesses/"), route => {
+    const body = route.request().postDataJSON();
+    world.posts.push({ path: new URL(route.request().url()).pathname, body });
+    if (world.fail) return route.fulfill({ status: 422, json: { error: { code: "team_failed", message: "harness claude: git fetch v9: couldn't find remote ref v9; nothing was written" } } });
+    const written = !new URL(route.request().url()).pathname.endsWith("/preview");
+    return route.fulfill({ json: { name: "claude", before: { commit: "0123456789abcdef" }, after: { commit: "fedcba9876543210" }, users: ["web-dev-claude"], misfits: [], written } });
+  });
+  await page.route(url => url.pathname === "/api/team-defaults", route => {
+    const body = route.request().postDataJSON();
+    world.posts.push({ path: "/api/team-defaults", body });
+    world.defaults = body.harnesses.map(name => ({ name }));
+    return route.fulfill({ json: { action: "updated", inheriting: ["web"] } });
+  });
+  return world;
+}
+
+test("the Blueprints page lists the harness Blueprints with their origin and refuses Edit document and a used Blueprint's Delete (#1733)", async ({ page }) => {
+  await mockHarnesses(page);
+  await page.goto(`${server.url}#/blueprints`);
+  const row = name => page.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  for (const name of harnessNames) {
+    await expect(row(name).locator('td[data-label="Source"]')).toHaveText("kukeon");
+    await expect(row(name).locator('td[data-label="Path"]')).toHaveText(`team/harnesses/${name}`);
+    await expect(row(name).locator('td[data-label="Commit"]')).toHaveText("0123456789ab");
+  }
+  await expect(row("codex").locator('td[data-label="Kuke version"]')).toHaveText("v1.1.0 out of date");
+  await expect(row("claude").locator('td[data-label="Kuke version"]')).toHaveText("v1.2.0");
+  await expect(row("claude").getByRole("button", { name: "Delete blueprint default / claude" })).toBeDisabled();
+  await expect(row("codex").getByRole("button", { name: "Delete blueprint default / codex" })).toBeEnabled();
+  await expect(row("claude").getByRole("button", { name: "Edit document of blueprint default / claude" })).toBeDisabled();
+  // A hand-written Blueprint keeps both.
+  await expect(row("mine").locator('td[data-label="Source"]')).toHaveText("hand-written");
+  await expect(row("mine").getByRole("link", { name: "Edit document of blueprint default / mine" })).toBeVisible();
+  await expect(row("mine").getByRole("button", { name: "Delete blueprint default / mine" })).toBeEnabled();
+
+  await page.goto(`${server.url}#/blueprints/default/claude`);
+  const actions = content(page).locator(".detail-actions");
+  await expect(actions.getByRole("button", { name: "Edit document" })).toBeDisabled();
+  await expect(actions.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await expect(content(page)).toContainText("Delete is unavailable. Config web-dev-claude uses this Blueprint: delete it first.");
+  await expect(content(page)).toContainText("Edit document is unavailable. A harness Blueprint is rendered from its Source: use Update to change it.");
+  await page.goto(`${server.url}#/blueprints/default/mine`);
+  await expect(actions.getByRole("link", { name: "Edit document" })).toBeVisible();
+  await expect(actions.getByRole("button", { name: "Delete" })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Update harness" })).toHaveCount(0);
+});
+
+test("Update renders a harness again at a ref, names the Configs going OutOfSync, and shows a failure verbatim (#1733)", async ({ page }) => {
+  const world = await mockHarnesses(page);
+  await page.goto(`${server.url}#/blueprints/default/claude`);
+  const update = page.getByRole("region", { name: "Update harness" });
+  await expect(update.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+  await update.getByRole("textbox", { name: "Ref" }).fill("v2");
+  await update.getByRole("button", { name: "Preview update" }).click();
+  const preview = update.getByRole("status", { name: "Update preview" });
+  await expect(preview).toContainText("Update renders harness claude at fedcba987654 (was 0123456789ab).");
+  await expect(preview).toContainText("Config going OutOfSync: web-dev-claude.");
+  await update.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(update.getByRole("status")).toContainText("Updated harness claude at fedcba987654");
+  expect(world.posts.map(post => [post.path, post.body])).toEqual([["/api/harnesses/claude/update/preview", { ref: "v2" }], ["/api/harnesses/claude/update", { ref: "v2" }]]);
+
+  world.fail = true;
+  await update.getByRole("textbox", { name: "Ref" }).fill("v9");
+  await update.getByRole("button", { name: "Preview update" }).click();
+  await expect(update.getByRole("alert")).toContainText("harness claude: git fetch v9: couldn't find remote ref v9; nothing was written");
+  await expect(update.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+});
+
+test("a harness Blueprint sets whether it is a default harness and lists the inheriting teams; shell has no toggle (#1733)", async ({ page }) => {
+  const world = await mockHarnesses(page);
+  await page.goto(`${server.url}#/blueprints/default/codex`);
+  const defaults = page.getByRole("region", { name: "Default harness" });
+  await expect(defaults).toContainText("Teams inheriting the defaults' harnesses: web.");
+  const toggle = defaults.getByRole("checkbox", { name: "Default harness codex" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(defaults.getByRole("status")).toContainText("Teams inheriting from the defaults: web.");
+  expect(world.posts.at(-1)).toEqual({ path: "/api/team-defaults", body: { harnesses: ["claude", "codex"] } });
+  await page.goto(`${server.url}#/blueprints/default/shell`);
+  await expect(page.getByRole("region", { name: "Update harness" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Default harness" })).toHaveCount(0);
+});
+
 test("config references navigate across realms and missing targets report errors", async ({ page }) => {
   let missing = true;
   await mockCatalog(page, url => url.pathname.endsWith("/blueprints/template") && missing ? { status: 404, json: { error: { code: "not_found", message: "Blueprint is missing" } } } : undefined);
@@ -7676,13 +7778,13 @@ function teamsWorld() {
   const projectContents = { source: { name: "web", url: "https://example.test/web", branch: "main" }, commit: "0123456789abcdef0123456789abcdef01234567", roles: [{ name: "dev", path: "roles/dev", harnesses: ["claude"], tasks: [{ name: "pick-issue", schedule: "@hourly" }, { name: "sweep", schedule: "@daily", suspend: true }], default: false }], harnesses: [] };
   const webForm = () => ({
     name: "web", project: { alias: "project", stored: "web", refKind: "branch", ref: "main", clonePath: "/home/user/web" }, sources: null,
-    roles: { inherit: false, items: [{ name: "dev", source: "agents", path: "dev", image: ["go"], tasks: { all: true, items: [] } }] },
+    roles: { inherit: false, items: [{ name: "dev", source: "agents", path: "dev", harnesses: null, image: ["go"], tasks: { all: true, items: [] } }] },
     harnesses: { inherit: true, items: [] }, connectors: { inherit: true, items: {} },
   });
   const webView = {
     project: { alias: "project", stored: "web", url: "example.test/web", ref: "branch main", clonePath: "/home/user/web", identity: "git-ssh", declared: true },
     sources: { inherited: true, items: [{ alias: "agents", stored: "agents", url: "example.test/agents", ref: "branch main", clonePath: "/home/user/agents", declared: false }] },
-    roles: { inherited: false, items: [{ name: "dev", source: "agents", path: "dev", image: ["go"], secrets: [], allTasks: true, selected: [] }] },
+    roles: { inherited: false, items: [{ name: "dev", source: "agents", path: "dev", harnesses: ["claude"], harnessesFrom: "defaults", image: ["go"], secrets: [], allTasks: true, selected: [] }] },
     harnesses: { inherited: true, items: [{ name: "claude" }] },
     connectors: { inherited: true, items: [] },
     tasks: [{ role: "dev", task: "health-sweep", config: "web-dev-claude-health-sweep", scope: ["default", "web", "default"], schedule: { cron: "@hourly", suspend: true }, status: { lastScheduleTime: "2026-11-01T03:00:00Z", skippedFires: 0, lastError: "" } }],
@@ -7894,7 +7996,7 @@ test("a team page shows its project, roles and tasks, the connectors and sources
   await expect(roles.locator(".panel-heading .team-origin")).toHaveText("declared");
   await expect(roles.getByRole("table", { name: "Team roles" }).locator("thead th")).toHaveText(["Role", "From", "Harness", "Tasks", "Connectors", "Configs"]);
   const dev = roleRow(page, "dev");
-  await expect(dev.locator("td")).toHaveText(["devneeds go", "agentsdev", "any", "all it declares", "—", "web-dev-claude"]);
+  await expect(dev.locator("td")).toHaveText(["devneeds go", "agentsdev", "claudeinherited from the defaults", "all it declares", "—", "web-dev-claude"]);
   await expect(dev.getByRole("link", { name: "web-dev-claude" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude");
 
   const tasks = page.getByRole("region", { name: "Tasks" });
@@ -8334,6 +8436,77 @@ test("the Teams list searches, and its rows open, edit and delete a team", async
   expect(lastPost(world, "/api/teams/web/delete")).toEqual({});
   await expect(rows).toHaveCount(1);
   await expect(page).toHaveURL(/#\/teams$/);
+});
+
+test("Edit team picks each role's harnesses from the ones it declares, never shell (#1733)", async ({ page }) => {
+  const world = await mockTeams(page);
+  await page.route(url => url.pathname.endsWith("/inspect"), route => route.fulfill({ json: {
+    source: world.sources.sources[0], commit: "fedcba9876543210fedcba9876543210fedcba98", harnesses: [],
+    roles: [
+      { name: "dev", path: "dev", harnesses: ["claude", "codex", "foo", "shell"], definitions: { foo: { source: "agents", path: "harnesses/foo" } }, tasks: [], default: true },
+      { name: "pm", path: "pm", harnesses: ["claude"], tasks: [], default: false },
+    ],
+  } }));
+  await page.goto(`${server.url}#/teams/web`);
+  await expect(roleRow(page, "dev").locator('td[data-label="Harness"]')).toHaveText("claudeinherited from the defaults");
+
+  await page.goto(`${server.url}#/teams/web/edit`);
+  const steps = wizard(page);
+  await steps.getByRole("button", { name: "Next" }).click();
+  await expect(steps.getByRole("heading", { name: "Roles and harnesses" })).toBeVisible();
+  // The team's picker offers the installed harnesses but shell.
+  await steps.getByRole("checkbox", { name: "Use the default harnesses" }).uncheck();
+  await expect(steps.getByRole("checkbox", { name: "Harness claude" })).toBeChecked();
+  await expect(steps.getByRole("checkbox", { name: "Harness codex" })).toBeVisible();
+  await expect(steps.getByRole("checkbox", { name: "Harness shell" })).toHaveCount(0);
+  await steps.getByRole("checkbox", { name: "Use the default harnesses" }).check();
+  // Until the role's declarations are read, its own list cannot be picked: it would hold the team's harnesses.
+  const dev = steps.getByRole("group", { name: "Harnesses of role dev" });
+  await expect(dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).toBeDisabled();
+  await expect(dev).toContainText("show the contents of agents below");
+
+  await steps.getByRole("region", { name: "Source agents" }).getByRole("button", { name: "Show contents" }).click();
+  await steps.getByRole("checkbox", { name: "Role pm from agents" }).check();
+  await expect(dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).toBeEnabled();
+  await expect(dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).toBeChecked();
+  await expect(dev).toContainText("claude");
+  await dev.getByRole("checkbox", { name: "Role dev uses the team's harnesses" }).uncheck();
+  await expect(dev.getByRole("checkbox", { name: "Role dev on harness claude" })).toBeChecked();
+  await expect(dev.getByRole("checkbox", { name: "Role dev on harness shell" })).toHaveCount(0);
+  await expect(dev.getByText("defined by the role:")).toContainText("agents:harnesses/foo");
+  await dev.getByRole("checkbox", { name: "Role dev on harness codex" }).check();
+  const pm = steps.getByRole("group", { name: "Harnesses of role pm" });
+  await pm.getByRole("checkbox", { name: "Role pm uses the team's harnesses" }).uncheck();
+  await expect(pm.getByRole("checkbox", { name: "Role pm on harness claude" })).toBeChecked();
+  await expect(pm.getByRole("checkbox", { name: "Role pm on harness codex" })).toHaveCount(0);
+
+  for (let i = 0; i < 3; i++) await steps.getByRole("button", { name: "Next" }).click();
+  await expect(steps.getByRole("region", { name: "Preview" })).toBeVisible();
+  const sent = lastPost(world, "/api/teams/preview");
+  expect(sent.form.harnesses).toEqual({ inherit: true, items: [] });
+  expect(sent.form.roles.items.map(role => [role.name, role.harnesses])).toEqual([["dev", ["claude", "codex"]], ["pm", ["claude"]]]);
+});
+
+test("Edit team shows a harness a role would install as a note, and a conflicting definition disables Apply (#1733)", async ({ page }) => {
+  const world = await mockTeams(page);
+  let conflict = false;
+  await page.route(url => url.pathname === "/api/teams/preview", async route => {
+    world.requests.push({ method: "POST", path: "/api/teams/preview", body: route.request().postDataJSON() });
+    if (conflict) return route.fulfill({ status: 422, json: { error: { code: "team_failed", message: "harness definition conflict: role dev defines harness foo at source agents, path harnesses/foo, but the installed harness is defined at source other, path foo; a role cannot change an installed harness" } } });
+    return route.fulfill({ json: { plan: { command: "kuke team apply", origin: { kind: "stored" }, declaration: "", sources: [], pairs: [{ role: "dev", harness: "foo", config: "web-dev-foo", image: "example.test/foo:1" }], create: ["web-dev-foo"], rerender: [], prune: [], missingSecrets: [], createSecrets: [], notes: ["installs harness foo (agents, harnesses/foo), defined by role dev (agents:dev)"], cells: [] } } });
+  });
+  await page.goto(`${server.url}#/teams/web/edit`);
+  const steps = wizard(page);
+  for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Next" }).click();
+  const preview = steps.getByRole("region", { name: "Preview" });
+  await expect(preview.getByRole("list", { name: "Notes" })).toContainText("installs harness foo (agents, harnesses/foo), defined by role dev (agents:dev)");
+  await expect(steps.getByRole("button", { name: "Apply" })).toBeEnabled();
+
+  conflict = true;
+  await page.reload();
+  for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Next" }).click();
+  await expect(steps.getByRole("alert").first()).toContainText("role dev defines harness foo at source agents, path harnesses/foo, but the installed harness is defined at source other, path foo");
+  await expect(steps.getByRole("button", { name: "Apply" })).toBeDisabled();
 });
 
 test("a failed refresh keeps what was typed in Edit team", async ({ page }) => {
@@ -9977,7 +10150,7 @@ const harnessLogins = [
 ];
 async function mockAssignments(page) {
   const world = await mockTeams(page);
-  const devRole = { name: "dev", source: "agents", path: "dev", image: ["go"], tasks: { all: true, items: [] }, connectors: [], harnessConnectors: [{ name: "claude", set: false }] };
+  const devRole = { name: "dev", source: "agents", path: "dev", harnesses: null, image: ["go"], tasks: { all: true, items: [] }, connectors: [], harnessConnectors: [{ name: "claude", set: false }] };
   world.webForm = () => ({ ...teamsWorld().webForm(), roles: { inherit: false, items: [structuredClone(devRole)] } });
   world.sources.defaultForm = { roles: [structuredClone(devRole)], connectors: {} };
   await page.route(url => url.pathname === "/api/connectors", route => route.fulfill({ json: harnessCatalog }));
@@ -10123,7 +10296,7 @@ test("Assignments adds a team's shared login and a role's own login as exception
 test("Assignments picks a token with its harness state, Cancel writes nothing, a role without the harness is not listed, and the Overview logs in", async ({ page }) => {
   const world = await mockAssignments(page);
   world.logins.push(structuredClone(webDevLogin));
-  world.webView = { ...world.webView, roles: { ...world.webView.roles, items: [...world.webView.roles.items, { name: "pipeline", source: "agents", path: "pipeline", harness: "script", image: [], secrets: [], allTasks: true, selected: [] }] } };
+  world.webView = { ...world.webView, roles: { ...world.webView.roles, items: [...world.webView.roles.items, { name: "pipeline", source: "agents", path: "pipeline", harnesses: ["script"], harnessesFrom: "role", image: [], secrets: [], allTasks: true, selected: [] }] } };
   await page.route(url => url.pathname === "/api/connectors/claude/login", async route => {
     const body = route.request().postDataJSON();
     world.requests.push({ path: "/api/connectors/claude/login", body });
@@ -10328,7 +10501,7 @@ test("Edit team switches off the defaults and starts from the default roles and 
   world.webForm = () => inheriting;
   world.webView.roles = { ...world.webView.roles, inherited: true };
   const lead = {
-    name: "dev", source: "agents", path: "dev", harness: "claude", initialPath: "$HOME/work", image: ["go", "node"],
+    name: "dev", source: "agents", path: "dev", harnesses: ["claude"], initialPath: "$HOME/work", image: ["go", "node"],
     tasks: { all: false, items: [{ name: "pick-issue", schedule: "@daily", suspend: false }] },
     connectors: [{ name: "git", enabled: false, identity: "" }, { name: "github", enabled: true, identity: "bot-token" }],
   };
@@ -10338,7 +10511,8 @@ test("Edit team switches off the defaults and starts from the default roles and 
   const steps = wizard(page);
   await steps.getByRole("button", { name: "Next" }).click();
   await steps.getByRole("checkbox", { name: "Use the default roles" }).uncheck();
-  await expect(steps.locator(".wizard-role select")).toHaveValue("claude");
+  await expect(steps.getByRole("checkbox", { name: "Role dev uses the team's harnesses" })).not.toBeChecked();
+  await expect(steps.getByRole("checkbox", { name: "Role dev on harness claude" })).toBeChecked();
   await expect(steps.getByLabel("Image needs")).toHaveValue("go, node");
   await expect(steps.getByLabel("Initial path")).toHaveValue("$HOME/work");
   await steps.getByRole("button", { name: "Next" }).click();
@@ -10387,7 +10561,7 @@ test("a team page lists each Config's connectors with identity, level and who as
 
 test("a role whose Config needs an identity shows it on its Roles row, and a resolved role counts its connectors (#1920)", async ({ page }) => {
   const world = await mockTeams(page);
-  world.webView.roles.items.push({ name: "pm", source: "agents", path: "pm", harness: "claude", image: [], secrets: [], allTasks: false, selected: [{ name: "groom" }] });
+  world.webView.roles.items.push({ name: "pm", source: "agents", path: "pm", harnesses: ["claude"], harnessesFrom: "role", image: [], secrets: [], allTasks: false, selected: [{ name: "groom" }] });
   world.webView.connectors = { inherited: false, items: [{ name: "github", method: "token" }], roles: [...roleAccessRows,
     { role: "pm", config: "web-pm-claude", connector: "git", state: "resolved", identity: "git-ssh", fill: "", setByTeam: false },
     { role: "pm", config: "web-pm-claude", connector: "claude", state: "resolved", identity: "claude-sub", fill: "", setByTeam: false }] };
@@ -10396,7 +10570,7 @@ test("a role whose Config needs an identity shows it on its Roles row, and a res
   await expect(dev.locator(".badge.needs-connector")).toHaveText(["github needs an identity"]);
   await expect(dev.getByRole("link", { name: "github needs an identity" })).toHaveAttribute("href", "#/identities?connector=github");
   await expect(roleRow(page, "pm").locator('td[data-label="Connectors"]')).toHaveText("2 connectors, resolved");
-  await expect(roleRow(page, "pm").locator('td[data-label="Harness"]')).toHaveText("claude");
+  await expect(roleRow(page, "pm").locator('td[data-label="Harness"]')).toHaveText("claudeper-role");
   await expect(roleRow(page, "pm").locator('td[data-label="Tasks"]')).toHaveText("groom");
   const connectors = page.getByRole("region", { name: "Connectors", exact: true });
   await expect(connectors.locator(".disclosure-summary")).toHaveText("1 of 4 needs an identity");

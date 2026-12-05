@@ -102,9 +102,11 @@ export function choiceOf(pick, connector, system, state = "") {
   return {};
 }
 
-// roleRuns reports whether a role runs a connector's harness: its pinned harness, else any of the team's.
+// roleRuns reports whether a role runs a connector's harness: the harnesses the team page lists for the role
+// (#1733), else its pinned harness, else any of the team's.
 export function roleRuns(role, teamHarnesses, connector) {
   const harness = text(connector?.harness);
+  if (Array.isArray(role?.harnesses)) return role.harnesses.some(name => text(name) === harness);
   return text(role?.harness) ? text(role.harness) === harness : list(teamHarnesses).some(item => text(item?.name ?? item) === harness);
 }
 

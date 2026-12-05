@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { ErrorNotice, useResource } from "./request";
+import { sendJSON, toFailure } from "./connector-ui";
+import type { Failure } from "./request";
+import { sourcesLink, teamsLink } from "./routes";
+import { defaultTogglable, harnessUpdateAPI, harnessUpdateBody, inheritingHarnessTeams, outOfDate, outOfSyncNote, shortCommit, updateSummary } from "./harnesses.mjs";
+import type { HarnessOrigin, HarnessUpdate } from "./harnesses.mjs";
+import { defaultsAPI, inheritingNote, isDefaultHarness, toggledDefaults } from "./teams.mjs";
+import type { DefaultsChange, Sources, TeamSummary } from "./teams.mjs";
+
+// A harness Blueprint on the Blueprints page (#1733): where it was rendered from, Update, and the
+// default-harness toggle. kuke team init and kuke harness update write it; Edit document does not.
+
+// OutOfDateBadge marks a harness Blueprint another kuke version rendered.
+export function OutOfDateBadge({ origin, running }: { origin: HarnessOrigin | null; running?: string }) {
+  if (!outOfDate(origin, running)) return null;
+  return <span className="badge harness-out-of-date" title={`Rendered by kuke ${origin?.kukeVersion}; this is kuke ${running}. Update renders it again.`}>out of date</span>;
+}
+
+// HarnessOriginRows are the overview's rows for a harness Blueprint's origin.
+export function HarnessOriginRows({ origin, running }: { origin: HarnessOrigin; running?: string }) {
+  return <>
+    <dt>Source</dt><dd><a className="resource-name" href={sourcesLink(origin.source)}>{origin.source}</a></dd>
+    <dt>Path</dt><dd className="mono-id">{origin.path}</dd>
+    <dt>Commit</dt><dd className="mono-id" title={origin.commit}>{shortCommit(origin.commit) || "—"}</dd>
+    <dt>Kuke version</dt><dd>{origin.kukeVersion || "—"} <OutOfDateBadge origin={origin} running={running} /></dd>
+  </>;
+}
+
+// HarnessUpdatePanel is Update: an optional ref, a preview of the commit and the Configs that go
+// OutOfSync, then the update. A failure is shown as kuke reported it; the Blueprint is unchanged.
+export function HarnessUpdatePanel({ name, onChanged }: { name: string; onChanged: () => void }) {
+  const [ref, setRef] = useState("");
+  const [pending, setPending] = useState("");
+  const [preview, setPreview] = useState<HarnessUpdate>();
+  const [done, setDone] = useState<HarnessUpdate>();
+  const [error, setError] = useState<Failure>();
+  async function run(dryRun: boolean) {
+    if (pending) return;
+    setPending(dryRun ? "preview" : "update"); setError(undefined); setDone(undefined);
+    try {
+      const result = await sendJSON<HarnessUpdate>(harnessUpdateAPI(name, dryRun), harnessUpdateBody(ref));
+      if (dryRun) setPreview(result);
+      else { setPreview(undefined); setDone(result); onChanged(); }
+    } catch (caught) { setError(toFailure(caught)); if (dryRun) setPreview(undefined); } finally { setPending(""); }
+  }
+  return <section className="panel" aria-label="Update harness">
+    <div className="panel-heading"><h2>Update</h2></div>
+    <div className="panel-body">
+      <p className="description">Renders harness {name} again from its Source and replaces this Blueprint, as <code>kuke harness update {name}</code> does. Configs that use it go OutOfSync.</p>
+      <label>Ref <span className="description">(optional: a branch, tag or commit)</span>
+        <input type="text" aria-label="Ref" value={ref} disabled={!!pending} onChange={event => { setRef(event.target.value); setPreview(undefined); }} /></label>
+      <div className="form-actions">
+        <button type="button" disabled={!!pending} onClick={() => void run(true)}>{pending === "preview" ? "Checking…" : "Preview update"}</button>
+        <button type="button" className="primary-action" disabled={!!pending || !preview} title={preview ? undefined : "Preview the update first"} onClick={() => void run(false)}>{pending === "update" ? "Updating…" : "Update"}</button>
+      </div>
+      {error && <ErrorNotice error={error} kind="Harness" />}
+      {preview && <div role="status" aria-label="Update preview"><p>{updateSummary(preview)}</p><p>{outOfSyncNote(preview)}</p>
+        {preview.misfits.length > 0 && <ul className="state-list" aria-label="Configs that no longer fit">{preview.misfits.map(misfit => <li key={misfit.config}><strong>{misfit.config}</strong>: {misfit.reason}</li>)}</ul>}</div>}
+      {done && <div className="health-sweep-started" role="status"><p>{updateSummary(done)}</p><p>{outOfSyncNote(done)}</p></div>}
+    </div>
+  </section>;
+}
+
+// DefaultHarnessToggle sets whether a harness is one of the TeamDefaults harnesses, and lists the
+// teams that inherit them. shell has none: no team runs an agent on it.
+export function DefaultHarnessToggle({ name, sources, revision, onChanged }: { name: string; sources?: Sources; revision: number; onChanged: () => void }) {
+  const teams = useResource<{ teams: TeamSummary[] }>(defaultTogglable(name) ? "/teams" : null, revision);
+  const [pending, setPending] = useState(false);
+  const [change, setChange] = useState<DefaultsChange>();
+  const [error, setError] = useState<Failure>();
+  // What the box shows from a click until the defaults are read again; a refusal puts it back.
+  const [shown, setShown] = useState<boolean>();
+  if (!defaultTogglable(name)) return null;
+  const inheriting = inheritingHarnessTeams(teams.data?.teams);
+  async function toggle(on: boolean) {
+    if (pending || !sources) return;
+    setPending(true); setError(undefined); setShown(on);
+    try { setChange(await sendJSON<DefaultsChange>(defaultsAPI, toggledDefaults(sources, "harness", { name }, on))); onChanged(); } catch (caught) { setShown(undefined); setError(toFailure(caught)); } finally { setPending(false); }
+  }
+  return <section className="panel" aria-label="Default harness">
+    <div className="panel-heading"><h2>Defaults</h2></div>
+    <div className="panel-body">
+      <label><input type="checkbox" aria-label={`Default harness ${name}`} checked={shown ?? (!!sources && isDefaultHarness(sources, name))} disabled={pending || !sources} onChange={event => void toggle(event.target.checked)} /> A default harness: teams that inherit the defaults' harnesses run their roles on it.</label>
+      <p className="description">{inheriting.length ? <>Teams inheriting the defaults' harnesses: {inheriting.map((team, i) => <span key={team}>{i > 0 && ", "}<a href={teamsLink(team)}>{team}</a></span>)}.</> : teams.data ? "No stored team inherits the defaults' harnesses." : null}</p>
+      {teams.error && <ErrorNotice error={teams.error} kind="Team" />}
+      {error && <ErrorNotice error={error} kind="Defaults" />}
+      {change && <p role="status">{inheritingNote(change)}</p>}
+    </div>
+  </section>;
+}
