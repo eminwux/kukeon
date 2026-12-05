@@ -15,6 +15,8 @@ const rows: Row[] = [
   { name: "api", scope: ["dev", "shared", "services"], state: "Ready", restarts: 0 },
   { name: "worker", scope: ["dev", "shared", "a-rather-long-stack-name-for-truncation"], state: "Stopped", restarts: 12 },
   { name: "migrate", scope: ["prod", "shared", "jobs"], state: "Failed", restarts: 104 },
+  // Long enough to wrap when the table stacks at 390px.
+  { name: "a-cell-name-long-enough-to-wrap-onto-a-second-line", scope: ["prod", "shared", "jobs"], state: "Ready", restarts: 1 },
 ];
 
 function Example({ name, children }: { name: string; children: ReactNode }) {

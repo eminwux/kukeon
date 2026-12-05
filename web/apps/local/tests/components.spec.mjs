@@ -108,7 +108,27 @@ test("a scope path stays on one line, loses its left end when it is too long, an
   expect((await cell.boundingBox()).height).toBeLessThanOrEqual(32);
 });
 
-test("a disclosure summary row is one size", async ({ page }) => {
+for (const [device, touch] of [["a pointer", false], ["a touch screen", true]]) test(`a stacked DataTable cell grows to fit content that wraps on ${device}`, async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...touch ? { hasTouch: true, isMobile: true } : {} });
+  const page = await context.newPage();
+  await openGallery(page);
+  const name = page.locator('[data-component="DataTable"] .resource-name', { hasText: "a-cell-name-long-enough-to-wrap" });
+  // The name wraps onto more than one line.
+  expect(await name.evaluate(element => element.getBoundingClientRect().height > parseFloat(getComputedStyle(element).lineHeight) * 1.5)).toBe(true);
+  // No stacked cell, the wrapped name's or a 40px touch checkbox's, spills out of its box. Content is measured by
+  // its margin box: a link's negative margin lets its hit target overlap the line on purpose.
+  const spilled = await page.locator('[data-component="DataTable"] tbody td').evaluateAll(cells => cells.map(cell => {
+    const bottoms = [...cell.querySelectorAll("*")].map(element => element.getBoundingClientRect().bottom + parseFloat(getComputedStyle(element).marginBottom));
+    const range = document.createRange();
+    for (const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT); walker.nextNode();) { range.selectNodeContents(walker.currentNode); bottoms.push(range.getBoundingClientRect().bottom); }
+    const box = cell.getBoundingClientRect();
+    return { cell: `${cell.dataset.label ?? cell.className} ${cell.textContent}`, over: Math.max(box.bottom, ...bottoms) - box.bottom };
+  }).filter(({ over }) => over > .5).map(({ cell, over }) => `${cell} +${over}px`));
+  expect(spilled).toEqual([]);
+  await context.close();
+});
+
+test("a disclosure summary row is one size",async ({ page }) => {
   await openGallery(page);
   const sizes = await page.locator('[data-component="Disclosure"] summary, [data-component="Disclosure"] summary *').evaluateAll(elements => [...new Set(elements.filter(element => element.textContent.trim()).map(element => getComputedStyle(element).fontSize))]);
   expect(sizes).toEqual(["13px"]);
