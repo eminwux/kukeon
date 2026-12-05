@@ -176,7 +176,9 @@ export function cleanEntry(entry) {
 
 // applySources writes the entries into a Config spec. project is the index of
 // the entry marked Project, or -1: its target becomes PROJECT_DIR, and the
-// starting directory where the Blueprint declares INITIAL_PATH. Unmarking
+// starting directory where the Blueprint declares INITIAL_PATH. Both are only
+// written when that target differs from previous, so a save that keeps the
+// Project leaves the stored values as they are. Unmarking
 // (project -1 while previous, the Project's target before the edit, is set)
 // drops PROJECT_DIR and an INITIAL_PATH that still pointed at it, so both fall
 // back to the Blueprint's defaults.
@@ -189,8 +191,10 @@ export function applySources(sources, spec, entries, project = -1, previous = ""
   const root = sourcesRoot(sources, values);
   const target = project >= 0 && project < cleaned.length ? entryTarget(root, cleaned[project]) : "";
   if (target && sources?.project) {
-    values[projectParameter] = target;
-    if (sources.initialPath) values[initialPathParameter] = target;
+    if (target !== previous) {
+      values[projectParameter] = target;
+      if (sources.initialPath) values[initialPathParameter] = target;
+    }
   } else if (previous) {
     if (parameterPath(sources, values, projectParameter) === previous) delete values[projectParameter];
     if (typeof values[initialPathParameter] === "string" && cleanPath(values[initialPathParameter]) === previous) delete values[initialPathParameter];

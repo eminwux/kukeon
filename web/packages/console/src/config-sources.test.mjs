@@ -40,6 +40,20 @@ test("the role source is the entry that holds ROLE_SOURCE_DIR", () => {
   assert.equal(roleSourceIndex({ ...sources, roleSource: false }, values, entries), -1);
 });
 
+test("a save that keeps the Project leaves PROJECT_DIR and INITIAL_PATH as stored", () => {
+  // The Project is the entry at the default PROJECT_DIR; INITIAL_PATH was set elsewhere.
+  const stored = { ...values, INITIAL_PATH: "/home/user/notes" };
+  const withProject = [entries[0], { name: "project", url: "https://github.com/example/kukeon" }];
+  assert.equal(projectIndex(sources, stored, withProject), 1);
+  const previous = entryTarget(sourcesRoot(sources, stored), withProject[1]);
+  const added = applySources(sources, { values: stored }, [...withProject, { name: "sbsh", url: "https://github.com/example/sbsh" }], 1, previous);
+  assert.deepEqual(added.values, { ROLE_SOURCE_DIR: "/home/user/agents", INITIAL_PATH: "/home/user/notes" });
+  assert.equal(added.sources.length, 3);
+  // Moving the Project to another entry still writes both.
+  const moved = applySources(sources, { values: stored }, [...withProject, entries[2]], 2, previous);
+  assert.deepEqual(moved.values, { ROLE_SOURCE_DIR: "/home/user/agents", INITIAL_PATH: "/home/user/work/docs", PROJECT_DIR: "/home/user/work/docs" });
+});
+
 test("the Project is the entry PROJECT_DIR points at, the default included", () => {
   assert.equal(projectIndex(sources, values, entries), -1);
   assert.equal(projectIndex(sources, { ...values, PROJECT_DIR: "/home/user/kukeon" }, entries), 1);
