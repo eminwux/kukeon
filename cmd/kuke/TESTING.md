@@ -1430,15 +1430,6 @@ import v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 // BAD: Direct import in any internal package except apischeme
 ```
 
-### ⚠️ SPECIAL CASES
-
-**Daemon API (`pkg/api/apidaemon`):**
-
-- `internal/daemon` importing `pkg/api/apidaemon` is currently acceptable
-- This is a control API, not a resource API
-- Less likely to require versioning
-- Consider abstracting if versioning becomes necessary
-
 ## Test Requirements
 
 ### 1. Round-Trip Tests
