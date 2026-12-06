@@ -32,9 +32,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewConfigCmd builds `kuke get config(s)` (issue #644). With a name it shows
 // one Config's full document (blueprint ref, values, repo/secret slot fills);
 // without one it lists every Config bound to the filter scope or any scope
@@ -50,7 +47,7 @@ func NewConfigCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -115,14 +112,19 @@ func NewConfigCmd() *cobra.Command {
 				if !result.MetadataExists {
 					return configNotFoundErr(cmd, client, name, realm, space, stack)
 				}
-				return printConfig(cmd, &result.Config, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Config, configColumns())
 			}
 
 			configs, err := client.ListConfigs(cmd.Context(), realm, space, stack)
 			if err != nil {
 				return err
 			}
-			return printConfigs(cmd, configs, outputFormat)
+			// A nil slice encodes as JSON null; normalize so an empty list
+			// emits [] like cells/containers and the YAML path already do.
+			if configs == nil {
+				configs = []v1beta1.CellConfigDoc{}
+			}
+			return shared.Render(cmd, outputFormat, configs, configColumns())
 		},
 	}
 
@@ -144,13 +146,6 @@ func NewConfigCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("o", config.CompleteOutputFormat)
 
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 // configNotFoundErr builds the single-get miss error. It surfaces the exact
@@ -181,64 +176,27 @@ func configNotFoundErr(
 	return errors.New(base)
 }
 
-func printConfig(cmd *cobra.Command, cfg *v1beta1.CellConfigDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, cfg)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, cfg)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printConfigs(cmd, []v1beta1.CellConfigDoc{*cfg}, format)
-	}
-}
-
-func printConfigs(cmd *cobra.Command, configs []v1beta1.CellConfigDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, configs)
-	case shared.OutputFormatJSON:
-		// A nil slice encodes as JSON null; normalize so an empty list
-		// emits [] like cells/containers and the YAML path already do.
-		if configs == nil {
-			configs = []v1beta1.CellConfigDoc{}
-		}
-		return shared.PrintJSON(cmd, configs)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(configs) == 0 {
-			cmd.Println("No configs found.")
-			return nil
-		}
-		// -o wide adds how each connector the Config requires resolves
-		// (issue #1548); the structured formats carry it as status.connectors.
-		// It also adds the Config's display name (issue #1692).
-		wide := format == shared.OutputFormatWide
-		headers := []string{"NAME", "REALM", "SPACE", "STACK", "SCHEDULE", "NEXT"}
-		if wide {
-			headers = append(headers, "CONNECTORS", "DISPLAY NAME")
-		}
-		rows := make([][]string, 0, len(configs))
-		for i := range configs {
-			c := &configs[i]
-			row := []string{
-				c.Metadata.Name,
-				dashIfEmpty(c.Metadata.Realm),
-				dashIfEmpty(c.Metadata.Space),
-				dashIfEmpty(c.Metadata.Stack),
-				scheduleColumn(c),
-				nextColumn(c),
-			}
-			if wide {
-				row = append(row, dashIfEmpty(connectorsColumn(c)),
-					dashIfEmpty(strings.TrimSpace(c.Metadata.Annotations[v1beta1.AnnotationDisplayName])))
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, configs)
+// configColumns are the columns of `kuke get configs`. -o wide adds how each
+// connector the Config requires resolves (issue #1548); the structured formats
+// carry it as status.connectors. It also adds the Config's display name
+// (issue #1692).
+func configColumns() shared.Columns[v1beta1.CellConfigDoc] {
+	return shared.Columns[v1beta1.CellConfigDoc]{
+		Empty: "No configs found.",
+		List: []shared.Column[v1beta1.CellConfigDoc]{
+			{Header: "NAME", Value: func(c *v1beta1.CellConfigDoc) string { return c.Metadata.Name }},
+			{Header: "REALM", Value: func(c *v1beta1.CellConfigDoc) string { return dashIfEmpty(c.Metadata.Realm) }},
+			{Header: "SPACE", Value: func(c *v1beta1.CellConfigDoc) string { return dashIfEmpty(c.Metadata.Space) }},
+			{Header: "STACK", Value: func(c *v1beta1.CellConfigDoc) string { return dashIfEmpty(c.Metadata.Stack) }},
+			{Header: "SCHEDULE", Value: scheduleColumn},
+			{Header: "NEXT", Value: nextColumn},
+			{Header: "CONNECTORS", Wide: true, Value: func(c *v1beta1.CellConfigDoc) string {
+				return dashIfEmpty(connectorsColumn(c))
+			}},
+			{Header: "DISPLAY NAME", Wide: true, Value: func(c *v1beta1.CellConfigDoc) string {
+				return dashIfEmpty(strings.TrimSpace(c.Metadata.Annotations[v1beta1.AnnotationDisplayName]))
+			}},
+		},
 	}
 }
 

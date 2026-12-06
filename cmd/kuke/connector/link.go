@@ -23,6 +23,7 @@ import (
 	"os"
 	"strings"
 
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/connector/hostlogin"
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -86,7 +87,7 @@ func newLinkCmd(catalog *connector.Catalog) *cobra.Command {
 }
 
 func runLink(cmd *cobra.Command, catalog *connector.Catalog, req loginidentity.LinkRequest, yes bool) error {
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}

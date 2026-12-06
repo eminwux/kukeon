@@ -17,13 +17,11 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
@@ -37,16 +35,10 @@ func (r *Exec) DeleteRealm(realm intmodel.Realm) error {
 		return err
 	}
 
-	internalRealm, err := r.GetRealm(realm)
-	if err != nil {
-		if errors.Is(err, errdefs.ErrRealmNotFound) {
-			// Idempotent: realm doesn't exist, consider it deleted
-			return nil
-		}
-		return fmt.Errorf("%w: %w", errdefs.ErrGetRealm, err)
-	}
-	if err = r.ensureClientConnected(); err != nil {
-		return fmt.Errorf("%w: %w", errdefs.ErrConnectContainerd, err)
+	internalRealm, found, err := getForDelete(r, r.GetRealm, realm, errdefs.ErrRealmNotFound, errdefs.ErrGetRealm)
+	if err != nil || !found {
+		// Idempotent: a realm that doesn't exist is considered deleted
+		return err
 	}
 
 	// Find and clean up orphaned containers FIRST so their tasks are killed and
@@ -82,14 +74,7 @@ func (r *Exec) DeleteRealm(realm intmodel.Realm) error {
 	// removal fails with EBUSY because PIDs are still attached).
 	// Use the stored CgroupPath from realm status (includes full hierarchy path)
 	// instead of rebuilding from DefaultRealmSpec which only has the relative path
-	mountpoint := r.ctrClient.GetCgroupMountpoint()
-	cgroupGroup := internalRealm.Status.CgroupPath
-	if cgroupGroup == "" {
-		// Fallback to DefaultRealmSpec if CgroupPath is not set (for backwards compatibility)
-		spec := ctr.DefaultRealmSpec(internalRealm)
-		cgroupGroup = spec.Group
-	}
-	if err = r.ctrClient.DeleteCgroup(cgroupGroup, mountpoint); err != nil {
+	if _, err = r.deleteScopeCgroup(internalRealm.Status.CgroupPath, ctr.DefaultRealmSpec(internalRealm).Group); err != nil {
 		return fmt.Errorf("%w: failed to delete realm cgroup: %w", errdefs.ErrDeleteRealm, err)
 	}
 
@@ -121,10 +106,6 @@ func (r *Exec) DeleteRealm(realm intmodel.Realm) error {
 	}
 
 	// Delete realm metadata file
-	metadataFilePath := fs.RealmMetadataPath(r.opts.RunPath, internalRealm.Metadata.Name)
-	if err = metadata.DeleteMetadata(r.ctx, r.logger, metadataFilePath); err != nil {
-		return fmt.Errorf("%w: failed to delete realm metadata: %w", errdefs.ErrDeleteRealm, err)
-	}
-
-	return nil
+	return r.deleteScopeMetadata("realm", fs.RealmMetadataPath(r.opts.RunPath, internalRealm.Metadata.Name),
+		errdefs.ErrDeleteRealm)
 }

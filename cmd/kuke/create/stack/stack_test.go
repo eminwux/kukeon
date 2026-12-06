@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	stack "github.com/eminwux/kukeon/cmd/kuke/create/stack"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -172,7 +173,7 @@ func TestNewStackCmdRunE(t *testing.T) {
 						return tt.clientFn(doc)
 					},
 				}
-				ctx = context.WithValue(ctx, stack.MockControllerKey{}, kukeonv1.Client(fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 			}
 
 			cmd.SetContext(ctx)

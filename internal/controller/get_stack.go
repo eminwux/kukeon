@@ -17,10 +17,6 @@
 package controller
 
 import (
-	"errors"
-	"fmt"
-	"strings"
-
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -36,17 +32,9 @@ type GetStackResult struct {
 func (b *Exec) GetStack(stack intmodel.Stack) (GetStackResult, error) {
 	var res GetStackResult
 
-	name := strings.TrimSpace(stack.Metadata.Name)
-	if name == "" {
-		return res, errdefs.ErrStackNameRequired
-	}
-	realmName := strings.TrimSpace(stack.Spec.RealmName)
-	if realmName == "" {
-		return res, errdefs.ErrRealmNameRequired
-	}
-	spaceName := strings.TrimSpace(stack.Spec.SpaceName)
-	if spaceName == "" {
-		return res, errdefs.ErrSpaceNameRequired
+	realmName, spaceName, name, err := stackNames(stack)
+	if err != nil {
+		return res, err
 	}
 
 	// Build lookup stack for runner
@@ -60,20 +48,10 @@ func (b *Exec) GetStack(stack intmodel.Stack) (GetStackResult, error) {
 		},
 	}
 
-	internalStack, err := b.runner.GetStack(lookupStack)
+	res.Stack, res.MetadataExists, res.CgroupExists, err = scopeState(
+		b, "stack", b.runner.GetStack, lookupStack, errdefs.ErrStackNotFound, errdefs.ErrGetStack)
 	if err != nil {
-		if errors.Is(err, errdefs.ErrStackNotFound) {
-			res.MetadataExists = false
-		} else {
-			return res, fmt.Errorf("%w: %w", errdefs.ErrGetStack, err)
-		}
-	} else {
-		res.MetadataExists = true
-		res.CgroupExists, err = b.runner.ExistsCgroup(internalStack)
-		if err != nil {
-			return res, fmt.Errorf("failed to check if stack cgroup exists: %w", err)
-		}
-		res.Stack = internalStack
+		return res, err
 	}
 
 	return res, nil

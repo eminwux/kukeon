@@ -64,7 +64,7 @@ func (b *Exec) CreateConfig(config intmodel.CellConfig) (CreateConfigResult, err
 		return res, err
 	}
 
-	reconcile, err := applypkg.CreateConfig(b.runner, config)
+	reconcile, err := applypkg.CreateConfig(b.runner, b.store, config)
 	if err != nil {
 		return res, err
 	}
@@ -98,7 +98,7 @@ func (b *Exec) GetConfig(config intmodel.CellConfig) (GetConfigResult, error) {
 		return res, err
 	}
 
-	got, err := b.runner.GetConfig(config)
+	got, err := b.store.GetConfig(config)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrConfigNotFound) {
 			res.MetadataExists = false
@@ -123,7 +123,7 @@ func (b *Exec) GetConfig(config intmodel.CellConfig) (GetConfigResult, error) {
 // no connectors rather than failing the get — creating a cell from it reports
 // the actual error.
 func (b *Exec) configConnectors(cfg intmodel.CellConfig) []v1beta1.ConnectorStatus {
-	resolved, err := resolveConfig(b.runner, cfg, cellBinding{})
+	resolved, err := resolveConfig(b.runner, b.store, cfg, cellBinding{})
 	if err != nil {
 		b.logger.DebugContext(b.ctx, "get config: resolve connectors",
 			"config", cfg.Metadata.Name, "error", err)
@@ -143,7 +143,7 @@ func (b *Exec) configScheduleStatus(cfg intmodel.CellConfig) *intmodel.CellConfi
 	if err != nil || doc.Spec.Schedule == nil {
 		return nil
 	}
-	status, found, err := b.runner.GetConfigScheduleStatus(cfg)
+	status, found, err := b.store.GetConfigScheduleStatus(cfg)
 	if err != nil {
 		b.logger.DebugContext(b.ctx, "get config: read schedule status",
 			"config", cfg.Metadata.Name, "error", err)
@@ -163,7 +163,7 @@ func (b *Exec) ListConfigs(realmName, spaceName, stackName string) ([]intmodel.C
 	if err := validateConfigScopeFilter(realmName, spaceName, stackName); err != nil {
 		return nil, err
 	}
-	configs, err := b.runner.ListConfigs(
+	configs, err := b.store.ListConfigs(
 		strings.TrimSpace(realmName),
 		strings.TrimSpace(spaceName),
 		strings.TrimSpace(stackName),
@@ -178,7 +178,7 @@ func (b *Exec) ListConfigs(realmName, spaceName, stackName string) ([]intmodel.C
 		if configs[i].Schedule == nil {
 			continue
 		}
-		status, found, statusErr := b.runner.GetConfigScheduleStatus(configs[i])
+		status, found, statusErr := b.store.GetConfigScheduleStatus(configs[i])
 		if statusErr != nil {
 			b.logger.DebugContext(b.ctx, "list configs: read schedule status",
 				"config", configs[i].Metadata.Name, "error", statusErr)
@@ -192,7 +192,7 @@ func (b *Exec) ListConfigs(realmName, spaceName, stackName string) ([]intmodel.C
 	// can flag the ones a cell cannot be created from yet. The list carries
 	// no documents, so each is read for this; best-effort like the rest.
 	for i := range configs {
-		full, getErr := b.runner.GetConfig(configs[i])
+		full, getErr := b.store.GetConfig(configs[i])
 		if getErr != nil {
 			b.logger.DebugContext(b.ctx, "list configs: read config",
 				"config", configs[i].Metadata.Name, "error", getErr)
@@ -225,7 +225,7 @@ func (b *Exec) DeleteConfig(config intmodel.CellConfig) (DeleteConfigResult, err
 		return res, fmt.Errorf("%w: check back-references: %w", errdefs.ErrDeleteConfig, err)
 	}
 
-	if err := b.runner.DeleteConfig(config); err != nil {
+	if err = b.store.DeleteConfig(config); err != nil {
 		if errors.Is(err, errdefs.ErrConfigNotFound) {
 			return res, fmt.Errorf("config %q not found", config.Metadata.Name)
 		}

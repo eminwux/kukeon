@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	intconnector "github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
 	"github.com/eminwux/kukeon/internal/consts"
@@ -104,7 +105,7 @@ func runDefault(cmd *cobra.Command, catalog *connector.Catalog, args []string) e
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}

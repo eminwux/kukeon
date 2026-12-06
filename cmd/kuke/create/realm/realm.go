@@ -26,9 +26,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewRealmCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "realm [name]",
@@ -58,7 +55,7 @@ func NewRealmCmd() *cobra.Command {
 				Spec:     v1beta1.RealmSpec{Namespace: namespace},
 			}
 
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return err
 			}
@@ -78,13 +75,6 @@ func NewRealmCmd() *cobra.Command {
 		String("namespace", "", "Containerd namespace for the realm (defaults to <name>.kukeon.io, or <name> plus the instance suffix)")
 
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func printRealmResult(cmd *cobra.Command, result kukeonv1.CreateRealmResult) {

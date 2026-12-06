@@ -21,8 +21,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/cmd/kuke/shared"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
 )
@@ -43,7 +43,7 @@ func NewVersionCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			clientVersion := config.Version
+			clientVersion := buildinfo.Version()
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Client: %s\n", clientVersion)
 
 			noDaemon, _ := cmd.Flags().GetBool("no-daemon")

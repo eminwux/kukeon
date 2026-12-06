@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/config"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	stoppkg "github.com/eminwux/kukeon/cmd/kuke/stop"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -133,7 +134,7 @@ func TestStopCmd(t *testing.T) {
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
 			if tt.fake != nil {
-				ctx = context.WithValue(ctx, stoppkg.MockControllerKey{}, kukeonv1.Client(tt.fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			}
 			cmd.SetContext(ctx)
 			cmd.SetArgs(tt.args)

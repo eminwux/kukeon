@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/config"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/kuke/uninstall"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/controller"
@@ -187,7 +188,7 @@ func runCmdWithSystemd(
 	cmd := uninstall.NewUninstallCmd()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, uninstall.MockControllerKey{}, controller.Controller(stub))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, controller.Controller(stub))
 	ctx = context.WithValue(ctx, uninstall.MockSystemdRemoverKey{}, systemd)
 	cmd.SetContext(ctx)
 

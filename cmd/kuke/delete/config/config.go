@@ -17,20 +17,12 @@
 package config
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/eminwux/kukeon/cmd/config"
-	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewConfigCmd builds `kuke delete config <name>` (issue #644). It removes the
 // daemon-stored document for a single named, scoped CellConfig. The config is
@@ -42,46 +34,33 @@ type MockControllerKey struct{}
 // to this config the command emits a one-line notice — never a refusal —
 // pointing the operator at `kuke delete cell <name>`.
 func NewConfigCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:           "config [name]",
-		Aliases:       []string{"cfg"},
-		Short:         "Delete a kind: CellConfig",
-		Args:          cobra.ExactArgs(1),
-		SilenceUsage:  true,
-		SilenceErrors: false,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			name := strings.TrimSpace(args[0])
-
-			realm := strings.TrimSpace(config.KUKE_DELETE_CONFIG_REALM.ValueOrDefault())
-			space := config.KUKE_DELETE_CONFIG_SPACE.ValueOrDefault()
-			stack := config.KUKE_DELETE_CONFIG_STACK.ValueOrDefault()
-			if realm == "" {
-				return fmt.Errorf("%w (--realm)", errdefs.ErrRealmNameRequired)
-			}
-
+	return scopedverb.New(scopedverb.Kind{
+		Verb:    scopedverb.Delete,
+		Name:    "config",
+		Aliases: []string{"cfg"},
+		Short:   "Delete a kind: CellConfig",
+		Scope: []*config.Var{
+			&config.KUKE_DELETE_CONFIG_REALM, &config.KUKE_DELETE_CONFIG_SPACE, &config.KUKE_DELETE_CONFIG_STACK,
+		},
+		Bound:     true,
+		ValidArgs: config.CompleteConfigNames,
+		Run: func(cmd *cobra.Command, client kukeonv1.Client, req scopedverb.Request) error {
 			doc := v1beta1.CellConfigDoc{
 				APIVersion: v1beta1.APIVersionV1Beta1,
 				Kind:       v1beta1.KindCellConfig,
 				Metadata: v1beta1.CellConfigMetadata{
-					Name:  name,
-					Realm: realm,
-					Space: strings.TrimSpace(space),
-					Stack: strings.TrimSpace(stack),
+					Name:  req.Name,
+					Realm: req.Realm,
+					Space: req.Space,
+					Stack: req.Stack,
 				},
 			}
-
-			client, err := resolveClient(cmd)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = client.Close() }()
-
 			result, err := client.DeleteConfig(cmd.Context(), doc)
 			if err != nil {
 				return err
 			}
 
-			configName := name
+			configName := req.Name
 			if result.Config.Metadata.Name != "" {
 				configName = result.Config.Metadata.Name
 			}
@@ -90,31 +69,10 @@ func NewConfigCmd() *cobra.Command {
 				cmd.Printf(
 					"Note: cell %q was materialized from this config and was not deleted; "+
 						"run 'kuke delete cell %s' to remove it.\n",
-					cell, name,
+					cell, req.Name,
 				)
 			}
 			return nil
 		},
-	}
-
-	cmd.Flags().String("realm", "", "Realm the config is bound to")
-	_ = viper.BindPFlag(config.KUKE_DELETE_CONFIG_REALM.ViperKey, cmd.Flags().Lookup("realm"))
-	cmd.Flags().String("space", "", "Space the config is bound to")
-	_ = viper.BindPFlag(config.KUKE_DELETE_CONFIG_SPACE.ViperKey, cmd.Flags().Lookup("space"))
-	cmd.Flags().String("stack", "", "Stack the config is bound to")
-	_ = viper.BindPFlag(config.KUKE_DELETE_CONFIG_STACK.ViperKey, cmd.Flags().Lookup("stack"))
-
-	cmd.ValidArgsFunction = config.CompleteConfigNames
-	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
-	_ = cmd.RegisterFlagCompletionFunc("space", config.CompleteSpaceNames)
-	_ = cmd.RegisterFlagCompletionFunc("stack", config.CompleteStackNames)
-
-	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
+	})
 }

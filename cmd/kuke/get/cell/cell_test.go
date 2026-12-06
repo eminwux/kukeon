@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	cell "github.com/eminwux/kukeon/cmd/kuke/get/cell"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -109,7 +110,7 @@ func TestNewCellCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, cell.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -168,7 +169,7 @@ func TestNewCellCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), cell.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"ce1", "--realm", "r1", "--space", "s1", "--stack", "st1"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -243,7 +244,7 @@ func TestNewCellCmd_DefaultColumns(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, cell.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listCellsFn: listFn}))
 	cmd.SetContext(ctx)
 	if err := cmd.Execute(); err != nil {
@@ -294,7 +295,7 @@ func TestNewCellCmd_WideColumns(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, cell.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listCellsFn: listFn}))
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"-o", "wide"})
@@ -386,7 +387,7 @@ func TestNewCellCmd_SyncColumn(t *testing.T) {
 			cmd.SetErr(buf)
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, cell.MockControllerKey{},
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 				kukeonv1.Client(&fakeClient{listCellsFn: listFn}))
 			cmd.SetContext(ctx)
 			if err := cmd.Execute(); err != nil {
@@ -491,7 +492,7 @@ func TestNewCellCmd_ContainersReadyTotal(t *testing.T) {
 			cmd.SetErr(buf)
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, cell.MockControllerKey{},
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 				kukeonv1.Client(&fakeClient{listCellsFn: listFn}))
 			cmd.SetContext(ctx)
 			cmd.SetArgs([]string{"-o", "wide"})
@@ -545,7 +546,7 @@ func TestNewCellCmd_YamlSurfacesStatus(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, cell.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listCellsFn: listFn}))
 	cmd.SetContext(ctx)
 	if err := cmd.Flags().Set("output", "yaml"); err != nil {
@@ -605,7 +606,7 @@ func TestNewCellCmd_Selector(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), cell.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listCellsFn: listFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-l", "env=prod,role=web"})
@@ -629,7 +630,7 @@ func TestNewCellCmd_Selector(t *testing.T) {
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
 		// No ListCells expected — selector parse fails first.
-		ctx := context.WithValue(context.Background(), cell.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-l", "env="})
@@ -644,7 +645,7 @@ func TestNewCellCmd_Selector(t *testing.T) {
 		cmd := cell.NewCellCmd()
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
-		ctx := context.WithValue(context.Background(), cell.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"prod-web", "-l", "env=prod"})

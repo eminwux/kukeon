@@ -34,14 +34,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke/create/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewConfigCmd builds `kuke create config <name> --from-blueprint <bp>`. The
 // flag is required: a Config without a Blueprint reference is meaningless.
@@ -112,7 +108,7 @@ func runCreateConfig(cmd *cobra.Command, args []string) error {
 		stack = strings.TrimSpace(config.KUKE_CREATE_CONFIG_STACK.ValueOrDefault())
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -148,13 +144,6 @@ func notFoundError(name, realm, space, stack string) error {
 		"%w (blueprint %q in scope realm=%q space=%q stack=%q)",
 		errdefs.ErrBlueprintNotFound, name, realm, space, stack,
 	)
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 // emitConfigYAML renders the CellConfig scaffold. The output is hand-formatted

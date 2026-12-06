@@ -61,7 +61,7 @@ func (b *Exec) CreateVolume(volume intmodel.Volume) (CreateVolumeResult, error) 
 	// `kuke create volume` on a Volume that exists must not drop what it
 	// already is: a request that states no spec keeps the stored one, and a
 	// login identity is never re-tagged for another connector (#1685).
-	existing, getErr := b.runner.GetVolume(volume)
+	existing, getErr := b.store.GetVolume(volume)
 	switch {
 	case getErr == nil:
 		have, want := existing.Spec, volume.Spec
@@ -95,13 +95,13 @@ func (b *Exec) CreateVolume(volume intmodel.Volume) (CreateVolumeResult, error) 
 		return res, err
 	}
 
-	reconcile, err := applypkg.ReconcileVolume(b.runner, volume)
+	reconcile, err := applypkg.ReconcileVolume(b.runner, b.store, volume)
 	if err != nil {
 		return res, err
 	}
 	res.Created = reconcile.Action == actionCreated
 	res.Volume = volume
-	res.Volume.Status.Login = b.runner.VolumeLoginStatus(volume)
+	res.Volume.Status.Login = b.store.VolumeLoginStatus(volume)
 	return res, nil
 }
 
@@ -125,7 +125,7 @@ func (b *Exec) GetVolume(volume intmodel.Volume) (GetVolumeResult, error) {
 		return res, err
 	}
 
-	got, err := b.runner.GetVolume(volume)
+	got, err := b.store.GetVolume(volume)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrVolumeNotFound) {
 			res.MetadataExists = false
@@ -147,7 +147,7 @@ func (b *Exec) ListVolumes(realmName, spaceName, stackName string) ([]intmodel.V
 	if err := validateVolumeScopeFilter(realmName, spaceName, stackName); err != nil {
 		return nil, err
 	}
-	return b.runner.ListVolumes(
+	return b.store.ListVolumes(
 		strings.TrimSpace(realmName),
 		strings.TrimSpace(spaceName),
 		strings.TrimSpace(stackName),
@@ -175,13 +175,13 @@ func (b *Exec) DeleteVolume(volume intmodel.Volume) (DeleteVolumeResult, error) 
 		return res, err
 	}
 
-	if cellRef, mounted, err := b.runner.VolumeMountedByLiveCell(volume); err != nil {
+	if cellRef, mounted, err := b.store.VolumeMountedByLiveCell(volume); err != nil {
 		return res, err
 	} else if mounted {
 		return res, fmt.Errorf("%w: mounted by cell %q", errdefs.ErrVolumeInUse, cellRef)
 	}
 
-	if err := b.runner.DeleteVolume(volume); err != nil {
+	if err := b.store.DeleteVolume(volume); err != nil {
 		if errors.Is(err, errdefs.ErrVolumeNotFound) {
 			return res, fmt.Errorf("volume %q not found", volume.Metadata.Name)
 		}

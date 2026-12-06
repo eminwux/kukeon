@@ -66,7 +66,7 @@ func (b *Exec) CreateSecret(secret intmodel.Secret) (CreateSecretResult, error) 
 		return res, err
 	}
 
-	reconcile, err := applypkg.ReconcileSecret(b.runner, secret)
+	reconcile, err := applypkg.ReconcileSecret(b.runner, b.store, secret)
 	if err != nil {
 		return res, err
 	}
@@ -87,7 +87,7 @@ func (b *Exec) GetSecret(secret intmodel.Secret) (GetSecretResult, error) {
 		return res, err
 	}
 
-	got, err := b.runner.GetSecret(secret)
+	got, err := b.store.GetSecret(secret)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrSecretNotFound) {
 			res.MetadataExists = false
@@ -113,7 +113,7 @@ func (b *Exec) ReadSecret(secret intmodel.Secret) (GetSecretResult, error) {
 		return res, err
 	}
 
-	got, err := b.runner.ReadSecret(secret)
+	got, err := b.store.ReadSecret(secret)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrSecretNotFound) {
 			return res, nil
@@ -133,7 +133,7 @@ func (b *Exec) ListSecrets(realmName, spaceName, stackName, cellName string) ([]
 	if err := validateSecretScopeFilter(realmName, spaceName, stackName, cellName); err != nil {
 		return nil, err
 	}
-	return b.runner.ListSecrets(
+	return b.store.ListSecrets(
 		strings.TrimSpace(realmName),
 		strings.TrimSpace(spaceName),
 		strings.TrimSpace(stackName),
@@ -168,7 +168,7 @@ func (b *Exec) DeleteSecret(secret intmodel.Secret) (DeleteSecretResult, error) 
 		)
 	}
 
-	if err := b.runner.DeleteSecret(secret); err != nil {
+	if err = b.store.DeleteSecret(secret); err != nil {
 		if errors.Is(err, errdefs.ErrSecretNotFound) {
 			return res, fmt.Errorf("secret %q not found", secret.Metadata.Name)
 		}

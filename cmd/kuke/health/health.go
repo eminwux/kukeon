@@ -41,9 +41,6 @@ import (
 // holds findings. 0 is a clean digest and 1 is a command failure.
 const ExitFindings = 2
 
-// MockClientKey injects a kukeonv1.Client via context in tests.
-type MockClientKey struct{}
-
 // lastReport is the --since value that starts the window at the newest
 // stored report's end.
 const lastReport = "last-report"
@@ -63,13 +60,6 @@ func (FindingsError) Error() string { return "health digest has findings" }
 
 // ExitCode is read by the root command runner.
 func (FindingsError) ExitCode() int { return ExitFindings }
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mock, ok := cmd.Context().Value(MockClientKey{}).(kukeonv1.Client); ok {
-		return mock, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
-}
 
 // NewHealthCmd builds `kuke health` and its report subcommands.
 func NewHealthCmd() *cobra.Command {
@@ -98,7 +88,7 @@ func NewHealthCmd() *cobra.Command {
 			if err = checkFormat(output, formatText, formatJSON, formatYAML); err != nil {
 				return report(cmd, err)
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return report(cmd, err)
 			}
@@ -247,7 +237,7 @@ func newReportsCmd() *cobra.Command {
 			if err := checkFormat(output, formatText, formatJSON, formatYAML); err != nil {
 				return report(cmd, err)
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return report(cmd, err)
 			}
@@ -301,7 +291,7 @@ func newReportCmd() *cobra.Command {
 			if err := checkFormat(output, formatMarkdown, formatJSON, formatYAML); err != nil {
 				return report(cmd, err)
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return report(cmd, err)
 			}
@@ -360,7 +350,7 @@ func newSubmitCmd() *cobra.Command {
 			if err != nil {
 				return report(cmd, err)
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return report(cmd, err)
 			}

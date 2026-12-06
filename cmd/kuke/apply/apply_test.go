@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	apply "github.com/eminwux/kukeon/cmd/kuke/apply"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
@@ -165,7 +166,7 @@ spec:
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 			cmd.SetArgs(tt.args)
 
@@ -216,7 +217,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(fc))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", writeTempYAML(t, validYAML), "--output", "json"})
@@ -249,7 +250,7 @@ func TestApply_BlueprintFlag_Removed(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(&fakeClient{}))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(&fakeClient{}))
 			cmd.SetContext(ctx)
 
 			err := cmd.Execute()
@@ -278,7 +279,7 @@ func TestApply_ConfigFlag_Removed(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(&fakeClient{}))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(&fakeClient{}))
 			cmd.SetContext(ctx)
 
 			err := cmd.Execute()

@@ -33,7 +33,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/pkg/api/errdefs"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
@@ -155,489 +155,213 @@ func translateCallError(method string, err error) error {
 	return err
 }
 
-// CreateRealm implements Client.
+// The methods below implement Client, each with one RPC; most are a single
+// callResult (see reply.go).
+
 func (c *UnixClient) CreateRealm(ctx context.Context, doc v1beta1.RealmDoc) (CreateRealmResult, error) {
-	args := &CreateRealmArgs{Doc: doc}
-	reply := &CreateRealmReply{}
-	if err := c.call(ctx, MethodCreateRealm, args, reply); err != nil {
-		return CreateRealmResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[CreateRealmResult](ctx, c, MethodCreateRealm, &CreateRealmArgs{Doc: doc})
 }
 
-// CreateSpace implements Client.
 func (c *UnixClient) CreateSpace(ctx context.Context, doc v1beta1.SpaceDoc) (CreateSpaceResult, error) {
-	args := &CreateSpaceArgs{Doc: doc}
-	reply := &CreateSpaceReply{}
-	if err := c.call(ctx, MethodCreateSpace, args, reply); err != nil {
-		return CreateSpaceResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[CreateSpaceResult](ctx, c, MethodCreateSpace, &CreateSpaceArgs{Doc: doc})
 }
 
-// CreateStack implements Client.
 func (c *UnixClient) CreateStack(ctx context.Context, doc v1beta1.StackDoc) (CreateStackResult, error) {
-	args := &CreateStackArgs{Doc: doc}
-	reply := &CreateStackReply{}
-	if err := c.call(ctx, MethodCreateStack, args, reply); err != nil {
-		return CreateStackResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[CreateStackResult](ctx, c, MethodCreateStack, &CreateStackArgs{Doc: doc})
 }
 
-// CreateCell implements Client.
 func (c *UnixClient) CreateCell(ctx context.Context, doc v1beta1.CellDoc) (CreateCellResult, error) {
-	args := &CreateCellArgs{Doc: doc}
-	reply := &CreateCellReply{}
-	if err := c.call(ctx, MethodCreateCell, args, reply); err != nil {
-		return CreateCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[CreateCellResult](ctx, c, MethodCreateCell, &CreateCellArgs{Doc: doc})
 }
 
-// MaterializeCell implements Client.
 func (c *UnixClient) MaterializeCell(ctx context.Context, doc v1beta1.CellDoc) (CreateCellResult, error) {
-	args := &MaterializeCellArgs{Doc: doc}
-	reply := &MaterializeCellReply{}
-	if err := c.call(ctx, MethodMaterializeCell, args, reply); err != nil {
-		return CreateCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[CreateCellResult](ctx, c, MethodMaterializeCell, &MaterializeCellArgs{Doc: doc})
 }
 
-// PreviewCellFromConfig implements Client.
 func (c *UnixClient) PreviewCellFromConfig(
 	ctx context.Context, req CellFromConfigRequest,
 ) (PreviewCellFromConfigResult, error) {
-	args := &PreviewCellFromConfigArgs{Request: req}
-	reply := &PreviewCellFromConfigReply{}
-	if err := c.call(ctx, MethodPreviewCellFromConfig, args, reply); err != nil {
-		return PreviewCellFromConfigResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[PreviewCellFromConfigResult](ctx, c, MethodPreviewCellFromConfig,
+		&PreviewCellFromConfigArgs{Request: req})
 }
 
-// DiffCellFromConfig implements Client.
 func (c *UnixClient) DiffCellFromConfig(ctx context.Context, doc v1beta1.CellDoc) (DiffCellFromConfigResult, error) {
-	args := &DiffCellFromConfigArgs{Doc: doc}
-	reply := &DiffCellFromConfigReply{}
-	if err := c.call(ctx, MethodDiffCellFromConfig, args, reply); err != nil {
-		return DiffCellFromConfigResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DiffCellFromConfigResult](ctx, c, MethodDiffCellFromConfig, &DiffCellFromConfigArgs{Doc: doc})
 }
 
-// CreateCellFromConfig implements Client.
 func (c *UnixClient) CreateCellFromConfig(
 	ctx context.Context, req CellFromConfigRequest,
 ) (CreateCellFromConfigResult, error) {
-	args := &CreateCellFromConfigArgs{Request: req}
-	reply := &CreateCellFromConfigReply{}
-	if err := c.call(ctx, MethodCreateCellFromConfig, args, reply); err != nil {
-		return CreateCellFromConfigResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[CreateCellFromConfigResult](ctx, c, MethodCreateCellFromConfig,
+		&CreateCellFromConfigArgs{Request: req})
 }
 
-// GetRealm implements Client.
 func (c *UnixClient) GetRealm(ctx context.Context, doc v1beta1.RealmDoc) (GetRealmResult, error) {
-	args := &GetRealmArgs{Doc: doc}
-	reply := &GetRealmReply{}
-	if err := c.call(ctx, MethodGetRealm, args, reply); err != nil {
-		return GetRealmResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetRealmResult](ctx, c, MethodGetRealm, &GetRealmArgs{Doc: doc})
 }
 
-// GetSpace implements Client.
 func (c *UnixClient) GetSpace(ctx context.Context, doc v1beta1.SpaceDoc) (GetSpaceResult, error) {
-	args := &GetSpaceArgs{Doc: doc}
-	reply := &GetSpaceReply{}
-	if err := c.call(ctx, MethodGetSpace, args, reply); err != nil {
-		return GetSpaceResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetSpaceResult](ctx, c, MethodGetSpace, &GetSpaceArgs{Doc: doc})
 }
 
-// GetStack implements Client.
 func (c *UnixClient) GetStack(ctx context.Context, doc v1beta1.StackDoc) (GetStackResult, error) {
-	args := &GetStackArgs{Doc: doc}
-	reply := &GetStackReply{}
-	if err := c.call(ctx, MethodGetStack, args, reply); err != nil {
-		return GetStackResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetStackResult](ctx, c, MethodGetStack, &GetStackArgs{Doc: doc})
 }
 
-// GetCell implements Client.
 func (c *UnixClient) GetCell(ctx context.Context, doc v1beta1.CellDoc) (GetCellResult, error) {
-	args := &GetCellArgs{Doc: doc}
-	reply := &GetCellReply{}
-	if err := c.call(ctx, MethodGetCell, args, reply); err != nil {
-		return GetCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetCellResult](ctx, c, MethodGetCell, &GetCellArgs{Doc: doc})
 }
 
-// GetContainer implements Client.
 func (c *UnixClient) GetContainer(ctx context.Context, doc v1beta1.ContainerDoc) (GetContainerResult, error) {
-	args := &GetContainerArgs{Doc: doc}
-	reply := &GetContainerReply{}
-	if err := c.call(ctx, MethodGetContainer, args, reply); err != nil {
-		return GetContainerResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetContainerResult](ctx, c, MethodGetContainer, &GetContainerArgs{Doc: doc})
 }
 
-// GetSecret implements Client.
 func (c *UnixClient) GetSecret(ctx context.Context, doc v1beta1.SecretDoc) (GetSecretResult, error) {
-	args := &GetSecretArgs{Doc: doc}
-	reply := &GetSecretReply{}
-	if err := c.call(ctx, MethodGetSecret, args, reply); err != nil {
-		return GetSecretResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetSecretResult](ctx, c, MethodGetSecret, &GetSecretArgs{Doc: doc})
 }
 
 // ReadSecret implements Client (#1652).
 func (c *UnixClient) ReadSecret(ctx context.Context, doc v1beta1.SecretDoc) (GetSecretResult, error) {
-	args := &ReadSecretArgs{Doc: doc}
-	reply := &ReadSecretReply{}
-	if err := c.call(ctx, MethodReadSecret, args, reply); err != nil {
-		return GetSecretResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetSecretResult](ctx, c, MethodReadSecret, &ReadSecretArgs{Doc: doc})
 }
 
 // GetVolume implements Client (#1236).
 func (c *UnixClient) GetVolume(ctx context.Context, doc v1beta1.VolumeDoc) (GetVolumeResult, error) {
-	args := &GetVolumeArgs{Doc: doc}
-	reply := &GetVolumeReply{}
-	if err := c.call(ctx, MethodGetVolume, args, reply); err != nil {
-		return GetVolumeResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetVolumeResult](ctx, c, MethodGetVolume, &GetVolumeArgs{Doc: doc})
 }
 
 // ListImages implements Client (#1406). Read-only; see the Client note on
 // why the mutating image methods stay in-process.
 func (c *UnixClient) ListImages(ctx context.Context, realm string) (ListImagesResult, error) {
-	args := &ListImagesArgs{Realm: realm}
-	reply := &ListImagesReply{}
-	if err := c.call(ctx, MethodListImages, args, reply); err != nil {
-		return ListImagesResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[ListImagesResult](ctx, c, MethodListImages, &ListImagesArgs{Realm: realm})
 }
 
 // GetImage implements Client (#1406).
 func (c *UnixClient) GetImage(ctx context.Context, realm, ref string) (GetImageResult, error) {
-	args := &GetImageArgs{Realm: realm, Ref: ref}
-	reply := &GetImageReply{}
-	if err := c.call(ctx, MethodGetImage, args, reply); err != nil {
-		return GetImageResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetImageResult](ctx, c, MethodGetImage, &GetImageArgs{Realm: realm, Ref: ref})
 }
 
 // GetCgroupDetail implements Client (#1410).
 func (c *UnixClient) GetCgroupDetail(ctx context.Context, scope CgroupScope) (GetCgroupDetailResult, error) {
-	args := &GetCgroupDetailArgs{Scope: scope}
-	reply := &GetCgroupDetailReply{}
-	if err := c.call(ctx, MethodGetCgroupDetail, args, reply); err != nil {
-		return GetCgroupDetailResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetCgroupDetailResult](ctx, c, MethodGetCgroupDetail, &GetCgroupDetailArgs{Scope: scope})
 }
 
 // GetNetworkDetail implements Client (#1411).
 func (c *UnixClient) GetNetworkDetail(ctx context.Context, scope NetworkScope) (GetNetworkDetailResult, error) {
-	args := &GetNetworkDetailArgs{Scope: scope}
-	reply := &GetNetworkDetailReply{}
-	if err := c.call(ctx, MethodGetNetworkDetail, args, reply); err != nil {
-		return GetNetworkDetailResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetNetworkDetailResult](ctx, c, MethodGetNetworkDetail, &GetNetworkDetailArgs{Scope: scope})
 }
 
-// GetBlueprint implements Client.
-func (c *UnixClient) GetBlueprint(
-	ctx context.Context, doc v1beta1.CellBlueprintDoc,
-) (GetBlueprintResult, error) {
-	args := &GetBlueprintArgs{Doc: doc}
-	reply := &GetBlueprintReply{}
-	if err := c.call(ctx, MethodGetBlueprint, args, reply); err != nil {
-		return GetBlueprintResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) GetBlueprint(ctx context.Context, doc v1beta1.CellBlueprintDoc) (GetBlueprintResult, error) {
+	return callResult[GetBlueprintResult](ctx, c, MethodGetBlueprint, &GetBlueprintArgs{Doc: doc})
 }
 
-// GetConfig implements Client.
-func (c *UnixClient) GetConfig(
-	ctx context.Context, doc v1beta1.CellConfigDoc,
-) (GetConfigResult, error) {
-	args := &GetConfigArgs{Doc: doc}
-	reply := &GetConfigReply{}
-	if err := c.call(ctx, MethodGetConfig, args, reply); err != nil {
-		return GetConfigResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) GetConfig(ctx context.Context, doc v1beta1.CellConfigDoc) (GetConfigResult, error) {
+	return callResult[GetConfigResult](ctx, c, MethodGetConfig, &GetConfigArgs{Doc: doc})
 }
 
 // CreateConfig implements Client (#839).
-func (c *UnixClient) CreateConfig(
-	ctx context.Context, doc v1beta1.CellConfigDoc,
-) (CreateConfigResult, error) {
-	args := &CreateConfigArgs{Doc: doc}
-	reply := &CreateConfigReply{}
-	if err := c.call(ctx, MethodCreateConfig, args, reply); err != nil {
-		return CreateConfigResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) CreateConfig(ctx context.Context, doc v1beta1.CellConfigDoc) (CreateConfigResult, error) {
+	return callResult[CreateConfigResult](ctx, c, MethodCreateConfig, &CreateConfigArgs{Doc: doc})
 }
 
 // CreateSecret implements Client (#815).
-func (c *UnixClient) CreateSecret(
-	ctx context.Context, doc v1beta1.SecretDoc,
-) (CreateSecretResult, error) {
-	args := &CreateSecretArgs{Doc: doc}
-	reply := &CreateSecretReply{}
-	if err := c.call(ctx, MethodCreateSecret, args, reply); err != nil {
-		return CreateSecretResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) CreateSecret(ctx context.Context, doc v1beta1.SecretDoc) (CreateSecretResult, error) {
+	return callResult[CreateSecretResult](ctx, c, MethodCreateSecret, &CreateSecretArgs{Doc: doc})
 }
 
 // CreateVolume implements Client (#1236).
-func (c *UnixClient) CreateVolume(
-	ctx context.Context, doc v1beta1.VolumeDoc,
-) (CreateVolumeResult, error) {
-	args := &CreateVolumeArgs{Doc: doc}
-	reply := &CreateVolumeReply{}
-	if err := c.call(ctx, MethodCreateVolume, args, reply); err != nil {
-		return CreateVolumeResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) CreateVolume(ctx context.Context, doc v1beta1.VolumeDoc) (CreateVolumeResult, error) {
+	return callResult[CreateVolumeResult](ctx, c, MethodCreateVolume, &CreateVolumeArgs{Doc: doc})
 }
 
-// ListRealms implements Client.
 func (c *UnixClient) ListRealms(ctx context.Context) ([]v1beta1.RealmDoc, error) {
-	args := &ListRealmsArgs{}
-	reply := &ListRealmsReply{}
-	if err := c.call(ctx, MethodListRealms, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Realms, FromAPIError(reply.Err)
-	}
-	return reply.Realms, nil
+	return callReply(ctx, c, MethodListRealms, &ListRealmsArgs{},
+		func(r *ListRealmsReply) ([]v1beta1.RealmDoc, *APIError) { return r.Realms, r.Err })
 }
 
-// ListSpaces implements Client.
 func (c *UnixClient) ListSpaces(ctx context.Context, realmName string) ([]v1beta1.SpaceDoc, error) {
-	args := &ListSpacesArgs{RealmName: realmName}
-	reply := &ListSpacesReply{}
-	if err := c.call(ctx, MethodListSpaces, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Spaces, FromAPIError(reply.Err)
-	}
-	return reply.Spaces, nil
+	return callReply(ctx, c, MethodListSpaces, &ListSpacesArgs{RealmName: realmName},
+		func(r *ListSpacesReply) ([]v1beta1.SpaceDoc, *APIError) { return r.Spaces, r.Err })
 }
 
-// ListStacks implements Client.
 func (c *UnixClient) ListStacks(ctx context.Context, realmName, spaceName string) ([]v1beta1.StackDoc, error) {
-	args := &ListStacksArgs{RealmName: realmName, SpaceName: spaceName}
-	reply := &ListStacksReply{}
-	if err := c.call(ctx, MethodListStacks, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Stacks, FromAPIError(reply.Err)
-	}
-	return reply.Stacks, nil
+	return callReply(ctx, c, MethodListStacks, &ListStacksArgs{RealmName: realmName, SpaceName: spaceName},
+		func(r *ListStacksReply) ([]v1beta1.StackDoc, *APIError) { return r.Stacks, r.Err })
 }
 
-// ListCells implements Client.
 func (c *UnixClient) ListCells(ctx context.Context, realmName, spaceName, stackName string) ([]v1beta1.CellDoc, error) {
-	args := &ListCellsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName}
-	reply := &ListCellsReply{}
-	if err := c.call(ctx, MethodListCells, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Cells, FromAPIError(reply.Err)
-	}
-	return reply.Cells, nil
+	return callReply(
+		ctx,
+		c,
+		MethodListCells,
+		&ListCellsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName},
+		func(r *ListCellsReply) ([]v1beta1.CellDoc, *APIError) { return r.Cells, r.Err },
+	)
 }
 
-// ListContainers implements Client.
 func (c *UnixClient) ListContainers(
-	ctx context.Context,
-	realmName, spaceName, stackName, cellName string,
+	ctx context.Context, realmName, spaceName, stackName, cellName string,
 ) ([]v1beta1.ContainerSpec, error) {
-	args := &ListContainersArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName, CellName: cellName}
-	reply := &ListContainersReply{}
-	if err := c.call(ctx, MethodListContainers, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Containers, FromAPIError(reply.Err)
-	}
-	return reply.Containers, nil
+	return callReply(
+		ctx,
+		c,
+		MethodListContainers,
+		&ListContainersArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName, CellName: cellName},
+		func(r *ListContainersReply) ([]v1beta1.ContainerSpec, *APIError) { return r.Containers, r.Err },
+	)
 }
 
-// ListSecrets implements Client.
 func (c *UnixClient) ListSecrets(
-	ctx context.Context,
-	realmName, spaceName, stackName, cellName string,
+	ctx context.Context, realmName, spaceName, stackName, cellName string,
 ) ([]v1beta1.SecretDoc, error) {
-	args := &ListSecretsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName, CellName: cellName}
-	reply := &ListSecretsReply{}
-	if err := c.call(ctx, MethodListSecrets, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Secrets, FromAPIError(reply.Err)
-	}
-	return reply.Secrets, nil
+	return callReply(
+		ctx,
+		c,
+		MethodListSecrets,
+		&ListSecretsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName, CellName: cellName},
+		func(r *ListSecretsReply) ([]v1beta1.SecretDoc, *APIError) { return r.Secrets, r.Err },
+	)
 }
 
 // ListVolumes implements Client (#1236).
 func (c *UnixClient) ListVolumes(
-	ctx context.Context,
-	realmName, spaceName, stackName string,
+	ctx context.Context, realmName, spaceName, stackName string,
 ) ([]v1beta1.VolumeDoc, error) {
-	args := &ListVolumesArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName}
-	reply := &ListVolumesReply{}
-	if err := c.call(ctx, MethodListVolumes, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Volumes, FromAPIError(reply.Err)
-	}
-	return reply.Volumes, nil
+	return callReply(
+		ctx,
+		c,
+		MethodListVolumes,
+		&ListVolumesArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName},
+		func(r *ListVolumesReply) ([]v1beta1.VolumeDoc, *APIError) { return r.Volumes, r.Err },
+	)
 }
 
-// ListBlueprints implements Client.
 func (c *UnixClient) ListBlueprints(
-	ctx context.Context,
-	realmName, spaceName, stackName string,
+	ctx context.Context, realmName, spaceName, stackName string,
 ) ([]v1beta1.CellBlueprintDoc, error) {
-	args := &ListBlueprintsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName}
-	reply := &ListBlueprintsReply{}
-	if err := c.call(ctx, MethodListBlueprints, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Blueprints, FromAPIError(reply.Err)
-	}
-	return reply.Blueprints, nil
+	return callReply(
+		ctx,
+		c,
+		MethodListBlueprints,
+		&ListBlueprintsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName},
+		func(r *ListBlueprintsReply) ([]v1beta1.CellBlueprintDoc, *APIError) { return r.Blueprints, r.Err },
+	)
 }
 
-// ListConfigs implements Client.
 func (c *UnixClient) ListConfigs(
-	ctx context.Context,
-	realmName, spaceName, stackName string,
+	ctx context.Context, realmName, spaceName, stackName string,
 ) ([]v1beta1.CellConfigDoc, error) {
-	args := &ListConfigsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName}
-	reply := &ListConfigsReply{}
-	if err := c.call(ctx, MethodListConfigs, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Configs, FromAPIError(reply.Err)
-	}
-	return reply.Configs, nil
+	return callReply(
+		ctx,
+		c,
+		MethodListConfigs,
+		&ListConfigsArgs{RealmName: realmName, SpaceName: spaceName, StackName: stackName},
+		func(r *ListConfigsReply) ([]v1beta1.CellConfigDoc, *APIError) { return r.Configs, r.Err },
+	)
 }
 
-// StartCell implements Client.
 func (c *UnixClient) StartCell(ctx context.Context, doc v1beta1.CellDoc) (StartCellResult, error) {
-	args := &StartCellArgs{Doc: doc}
-	reply := &StartCellReply{}
-	if err := c.call(ctx, MethodStartCell, args, reply); err != nil {
-		return StartCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[StartCellResult](ctx, c, MethodStartCell, &StartCellArgs{Doc: doc})
 }
 
 // ConnectContainerTerminal implements Client. Each call opens its own
@@ -645,10 +369,7 @@ func (c *UnixClient) StartCell(ctx context.Context, doc v1beta1.CellDoc) (StartC
 // to this call; the shared, multiplexed connection the other methods use is
 // left alone. The returned connection is the daemon's connected sbsh control
 // socket, owned by the caller.
-func (c *UnixClient) ConnectContainerTerminal(
-	ctx context.Context,
-	doc v1beta1.ContainerDoc,
-) (*net.UnixConn, error) {
+func (c *UnixClient) ConnectContainerTerminal(ctx context.Context, doc v1beta1.ContainerDoc) (*net.UnixConn, error) {
 	conn, err := c.dialDedicated(ctx)
 	if err != nil {
 		return nil, err
@@ -664,9 +385,7 @@ func (c *UnixClient) ConnectContainerTerminal(
 // to this reply. The returned connection is the caller's end of the exec
 // session's socket pair, owned by the caller.
 func (c *UnixClient) ExecContainer(
-	ctx context.Context,
-	doc v1beta1.ContainerDoc,
-	req ExecRequest,
+	ctx context.Context, doc v1beta1.ContainerDoc, req ExecRequest,
 ) (*net.UnixConn, error) {
 	conn, err := c.dialDedicated(ctx)
 	if err != nil {
@@ -694,73 +413,30 @@ func (c *UnixClient) dialDedicated(ctx context.Context) (*net.UnixConn, error) {
 	return conn, nil
 }
 
-// AttachContainer implements Client.
-func (c *UnixClient) AttachContainer(
-	ctx context.Context,
-	doc v1beta1.ContainerDoc,
-) (AttachContainerResult, error) {
-	args := &AttachContainerArgs{Doc: doc}
-	reply := &AttachContainerReply{}
-	if err := c.call(ctx, MethodAttachContainer, args, reply); err != nil {
-		return AttachContainerResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) AttachContainer(ctx context.Context, doc v1beta1.ContainerDoc) (AttachContainerResult, error) {
+	return callResult[AttachContainerResult](ctx, c, MethodAttachContainer, &AttachContainerArgs{Doc: doc})
 }
 
-// LogContainer implements Client.
-func (c *UnixClient) LogContainer(
-	ctx context.Context,
-	doc v1beta1.ContainerDoc,
-) (LogContainerResult, error) {
-	args := &LogContainerArgs{Doc: doc}
-	reply := &LogContainerReply{}
-	if err := c.call(ctx, MethodLogContainer, args, reply); err != nil {
-		return LogContainerResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) LogContainer(ctx context.Context, doc v1beta1.ContainerDoc) (LogContainerResult, error) {
+	return callResult[LogContainerResult](ctx, c, MethodLogContainer, &LogContainerArgs{Doc: doc})
 }
 
 // ListContainerRecording implements Client (issue #1783).
-func (c *UnixClient) ListContainerRecording(
-	ctx context.Context, doc v1beta1.ContainerDoc,
-) (ContainerRecording, error) {
-	args := &ListContainerRecordingArgs{Doc: doc}
-	reply := &ListContainerRecordingReply{}
-	if err := c.call(ctx, MethodListContainerRecording, args, reply); err != nil {
-		return ContainerRecording{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) ListContainerRecording(ctx context.Context, doc v1beta1.ContainerDoc) (ContainerRecording, error) {
+	return callResult[ContainerRecording](ctx, c, MethodListContainerRecording, &ListContainerRecordingArgs{Doc: doc})
 }
 
 // ReadContainerRecordingSegment implements Client (issue #1783).
 func (c *UnixClient) ReadContainerRecordingSegment(
 	ctx context.Context, doc v1beta1.ContainerDoc, req RecordingSegmentRequest,
 ) (RecordingSegmentResult, error) {
-	args := &ReadContainerRecordingSegmentArgs{Doc: doc, Request: req}
-	reply := &ReadContainerRecordingSegmentReply{}
-	if err := c.call(ctx, MethodReadContainerRecordingSegment, args, reply); err != nil {
-		return RecordingSegmentResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[RecordingSegmentResult](ctx, c, MethodReadContainerRecordingSegment,
+		&ReadContainerRecordingSegmentArgs{Doc: doc, Request: req})
 }
 
 // ReadContainerLog implements Client (issue #1537).
 func (c *UnixClient) ReadContainerLog(
-	ctx context.Context,
-	doc v1beta1.ContainerDoc,
-	req ContainerLogRequest,
+	ctx context.Context, doc v1beta1.ContainerDoc, req ContainerLogRequest,
 ) (ContainerLogResult, error) {
 	args := &ReadContainerLogArgs{Doc: doc, Request: req}
 	reply := &ReadContainerLogReply{}
@@ -781,235 +457,90 @@ func (c *UnixClient) ReadContainerLog(
 	return reply.Result, nil
 }
 
-// StopCell implements Client.
 func (c *UnixClient) StopCell(ctx context.Context, doc v1beta1.CellDoc) (StopCellResult, error) {
-	args := &StopCellArgs{Doc: doc, Notice: StopNoticeFrom(ctx)}
-	reply := &StopCellReply{}
-	if err := c.call(ctx, MethodStopCell, args, reply); err != nil {
-		return StopCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[StopCellResult](ctx, c, MethodStopCell, &StopCellArgs{Doc: doc, Notice: StopNoticeFrom(ctx)})
 }
 
-// KillCell implements Client.
 func (c *UnixClient) KillCell(ctx context.Context, doc v1beta1.CellDoc) (KillCellResult, error) {
-	args := &KillCellArgs{Doc: doc}
-	reply := &KillCellReply{}
-	if err := c.call(ctx, MethodKillCell, args, reply); err != nil {
-		return KillCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[KillCellResult](ctx, c, MethodKillCell, &KillCellArgs{Doc: doc})
 }
 
-// DeleteRealm implements Client.
 func (c *UnixClient) DeleteRealm(
-	ctx context.Context,
-	doc v1beta1.RealmDoc,
-	force, cascade bool,
+	ctx context.Context, doc v1beta1.RealmDoc, force, cascade bool,
 ) (DeleteRealmResult, error) {
-	args := &DeleteRealmArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &DeleteRealmReply{}
-	if err := c.call(ctx, MethodDeleteRealm, args, reply); err != nil {
-		return DeleteRealmResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteRealmResult](ctx, c, MethodDeleteRealm,
+		&DeleteRealmArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// DeleteSpace implements Client.
 func (c *UnixClient) DeleteSpace(
-	ctx context.Context,
-	doc v1beta1.SpaceDoc,
-	force, cascade bool,
+	ctx context.Context, doc v1beta1.SpaceDoc, force, cascade bool,
 ) (DeleteSpaceResult, error) {
-	args := &DeleteSpaceArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &DeleteSpaceReply{}
-	if err := c.call(ctx, MethodDeleteSpace, args, reply); err != nil {
-		return DeleteSpaceResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteSpaceResult](ctx, c, MethodDeleteSpace,
+		&DeleteSpaceArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// DeleteStack implements Client.
 func (c *UnixClient) DeleteStack(
-	ctx context.Context,
-	doc v1beta1.StackDoc,
-	force, cascade bool,
+	ctx context.Context, doc v1beta1.StackDoc, force, cascade bool,
 ) (DeleteStackResult, error) {
-	args := &DeleteStackArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &DeleteStackReply{}
-	if err := c.call(ctx, MethodDeleteStack, args, reply); err != nil {
-		return DeleteStackResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteStackResult](ctx, c, MethodDeleteStack,
+		&DeleteStackArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// DeleteCell implements Client.
 func (c *UnixClient) DeleteCell(ctx context.Context, doc v1beta1.CellDoc) (DeleteCellResult, error) {
-	args := &DeleteCellArgs{Doc: doc}
-	reply := &DeleteCellReply{}
-	if err := c.call(ctx, MethodDeleteCell, args, reply); err != nil {
-		return DeleteCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteCellResult](ctx, c, MethodDeleteCell, &DeleteCellArgs{Doc: doc})
 }
 
-// DeleteSecret implements Client.
 func (c *UnixClient) DeleteSecret(ctx context.Context, doc v1beta1.SecretDoc) (DeleteSecretResult, error) {
-	args := &DeleteSecretArgs{Doc: doc}
-	reply := &DeleteSecretReply{}
-	if err := c.call(ctx, MethodDeleteSecret, args, reply); err != nil {
-		return DeleteSecretResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteSecretResult](ctx, c, MethodDeleteSecret, &DeleteSecretArgs{Doc: doc})
 }
 
 // DeleteVolume implements Client (#1236).
 func (c *UnixClient) DeleteVolume(ctx context.Context, doc v1beta1.VolumeDoc) (DeleteVolumeResult, error) {
-	args := &DeleteVolumeArgs{Doc: doc}
-	reply := &DeleteVolumeReply{}
-	if err := c.call(ctx, MethodDeleteVolume, args, reply); err != nil {
-		return DeleteVolumeResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteVolumeResult](ctx, c, MethodDeleteVolume, &DeleteVolumeArgs{Doc: doc})
 }
 
-// DeleteBlueprint implements Client.
-func (c *UnixClient) DeleteBlueprint(
-	ctx context.Context, doc v1beta1.CellBlueprintDoc,
-) (DeleteBlueprintResult, error) {
-	args := &DeleteBlueprintArgs{Doc: doc}
-	reply := &DeleteBlueprintReply{}
-	if err := c.call(ctx, MethodDeleteBlueprint, args, reply); err != nil {
-		return DeleteBlueprintResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) DeleteBlueprint(ctx context.Context, doc v1beta1.CellBlueprintDoc) (DeleteBlueprintResult, error) {
+	return callResult[DeleteBlueprintResult](ctx, c, MethodDeleteBlueprint, &DeleteBlueprintArgs{Doc: doc})
 }
 
-// DeleteConfig implements Client.
-func (c *UnixClient) DeleteConfig(
-	ctx context.Context, doc v1beta1.CellConfigDoc,
-) (DeleteConfigResult, error) {
-	args := &DeleteConfigArgs{Doc: doc}
-	reply := &DeleteConfigReply{}
-	if err := c.call(ctx, MethodDeleteConfig, args, reply); err != nil {
-		return DeleteConfigResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) DeleteConfig(ctx context.Context, doc v1beta1.CellConfigDoc) (DeleteConfigResult, error) {
+	return callResult[DeleteConfigResult](ctx, c, MethodDeleteConfig, &DeleteConfigArgs{Doc: doc})
 }
 
-// PurgeRealm implements Client.
 func (c *UnixClient) PurgeRealm(
-	ctx context.Context,
-	doc v1beta1.RealmDoc,
-	force, cascade bool,
+	ctx context.Context, doc v1beta1.RealmDoc, force, cascade bool,
 ) (PurgeRealmResult, error) {
-	args := &PurgeRealmArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &PurgeRealmReply{}
-	if err := c.call(ctx, MethodPurgeRealm, args, reply); err != nil {
-		return PurgeRealmResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[PurgeRealmResult](ctx, c, MethodPurgeRealm,
+		&PurgeRealmArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// PurgeSpace implements Client.
 func (c *UnixClient) PurgeSpace(
-	ctx context.Context,
-	doc v1beta1.SpaceDoc,
-	force, cascade bool,
+	ctx context.Context, doc v1beta1.SpaceDoc, force, cascade bool,
 ) (PurgeSpaceResult, error) {
-	args := &PurgeSpaceArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &PurgeSpaceReply{}
-	if err := c.call(ctx, MethodPurgeSpace, args, reply); err != nil {
-		return PurgeSpaceResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[PurgeSpaceResult](ctx, c, MethodPurgeSpace,
+		&PurgeSpaceArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// PurgeStack implements Client.
 func (c *UnixClient) PurgeStack(
-	ctx context.Context,
-	doc v1beta1.StackDoc,
-	force, cascade bool,
+	ctx context.Context, doc v1beta1.StackDoc, force, cascade bool,
 ) (PurgeStackResult, error) {
-	args := &PurgeStackArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &PurgeStackReply{}
-	if err := c.call(ctx, MethodPurgeStack, args, reply); err != nil {
-		return PurgeStackResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[PurgeStackResult](ctx, c, MethodPurgeStack,
+		&PurgeStackArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// PurgeCell implements Client.
 func (c *UnixClient) PurgeCell(ctx context.Context, doc v1beta1.CellDoc, force, cascade bool) (PurgeCellResult, error) {
-	args := &PurgeCellArgs{Doc: doc, Force: force, Cascade: cascade}
-	reply := &PurgeCellReply{}
-	if err := c.call(ctx, MethodPurgeCell, args, reply); err != nil {
-		return PurgeCellResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[PurgeCellResult](ctx, c, MethodPurgeCell,
+		&PurgeCellArgs{Doc: doc, Force: force, Cascade: cascade})
 }
 
-// RefreshAll implements Client.
 func (c *UnixClient) RefreshAll(ctx context.Context) (RefreshAllResult, error) {
-	args := &RefreshAllArgs{}
-	reply := &RefreshAllReply{}
-	if err := c.call(ctx, MethodRefreshAll, args, reply); err != nil {
-		return RefreshAllResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[RefreshAllResult](ctx, c, MethodRefreshAll, &RefreshAllArgs{})
 }
 
-// ApplyDocuments implements Client.
 func (c *UnixClient) ApplyDocuments(ctx context.Context, rawYAML []byte) (ApplyDocumentsResult, error) {
 	return c.applyDocuments(ctx, rawYAML, "")
 }
 
-// ApplyDocumentsForTeam implements Client.
 func (c *UnixClient) ApplyDocumentsForTeam(
 	ctx context.Context, rawYAML []byte, team string,
 ) (ApplyDocumentsResult, error) {
@@ -1019,153 +550,64 @@ func (c *UnixClient) ApplyDocumentsForTeam(
 	return c.applyDocuments(ctx, rawYAML, team)
 }
 
-func (c *UnixClient) applyDocuments(
-	ctx context.Context, rawYAML []byte, team string,
-) (ApplyDocumentsResult, error) {
-	args := &ApplyDocumentsArgs{RawYAML: rawYAML, Team: team}
-	reply := &ApplyDocumentsReply{}
-	if err := c.call(ctx, MethodApplyDocuments, args, reply); err != nil {
-		return ApplyDocumentsResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+func (c *UnixClient) applyDocuments(ctx context.Context, rawYAML []byte, team string) (ApplyDocumentsResult, error) {
+	return callResult[ApplyDocumentsResult](ctx, c, MethodApplyDocuments,
+		&ApplyDocumentsArgs{RawYAML: rawYAML, Team: team})
 }
 
-// ApplyHarnesses implements Client.
 func (c *UnixClient) ApplyHarnesses(ctx context.Context, req ApplyHarnessesRequest) (ApplyDocumentsResult, error) {
-	reply := &ApplyDocumentsReply{}
-	if err := c.call(ctx, MethodApplyHarnesses, &ApplyHarnessesArgs{Request: req}, reply); err != nil {
-		return ApplyDocumentsResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[ApplyDocumentsResult](ctx, c, MethodApplyHarnesses, &ApplyHarnessesArgs{Request: req})
 }
 
-// ApplyTeam implements Client.
 func (c *UnixClient) ApplyTeam(ctx context.Context, req ApplyTeamRequest) (ApplyDocumentsResult, error) {
 	if req.Team == "" {
 		return ApplyDocumentsResult{}, errors.New("apply team: team is required")
 	}
-	reply := &ApplyDocumentsReply{}
-	if err := c.call(ctx, MethodApplyTeam, &ApplyTeamArgs{Request: req}, reply); err != nil {
-		return ApplyDocumentsResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[ApplyDocumentsResult](ctx, c, MethodApplyTeam, &ApplyTeamArgs{Request: req})
 }
 
-// DeleteDocuments implements Client.
 func (c *UnixClient) DeleteDocuments(
-	ctx context.Context,
-	rawYAML []byte,
-	cascade, force bool,
+	ctx context.Context, rawYAML []byte, cascade, force bool,
 ) (DeleteDocumentsResult, error) {
-	args := &DeleteDocumentsArgs{RawYAML: rawYAML, Cascade: cascade, Force: force}
-	reply := &DeleteDocumentsReply{}
-	if err := c.call(ctx, MethodDeleteDocuments, args, reply); err != nil {
-		return DeleteDocumentsResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteDocumentsResult](ctx, c, MethodDeleteDocuments,
+		&DeleteDocumentsArgs{RawYAML: rawYAML, Cascade: cascade, Force: force})
 }
 
 // ReadDaemonLogs implements Client (issue #1386, step 7).
 func (c *UnixClient) ReadDaemonLogs(ctx context.Context, req DaemonLogRequest) (DaemonLogResult, error) {
-	args := &ReadDaemonLogsArgs{Request: req}
-	reply := &ReadDaemonLogsReply{}
-	if err := c.call(ctx, MethodReadDaemonLogs, args, reply); err != nil {
-		return DaemonLogResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DaemonLogResult](ctx, c, MethodReadDaemonLogs, &ReadDaemonLogsArgs{Request: req})
 }
 
 // ReadHealthDigest implements Client (issue #1509).
 func (c *UnixClient) ReadHealthDigest(ctx context.Context, req HealthDigestRequest) (HealthDigest, error) {
-	args := &ReadHealthDigestArgs{Request: req}
-	reply := &ReadHealthDigestReply{}
-	if err := c.call(ctx, MethodReadHealthDigest, args, reply); err != nil {
-		return HealthDigest{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[HealthDigest](ctx, c, MethodReadHealthDigest, &ReadHealthDigestArgs{Request: req})
 }
 
 // SubmitHealthReport implements Client (issue #1509).
 func (c *UnixClient) SubmitHealthReport(ctx context.Context, report HealthReport) (HealthReport, error) {
-	args := &SubmitHealthReportArgs{Report: report}
-	reply := &SubmitHealthReportReply{}
-	if err := c.call(ctx, MethodSubmitHealthReport, args, reply); err != nil {
-		return HealthReport{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[HealthReport](ctx, c, MethodSubmitHealthReport, &SubmitHealthReportArgs{Report: report})
 }
 
 // ListHealthReports implements Client (issue #1509).
 func (c *UnixClient) ListHealthReports(ctx context.Context) ([]HealthReportSummary, error) {
-	args := &ListHealthReportsArgs{}
-	reply := &ListHealthReportsReply{}
-	if err := c.call(ctx, MethodListHealthReports, args, reply); err != nil {
-		return nil, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[[]HealthReportSummary](ctx, c, MethodListHealthReports, &ListHealthReportsArgs{})
 }
 
 // ReadHealthReport implements Client (issue #1509).
 func (c *UnixClient) ReadHealthReport(ctx context.Context, id string) (HealthReport, error) {
-	args := &ReadHealthReportArgs{ID: id}
-	reply := &ReadHealthReportReply{}
-	if err := c.call(ctx, MethodReadHealthReport, args, reply); err != nil {
-		return HealthReport{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[HealthReport](ctx, c, MethodReadHealthReport, &ReadHealthReportArgs{ID: id})
 }
 
 // DeleteHealthReport implements Client (issue #1619).
 func (c *UnixClient) DeleteHealthReport(ctx context.Context, name string) error {
-	args := &DeleteHealthReportArgs{Name: name}
-	reply := &DeleteHealthReportReply{}
-	if err := c.call(ctx, MethodDeleteHealthReport, args, reply); err != nil {
-		return err
-	}
-	if reply.Err != nil {
-		return FromAPIError(reply.Err)
-	}
-	return nil
+	_, err := callReply(ctx, c, MethodDeleteHealthReport, &DeleteHealthReportArgs{Name: name},
+		func(r *DeleteHealthReportReply) (struct{}, *APIError) { return struct{}{}, r.Err })
+	return err
 }
 
-// Ping implements Client.
 func (c *UnixClient) Ping(ctx context.Context) error {
-	args := &PingArgs{}
-	reply := &PingReply{}
-	if err := c.call(ctx, MethodPing, args, reply); err != nil {
-		return err
-	}
-	if reply.Err != nil {
-		return FromAPIError(reply.Err)
-	}
-	return nil
+	_, err := c.PingVersion(ctx)
+	return err
 }
 
 // PingVersion returns the daemon's reported build version. The wire reply
@@ -1173,15 +615,12 @@ func (c *UnixClient) Ping(ctx context.Context) error {
 // to callers (notably `kuke status`) without forcing them to hand-roll the
 // Ping wire.
 func (c *UnixClient) PingVersion(ctx context.Context) (string, error) {
-	args := &PingArgs{}
-	reply := &PingReply{}
-	if err := c.call(ctx, MethodPing, args, reply); err != nil {
+	version, err := callReply(ctx, c, MethodPing, &PingArgs{},
+		func(r *PingReply) (string, *APIError) { return r.Version, r.Err })
+	if err != nil {
 		return "", err
 	}
-	if reply.Err != nil {
-		return "", FromAPIError(reply.Err)
-	}
-	return reply.Version, nil
+	return version, nil
 }
 
 // SameHost implements Client (issue #1877). It reads kukeond's challenge
@@ -1189,12 +628,13 @@ func (c *UnixClient) PingVersion(ctx context.Context) (string, error) {
 // another host, or one that reaches the daemon through a forwarded socket,
 // finds no such file there.
 func (c *UnixClient) SameHost(ctx context.Context) (bool, error) {
-	begin := &HostCheckReply{}
-	if err := c.call(ctx, MethodHostCheck, &HostCheckArgs{}, begin); err != nil {
-		return false, err
+	hostCheck := func(args *HostCheckArgs) (*HostCheckReply, error) {
+		return callReply(ctx, c, MethodHostCheck, args,
+			func(r *HostCheckReply) (*HostCheckReply, *APIError) { return r, r.Err })
 	}
-	if begin.Err != nil {
-		return false, FromAPIError(begin.Err)
+	begin, err := hostCheck(&HostCheckArgs{})
+	if err != nil {
+		return false, err
 	}
 	token, readErr := readHostCheckToken(filepath.Dir(c.sockPath), begin.ID)
 	if token == "" {
@@ -1202,12 +642,9 @@ func (c *UnixClient) SameHost(ctx context.Context) (bool, error) {
 		// An empty token would ask for a new challenge.
 		token = "-"
 	}
-	verify := &HostCheckReply{}
-	if err := c.call(ctx, MethodHostCheck, &HostCheckArgs{ID: begin.ID, Token: token}, verify); err != nil {
+	verify, err := hostCheck(&HostCheckArgs{ID: begin.ID, Token: token})
+	if err != nil {
 		return false, err
-	}
-	if verify.Err != nil {
-		return false, FromAPIError(verify.Err)
 	}
 	return readErr == nil && verify.Verified, nil
 }
@@ -1244,113 +681,59 @@ func ValidHostCheckID(id string) bool { return hostCheckIDPattern.MatchString(id
 // ---- Teams (issue #1618) ----
 
 func (c *UnixClient) GetTeam(ctx context.Context, ref TeamRef) (GetTeamResult, error) {
-	reply := &GetTeamReply{}
-	if err := c.call(ctx, MethodGetTeam, &GetTeamArgs{Ref: ref}, reply); err != nil {
-		return GetTeamResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetTeamResult](ctx, c, MethodGetTeam, &GetTeamArgs{Ref: ref})
 }
 
 func (c *UnixClient) ListTeams(ctx context.Context, realm string) ([]GetTeamResult, error) {
-	reply := &ListTeamsReply{}
-	if err := c.call(ctx, MethodListTeams, &ListTeamsArgs{Realm: realm}, reply); err != nil {
+	items, err := callReply(ctx, c, MethodListTeams, &ListTeamsArgs{Realm: realm},
+		func(r *ListTeamsReply) ([]GetTeamResult, *APIError) { return r.Teams, r.Err })
+	if err != nil {
 		return nil, err
 	}
-	if reply.Err != nil {
-		return nil, FromAPIError(reply.Err)
-	}
-	return reply.Teams, nil
+	return items, nil
 }
 
 func (c *UnixClient) DeleteTeam(ctx context.Context, ref TeamRef) (DeleteTeamResult, error) {
-	reply := &DeleteTeamReply{}
-	if err := c.call(ctx, MethodDeleteTeam, &DeleteTeamArgs{Ref: ref}, reply); err != nil {
-		return DeleteTeamResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteTeamResult](ctx, c, MethodDeleteTeam, &DeleteTeamArgs{Ref: ref})
 }
 
 func (c *UnixClient) SetDisplayName(ctx context.Context, req SetDisplayNameRequest) (SetDisplayNameResult, error) {
-	reply := &SetDisplayNameReply{}
-	if err := c.call(ctx, MethodSetDisplayName, &SetDisplayNameArgs{Request: req}, reply); err != nil {
-		return SetDisplayNameResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[SetDisplayNameResult](ctx, c, MethodSetDisplayName, &SetDisplayNameArgs{Request: req})
 }
 
 // ---- Sources (issue #1643) ----
 
 func (c *UnixClient) GetSource(ctx context.Context, ref SourceRef) (GetSourceResult, error) {
-	reply := &GetSourceReply{}
-	if err := c.call(ctx, MethodGetSource, &GetSourceArgs{Ref: ref}, reply); err != nil {
-		return GetSourceResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetSourceResult](ctx, c, MethodGetSource, &GetSourceArgs{Ref: ref})
 }
 
 func (c *UnixClient) ListSources(ctx context.Context, realm string) ([]GetSourceResult, error) {
-	reply := &ListSourcesReply{}
-	if err := c.call(ctx, MethodListSources, &ListSourcesArgs{Realm: realm}, reply); err != nil {
+	items, err := callReply(ctx, c, MethodListSources, &ListSourcesArgs{Realm: realm},
+		func(r *ListSourcesReply) ([]GetSourceResult, *APIError) { return r.Sources, r.Err })
+	if err != nil {
 		return nil, err
 	}
-	if reply.Err != nil {
-		return nil, FromAPIError(reply.Err)
-	}
-	return reply.Sources, nil
+	return items, nil
 }
 
 func (c *UnixClient) DeleteSource(ctx context.Context, ref SourceRef) (DeleteSourceResult, error) {
-	reply := &DeleteSourceReply{}
-	if err := c.call(ctx, MethodDeleteSource, &DeleteSourceArgs{Ref: ref}, reply); err != nil {
-		return DeleteSourceResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[DeleteSourceResult](ctx, c, MethodDeleteSource, &DeleteSourceArgs{Ref: ref})
 }
 
 func (c *UnixClient) StageGitFetch(ctx context.Context, req GitFetchRequest) (StageGitFetchResult, error) {
-	reply := &StageGitFetchReply{}
-	if err := c.call(ctx, MethodStageGitFetch, &StageGitFetchArgs{Request: req}, reply); err != nil {
+	result, err := callResult[StageGitFetchResult](ctx, c, MethodStageGitFetch, &StageGitFetchArgs{Request: req})
+	if err != nil {
 		return StageGitFetchResult{}, err
 	}
-	if reply.Err != nil {
-		return StageGitFetchResult{}, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return result, nil
 }
 
 func (c *UnixClient) ReleaseGitFetch(ctx context.Context, id string) error {
-	reply := &ReleaseGitFetchReply{}
-	if err := c.call(ctx, MethodReleaseGitFetch, &ReleaseGitFetchArgs{ID: id}, reply); err != nil {
-		return err
-	}
-	if reply.Err != nil {
-		return FromAPIError(reply.Err)
-	}
-	return nil
+	_, err := callReply(ctx, c, MethodReleaseGitFetch, &ReleaseGitFetchArgs{ID: id},
+		func(r *ReleaseGitFetchReply) (struct{}, *APIError) { return struct{}{}, r.Err })
+	return err
 }
 
 func (c *UnixClient) GetTeamDefaults(ctx context.Context, realm string) (GetTeamDefaultsResult, error) {
-	reply := &GetTeamDefaultsReply{}
-	if err := c.call(ctx, MethodGetTeamDefaults, &GetTeamDefaultsArgs{Realm: realm}, reply); err != nil {
-		return GetTeamDefaultsResult{}, err
-	}
-	if reply.Err != nil {
-		return reply.Result, FromAPIError(reply.Err)
-	}
-	return reply.Result, nil
+	return callResult[GetTeamDefaultsResult](ctx, c, MethodGetTeamDefaults, &GetTeamDefaultsArgs{Realm: realm})
 }

@@ -31,8 +31,9 @@ import (
 // created.
 func TestReconcileBlueprint_WritesWhenScopeExists(t *testing.T) {
 	var wrote []byte
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		WriteBlueprintFn: func(bp intmodel.CellBlueprint) (bool, error) {
 			wrote = bp.Document
 			return true, nil
@@ -43,7 +44,7 @@ func TestReconcileBlueprint_WritesWhenScopeExists(t *testing.T) {
 		Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: "default"},
 		Document: []byte("body"),
 	}
-	result, err := applypkg.ReconcileBlueprint(f, desired)
+	result, err := applypkg.ReconcileBlueprint(f, f, desired)
 	if err != nil {
 		t.Fatalf("ReconcileBlueprint() error = %v", err)
 	}
@@ -60,10 +61,11 @@ func TestReconcileBlueprint_WritesWhenScopeExists(t *testing.T) {
 // is never reached.
 func TestReconcileBlueprint_RejectsMissingScope(t *testing.T) {
 	var wrote bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
+	}, runnertest.FakeStore{
 		WriteBlueprintFn: func(intmodel.CellBlueprint) (bool, error) {
 			wrote = true
 			return false, nil
@@ -74,7 +76,7 @@ func TestReconcileBlueprint_RejectsMissingScope(t *testing.T) {
 		Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: "ghost"},
 		Document: []byte("x"),
 	}
-	_, err := applypkg.ReconcileBlueprint(f, desired)
+	_, err := applypkg.ReconcileBlueprint(f, f, desired)
 	if !errors.Is(err, errdefs.ErrBlueprintScopeNotFound) {
 		t.Fatalf("err = %v, want ErrBlueprintScopeNotFound", err)
 	}
@@ -87,11 +89,12 @@ func TestReconcileBlueprint_RejectsMissingScope(t *testing.T) {
 // verifies the space coordinate and rejects when it is missing. (Blueprints
 // are never cell-scoped, so the walk stops at the stack.)
 func TestReconcileBlueprint_ChecksSpaceScope(t *testing.T) {
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(intmodel.Space) (intmodel.Space, error) {
 			return intmodel.Space{}, errdefs.ErrSpaceNotFound
 		},
+	}, runnertest.FakeStore{
 		WriteBlueprintFn: func(intmodel.CellBlueprint) (bool, error) { return false, nil },
 	})
 
@@ -99,7 +102,7 @@ func TestReconcileBlueprint_ChecksSpaceScope(t *testing.T) {
 		Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: "default", Space: "ghost"},
 		Document: []byte("x"),
 	}
-	_, err := applypkg.ReconcileBlueprint(f, desired)
+	_, err := applypkg.ReconcileBlueprint(f, f, desired)
 	if !errors.Is(err, errdefs.ErrBlueprintScopeNotFound) {
 		t.Fatalf("err = %v, want ErrBlueprintScopeNotFound for missing space", err)
 	}

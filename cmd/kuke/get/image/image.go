@@ -30,14 +30,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/config"
 	getshared "github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/internal/client/local"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -46,10 +44,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey injects a fake Client via context for tests, mirroring
-// the pattern used by `cmd/kuke/image`.
-type MockControllerKey struct{}
 
 // Client is the narrow surface this leaf uses. It is satisfied by
 // `*local.Client` and by per-test fakes. ListRealms is in the set because
@@ -98,7 +92,10 @@ func runImageCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	realm := strings.TrimSpace(cmd.Flag("realm").Value.String())
-	client := resolveClient(cmd)
+	client, ok := kukshared.MockClient[Client](cmd)
+	if !ok {
+		client = kukshared.LocalClient(cmd, nil, controller.Options{})
+	}
 	defer func() { _ = client.Close() }()
 
 	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
@@ -153,20 +150,6 @@ func runImageCmd(cmd *cobra.Command, args []string) error {
 	return printImages(cmd, results, format, wide)
 }
 
-func resolveClient(cmd *cobra.Command) Client {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(Client); ok {
-		return mockClient
-	}
-	logger, err := kukshared.LoggerFromCmd(cmd)
-	if err != nil {
-		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
-	}
-	return local.New(cmd.Context(), logger, controller.Options{
-		RunPath:          viper.GetString(config.KUKEON_ROOT_RUN_PATH.ViperKey),
-		ContainerdSocket: viper.GetString(config.KUKEON_ROOT_CONTAINERD_SOCKET.ViperKey),
-	})
-}
-
 func printImage(cmd *cobra.Command, img kukeonv1.ImageInfo, format getshared.OutputFormat) error {
 	switch format {
 	case getshared.OutputFormatJSON:
@@ -190,33 +173,44 @@ func printImages(
 	case getshared.OutputFormatJSON:
 		return getshared.PrintJSON(cmd, results)
 	case getshared.OutputFormatTable:
-		total := 0
-		for _, r := range results {
-			total += len(r.Images)
-		}
-		if total == 0 {
-			cmd.Println("No images found.")
-			return nil
-		}
-		headers := []string{"NAME", "REALM", "SIZE", "AGE"}
-		if wide {
-			headers = append(headers, "CREATED", "DIGEST")
-		}
-		rows := make([][]string, 0, total)
-		now := time.Now()
+		// The table has a row per image across every realm's result.
+		var rows []imageRow
 		for _, r := range results {
 			for _, img := range r.Images {
-				row := []string{img.Name, r.Realm, formatSize(img.Size), formatAge(img.CreatedAt, now)}
-				if wide {
-					row = append(row, formatCreated(img.CreatedAt), img.Digest)
-				}
-				rows = append(rows, row)
+				rows = append(rows, imageRow{realm: r.Realm, image: img})
 			}
 		}
-		getshared.PrintTable(cmd, headers, rows)
+		getshared.RenderTable(cmd, rows, imageColumns(), wide)
 		return nil
 	default:
 		return getshared.PrintYAML(cmd, results)
+	}
+}
+
+// imageRow is one row of the `kuke get images` table: an image and its realm.
+type imageRow struct {
+	realm string
+	image kukeonv1.ImageInfo
+}
+
+// imageColumns are the columns of `kuke get images`; -o wide adds CREATED and
+// DIGEST.
+func imageColumns() getshared.Columns[imageRow] {
+	now := time.Now()
+	return getshared.Columns[imageRow]{
+		Empty: "No images found.",
+		List: []getshared.Column[imageRow]{
+			{Header: "NAME", Value: func(r *imageRow) string { return r.image.Name }},
+			{Header: "REALM", Value: func(r *imageRow) string { return r.realm }},
+			{Header: "SIZE", Value: func(r *imageRow) string { return formatSize(r.image.Size) }},
+			{Header: "AGE", Value: func(r *imageRow) string { return formatAge(r.image.CreatedAt, now) }},
+			{
+				Header: "CREATED",
+				Wide:   true,
+				Value:  func(r *imageRow) string { return formatCreated(r.image.CreatedAt) },
+			},
+			{Header: "DIGEST", Wide: true, Value: func(r *imageRow) string { return r.image.Digest }},
+		},
 	}
 }
 

@@ -28,23 +28,18 @@ import (
 	healthreportdelete "github.com/eminwux/kukeon/cmd/kuke/delete/healthreport"
 	"github.com/eminwux/kukeon/cmd/kuke/delete/realm"
 	secretdelete "github.com/eminwux/kukeon/cmd/kuke/delete/secret"
-	"github.com/eminwux/kukeon/cmd/kuke/delete/shared"
 	sourcedelete "github.com/eminwux/kukeon/cmd/kuke/delete/source"
 	"github.com/eminwux/kukeon/cmd/kuke/delete/space"
 	"github.com/eminwux/kukeon/cmd/kuke/delete/stack"
 	teamdelete "github.com/eminwux/kukeon/cmd/kuke/delete/team"
 	volumedelete "github.com/eminwux/kukeon/cmd/kuke/delete/volume"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-// Name kept for source-compat with existing test helpers; the value is now a
-// kukeonv1.Client (mirroring apply -f).
-type MockControllerKey struct{}
 
 // NewDeleteCmd builds the `kuke delete` parent command and registers all resource
 // delete subcommands. Persistent flags defined on the root kuke command are
@@ -153,14 +148,14 @@ func handleFileDeletion(cmd *cobra.Command, file string) error {
 		return fmt.Errorf("failed to read input: %w", err)
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukshared.ResolveClient(cmd, kukshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = client.Close() }()
 
-	cascade := shared.ParseCascadeFlag(cmd)
-	force := shared.ParseForceFlag(cmd)
+	cascade := scopedverb.ParseCascadeFlag(cmd)
+	force := scopedverb.ParseForceFlag(cmd)
 
 	result, err := client.DeleteDocuments(cmd.Context(), rawYAML, cascade, force)
 	if err != nil {
@@ -187,16 +182,6 @@ func deleteFailuresError(result kukeonv1.DeleteDocumentsResult) error {
 		}
 	}
 	return nil
-}
-
-// resolveClient picks the test-injected mock from context if present, else
-// returns a real daemon-aware client via the shared resolver. Mirrors
-// apply.resolveClient so both `-f` paths share the same seam.
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukshared.DaemonClientFromCmd(cmd)
 }
 
 // printDeleteResult prints deletion results in human-readable format.

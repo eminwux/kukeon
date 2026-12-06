@@ -31,14 +31,10 @@ import (
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/eminwux/sbsh/pkg/api"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey injects a kukeonv1.Client via context for tests.
-type MockControllerKey struct{}
 
 // maxArgs is the positional cell plus the optional text argument.
 const maxArgs = 2
@@ -113,7 +109,7 @@ func runWrite(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -155,11 +151,4 @@ func resolvePayload(stdin io.Reader, rest []string, raw bool) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %w", errdefs.ErrInvalidWritePayload, err)
 	}
 	return out, nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }

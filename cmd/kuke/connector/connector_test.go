@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/connector"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/connector/gitimport"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -37,6 +38,8 @@ import (
 
 // fakeDaemon serves realms and Secrets and records every write.
 type fakeDaemon struct {
+	kukeonv1.FakeClient
+
 	realms  map[string]v1beta1.RealmDoc
 	secrets map[string]v1beta1.SecretDoc // "realm/name"
 	created []v1beta1.SecretDoc
@@ -234,7 +237,7 @@ func run(t *testing.T, daemon *fakeDaemon, home string, git fakeGit, args ...str
 	if daemon != nil {
 		client = daemon
 	}
-	cmd.SetContext(context.WithValue(ctx, connector.MockControllerKey{}, client))
+	cmd.SetContext(context.WithValue(ctx, kukeshared.MockControllerKey{}, client))
 	cmd.SetArgs(args)
 	err := cmd.Execute()
 	return out.String(), err
@@ -247,7 +250,7 @@ func runWith(t *testing.T, daemon *fakeDaemon, attach connector.AttachFunc, args
 	out := &bytes.Buffer{}
 	cmd.SetOut(out)
 	cmd.SetErr(out)
-	ctx := context.WithValue(context.Background(), connector.MockControllerKey{}, connector.Client(daemon))
+	ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, connector.Client(daemon))
 	cmd.SetContext(context.WithValue(ctx, connector.MockAttachKey{}, attach))
 	cmd.SetArgs(args)
 	err := cmd.Execute()

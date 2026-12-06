@@ -30,9 +30,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewSourceCmd builds `kuke get source [NAME]`. Without a name it lists the
 // stored Sources with their address, ref and git identity; with one it shows
 // that Source, and `-o yaml` prints the stored documents.
@@ -50,7 +47,7 @@ func NewSourceCmd() *cobra.Command {
 			}
 			realm, _ := cmd.Flags().GetString("realm")
 			realm = strings.TrimSpace(realm)
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -85,13 +82,6 @@ func NewSourceCmd() *cobra.Command {
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
 func printSources(cmd *cobra.Command, sources []kukeonv1.GetSourceResult, format shared.OutputFormat) error {
 	switch format { //nolint:exhaustive // table and wide are the default
 	case shared.OutputFormatYAML:
@@ -111,20 +101,21 @@ func printSources(cmd *cobra.Command, sources []kukeonv1.GetSourceResult, format
 		}
 		return shared.PrintJSON(cmd, summaries)
 	default:
-		if len(sources) == 0 {
-			cmd.Println("No sources found.")
-			return nil
-		}
-		headers := []string{"NAME", "ADDRESS", "REF", "IDENTITY"}
-		rows := make([][]string, 0, len(sources))
-		for _, s := range sources {
-			rows = append(rows, []string{
-				s.Summary.Name, dash(s.Summary.URL), dash(s.Summary.Ref),
-				dash(s.Summary.Identity),
-			})
-		}
-		shared.PrintTable(cmd, headers, rows)
+		shared.RenderTable(cmd, sources, sourceColumns(), false)
 		return nil
+	}
+}
+
+// sourceColumns are the columns of `kuke get sources`; it has no wide ones.
+func sourceColumns() shared.Columns[kukeonv1.GetSourceResult] {
+	return shared.Columns[kukeonv1.GetSourceResult]{
+		Empty: "No sources found.",
+		List: []shared.Column[kukeonv1.GetSourceResult]{
+			{Header: "NAME", Value: func(s *kukeonv1.GetSourceResult) string { return s.Summary.Name }},
+			{Header: "ADDRESS", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.URL) }},
+			{Header: "REF", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.Ref) }},
+			{Header: "IDENTITY", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.Identity) }},
+		},
 	}
 }
 

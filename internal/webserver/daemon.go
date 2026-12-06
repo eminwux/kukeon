@@ -26,8 +26,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
 
@@ -95,7 +95,7 @@ func registerDaemonRoutes(mux *http.ServeMux, endpoint string, dial Dial) {
 func checkDaemonHealth(ctx context.Context, endpoint string, dial Dial) daemonHealth {
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
-	health := daemonHealth{Endpoint: endpoint, ServerVersion: config.Version, CheckedAt: time.Now().UTC()}
+	health := daemonHealth{Endpoint: endpoint, ServerVersion: buildinfo.Version(), CheckedAt: time.Now().UTC()}
 	began := time.Now()
 	version, err := pingDaemon(ctx, dial)
 	health.LatencyMillis = time.Since(began).Milliseconds()

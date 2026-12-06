@@ -47,7 +47,7 @@ func NewPruneCmd() *cobra.Command {
 				return errdefs.ErrRealmNameRequired
 			}
 
-			client := resolveClient(cmd)
+			client := newClient(cmd)
 			defer func() { _ = client.Close() }()
 
 			res, err := client.PruneImages(cmd.Context(), realm)

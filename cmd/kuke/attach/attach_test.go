@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	attachcmd "github.com/eminwux/kukeon/cmd/kuke/attach"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -137,7 +138,7 @@ func newCmdWithCtx(t *testing.T, fc *fakeClient, run *runCapture) *cobra.Command
 	cmd := attachcmd.NewAttachCmd()
 	ctx := context.Background()
 	if fc != nil {
-		ctx = context.WithValue(ctx, attachcmd.MockControllerKey{}, kukeonv1.Client(fc))
+		ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	}
 	if run != nil {
 		ctx = context.WithValue(ctx, attachcmd.MockRunKey{}, attachcmd.RunFn(run.fn))

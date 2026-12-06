@@ -17,50 +17,27 @@
 package space
 
 import (
-	"strings"
-
 	"github.com/eminwux/kukeon/cmd/config"
-	"github.com/eminwux/kukeon/cmd/kuke/delete/shared"
-	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewSpaceCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:           "space [name]",
-		Aliases:       []string{"sp"},
-		Short:         "Delete a space",
-		Args:          cobra.ExactArgs(1),
-		SilenceUsage:  true,
-		SilenceErrors: false,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			name := strings.TrimSpace(args[0])
-			realm := strings.TrimSpace(viper.GetString(config.KUKE_DELETE_SPACE_REALM.ViperKey))
-			if realm == "" {
-				realm = strings.TrimSpace(config.KUKE_DELETE_SPACE_REALM.ValueOrDefault())
-			}
-
-			force := shared.ParseForceFlag(cmd)
-			cascade := shared.ParseCascadeFlag(cmd)
-
+	return scopedverb.New(scopedverb.Kind{
+		Verb:      scopedverb.Delete,
+		Name:      "space",
+		Aliases:   []string{"sp"},
+		Short:     "Delete a space",
+		Scope:     []*config.Var{&config.KUKE_DELETE_SPACE_REALM},
+		ValidArgs: config.CompleteSpaceNames,
+		Run: func(cmd *cobra.Command, client kukeonv1.Client, req scopedverb.Request) error {
 			doc := v1beta1.SpaceDoc{
-				Metadata: v1beta1.SpaceMetadata{Name: name},
-				Spec:     v1beta1.SpaceSpec{RealmID: realm},
+				Metadata: v1beta1.SpaceMetadata{Name: req.Name},
+				Spec:     v1beta1.SpaceSpec{RealmID: req.Realm},
 			}
-
-			client, err := resolveClient(cmd)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = client.Close() }()
-
-			result, err := client.DeleteSpace(cmd.Context(), doc, force, cascade)
+			result, err := client.DeleteSpace(cmd.Context(), doc, req.Force, req.Cascade)
 			if err != nil {
 				return err
 			}
@@ -70,33 +47,18 @@ func NewSpaceCmd() *cobra.Command {
 				spaceName = result.Space.Metadata.Name
 			}
 			if spaceName == "" {
-				spaceName = name
+				spaceName = req.Name
 			}
 			realmName := result.RealmName
 			if realmName == "" && result.Space.Spec.RealmID != "" {
 				realmName = result.Space.Spec.RealmID
 			}
 			if realmName == "" {
-				realmName = realm
+				realmName = req.Realm
 			}
 
 			cmd.Printf("Deleted space %q from realm %q\n", spaceName, realmName)
 			return nil
 		},
-	}
-
-	cmd.Flags().String("realm", "", "Realm that owns the space")
-	_ = viper.BindPFlag(config.KUKE_DELETE_SPACE_REALM.ViperKey, cmd.Flags().Lookup("realm"))
-
-	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
-	cmd.ValidArgsFunction = config.CompleteSpaceNames
-
-	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
+	})
 }

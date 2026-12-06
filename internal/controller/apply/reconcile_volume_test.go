@@ -26,13 +26,14 @@ import (
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
-// volumeFakeRunner satisfies runner.Runner via the embedded runnertest.Fake and
-// overrides only the methods ReconcileVolume exercises: the scope Gets and
-// WriteVolume. realmExists/spaceExists/stackExists gate the scope lookups so a
-// test can simulate a missing scope; writeCreated drives the create-vs-update
-// branch.
+// volumeFakeRunner satisfies runner.Runner and runner.Store via the embedded
+// runnertest.Fake and runnertest.FakeStore and overrides only the methods
+// ReconcileVolume exercises: the scope Gets, GetVolume and WriteVolume.
+// realmErr/spaceErr/stackErr gate the scope lookups so a test can simulate a
+// missing scope; writeCreated drives the create-vs-update branch.
 type volumeFakeRunner struct {
 	runnertest.Fake
+	runnertest.FakeStore
 
 	realmErr error
 	spaceErr error
@@ -78,7 +79,7 @@ func TestReconcileVolume_CreateReportsCreated(t *testing.T) {
 	f := &volumeFakeRunner{writeCreated: true}
 	desired := intmodel.Volume{Metadata: intmodel.VolumeMetadata{Name: "data", Realm: "r1", Space: "s1"}}
 
-	res, err := apply.ReconcileVolume(f, desired)
+	res, err := apply.ReconcileVolume(f, f, desired)
 	if err != nil {
 		t.Fatalf("ReconcileVolume() error = %v", err)
 	}
@@ -99,7 +100,7 @@ func TestReconcileVolume_ReapplyReportsUpdated(t *testing.T) {
 	f := &volumeFakeRunner{writeCreated: false}
 	desired := intmodel.Volume{Metadata: intmodel.VolumeMetadata{Name: "data", Realm: "r1"}}
 
-	res, err := apply.ReconcileVolume(f, desired)
+	res, err := apply.ReconcileVolume(f, f, desired)
 	if err != nil {
 		t.Fatalf("ReconcileVolume() error = %v", err)
 	}
@@ -115,7 +116,7 @@ func TestReconcileVolume_MissingScopeRejected(t *testing.T) {
 	f := &volumeFakeRunner{spaceErr: errdefs.ErrSpaceNotFound}
 	desired := intmodel.Volume{Metadata: intmodel.VolumeMetadata{Name: "data", Realm: "r1", Space: "missing"}}
 
-	_, err := apply.ReconcileVolume(f, desired)
+	_, err := apply.ReconcileVolume(f, f, desired)
 	if !errors.Is(err, errdefs.ErrVolumeScopeNotFound) {
 		t.Fatalf("ReconcileVolume() error = %v, want ErrVolumeScopeNotFound", err)
 	}
@@ -140,7 +141,7 @@ func TestReconcileVolume_HostPathImmutable(t *testing.T) {
 
 	same := host("/home/a/.agent", 1000)
 	f := &volumeFakeRunner{stored: &same}
-	if _, err := apply.ReconcileVolume(f, host("/home/a/.agent", 1000)); err != nil || !f.writeCalled {
+	if _, err := apply.ReconcileVolume(f, f, host("/home/a/.agent", 1000)); err != nil || !f.writeCalled {
 		t.Errorf("same host Volume: err = %v, written = %v", err, f.writeCalled)
 	}
 
@@ -158,7 +159,7 @@ func TestReconcileVolume_HostPathImmutable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			stored := tc.stored
 			fr := &volumeFakeRunner{stored: &stored}
-			_, err := apply.ReconcileVolume(fr, tc.desired)
+			_, err := apply.ReconcileVolume(fr, fr, tc.desired)
 			if !errors.Is(err, errdefs.ErrVolumeHostImmutable) {
 				t.Errorf("err = %v, want ErrVolumeHostImmutable", err)
 			}

@@ -24,6 +24,7 @@ import (
 	"os"
 	"strings"
 
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -216,7 +217,7 @@ func newIssueCmd() *cobra.Command {
 			filer := &Filer{Token: os.Getenv(TokenEnv), Version: "unknown"}
 			// The version is context for the reader; rendering does not
 			// depend on reaching kukeond.
-			if client, clientErr := resolveClient(cmd); clientErr == nil {
+			if client, clientErr := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly); clientErr == nil {
 				if version, pingErr := client.PingVersion(cmd.Context()); pingErr == nil && version != "" {
 					filer.Version = version
 				}

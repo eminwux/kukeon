@@ -33,9 +33,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewCellCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "cell [name]",
@@ -503,7 +500,7 @@ func runCreateCell(cmd *cobra.Command, args []string) error {
 		return errors.New("--command is only valid with --image")
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -834,7 +831,7 @@ func warnPulls[T any](cmd *cobra.Command, cells []v1beta1.CellDoc, call func() (
 	return kukeshared.WatchPulls(cmd.Context(), kukeshared.PullWatch{
 		Cells:  cells,
 		ErrOut: cmd.ErrOrStderr(),
-		Dial:   func() (kukeonv1.Client, error) { return resolveClient(cmd) },
+		Dial:   func() (kukeonv1.Client, error) { return kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly) },
 	}, call)
 }
 
@@ -919,13 +916,6 @@ func buildParamMap(flags SourceFlags) (map[string]string, error) {
 		return nil, err
 	}
 	return cellblueprint.MergeParams(fileParams, cliParams), nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func printCellResult(cmd *cobra.Command, result kukeonv1.CreateCellResult) {

@@ -231,7 +231,7 @@ func storeLoginConfig(t *testing.T, fx *connectorFixture, cfg ext.CellConfigDoc)
 		wrote = true
 		return true, nil
 	}
-	result, err := applypkg.ReconcileConfig(mock, configCarrier(t, cfg))
+	result, err := applypkg.ReconcileConfig(mock, mock, configCarrier(t, cfg))
 	if err != nil {
 		t.Fatalf("ReconcileConfig: %v", err)
 	}

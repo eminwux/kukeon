@@ -31,6 +31,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	deletecmd "github.com/eminwux/kukeon/cmd/kuke/delete"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
@@ -355,7 +356,7 @@ func TestNewDeleteCmd_RunE_InvalidYAML(t *testing.T) {
 			return kukeonv1.DeleteDocumentsResult{}, errors.New("failed to parse YAML: invalid")
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name()})
@@ -415,7 +416,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name()})
@@ -465,7 +466,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name()})
@@ -524,7 +525,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name(), "--cascade"})
@@ -579,7 +580,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name(), "--force"})
@@ -624,7 +625,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name()})
@@ -667,7 +668,7 @@ func TestNewDeleteCmd_RunE_FailedExitStructured(t *testing.T) {
 					}, nil
 				},
 			}
-			ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 			cmd.SetContext(ctx)
 
 			cmd.SetArgs([]string{"-f", file, "--output", format})
@@ -734,7 +735,7 @@ spec:
 			return kukeonv1.DeleteDocumentsResult{}, errors.New("dial unix: server unavailable")
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name()})
@@ -783,7 +784,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name(), "--output", "json"})
@@ -834,7 +835,7 @@ spec:
 			}, nil
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	// Create a pipe to simulate stdin
@@ -894,7 +895,7 @@ spec:
 			return kukeonv1.DeleteDocumentsResult{}, errors.New("validation failed:\n  metadata.name is required")
 		},
 	}
-	ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"-f", tmpFile.Name()})

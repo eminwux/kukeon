@@ -25,7 +25,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/eminwux/kukeon/cmd/config"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
 
@@ -53,8 +53,8 @@ func TestCapabilitiesAPI(t *testing.T) {
 	if decodeErr := json.Unmarshal(w.Body.Bytes(), &got); decodeErr != nil {
 		t.Fatal(decodeErr)
 	}
-	if got.Version == nil || *got.Version != config.Version {
-		t.Fatalf("version = %v, want %q", got.Version, config.Version)
+	if got.Version == nil || *got.Version != buildinfo.Version() {
+		t.Fatalf("version = %v, want %q", got.Version, buildinfo.Version())
 	}
 	// The existing API areas are listed under stable, versioned identifiers.
 	want := []string{"teams.v1", "attach.v1", "exec.v1", "health.v1"}

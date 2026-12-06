@@ -184,7 +184,7 @@ func TestStartCell_OutOfSyncReapply_CompatibleAppliesInPlace(t *testing.T) {
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var recreateCalled, startCellCalled, updateCellCalled bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return live, nil
 		},
@@ -199,18 +199,6 @@ func TestStartCell_OutOfSyncReapply_CompatibleAppliesInPlace(t *testing.T) {
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
-			if c.Metadata.Name != "prod" || c.Metadata.Realm != "test-realm" {
-				t.Errorf("GetConfig lookup = %+v, want name=prod realm=test-realm", c.Metadata)
-			}
-			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
-		},
-		GetBlueprintFn: func(b intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			if b.Metadata.Name != "web" {
-				t.Errorf("GetBlueprint name = %q, want web", b.Metadata.Name)
-			}
-			return reapplySampleBlueprint("test-realm"), nil
-		},
 		RecreateCellFn: func(intmodel.Cell) (intmodel.Cell, error) {
 			recreateCalled = true
 			return intmodel.Cell{}, errors.New(
@@ -246,6 +234,19 @@ func TestStartCell_OutOfSyncReapply_CompatibleAppliesInPlace(t *testing.T) {
 			return cell, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
+			if c.Metadata.Name != "prod" || c.Metadata.Realm != "test-realm" {
+				t.Errorf("GetConfig lookup = %+v, want name=prod realm=test-realm", c.Metadata)
+			}
+			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
+		},
+		GetBlueprintFn: func(b intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			if b.Metadata.Name != "web" {
+				t.Errorf("GetBlueprint name = %q, want web", b.Metadata.Name)
+			}
+			return reapplySampleBlueprint("test-realm"), nil
+		},
 	})
 
 	ctrl := setupTestController(t, f)
@@ -278,7 +279,7 @@ func TestStartCell_OutOfSyncReapply_BreakingRecreates(t *testing.T) {
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var recreateCalled, startCellCalled, updateCellCalled bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -291,12 +292,6 @@ func TestStartCell_OutOfSyncReapply_BreakingRecreates(t *testing.T) {
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
-			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
-		},
-		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			return reapplyBreakingBlueprint("test-realm"), nil
-		},
 		RecreateCellFn: func(cell intmodel.Cell) (intmodel.Cell, error) {
 			recreateCalled = true
 			if cell.Metadata.Name != "prod" {
@@ -326,6 +321,13 @@ func TestStartCell_OutOfSyncReapply_BreakingRecreates(t *testing.T) {
 			return intmodel.Cell{}, errors.New("runner.UpdateCell must not run for a Breaking diff")
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
+		},
+		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			return reapplyBreakingBlueprint("test-realm"), nil
+		},
 	})
 
 	ctrl := setupTestController(t, f)
@@ -371,7 +373,7 @@ func TestStartCell_OutOfSyncReapply_EnvOverridePreserved(t *testing.T) {
 	}
 
 	var updateCellCalled bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -384,12 +386,6 @@ func TestStartCell_OutOfSyncReapply_EnvOverridePreserved(t *testing.T) {
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
-			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
-		},
-		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			return reapplyAttachableBlueprint("test-realm"), nil
-		},
 		RecreateCellFn: func(intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, errors.New("RecreateCell must not run for a Compatible diff")
 		},
@@ -427,6 +423,13 @@ func TestStartCell_OutOfSyncReapply_EnvOverridePreserved(t *testing.T) {
 			return cell, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
+		},
+		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			return reapplyAttachableBlueprint("test-realm"), nil
+		},
 	})
 
 	ctrl := setupTestController(t, f)
@@ -447,7 +450,7 @@ func TestStartCell_OutOfSyncReapply_CompatibleUpdateErrorStillReady(t *testing.T
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var startCellCalled, updateCellCalled bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -460,12 +463,6 @@ func TestStartCell_OutOfSyncReapply_CompatibleUpdateErrorStillReady(t *testing.T
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
-			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
-		},
-		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			return reapplySampleBlueprint("test-realm"), nil
-		},
 		StartCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
 			startCellCalled = true
 			c.Status.State = intmodel.CellStateReady
@@ -476,6 +473,13 @@ func TestStartCell_OutOfSyncReapply_CompatibleUpdateErrorStillReady(t *testing.T
 			return intmodel.Cell{}, errors.New("image pull failed")
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
+		},
+		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			return reapplySampleBlueprint("test-realm"), nil
+		},
 	})
 
 	ctrl := setupTestController(t, f)
@@ -555,7 +559,7 @@ func TestStartCell_OutOfSyncReapply_LineageConfigDeletedFallsThrough(t *testing.
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var recreateCalled, startCellCalled bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -568,11 +572,6 @@ func TestStartCell_OutOfSyncReapply_LineageConfigDeletedFallsThrough(t *testing.
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
-			// The scope-narrowing walk probes (space, stack), (space, ""), ("", "").
-			// All three miss on a deleted Config.
-			return intmodel.CellConfig{}, errdefs.ErrConfigNotFound
-		},
 		RecreateCellFn: func(intmodel.Cell) (intmodel.Cell, error) {
 			recreateCalled = true
 			return intmodel.Cell{}, nil
@@ -583,6 +582,12 @@ func TestStartCell_OutOfSyncReapply_LineageConfigDeletedFallsThrough(t *testing.
 			return c, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+			// The scope-narrowing walk probes (space, stack), (space, ""), ("", "").
+			// All three miss on a deleted Config.
+			return intmodel.CellConfig{}, errdefs.ErrConfigNotFound
+		},
 	})
 
 	ctrl := setupTestController(t, f)
@@ -607,7 +612,7 @@ func TestStartCell_OutOfSyncReapply_RecreateErrorFallsThrough(t *testing.T) {
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var startCellCalled bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -620,12 +625,6 @@ func TestStartCell_OutOfSyncReapply_RecreateErrorFallsThrough(t *testing.T) {
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
-			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
-		},
-		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			return reapplyBreakingBlueprint("test-realm"), nil
-		},
 		RecreateCellFn: func(intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, errors.New("containerd unreachable")
 		},
@@ -635,6 +634,13 @@ func TestStartCell_OutOfSyncReapply_RecreateErrorFallsThrough(t *testing.T) {
 			return c, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+			return reapplySampleCellConfig("test-realm", "test-space", "test-stack"), nil
+		},
+		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			return reapplyBreakingBlueprint("test-realm"), nil
+		},
 	})
 
 	ctrl := setupTestController(t, f)

@@ -676,7 +676,7 @@ func ReconcileContainer(r runner.Runner, desired intmodel.Container) (ReconcileR
 // write-through — re-applying overwrites and reports "updated"; the daemon
 // never reads the bytes back to diff them, keeping the never-round-tripped
 // contract crisp.
-func ReconcileSecret(r runner.Runner, desired intmodel.Secret) (ReconcileResult, error) {
+func ReconcileSecret(r runner.Runner, s runner.Store, desired intmodel.Secret) (ReconcileResult, error) {
 	result := ReconcileResult{
 		Action: "unchanged",
 		Kind:   "Secret",
@@ -687,7 +687,7 @@ func ReconcileSecret(r runner.Runner, desired intmodel.Secret) (ReconcileResult,
 		return result, err
 	}
 
-	created, writeErr := r.WriteSecret(desired)
+	created, writeErr := s.WriteSecret(desired)
 	if writeErr != nil {
 		return result, writeErr
 	}
@@ -750,7 +750,7 @@ func ensureSecretScopeExists(r runner.Runner, md intmodel.SecretMetadata) error 
 // Blueprint targets an existing realm/space/stack, so an unreachable scope is
 // an apply-time error. The document is written write-through — re-applying
 // overwrites and reports "updated".
-func ReconcileBlueprint(r runner.Runner, desired intmodel.CellBlueprint) (ReconcileResult, error) {
+func ReconcileBlueprint(r runner.Runner, s runner.Store, desired intmodel.CellBlueprint) (ReconcileResult, error) {
 	result := ReconcileResult{
 		Action: "unchanged",
 		Kind:   "CellBlueprint",
@@ -761,7 +761,7 @@ func ReconcileBlueprint(r runner.Runner, desired intmodel.CellBlueprint) (Reconc
 		return result, err
 	}
 
-	created, writeErr := r.WriteBlueprint(desired)
+	created, writeErr := s.WriteBlueprint(desired)
 	if writeErr != nil {
 		return result, writeErr
 	}
@@ -825,7 +825,7 @@ func blueprintScopeLookupError(err error, level, name string) error {
 // a Volume targets an existing realm/space/stack, so an unreachable scope is an
 // apply-time error. The directory is provisioned idempotently — re-applying an
 // existing volume re-asserts the mode/owner and reports "updated".
-func ReconcileVolume(r runner.Runner, desired intmodel.Volume) (ReconcileResult, error) {
+func ReconcileVolume(r runner.Runner, s runner.Store, desired intmodel.Volume) (ReconcileResult, error) {
 	result := ReconcileResult{
 		Action: "unchanged",
 		Kind:   "Volume",
@@ -835,11 +835,11 @@ func ReconcileVolume(r runner.Runner, desired intmodel.Volume) (ReconcileResult,
 	if err := ensureVolumeScopeExists(r, desired.Metadata); err != nil {
 		return result, err
 	}
-	if err := checkVolumeHostImmutable(r, desired); err != nil {
+	if err := checkVolumeHostImmutable(s, desired); err != nil {
 		return result, err
 	}
 
-	created, writeErr := r.WriteVolume(desired)
+	created, writeErr := s.WriteVolume(desired)
 	if writeErr != nil {
 		return result, writeErr
 	}
@@ -856,8 +856,8 @@ func ReconcileVolume(r runner.Runner, desired intmodel.Volume) (ReconcileResult,
 // standalone Volume into a host one or back. The path a host Volume points at
 // is what a user agreed to share when it was created; another path needs
 // another Volume.
-func checkVolumeHostImmutable(r runner.Runner, desired intmodel.Volume) error {
-	stored, err := r.GetVolume(desired)
+func checkVolumeHostImmutable(s runner.Store, desired intmodel.Volume) error {
+	stored, err := s.GetVolume(desired)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrVolumeNotFound) {
 			return nil
@@ -935,7 +935,7 @@ func volumeScopeLookupError(err error, level, name string) error {
 // the document is written write-through — re-applying overwrites and reports
 // "updated". The slot-fill match runs here (not at parse time) because only the
 // daemon can read the stored blueprint the config references.
-func ReconcileConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileResult, error) {
+func ReconcileConfig(r runner.Runner, s runner.Store, desired intmodel.CellConfig) (ReconcileResult, error) {
 	result := ReconcileResult{
 		Action: "unchanged",
 		Kind:   "CellConfig",
@@ -952,7 +952,7 @@ func ReconcileConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileRes
 	}
 
 	ref := cfgDoc.Spec.Blueprint
-	bpCarrier, getErr := r.GetBlueprint(intmodel.CellBlueprint{
+	bpCarrier, getErr := s.GetBlueprint(intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{
 			Name:  ref.Name,
 			Realm: ref.Realm,
@@ -975,14 +975,14 @@ func ReconcileConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileRes
 		return result, slotErr
 	}
 
-	if hostErr := HostIdentityConfigError(r, cfgDoc); hostErr != nil {
+	if hostErr := HostIdentityConfigError(s, cfgDoc); hostErr != nil {
 		return result, hostErr
 	}
-	if warning := LoginIdentityRoleWarning(r, cfgDoc, bpDoc); warning != "" {
+	if warning := LoginIdentityRoleWarning(r, s, cfgDoc, bpDoc); warning != "" {
 		result.Warnings = append(result.Warnings, warning)
 	}
 
-	created, writeErr := r.WriteConfig(desired)
+	created, writeErr := s.WriteConfig(desired)
 	if writeErr != nil {
 		return result, writeErr
 	}
@@ -999,7 +999,7 @@ func ReconcileConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileRes
 // resolves, and the fills fit the blueprint's contract — without writing
 // anything. A draft Config (the web UI's form, before it is saved) is checked
 // with it so a preview fails for the same reasons a create would.
-func ValidateConfig(r runner.Runner, desired intmodel.CellConfig) error {
+func ValidateConfig(r runner.Runner, s runner.Store, desired intmodel.CellConfig) error {
 	if err := ensureConfigScopeExists(r, desired.Metadata); err != nil {
 		return err
 	}
@@ -1008,7 +1008,7 @@ func ValidateConfig(r runner.Runner, desired intmodel.CellConfig) error {
 		return fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
 	ref := cfgDoc.Spec.Blueprint
-	bpCarrier, getErr := r.GetBlueprint(intmodel.CellBlueprint{
+	bpCarrier, getErr := s.GetBlueprint(intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack},
 	})
 	if getErr != nil {
@@ -1027,11 +1027,11 @@ func ValidateConfig(r runner.Runner, desired intmodel.CellConfig) error {
 // CreateConfig is the atomic create-only sibling of ReconcileConfig used by
 // `kuke create config` (issue #839). It runs the same scope-existence,
 // blueprint-resolution, and slot-fill validation as ReconcileConfig, but
-// persists via runner.WriteConfigIfAbsent — so two concurrent create
+// persists via the store's WriteConfigIfAbsent — so two concurrent create
 // attempts on the same name can never silently overwrite each other.
 // Returns errdefs.ErrConfigExists when a Config with the same name already
 // lives in scope (the caller surfaces it as a hard collision).
-func CreateConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileResult, error) {
+func CreateConfig(r runner.Runner, s runner.Store, desired intmodel.CellConfig) (ReconcileResult, error) {
 	result := ReconcileResult{
 		Action: "unchanged",
 		Kind:   "CellConfig",
@@ -1048,7 +1048,7 @@ func CreateConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileResult
 	}
 
 	ref := cfgDoc.Spec.Blueprint
-	bpCarrier, getErr := r.GetBlueprint(intmodel.CellBlueprint{
+	bpCarrier, getErr := s.GetBlueprint(intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{
 			Name:  ref.Name,
 			Realm: ref.Realm,
@@ -1071,14 +1071,14 @@ func CreateConfig(r runner.Runner, desired intmodel.CellConfig) (ReconcileResult
 		return result, slotErr
 	}
 
-	if hostErr := HostIdentityConfigError(r, cfgDoc); hostErr != nil {
+	if hostErr := HostIdentityConfigError(s, cfgDoc); hostErr != nil {
 		return result, hostErr
 	}
-	if warning := LoginIdentityRoleWarning(r, cfgDoc, bpDoc); warning != "" {
+	if warning := LoginIdentityRoleWarning(r, s, cfgDoc, bpDoc); warning != "" {
 		result.Warnings = append(result.Warnings, warning)
 	}
 
-	if writeErr := r.WriteConfigIfAbsent(desired); writeErr != nil {
+	if writeErr := s.WriteConfigIfAbsent(desired); writeErr != nil {
 		return result, writeErr
 	}
 	result.Action = actionCreated

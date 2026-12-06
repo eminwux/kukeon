@@ -14,20 +14,31 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package buildinfo exposes the kukeon build version to internal packages
-// that cannot import cmd/config (which itself imports the controller).
-// cmd/config registers the ldflags-injected version at init.
+// Package buildinfo holds the kukeon build version, so every package — the
+// CLI, kukeond's RPC service, the web server — reads it without importing
+// cmd/config.
 package buildinfo
 
 import "sync/atomic"
 
-var version atomic.Value
+// version is the kuke/kukeond build version. The build sets it at link time:
+//
+//	-ldflags "-X github.com/eminwux/kukeon/internal/util/buildinfo.version=<version>"
+var version = "0.1.0"
 
-// SetVersion records the build version. Called from cmd/config's init.
-func SetVersion(v string) { version.Store(v) }
+// override replaces version once SetVersion is called.
+//
+//nolint:gochecknoglobals // process-wide build version
+var override atomic.Pointer[string]
 
-// Version returns the registered build version, or "" when none was set.
+// SetVersion replaces the build version for the rest of the process. Tests
+// use it to exercise version-dependent paths.
+func SetVersion(v string) { override.Store(&v) }
+
+// Version returns the build version.
 func Version() string {
-	v, _ := version.Load().(string)
-	return v
+	if v := override.Load(); v != nil {
+		return *v
+	}
+	return version
 }

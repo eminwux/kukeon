@@ -46,9 +46,6 @@ import (
 	"golang.org/x/term"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 const usageLine = "usage: kuke exec <cell> [flags] -- <command> [args...]"
 
 // ExitError is returned when the executed process exited with a non-zero
@@ -169,7 +166,7 @@ func (o *options) run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -318,11 +315,4 @@ func terminalSize(tty *os.File) (uint16, uint16, error) {
 		return 0, 0, errors.New("terminal size out of range")
 	}
 	return uint16(width), uint16(height), nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }

@@ -66,7 +66,15 @@ type Server struct {
 	opts   Options
 
 	core *local.Client
-	rpc  *rpc.Server
+	// api is the Client each connection's service serves: core, except in
+	// tests that exercise the connection handling with a fake.
+	api kukeonv1.Client
+	// hostCheckDir is where the same-host check writes its challenges: the
+	// socket's directory, set by Serve.
+	hostCheckDir string
+	// inflight counts the requests read and not yet answered, so Stop can
+	// let them finish before it closes the controller.
+	inflight sync.WaitGroup
 
 	// reconcileFn is the per-tick callable for the cell-reconciliation loop.
 	// Defaults to core.ReconcileCells; tests in the daemon package overwrite
@@ -116,6 +124,7 @@ func NewServer(ctx context.Context, logger *slog.Logger, opts Options) *Server {
 		logger: logger,
 		opts:   opts,
 		core:   core,
+		api:    core,
 		stopCh: make(chan struct{}),
 	}
 	srv.reconcileFn = srv.core.ReconcileCells
@@ -166,12 +175,13 @@ func (s *Server) Serve() error {
 		return err
 	}
 
-	s.rpc = rpc.NewServer()
-	svc := NewKukeonV1Service(s.ctx, s.logger, s.core)
-	svc.hostCheckDir = filepath.Dir(s.opts.SocketPath)
-	if err := s.rpc.RegisterName(kukeonv1.ServiceName, svc); err != nil {
+	// Each connection registers its own service (serveConn); registering one
+	// here first surfaces a malformed service before the socket serves.
+	s.hostCheckDir = filepath.Dir(s.opts.SocketPath)
+	probe := NewKukeonV1Service(s.ctx, s.logger, s.api)
+	if regErr := rpc.NewServer().RegisterName(kukeonv1.ServiceName, probe); regErr != nil {
 		_ = listener.Close()
-		return fmt.Errorf("register rpc service: %w", err)
+		return fmt.Errorf("register rpc service: %w", regErr)
 	}
 
 	s.logger.InfoContext(s.ctx, "kukeond listening", "socket", s.opts.SocketPath)
@@ -494,7 +504,7 @@ func (s *Server) acceptLoop(listener net.Listener) {
 		retry = 0
 		// The fd-aware codec is wire-identical to jsonrpc; it only adds
 		// SCM_RIGHTS to ConnectContainerTerminal replies.
-		go s.rpc.ServeCodec(kukeonv1.NewServerCodec(conn))
+		go s.serveConn(conn)
 	}
 }
 
@@ -522,6 +532,11 @@ func (s *Server) Stop() error {
 		if err := listener.Close(); err != nil {
 			firstErr = err
 		}
+	}
+	// Let the requests in flight answer before the controller closes under
+	// them. A request that outlasts the timeout is abandoned, as before.
+	if !s.waitInflight(inflightDrainTimeout) {
+		s.logger.WarnContext(s.ctx, "stopping with requests still in flight", "waited", inflightDrainTimeout)
 	}
 	if s.core != nil {
 		if err := s.core.Close(); err != nil && firstErr == nil {

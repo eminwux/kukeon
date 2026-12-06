@@ -2,7 +2,7 @@
 
 This document establishes the **mandatory testing pattern** for all command implementations in the `cmd/kuke/` tree. All commands MUST use the **context-based mocking pattern** described below.
 
-**The current shape.** Most commands (51 of the 56 that declare a key) inject a whole `kukeonv1.Client` rather than a command-local controller interface: `RunE` reads `cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client)`, and a test fake embeds `kukeonv1.FakeClient` and overrides only the methods the command calls. `cmd/kuke/delete/cell` is the reference. The `resourceController` examples below show the same pattern with an older interface; the rules about the key and the test package apply to both.
+**The current shape.** Every command reads its test double under the one key `shared.MockControllerKey` (`cmd/kuke/shared/client.go`). Most inject a whole `kukeonv1.Client` rather than a command-local controller interface: `RunE` calls `shared.ResolveClient(cmd, mode)`, and a test fake embeds `kukeonv1.FakeClient` and overrides only the methods the command calls. `cmd/kuke/delete/cell` is the reference. The `resourceController` examples below show the same pattern with an older interface; the rules about the key and the test package apply to both.
 
 ## Core Principle: Context-Based Mocking
 
@@ -21,31 +21,17 @@ type resourceController interface {
 }
 ```
 
-### 2. Define Mock Controller Key
+### 2. Use the Shared Mock Controller Key
 
-Each command MUST define a unique, exported key type for context injection. It is exported because the tests live in the `<pkg>_test` package (see below) and can only reach exported symbols:
-
-```go
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-```
-
-**Important:** This type MUST be defined in the implementation file (`.go`), NOT in the test file.
+Every command reads its test double under `shared.MockControllerKey` (`cmd/kuke/shared/client.go`). Do not declare a key per command: the shared one is exported, so the tests in the `<pkg>_test` package (see below) reach it.
 
 ### 3. Implement Context-Based Controller Retrieval
 
-In the `RunE` function (or equivalent), check the context for a mock controller first:
+In the `RunE` function (or equivalent), resolve the client through `shared.ResolveClient`, which returns the injected `kukeonv1.Client` first. The mode picks the production client: `shared.DaemonOnly` always dials kukeond (the workload verbs); `shared.Promotable` runs the controller in process when `--no-daemon`, `KUKEON_NO_DAEMON` or an explicit `--run-path` asks for it (`get`, `purge`, `start`, `stop`, …):
 
 ```go
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-    if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-        return mockClient, nil
-    }
-    return shared.DaemonClientFromCmd(cmd)
-}
-
 RunE: func(cmd *cobra.Command, args []string) error {
-    client, err := resolveClient(cmd)
+    client, err := shared.ResolveClient(cmd, shared.DaemonOnly)
     if err != nil {
         return err
     }
@@ -124,7 +110,7 @@ func TestNewResourceCmd(t *testing.T) {
 
             // Inject mock controller via context if provided
             if tt.controller != nil {
-                ctx = context.WithValue(ctx, MockControllerKey{}, tt.controller)
+                ctx = context.WithValue(ctx, shared.MockControllerKey{}, tt.controller)
             }
             cmd.SetContext(ctx)
 
@@ -223,14 +209,9 @@ cmd.RunE = func(cmd *cobra.Command, args []string) error {
 }
 ```
 
-### ❌ DO NOT Define MockControllerKey in Test Files
+### ❌ DO NOT Define a Mock Controller Key per Command
 
-**BAD:**
-
-```go
-// In _test.go file:
-type MockControllerKey struct{}  // WRONG - should be in .go file
-```
+A command-local key type splits the tests: a test that sets `shared.MockControllerKey` no longer reaches the command. Read the shared key, through `shared.ResolveClient` or `shared.MockClient`.
 
 ### ❌ DO NOT Skip Context Setup
 
@@ -275,7 +256,7 @@ cmd := cell.NewCellCmd()  // Correct - NewCellCmd is exported
 This file demonstrates the canonical pattern:
 
 - Interface definition: `cellController`
-- Mock key: `MockControllerKey`
+- Mock key: `shared.MockControllerKey`
 - Context-based retrieval in `RunE`
 - Wrapper for real controller
 
@@ -306,14 +287,14 @@ If a command has dependencies beyond the controller (e.g., printer functions), y
 Before submitting code, verify:
 
 - [ ] Controller interface is defined in the implementation file
-- [ ] `MockControllerKey` is defined in the implementation file (not test file)
-- [ ] `RunE` checks context for mock controller first
+- [ ] No command-local mock key: the command reads `shared.MockControllerKey`
+- [ ] `RunE` resolves its client through `shared.ResolveClient` (or `shared.MockClient` for a narrower interface)
 - [ ] `controllerWrapper` exists if needed to adapt real controller
 - [ ] Test files use `package packagename_test` (not `package packagename`)
 - [ ] Test files import the package being tested when using `_test` package
 - [ ] Tests create fake controller implementing the interface
 - [ ] Tests set up context with logger (`types.CtxLogger`)
-- [ ] Tests inject mock controller via `MockControllerKey` in context
+- [ ] Tests inject mock controller via `shared.MockControllerKey` in context
 - [ ] Tests use `cmd.Execute()` (not direct `RunE` calls, unless necessary)
 - [ ] No global variable stubbing for controllers
 - [ ] All tests pass

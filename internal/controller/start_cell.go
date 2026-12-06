@@ -237,7 +237,7 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 		return lineageRender{}, false
 	}
 
-	cfg, found, err := lookupLineageConfig(b.runner, cell, configName)
+	cfg, found, err := lookupLineageConfig(b.store, cell, configName)
 	if err != nil {
 		b.logger.WarnContext(b.ctx,
 			"lineage reapply lookup failed; starting cell with on-disk spec",
@@ -257,7 +257,7 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 		return lineageRender{}, false
 	}
 
-	desired, err := materializeCellFromConfig(b.runner, cfg, bindingFromCell(cell))
+	desired, err := materializeCellFromConfig(b.runner, b.store, cfg, bindingFromCell(cell))
 	if err != nil {
 		b.logger.WarnContext(b.ctx,
 			"lineage reapply materialise failed; starting cell with on-disk spec",

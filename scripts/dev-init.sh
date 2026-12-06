@@ -32,9 +32,9 @@ KUKEOND_IMAGE_REF="kukeon.internal/kukeond:${KUKEOND_VERSION}"
 # Daemon build-arg version. Kept DISTINCT from the image-tag sentinel above:
 # `KUKEOND_VERSION` is a *ref label* (the tag `kuke init --kukeond-image`
 # resolves), whereas this value is compiled into the daemon binary's
-# `cmd/config.Version` (Dockerfile's `make release-build KUKEON_VERSION=…`)
+# `internal/util/buildinfo.version` (Dockerfile's `make release-build KUKEON_VERSION=…`)
 # and surfaces on `kuke version`'s `Daemon:` line. The client `kuke` binary
-# `make kuke` builds earlier derives its `config.Version` from the SAME
+# `make kuke` builds earlier derives its `buildinfo.version` from the SAME
 # `git describe` the Makefile uses (Makefile § "Version sourcing"), so the
 # build-arg must match it — otherwise every dev bootstrap manufactures a
 # false client/daemon version skew (client `vX.Y.Z` vs daemon `v0.0.0-dev`)

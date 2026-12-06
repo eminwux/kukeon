@@ -25,14 +25,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewVolumeCmd builds `kuke get volume(s)` (issue #1236). With a name it shows
 // one Volume's metadata; without one it lists every Volume bound to the filter
@@ -48,7 +44,7 @@ func NewVolumeCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -104,14 +100,19 @@ func NewVolumeCmd() *cobra.Command {
 				if !result.MetadataExists {
 					return fmt.Errorf("volume %q not found", name)
 				}
-				return printVolume(cmd, &result.Volume, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Volume, volumeColumns())
 			}
 
 			volumes, err := client.ListVolumes(cmd.Context(), realm, space, stack)
 			if err != nil {
 				return err
 			}
-			return printVolumes(cmd, volumes, outputFormat)
+			// A nil slice encodes as JSON null; normalize so an empty list
+			// emits [] like cells/containers and the YAML path already do.
+			if volumes == nil {
+				volumes = []v1beta1.VolumeDoc{}
+			}
+			return shared.Render(cmd, outputFormat, volumes, volumeColumns())
 		},
 	}
 
@@ -135,70 +136,33 @@ func NewVolumeCmd() *cobra.Command {
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
-func printVolume(cmd *cobra.Command, volume *v1beta1.VolumeDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, volume)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, volume)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printVolumes(cmd, []v1beta1.VolumeDoc{*volume}, format)
-	}
-}
-
-func printVolumes(cmd *cobra.Command, volumes []v1beta1.VolumeDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, volumes)
-	case shared.OutputFormatJSON:
-		// A nil slice encodes as JSON null; normalize so an empty list
-		// emits [] like cells/containers and the YAML path already do.
-		if volumes == nil {
-			volumes = []v1beta1.VolumeDoc{}
-		}
-		return shared.PrintJSON(cmd, volumes)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(volumes) == 0 {
-			cmd.Println("No volumes found.")
-			return nil
-		}
-		headers := []string{"NAME", "REALM", "SPACE", "STACK"}
-		wide := format == shared.OutputFormatWide
-		if wide {
-			// A login identity names its connector and login state (#1685).
-			headers = append(headers, "CONNECTOR", "METHOD", "LOGIN")
-		}
-		rows := make([][]string, 0, len(volumes))
-		for i := range volumes {
-			v := &volumes[i]
-			row := []string{
-				v.Metadata.Name,
-				dashIfEmpty(v.Metadata.Realm),
-				dashIfEmpty(v.Metadata.Space),
-				dashIfEmpty(v.Metadata.Stack),
-			}
-			if wide {
-				login := ""
-				if v.Status.Login != nil {
-					login = v.Status.Login.State
+// volumeColumns are the columns of `kuke get volumes`; -o wide adds a login
+// identity's connector and login state (#1685).
+func volumeColumns() shared.Columns[v1beta1.VolumeDoc] {
+	return shared.Columns[v1beta1.VolumeDoc]{
+		Empty: "No volumes found.",
+		List: []shared.Column[v1beta1.VolumeDoc]{
+			{Header: "NAME", Value: func(v *v1beta1.VolumeDoc) string { return v.Metadata.Name }},
+			{Header: "REALM", Value: func(v *v1beta1.VolumeDoc) string { return dashIfEmpty(v.Metadata.Realm) }},
+			{Header: "SPACE", Value: func(v *v1beta1.VolumeDoc) string { return dashIfEmpty(v.Metadata.Space) }},
+			{Header: "STACK", Value: func(v *v1beta1.VolumeDoc) string { return dashIfEmpty(v.Metadata.Stack) }},
+			{
+				Header: "CONNECTOR",
+				Wide:   true,
+				Value:  func(v *v1beta1.VolumeDoc) string { return dashIfEmpty(v.Spec.Connector) },
+			},
+			{
+				Header: "METHOD",
+				Wide:   true,
+				Value:  func(v *v1beta1.VolumeDoc) string { return dashIfEmpty(v.Spec.Method) },
+			},
+			{Header: "LOGIN", Wide: true, Value: func(v *v1beta1.VolumeDoc) string {
+				if v.Status.Login == nil {
+					return dashIfEmpty("")
 				}
-				row = append(row, dashIfEmpty(v.Spec.Connector), dashIfEmpty(v.Spec.Method), dashIfEmpty(login))
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, volumes)
+				return dashIfEmpty(v.Status.Login.State)
+			}},
+		},
 	}
 }
 

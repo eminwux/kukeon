@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/create/volume"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -114,7 +115,7 @@ func TestNewVolumeCmdRunE(t *testing.T) {
 
 			if tt.clientFn != nil {
 				fake := &fakeClient{createVolumeFn: tt.clientFn}
-				ctx = context.WithValue(ctx, volume.MockControllerKey{}, kukeonv1.Client(fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 			}
 			cmd.SetContext(ctx)
 
@@ -189,7 +190,7 @@ func TestNewVolumeCmd_Connector(t *testing.T) {
 		cmd.SetErr(out)
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-		cmd.SetContext(context.WithValue(ctx, volume.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		return cmd.Execute()
 	}

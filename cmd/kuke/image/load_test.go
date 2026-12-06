@@ -212,7 +212,7 @@ func runLoadWithStdin(t *testing.T, fake *fakeClient, args []string, stdin io.Re
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, image.MockControllerKey{}, image.Client(fake))
+	ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, image.Client(fake))
 	cmd.SetContext(ctx)
 	cmd.SetArgs(args)
 	err := cmd.Execute()

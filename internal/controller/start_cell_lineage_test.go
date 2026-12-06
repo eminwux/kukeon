@@ -53,13 +53,13 @@ func newLineageStartRunner(
 	calls *lineageCalls,
 	getConfig func(intmodel.CellConfig) (intmodel.CellConfig, error),
 	getBlueprint func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error),
-) *runnertest.Fake {
+) *fakeRunner {
 	t.Helper()
 	ready := func(c intmodel.Cell) intmodel.Cell {
 		c.Status.State = intmodel.CellStateReady
 		return c
 	}
-	return newFakeRunner(runnertest.Fake{
+	return newFakeRunnerWithStore(runnertest.Fake{
 		GetCellFn:                   func(intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:              func(any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn:   func(intmodel.Cell) (bool, error) { return true, nil },
@@ -67,11 +67,6 @@ func newLineageStartRunner(
 		GetRealmFn:                  func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetStackFn:                  func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
-		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
-			calls.lookups = append(calls.lookups, c.Metadata)
-			return getConfig(c)
-		},
-		GetBlueprintFn: getBlueprint,
 		RecreateCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
 			calls.recreated = append(calls.recreated, c)
 			return ready(c), nil
@@ -95,6 +90,12 @@ func newLineageStartRunner(
 			}
 			return nil
 		},
+	}, runnertest.FakeStore{
+		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
+			calls.lookups = append(calls.lookups, c.Metadata)
+			return getConfig(c)
+		},
+		GetBlueprintFn: getBlueprint,
 	})
 }
 

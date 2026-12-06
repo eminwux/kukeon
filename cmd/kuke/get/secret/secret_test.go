@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	secret "github.com/eminwux/kukeon/cmd/kuke/get/secret"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -155,7 +156,7 @@ func TestNewSecretCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, secret.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -210,7 +211,7 @@ func TestNewSecretCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), secret.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"tok", "--realm", "r1", "--space", "s1"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -307,7 +308,7 @@ func TestNewSecretCmd_ListOutputShape(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		fake := &fakeClient{listSecretsFn: list}
-		ctx := context.WithValue(context.Background(), secret.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
@@ -399,7 +400,7 @@ func TestNewSecretCmd_TypeColumn(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), secret.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -503,7 +504,7 @@ func TestNewSecretCmd_ConnectorAndIdentity(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), secret.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -599,7 +600,7 @@ func TestNewSecretCmd_ReadMaterial(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), secret.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		err := cmd.Execute()
 		return buf.String(), err

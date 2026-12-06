@@ -33,10 +33,10 @@ func invalidStoredNames() []string {
 
 // touchedRunner fails the test if a lookup reaches the runner: a rejected name
 // must never be joined into a path.
-func touchedRunner(t *testing.T) *runnertest.Fake {
+func touchedRunner(t *testing.T) *fakeRunner {
 	t.Helper()
 	fail := func(kind string) { t.Errorf("runner %s reached with an invalid name", kind) }
-	return newFakeRunner(runnertest.Fake{
+	return newFakeStore(runnertest.FakeStore{
 		GetBlueprintFn: func(bp intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			fail("GetBlueprint")
 			return bp, nil
@@ -203,7 +203,7 @@ func TestStoredKinds_DottedScopeCoordinates(t *testing.T) {
 	}
 
 	reached := false
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeStore(runnertest.FakeStore{
 		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
 			reached = true
 			return c, nil

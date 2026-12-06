@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/kuke/cloud"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/cloudhost"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -64,7 +65,7 @@ func run(t *testing.T, daemon *fakeDaemon, statusFile string, args ...string) (s
 	out := &bytes.Buffer{}
 	cmd.SetOut(out)
 	cmd.SetErr(out)
-	ctx := context.WithValue(context.Background(), cloud.MockControllerKey{}, cloud.Client(daemon))
+	ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, cloud.Client(daemon))
 	cmd.SetContext(context.WithValue(ctx, cloud.MockStatusFileKey{}, statusFile))
 	cmd.SetArgs(args)
 	err := cmd.Execute()

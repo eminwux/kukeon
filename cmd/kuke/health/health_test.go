@@ -28,6 +28,7 @@ import (
 	"time"
 
 	healthcmd "github.com/eminwux/kukeon/cmd/kuke/health"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -96,7 +97,7 @@ func run(t *testing.T, client *fakeClient, stdin string, args ...string) (string
 	cmd.SetErr(&errOut)
 	cmd.SetIn(strings.NewReader(stdin))
 	cmd.SetArgs(args)
-	cmd.SetContext(context.WithValue(context.Background(), healthcmd.MockClientKey{}, kukeonv1.Client(client)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(client)))
 	err := cmd.Execute()
 	return out.String(), errOut.String(), err
 }

@@ -49,12 +49,12 @@ func TestApplyDocuments_TeamPruneScopedToLabel(t *testing.T) {
 		writtenBP             []intmodel.CellBlueprint
 	)
 
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeRunnerWithStore(runnertest.Fake{
 		// Scope existence — Blueprint reconcile checks GetRealm.
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(s intmodel.Space) (intmodel.Space, error) { return s, nil },
 		GetStackFn: func(s intmodel.Stack) (intmodel.Stack, error) { return s, nil },
-
+	}, runnertest.FakeStore{
 		WriteBlueprintFn: func(bp intmodel.CellBlueprint) (bool, error) {
 			writtenBP = append(writtenBP, bp)
 			return false, nil
@@ -144,8 +144,9 @@ func TestApplyDocuments_TeamPruneEmptySet(t *testing.T) {
 	}
 
 	var deleted []string
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+	}, runnertest.FakeStore{
 		ListBlueprintsFn: func(_, _, _ string) ([]intmodel.CellBlueprint, error) {
 			return storedBP, nil
 		},
@@ -186,8 +187,9 @@ func TestApplyDocuments_NoTeamSkipsPrune(t *testing.T) {
 		listCalled   bool
 		deleteCalled bool
 	)
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+	}, runnertest.FakeStore{
 		WriteBlueprintFn: func(intmodel.CellBlueprint) (bool, error) {
 			return false, nil
 		},

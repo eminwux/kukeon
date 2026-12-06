@@ -27,6 +27,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/kuke/get/healthreport"
 	healthcmd "github.com/eminwux/kukeon/cmd/kuke/health"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/health"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -86,7 +87,7 @@ func runGet(t *testing.T, client kukeonv1.Client, args ...string) (string, error
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs(args)
-	cmd.SetContext(context.WithValue(context.Background(), healthreport.MockControllerKey{}, client))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, client))
 	err := cmd.Execute()
 	return out.String(), err
 }
@@ -97,7 +98,7 @@ func runHealthReports(t *testing.T, client kukeonv1.Client) string {
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"reports"})
-	cmd.SetContext(context.WithValue(context.Background(), healthcmd.MockClientKey{}, client))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, client))
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}

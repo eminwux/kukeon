@@ -32,6 +32,7 @@ import (
 	"time"
 
 	logcmd "github.com/eminwux/kukeon/cmd/kuke/log"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/containerlog"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -145,7 +146,7 @@ func runFollow(t *testing.T, client kukeonv1.Client) (*syncBuffer, context.Cance
 	t.Cleanup(viper.Reset)
 	t.Cleanup(logcmd.SetPollIntervalForTesting(5 * time.Millisecond))
 
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), logcmd.MockControllerKey{}, client))
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, client))
 	cmd := logcmd.NewLogCmd()
 	cmd.SetContext(ctx)
 	cmd.SilenceErrors = true
@@ -460,7 +461,7 @@ func TestLog_RPC_RealWireKeepsBytesExact(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	cmd := logcmd.NewLogCmd()
-	cmd.SetContext(context.WithValue(context.Background(), logcmd.MockControllerKey{}, kukeonv1.Client(client)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(client)))
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
 	out := &bytes.Buffer{}
@@ -548,7 +549,7 @@ func TestLog_Supervisor_OldDaemonOverWire(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	cmd := logcmd.NewLogCmd()
-	cmd.SetContext(context.WithValue(context.Background(), logcmd.MockControllerKey{}, kukeonv1.Client(client)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(client)))
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
 	out := &bytes.Buffer{}

@@ -93,15 +93,21 @@ type CellKey struct {
 // a role may share a volume with each other, and one that cannot be read is
 // skipped. self is the
 // cell being rendered, whose own pick does not count; zero when there is none.
-func OtherRoleOnStateVolume(r runner.Runner, ref ext.VolumeRef, own ext.CellConfigMetadata, self CellKey) string {
+func OtherRoleOnStateVolume(
+	r runner.Runner,
+	s runner.Store,
+	ref ext.VolumeRef,
+	own ext.CellConfigMetadata,
+	self CellKey,
+) string {
 	ownRole := RoleName(own.Labels, own.Annotations)
 	if ownRole == "" || !safeVolumeRef(ref) {
 		return ""
 	}
-	if role := otherConfigRole(r, ref, own, ownRole); role != "" {
+	if role := otherConfigRole(s, ref, own, ownRole); role != "" {
 		return role
 	}
-	return otherCellRole(r, ref, ownRole, self)
+	return otherCellRole(r, s, ref, ownRole, self)
 }
 
 // safeVolumeRef reports whether every coordinate of ref is safe to join into
@@ -117,8 +123,8 @@ func safeVolumeRef(ref ext.VolumeRef) bool {
 
 // otherConfigRole is the role of a stored Config, other than own, that names
 // ref as its state volume and is not ownRole.
-func otherConfigRole(r runner.Runner, ref ext.VolumeRef, own ext.CellConfigMetadata, ownRole string) string {
-	configs, err := r.ListConfigs(ref.Realm, "", "")
+func otherConfigRole(s runner.Store, ref ext.VolumeRef, own ext.CellConfigMetadata, ownRole string) string {
+	configs, err := s.ListConfigs(ref.Realm, "", "")
 	if err != nil {
 		return ""
 	}
@@ -127,7 +133,7 @@ func otherConfigRole(r runner.Runner, ref ext.VolumeRef, own ext.CellConfigMetad
 			md.Metadata.Space == own.Space && md.Metadata.Stack == own.Stack {
 			continue
 		}
-		doc, ok := readConfig(r, md.Metadata)
+		doc, ok := readConfig(s, md.Metadata)
 		if !ok {
 			continue
 		}
@@ -145,7 +151,7 @@ func otherConfigRole(r runner.Runner, ref ext.VolumeRef, own ext.CellConfigMetad
 // otherCellRole is the role of a cell, other than self, that picked ref as
 // its login identity and whose Config is not of ownRole. A cell's role is its
 // Config's: cells carry no role label.
-func otherCellRole(r runner.Runner, ref ext.VolumeRef, ownRole string, self CellKey) string {
+func otherCellRole(r runner.Runner, s runner.Store, ref ext.VolumeRef, ownRole string, self CellKey) string {
 	cells, err := r.ListCells(ref.Realm, "", "")
 	if err != nil {
 		return ""
@@ -164,7 +170,7 @@ func otherCellRole(r runner.Runner, ref ext.VolumeRef, ownRole string, self Cell
 		if !ok {
 			continue
 		}
-		doc, ok := readConfig(r, md)
+		doc, ok := readConfig(s, md)
 		if !ok {
 			continue
 		}
@@ -192,8 +198,8 @@ func cellConfigRef(cell intmodel.Cell) (intmodel.CellConfigMetadata, bool) {
 	}, true
 }
 
-func readConfig(r runner.Runner, md intmodel.CellConfigMetadata) (ext.CellConfigDoc, bool) {
-	cfg, err := r.GetConfig(intmodel.CellConfig{Metadata: md})
+func readConfig(s runner.Store, md intmodel.CellConfigMetadata) (ext.CellConfigDoc, bool) {
+	cfg, err := s.GetConfig(intmodel.CellConfig{Metadata: md})
 	if err != nil {
 		return ext.CellConfigDoc{}, false
 	}
@@ -210,7 +216,12 @@ func readConfig(r runner.Runner, md intmodel.CellConfigMetadata) (ext.CellConfig
 // the operator's risk (issue #1789): the harness keeps role content in its
 // state directory, so each role's start rewrites it, and a Codex refresh token
 // is single-use, so one role's refresh can sign the other out.
-func LoginIdentityRoleWarning(r runner.Runner, cfgDoc ext.CellConfigDoc, bpDoc ext.CellBlueprintDoc) string {
+func LoginIdentityRoleWarning(
+	r runner.Runner,
+	s runner.Store,
+	cfgDoc ext.CellConfigDoc,
+	bpDoc ext.CellBlueprintDoc,
+) string {
 	ref := StateVolumeRef(cfgDoc.Spec.Values)
 	if ref == nil || RoleName(cfgDoc.Metadata.Labels, cfgDoc.Metadata.Annotations) == "" {
 		return ""
@@ -222,7 +233,7 @@ func LoginIdentityRoleWarning(r runner.Runner, cfgDoc ext.CellConfigDoc, bpDoc e
 	if !keepsLogin {
 		return ""
 	}
-	other := OtherRoleOnStateVolume(r, *ref, cfgDoc.Metadata, CellKey{})
+	other := OtherRoleOnStateVolume(r, s, *ref, cfgDoc.Metadata, CellKey{})
 	if other == "" {
 		return ""
 	}
@@ -251,14 +262,14 @@ func SharedLoginIdentityWarning(volume, other, own string) string {
 // host Volume (issue #1877) when the Config has no role or its role does not
 // declare spec.hostIdentity. A team or role identity reaches a Config as
 // these values, and so does one set on a Config directly.
-func HostIdentityConfigError(r runner.Runner, cfgDoc ext.CellConfigDoc) error {
+func HostIdentityConfigError(s runner.Store, cfgDoc ext.CellConfigDoc) error {
 	ref := StateVolumeRef(cfgDoc.Spec.Values)
 	if ref == nil {
 		return nil
 	}
 	// A Volume that does not exist yet is provisioned standalone, and a read
 	// error is reported where the Volume is mounted.
-	if vol, err := r.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
+	if vol, err := s.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
 		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
 	}}); err == nil && vol.Spec.IsHost() {
 		if supportErr := connector.CheckHostIdentitySupport(cfgDoc.Metadata.Name, cfgDoc.Metadata.Labels); supportErr != nil {

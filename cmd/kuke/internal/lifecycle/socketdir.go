@@ -30,7 +30,7 @@ import (
 
 // EnsureSocketDirKey injects a socket-dir recreate func via the command
 // context so unit tests can drive `kuke daemon start`/`restart` without root
-// or a real /run/kukeon. Same pattern as MockClientKey / ReachableProbeKey:
+// or a real /run/kukeon. Same pattern as kukeshared.MockControllerKey / ReachableProbeKey:
 // the key lives here so every verb's resolver agrees on a single identity.
 type EnsureSocketDirKey struct{}
 

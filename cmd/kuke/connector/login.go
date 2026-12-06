@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	"github.com/eminwux/kukeon/cmd/kuke/run"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -78,7 +79,7 @@ func newLoginCmd(catalog *connector.Catalog) *cobra.Command {
 }
 
 func runLogin(cmd *cobra.Command, catalog *connector.Catalog, req loginidentity.Request) error {
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}

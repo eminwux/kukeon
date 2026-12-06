@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	intconnector "github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/githubtoken"
 	"github.com/eminwux/kukeon/internal/connector/gitimport"
@@ -173,7 +174,7 @@ func runImportGitHub(cmd *cobra.Command, catalog *connector.Catalog) error {
 		printTokenDryRun(cmd, plan, makeDefault)
 		return nil
 	}
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}

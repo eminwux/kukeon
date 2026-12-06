@@ -27,6 +27,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	realm "github.com/eminwux/kukeon/cmd/kuke/create/realm"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -184,7 +185,7 @@ func TestNewRealmCmdRunE(t *testing.T) {
 						return tt.clientFn(doc)
 					},
 				}
-				ctx = context.WithValue(ctx, realm.MockControllerKey{}, kukeonv1.Client(fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 			}
 
 			cmd.SetContext(ctx)

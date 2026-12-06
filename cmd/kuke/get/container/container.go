@@ -35,9 +35,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 const noContainersFoundMsg = "No containers found."
 
 func NewContainerCmd() *cobra.Command {
@@ -115,7 +112,7 @@ func runContainerCmd(cmd *cobra.Command, args []string) error {
 		return errdefs.ErrSelectorWithName
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -183,13 +180,8 @@ func runContainerCmd(cmd *cobra.Command, args []string) error {
 			found.Spec.ID = name
 		}
 		backfillScope(&found.Spec, realm, space, stack, cell)
-		return printContainersWithState(
-			cmd,
-			[]v1beta1.ContainerDoc{found},
-			outputFormat,
-			wide,
-			"",
-		)
+		return shared.Render(cmd, shared.WideFormat(outputFormat, wide), []v1beta1.ContainerDoc{found},
+			containerColumns(""))
 	}
 
 	// List path — query each container's state by calling GetContainer.
@@ -245,13 +237,7 @@ func runContainerCmd(cmd *cobra.Command, args []string) error {
 		docs = filtered
 	}
 
-	return printContainersWithState(
-		cmd,
-		docs,
-		outputFormat,
-		wide,
-		emptyMsg,
-	)
+	return shared.Render(cmd, shared.WideFormat(outputFormat, wide), docs, containerColumns(emptyMsg))
 }
 
 // backfillScope fills the scope coordinates the daemon may leave unset on a
@@ -370,13 +356,6 @@ func maybeBuildScopeHint(
 	)
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
 func printContainer(cmd *cobra.Command, container interface{}, format shared.OutputFormat) error {
 	switch format {
 	case shared.OutputFormatJSON:
@@ -386,57 +365,39 @@ func printContainer(cmd *cobra.Command, container interface{}, format shared.Out
 	}
 }
 
-// printContainersWithState prints containers as a list of ContainerDoc for
-// -o yaml|json, or as a table whose STATE / RESTARTS / AGE / EXIT columns read
-// each document's status.
-func printContainersWithState(
-	cmd *cobra.Command,
-	containers []v1beta1.ContainerDoc,
-	format shared.OutputFormat,
-	wide bool,
-	emptyMsg string,
-) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, containers)
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, containers)
-	case shared.OutputFormatTable:
-		if len(containers) == 0 {
-			if emptyMsg == "" {
-				emptyMsg = noContainersFoundMsg
-			}
-			cmd.Println(emptyMsg)
-			return nil
-		}
-		headers := []string{"NAME", "REALM", "SPACE", "STACK", "CELL", "STATE", "RESTARTS", "AGE"}
-		if wide {
-			headers = append(headers, "IMAGE", "EXIT")
-		}
-		now := time.Now()
-		rows := make([][]string, 0, len(containers))
-		for i := range containers {
-			c := &containers[i].Spec
-			st := &containers[i].Status
-			row := []string{
-				containerDisplayName(c),
-				c.RealmID,
-				c.SpaceID,
-				c.StackID,
-				c.CellID,
-				containerStateToString(st.State),
-				strconv.Itoa(st.RestartCount),
-				shared.RenderAge(st.CreatedAt, now),
-			}
-			if wide {
-				row = append(row, c.Image, renderExit(st.ExitCode, st.ExitSignal))
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, containers)
+// containerColumns are the columns of `kuke get containers`: STATE, RESTARTS,
+// AGE and the wide EXIT read each document's status. emptyMsg replaces the
+// default empty-list line ("" keeps it).
+func containerColumns(emptyMsg string) shared.Columns[v1beta1.ContainerDoc] {
+	if emptyMsg == "" {
+		emptyMsg = noContainersFoundMsg
+	}
+	now := time.Now()
+	return shared.Columns[v1beta1.ContainerDoc]{
+		Empty: emptyMsg,
+		List: []shared.Column[v1beta1.ContainerDoc]{
+			{Header: "NAME", Value: func(d *v1beta1.ContainerDoc) string { return containerDisplayName(&d.Spec) }},
+			{Header: "REALM", Value: func(d *v1beta1.ContainerDoc) string { return d.Spec.RealmID }},
+			{Header: "SPACE", Value: func(d *v1beta1.ContainerDoc) string { return d.Spec.SpaceID }},
+			{Header: "STACK", Value: func(d *v1beta1.ContainerDoc) string { return d.Spec.StackID }},
+			{Header: "CELL", Value: func(d *v1beta1.ContainerDoc) string { return d.Spec.CellID }},
+			{
+				Header: "STATE",
+				Value:  func(d *v1beta1.ContainerDoc) string { return containerStateToString(d.Status.State) },
+			},
+			{
+				Header: "RESTARTS",
+				Value:  func(d *v1beta1.ContainerDoc) string { return strconv.Itoa(d.Status.RestartCount) },
+			},
+			{
+				Header: "AGE",
+				Value:  func(d *v1beta1.ContainerDoc) string { return shared.RenderAge(d.Status.CreatedAt, now) },
+			},
+			{Header: "IMAGE", Wide: true, Value: func(d *v1beta1.ContainerDoc) string { return d.Spec.Image }},
+			{Header: "EXIT", Wide: true, Value: func(d *v1beta1.ContainerDoc) string {
+				return renderExit(d.Status.ExitCode, d.Status.ExitSignal)
+			}},
+		},
 	}
 }
 

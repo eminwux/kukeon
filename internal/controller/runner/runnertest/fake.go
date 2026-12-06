@@ -14,7 +14,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package runnertest holds Fake, the one test double of runner.Runner.
+// Package runnertest holds Fake and FakeStore, the test doubles of
+// runner.Runner and runner.Store.
 package runnertest
 
 import (
@@ -29,17 +30,16 @@ import (
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
-// ErrUnexpectedCall is returned by a Fake method whose …Fn field the test
-// left unset. Match it with errors.Is.
+// ErrUnexpectedCall is returned by a Fake or FakeStore method whose …Fn
+// field the test left unset. Match it with errors.Is.
 var ErrUnexpectedCall = errors.New("unexpected runner call")
 
 // Fake is a runner.Runner that calls the matching …Fn field for every
 // method. A test sets the fields for the calls it expects and leaves the rest
 // nil. An unset method returns ErrUnexpectedCall, wrapped with the method's
 // name, beside zero values, so an unexpected call fails the test instead of
-// panicking. A method that returns no error (NotifyCellTerminals,
-// VolumeLoginStatus) does nothing and returns zero values. Close succeeds
-// when unset, so a deferred Close never fails.
+// panicking. NotifyCellTerminals, which returns no error, does nothing.
+// Close succeeds when unset, so a deferred Close never fails.
 //
 // The pattern is the one of kukeonv1.FakeClient and ctrtest.FakeClient. A
 // test that needs state across calls keeps it in the closures it sets.
@@ -54,19 +54,12 @@ type Fake struct {
 	CreateRealmFn                    func(realm intmodel.Realm) (intmodel.Realm, error)
 	CreateSpaceFn                    func(space intmodel.Space) (intmodel.Space, error)
 	CreateStackFn                    func(stack intmodel.Stack) (intmodel.Stack, error)
-	DeleteBlueprintFn                func(blueprint intmodel.CellBlueprint) error
 	DeleteCellFn                     func(cell intmodel.Cell) error
-	DeleteConfigFn                   func(config intmodel.CellConfig) error
-	DeleteConfigScheduleStatusFn     func(config intmodel.CellConfig) error
 	DeleteContainerFn                func(cell intmodel.Cell, containerID string) error
 	DeleteImageFn                    func(namespace string, ref string) error
 	DeleteRealmFn                    func(realm intmodel.Realm) error
-	DeleteSecretFn                   func(secret intmodel.Secret) error
-	DeleteSourceFn                   func(source intmodel.Source) error
 	DeleteSpaceFn                    func(space intmodel.Space) error
 	DeleteStackFn                    func(stack intmodel.Stack) error
-	DeleteTeamFn                     func(team intmodel.Team) error
-	DeleteVolumeFn                   func(volume intmodel.Volume) error
 	EnsureCellFn                     func(cell intmodel.Cell) (intmodel.Cell, error)
 	EnsureContainerFn                func(cell intmodel.Cell, container intmodel.ContainerSpec) (intmodel.Cell, error)
 	EnsureKukeonRootCgroupFn         func() (existsPre bool, created bool, err error)
@@ -78,39 +71,24 @@ type Fake struct {
 	ExistsCgroupFn                   func(doc any) (bool, error)
 	ExistsRealmContainerdNamespaceFn func(namespace string) (bool, error)
 	ExistsSpaceCNIConfigFn           func(space intmodel.Space) (bool, error)
-	GetBlueprintFn                   func(blueprint intmodel.CellBlueprint) (intmodel.CellBlueprint, error)
 	GetCellFn                        func(cell intmodel.Cell) (intmodel.Cell, error)
-	GetConfigFn                      func(config intmodel.CellConfig) (intmodel.CellConfig, error)
-	GetConfigScheduleStatusFn        func(config intmodel.CellConfig) (status intmodel.CellConfigScheduleStatus, found bool, err error)
 	GetContainerStateFn              func(cell intmodel.Cell, containerID string) (intmodel.ContainerState, error)
 	GetImageFn                       func(namespace string, ref string) (ctr.ImageInfo, error)
 	GetRealmFn                       func(realm intmodel.Realm) (intmodel.Realm, error)
-	GetSecretFn                      func(secret intmodel.Secret) (intmodel.Secret, error)
-	GetSourceFn                      func(source intmodel.Source) (intmodel.Source, error)
 	GetSpaceFn                       func(space intmodel.Space) (intmodel.Space, error)
 	GetStackFn                       func(stack intmodel.Stack) (intmodel.Stack, error)
-	GetTeamFn                        func(team intmodel.Team) (intmodel.Team, error)
-	GetTeamDefaultsFn                func(defaults intmodel.TeamDefaults) (intmodel.TeamDefaults, error)
-	GetVolumeFn                      func(volume intmodel.Volume) (intmodel.Volume, error)
 	ImageChainIDFn                   func(namespace string, ref string) (string, error)
 	InspectCellNetworkFn             func(cell intmodel.Cell, hostNetwork bool) (bool, string, error)
 	InspectSpaceNetworkFn            func(space intmodel.Space) (cni.SpaceNetworkInfo, error)
 	KillCellFn                       func(cell intmodel.Cell) (intmodel.Cell, error)
-	ListBlueprintsFn                 func(realmName string, spaceName string, stackName string) ([]intmodel.CellBlueprint, error)
 	ListCellsFn                      func(realmName string, spaceName string, stackName string) ([]intmodel.Cell, error)
-	ListConfigsFn                    func(realmName string, spaceName string, stackName string) ([]intmodel.CellConfig, error)
 	ListContainerdNamespacesFn       func() ([]string, error)
 	ListContainersFn                 func(realmName string, spaceName string, stackName string, cellName string) ([]intmodel.ContainerSpec, error)
 	ListImagesFn                     func(namespace string) ([]ctr.ImageInfo, error)
 	ListRealmsFn                     func() ([]intmodel.Realm, error)
-	ListSecretsFn                    func(realmName string, spaceName string, stackName string, cellName string) ([]intmodel.Secret, error)
-	ListSourcesFn                    func(realmName string) ([]intmodel.Source, error)
 	ListSpacesFn                     func(realmName string) ([]intmodel.Space, error)
 	ListStacksFn                     func(realmName string, spaceName string) ([]intmodel.Stack, error)
-	ListTeamsFn                      func(realmName string) ([]intmodel.Team, error)
-	ListVolumesFn                    func(realmName string, spaceName string, stackName string) ([]intmodel.Volume, error)
 	LoadImageFn                      func(namespace string, reader io.Reader) ([]string, error)
-	LockTeamsFn                      func() (release func(), err error)
 	NotifyCellTerminalsFn            func(cell intmodel.Cell, args kukettynotify.NotifyArgs)
 	PatchCellMetadataFn              func(cell intmodel.Cell, mutate func(fresh *intmodel.Cell) bool) error
 	PruneImagesFn                    func(namespace string) (ctr.PruneResult, error)
@@ -119,7 +97,6 @@ type Fake struct {
 	PurgeRealmFn                     func(realm intmodel.Realm) (namespaceRemoved bool, err error)
 	PurgeSpaceFn                     func(space intmodel.Space) error
 	PurgeStackFn                     func(stack intmodel.Stack) error
-	ReadSecretFn                     func(secret intmodel.Secret) (intmodel.Secret, error)
 	ReconcileCellFn                  func(cell intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error)
 	ReconcileRealmHealthFn           func(realm intmodel.Realm) (bool, error)
 	ReconcileSpaceHealthFn           func(space intmodel.Space) (bool, error)
@@ -141,17 +118,6 @@ type Fake struct {
 	UpdateRealmFn                    func(realm intmodel.Realm) (intmodel.Realm, error)
 	UpdateSpaceFn                    func(space intmodel.Space) (intmodel.Space, error)
 	UpdateStackFn                    func(stack intmodel.Stack) (intmodel.Stack, error)
-	VolumeLoginStatusFn              func(volume intmodel.Volume) *intmodel.LoginStatus
-	VolumeMountedByLiveCellFn        func(volume intmodel.Volume) (cellRef string, mounted bool, err error)
-	WriteBlueprintFn                 func(blueprint intmodel.CellBlueprint) (created bool, err error)
-	WriteConfigFn                    func(config intmodel.CellConfig) (created bool, err error)
-	WriteConfigIfAbsentFn            func(config intmodel.CellConfig) error
-	WriteConfigScheduleStatusFn      func(config intmodel.CellConfig, status intmodel.CellConfigScheduleStatus) error
-	WriteSecretFn                    func(secret intmodel.Secret) (created bool, err error)
-	WriteSourceFn                    func(source intmodel.Source) (created bool, err error)
-	WriteTeamFn                      func(team intmodel.Team) (created bool, err error)
-	WriteTeamDefaultsFn              func(defaults intmodel.TeamDefaults) (created bool, err error)
-	WriteVolumeFn                    func(volume intmodel.Volume) (created bool, err error)
 }
 
 var _ runner.Runner = (*Fake)(nil)
@@ -226,32 +192,11 @@ func (f *Fake) CreateStack(stack intmodel.Stack) (intmodel.Stack, error) {
 	return intmodel.Stack{}, f.unset("CreateStack")
 }
 
-func (f *Fake) DeleteBlueprint(blueprint intmodel.CellBlueprint) error {
-	if f.DeleteBlueprintFn != nil {
-		return f.DeleteBlueprintFn(blueprint)
-	}
-	return f.unset("DeleteBlueprint")
-}
-
 func (f *Fake) DeleteCell(cell intmodel.Cell) error {
 	if f.DeleteCellFn != nil {
 		return f.DeleteCellFn(cell)
 	}
 	return f.unset("DeleteCell")
-}
-
-func (f *Fake) DeleteConfig(config intmodel.CellConfig) error {
-	if f.DeleteConfigFn != nil {
-		return f.DeleteConfigFn(config)
-	}
-	return f.unset("DeleteConfig")
-}
-
-func (f *Fake) DeleteConfigScheduleStatus(config intmodel.CellConfig) error {
-	if f.DeleteConfigScheduleStatusFn != nil {
-		return f.DeleteConfigScheduleStatusFn(config)
-	}
-	return f.unset("DeleteConfigScheduleStatus")
 }
 
 func (f *Fake) DeleteContainer(cell intmodel.Cell, containerID string) error {
@@ -275,20 +220,6 @@ func (f *Fake) DeleteRealm(realm intmodel.Realm) error {
 	return f.unset("DeleteRealm")
 }
 
-func (f *Fake) DeleteSecret(secret intmodel.Secret) error {
-	if f.DeleteSecretFn != nil {
-		return f.DeleteSecretFn(secret)
-	}
-	return f.unset("DeleteSecret")
-}
-
-func (f *Fake) DeleteSource(source intmodel.Source) error {
-	if f.DeleteSourceFn != nil {
-		return f.DeleteSourceFn(source)
-	}
-	return f.unset("DeleteSource")
-}
-
 func (f *Fake) DeleteSpace(space intmodel.Space) error {
 	if f.DeleteSpaceFn != nil {
 		return f.DeleteSpaceFn(space)
@@ -301,20 +232,6 @@ func (f *Fake) DeleteStack(stack intmodel.Stack) error {
 		return f.DeleteStackFn(stack)
 	}
 	return f.unset("DeleteStack")
-}
-
-func (f *Fake) DeleteTeam(team intmodel.Team) error {
-	if f.DeleteTeamFn != nil {
-		return f.DeleteTeamFn(team)
-	}
-	return f.unset("DeleteTeam")
-}
-
-func (f *Fake) DeleteVolume(volume intmodel.Volume) error {
-	if f.DeleteVolumeFn != nil {
-		return f.DeleteVolumeFn(volume)
-	}
-	return f.unset("DeleteVolume")
 }
 
 func (f *Fake) EnsureCell(cell intmodel.Cell) (intmodel.Cell, error) {
@@ -399,32 +316,11 @@ func (f *Fake) ExistsSpaceCNIConfig(space intmodel.Space) (bool, error) {
 	return false, f.unset("ExistsSpaceCNIConfig")
 }
 
-func (f *Fake) GetBlueprint(blueprint intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-	if f.GetBlueprintFn != nil {
-		return f.GetBlueprintFn(blueprint)
-	}
-	return intmodel.CellBlueprint{}, f.unset("GetBlueprint")
-}
-
 func (f *Fake) GetCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	if f.GetCellFn != nil {
 		return f.GetCellFn(cell)
 	}
 	return intmodel.Cell{}, f.unset("GetCell")
-}
-
-func (f *Fake) GetConfig(config intmodel.CellConfig) (intmodel.CellConfig, error) {
-	if f.GetConfigFn != nil {
-		return f.GetConfigFn(config)
-	}
-	return intmodel.CellConfig{}, f.unset("GetConfig")
-}
-
-func (f *Fake) GetConfigScheduleStatus(config intmodel.CellConfig) (intmodel.CellConfigScheduleStatus, bool, error) {
-	if f.GetConfigScheduleStatusFn != nil {
-		return f.GetConfigScheduleStatusFn(config)
-	}
-	return intmodel.CellConfigScheduleStatus{}, false, f.unset("GetConfigScheduleStatus")
 }
 
 func (f *Fake) GetContainerState(cell intmodel.Cell, containerID string) (intmodel.ContainerState, error) {
@@ -448,20 +344,6 @@ func (f *Fake) GetRealm(realm intmodel.Realm) (intmodel.Realm, error) {
 	return intmodel.Realm{}, f.unset("GetRealm")
 }
 
-func (f *Fake) GetSecret(secret intmodel.Secret) (intmodel.Secret, error) {
-	if f.GetSecretFn != nil {
-		return f.GetSecretFn(secret)
-	}
-	return intmodel.Secret{}, f.unset("GetSecret")
-}
-
-func (f *Fake) GetSource(source intmodel.Source) (intmodel.Source, error) {
-	if f.GetSourceFn != nil {
-		return f.GetSourceFn(source)
-	}
-	return intmodel.Source{}, f.unset("GetSource")
-}
-
 func (f *Fake) GetSpace(space intmodel.Space) (intmodel.Space, error) {
 	if f.GetSpaceFn != nil {
 		return f.GetSpaceFn(space)
@@ -474,27 +356,6 @@ func (f *Fake) GetStack(stack intmodel.Stack) (intmodel.Stack, error) {
 		return f.GetStackFn(stack)
 	}
 	return intmodel.Stack{}, f.unset("GetStack")
-}
-
-func (f *Fake) GetTeam(team intmodel.Team) (intmodel.Team, error) {
-	if f.GetTeamFn != nil {
-		return f.GetTeamFn(team)
-	}
-	return intmodel.Team{}, f.unset("GetTeam")
-}
-
-func (f *Fake) GetTeamDefaults(defaults intmodel.TeamDefaults) (intmodel.TeamDefaults, error) {
-	if f.GetTeamDefaultsFn != nil {
-		return f.GetTeamDefaultsFn(defaults)
-	}
-	return intmodel.TeamDefaults{}, f.unset("GetTeamDefaults")
-}
-
-func (f *Fake) GetVolume(volume intmodel.Volume) (intmodel.Volume, error) {
-	if f.GetVolumeFn != nil {
-		return f.GetVolumeFn(volume)
-	}
-	return intmodel.Volume{}, f.unset("GetVolume")
 }
 
 func (f *Fake) ImageChainID(namespace string, ref string) (string, error) {
@@ -525,25 +386,11 @@ func (f *Fake) KillCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	return intmodel.Cell{}, f.unset("KillCell")
 }
 
-func (f *Fake) ListBlueprints(realmName string, spaceName string, stackName string) ([]intmodel.CellBlueprint, error) {
-	if f.ListBlueprintsFn != nil {
-		return f.ListBlueprintsFn(realmName, spaceName, stackName)
-	}
-	return nil, f.unset("ListBlueprints")
-}
-
 func (f *Fake) ListCells(realmName string, spaceName string, stackName string) ([]intmodel.Cell, error) {
 	if f.ListCellsFn != nil {
 		return f.ListCellsFn(realmName, spaceName, stackName)
 	}
 	return nil, f.unset("ListCells")
-}
-
-func (f *Fake) ListConfigs(realmName string, spaceName string, stackName string) ([]intmodel.CellConfig, error) {
-	if f.ListConfigsFn != nil {
-		return f.ListConfigsFn(realmName, spaceName, stackName)
-	}
-	return nil, f.unset("ListConfigs")
 }
 
 func (f *Fake) ListContainerdNamespaces() ([]string, error) {
@@ -579,25 +426,6 @@ func (f *Fake) ListRealms() ([]intmodel.Realm, error) {
 	return nil, f.unset("ListRealms")
 }
 
-func (f *Fake) ListSecrets(
-	realmName string,
-	spaceName string,
-	stackName string,
-	cellName string,
-) ([]intmodel.Secret, error) {
-	if f.ListSecretsFn != nil {
-		return f.ListSecretsFn(realmName, spaceName, stackName, cellName)
-	}
-	return nil, f.unset("ListSecrets")
-}
-
-func (f *Fake) ListSources(realmName string) ([]intmodel.Source, error) {
-	if f.ListSourcesFn != nil {
-		return f.ListSourcesFn(realmName)
-	}
-	return nil, f.unset("ListSources")
-}
-
 func (f *Fake) ListSpaces(realmName string) ([]intmodel.Space, error) {
 	if f.ListSpacesFn != nil {
 		return f.ListSpacesFn(realmName)
@@ -612,32 +440,11 @@ func (f *Fake) ListStacks(realmName string, spaceName string) ([]intmodel.Stack,
 	return nil, f.unset("ListStacks")
 }
 
-func (f *Fake) ListTeams(realmName string) ([]intmodel.Team, error) {
-	if f.ListTeamsFn != nil {
-		return f.ListTeamsFn(realmName)
-	}
-	return nil, f.unset("ListTeams")
-}
-
-func (f *Fake) ListVolumes(realmName string, spaceName string, stackName string) ([]intmodel.Volume, error) {
-	if f.ListVolumesFn != nil {
-		return f.ListVolumesFn(realmName, spaceName, stackName)
-	}
-	return nil, f.unset("ListVolumes")
-}
-
 func (f *Fake) LoadImage(namespace string, reader io.Reader) ([]string, error) {
 	if f.LoadImageFn != nil {
 		return f.LoadImageFn(namespace, reader)
 	}
 	return nil, f.unset("LoadImage")
-}
-
-func (f *Fake) LockTeams() (func(), error) {
-	if f.LockTeamsFn != nil {
-		return f.LockTeamsFn()
-	}
-	return nil, f.unset("LockTeams")
 }
 
 func (f *Fake) NotifyCellTerminals(cell intmodel.Cell, args kukettynotify.NotifyArgs) {
@@ -694,13 +501,6 @@ func (f *Fake) PurgeStack(stack intmodel.Stack) error {
 		return f.PurgeStackFn(stack)
 	}
 	return f.unset("PurgeStack")
-}
-
-func (f *Fake) ReadSecret(secret intmodel.Secret) (intmodel.Secret, error) {
-	if f.ReadSecretFn != nil {
-		return f.ReadSecretFn(secret)
-	}
-	return intmodel.Secret{}, f.unset("ReadSecret")
 }
 
 func (f *Fake) ReconcileCell(cell intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
@@ -848,83 +648,6 @@ func (f *Fake) UpdateStack(stack intmodel.Stack) (intmodel.Stack, error) {
 		return f.UpdateStackFn(stack)
 	}
 	return intmodel.Stack{}, f.unset("UpdateStack")
-}
-
-func (f *Fake) VolumeLoginStatus(volume intmodel.Volume) *intmodel.LoginStatus {
-	if f.VolumeLoginStatusFn != nil {
-		return f.VolumeLoginStatusFn(volume)
-	}
-	return nil
-}
-
-func (f *Fake) VolumeMountedByLiveCell(volume intmodel.Volume) (string, bool, error) {
-	if f.VolumeMountedByLiveCellFn != nil {
-		return f.VolumeMountedByLiveCellFn(volume)
-	}
-	return "", false, f.unset("VolumeMountedByLiveCell")
-}
-
-func (f *Fake) WriteBlueprint(blueprint intmodel.CellBlueprint) (bool, error) {
-	if f.WriteBlueprintFn != nil {
-		return f.WriteBlueprintFn(blueprint)
-	}
-	return false, f.unset("WriteBlueprint")
-}
-
-func (f *Fake) WriteConfig(config intmodel.CellConfig) (bool, error) {
-	if f.WriteConfigFn != nil {
-		return f.WriteConfigFn(config)
-	}
-	return false, f.unset("WriteConfig")
-}
-
-func (f *Fake) WriteConfigIfAbsent(config intmodel.CellConfig) error {
-	if f.WriteConfigIfAbsentFn != nil {
-		return f.WriteConfigIfAbsentFn(config)
-	}
-	return f.unset("WriteConfigIfAbsent")
-}
-
-func (f *Fake) WriteConfigScheduleStatus(config intmodel.CellConfig, status intmodel.CellConfigScheduleStatus) error {
-	if f.WriteConfigScheduleStatusFn != nil {
-		return f.WriteConfigScheduleStatusFn(config, status)
-	}
-	return f.unset("WriteConfigScheduleStatus")
-}
-
-func (f *Fake) WriteSecret(secret intmodel.Secret) (bool, error) {
-	if f.WriteSecretFn != nil {
-		return f.WriteSecretFn(secret)
-	}
-	return false, f.unset("WriteSecret")
-}
-
-func (f *Fake) WriteSource(source intmodel.Source) (bool, error) {
-	if f.WriteSourceFn != nil {
-		return f.WriteSourceFn(source)
-	}
-	return false, f.unset("WriteSource")
-}
-
-func (f *Fake) WriteTeam(team intmodel.Team) (bool, error) {
-	if f.WriteTeamFn != nil {
-		return f.WriteTeamFn(team)
-	}
-	return false, f.unset("WriteTeam")
-}
-
-func (f *Fake) WriteTeamDefaults(defaults intmodel.TeamDefaults) (bool, error) {
-	if f.WriteTeamDefaultsFn != nil {
-		return f.WriteTeamDefaultsFn(defaults)
-	}
-	return false, f.unset("WriteTeamDefaults")
-}
-
-func (f *Fake) WriteVolume(volume intmodel.Volume) (bool, error) {
-	if f.WriteVolumeFn != nil {
-		return f.WriteVolumeFn(volume)
-	}
-	return false, f.unset("WriteVolume")
 }
 
 // unset is the error of a method whose …Fn field is nil.

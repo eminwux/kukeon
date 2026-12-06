@@ -517,7 +517,7 @@ func setupTestControllerWithRunPath(t *testing.T, mockRunner *runnertest.Fake, r
 		RunPath:          runPath,
 		ContainerdSocket: "/test/containerd.sock",
 	}
-	return controller.NewControllerExecForTesting(ctx, logger, opts, mockRunner)
+	return controller.NewControllerExecForTesting(ctx, logger, opts, mockRunner, testStore(mockRunner))
 }
 
 // TestUninstall_DaemonStopStep_PIDPresent verifies the daemon-stop step from

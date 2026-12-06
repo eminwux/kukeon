@@ -46,7 +46,6 @@ import (
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/sysuser"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -308,7 +307,10 @@ func runRecreate(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Phase 1: Tear down — composed from reset's stop + delete + clear path.
-	client := resolveClient(cmd, logger)
+	client := lifecycle.ResolveClient(cmd, logger, controller.Options{
+		// Starting kukeond's cell renders its /etc/resolv.conf (issue #1249).
+		DNS: config.ServerDNS(),
+	})
 	defer func() { _ = client.Close() }()
 
 	doc := kukeondCellDoc()
@@ -429,23 +431,6 @@ func kukeondCellDoc() v1beta1.CellDoc {
 			StackID: consts.KukeSystemStackName,
 		},
 	}
-}
-
-// resolveClient returns the kukeonv1.Client used by runRecreate. Tests inject a
-// fake via lifecycle.MockClientKey; production always builds an in-process
-// client — `kuke daemon` is daemon-lifecycle (per the umbrella in #217), so
-// routing through the daemon is impossible by definition.
-func resolveClient(cmd *cobra.Command, logger *slog.Logger) kukeonv1.Client {
-	if mockClient, ok := cmd.Context().Value(lifecycle.MockClientKey{}).(kukeonv1.Client); ok {
-		return mockClient
-	}
-	opts := controller.Options{
-		RunPath:          viper.GetString(config.KUKEON_ROOT_RUN_PATH.ViperKey),
-		ContainerdSocket: viper.GetString(config.KUKEON_ROOT_CONTAINERD_SOCKET.ViperKey),
-		// Starting kukeond's cell renders its /etc/resolv.conf (issue #1249).
-		DNS: config.ServerDNS(),
-	}
-	return local.New(cmd.Context(), logger, opts)
 }
 
 // resolveSocketDir picks the directory holding kukeond.{sock,pid}. Tests

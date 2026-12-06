@@ -207,7 +207,7 @@ func (b *Exec) ReconcileCells() (ReconcileResult, error) {
 					if outcome.Deleted || outcome.Vanished {
 						continue
 					}
-					syncUpdated, syncErr := reconcileCellOutOfSync(b.runner, reconciled)
+					syncUpdated, syncErr := reconcileCellOutOfSync(b.runner, b.store, reconciled)
 					if syncErr != nil {
 						result.CellsErrored++
 						result.Errors = append(result.Errors,

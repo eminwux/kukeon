@@ -32,14 +32,10 @@ import (
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/eminwux/sbsh/pkg/api"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey injects a kukeonv1.Client via context for tests.
-type MockControllerKey struct{}
 
 // Output formats accepted by -o.
 const (
@@ -134,7 +130,7 @@ func runScreenshot(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -172,11 +168,4 @@ func render(out io.Writer, format string, res api.ScreenshotResult) error {
 		_, err := io.WriteString(out, res.Text)
 		return err
 	}
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }

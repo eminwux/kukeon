@@ -33,9 +33,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 const (
 	outputFormatJSON = "json"
 	outputFormatYAML = "yaml"
@@ -93,7 +90,7 @@ func runApply(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukshared.ResolveClient(cmd, kukshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -135,7 +132,7 @@ func runApplyFile(cmd *cobra.Command, client kukeonv1.Client, flags applyFlags) 
 		result, err = kukshared.WatchPulls(cmd.Context(), kukshared.PullWatch{
 			Cells:  appliedCells(rest),
 			ErrOut: cmd.ErrOrStderr(),
-			Dial:   func() (kukeonv1.Client, error) { return resolveClient(cmd) },
+			Dial:   func() (kukeonv1.Client, error) { return kukshared.ResolveClient(cmd, kukshared.DaemonOnly) },
 		}, func() (kukeonv1.ApplyDocumentsResult, error) {
 			return client.ApplyDocuments(cmd.Context(), rest)
 		})
@@ -364,13 +361,6 @@ func splitTeams(rawYAML []byte) ([]byte, [][]byte, bool, error) {
 		rest = append(rest, doc...)
 	}
 	return rest, teams, hasDefaults, nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukshared.DaemonClientFromCmd(cmd)
 }
 
 func printApplyResult(cmd *cobra.Command, result kukeonv1.ApplyDocumentsResult) error {

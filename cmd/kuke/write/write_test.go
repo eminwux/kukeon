@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/internal/terminaltest"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -96,7 +97,7 @@ func newCmd(t *testing.T, fc *terminaltest.Client, stdin string) *cobra.Command 
 	t.Cleanup(func() { _ = fc.Close() })
 
 	cmd := NewWriteCmd()
-	ctx := context.WithValue(context.Background(), MockControllerKey{}, kukeonv1.Client(fc))
+	ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 	cmd.SetIn(strings.NewReader(stdin))
 	cmd.SetOut(&bytes.Buffer{})

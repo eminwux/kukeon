@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/connector"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/connector/hostlogin"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -76,7 +77,7 @@ func runLink(
 	cmd.SetOut(out)
 	cmd.SetErr(out)
 	cmd.SetIn(strings.NewReader(input))
-	ctx := context.WithValue(context.Background(), connector.MockControllerKey{}, connector.Client(daemon))
+	ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, connector.Client(daemon))
 	ctx = context.WithValue(ctx, connector.MockHostEnvKey{}, env)
 	cmd.SetContext(context.WithValue(ctx, connector.MockInteractiveKey{}, terminal))
 	cmd.SetArgs(args)

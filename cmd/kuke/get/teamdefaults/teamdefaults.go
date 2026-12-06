@@ -25,13 +25,9 @@ import (
 	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	teamconfig "github.com/eminwux/kukeon/pkg/team/config"
 	"github.com/spf13/cobra"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewTeamDefaultsCmd builds `kuke get teamdefaults`: the realm's registered
 // sources and default roles and harnesses; `-o yaml` prints the stored
@@ -52,7 +48,7 @@ func NewTeamDefaultsCmd() *cobra.Command {
 			if realm = strings.TrimSpace(realm); realm == "" {
 				realm = teamconfig.DefaultRealm
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -88,13 +84,6 @@ func NewTeamDefaultsCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
 	_ = cmd.RegisterFlagCompletionFunc("output", config.CompleteOutputFormat)
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 // summary is the JSON form: a summary, never the declaration types, whose

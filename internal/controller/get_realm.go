@@ -17,7 +17,6 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -56,22 +55,11 @@ func (b *Exec) GetRealm(realm intmodel.Realm) (GetRealmResult, error) {
 		},
 	}
 
-	// Call runner with internal type
-	internalRealm, err := b.runner.GetRealm(lookupRealm)
+	var err error
+	res.Realm, res.MetadataExists, res.CgroupExists, err = scopeState(
+		b, "realm", b.runner.GetRealm, lookupRealm, errdefs.ErrRealmNotFound, errdefs.ErrGetRealm)
 	if err != nil {
-		if errors.Is(err, errdefs.ErrRealmNotFound) {
-			res.MetadataExists = false
-		} else {
-			return res, fmt.Errorf("%w: %w", errdefs.ErrGetRealm, err)
-		}
-	} else {
-		res.MetadataExists = true
-
-		res.CgroupExists, err = b.runner.ExistsCgroup(internalRealm)
-		if err != nil {
-			return res, fmt.Errorf("failed to check if realm cgroup exists: %w", err)
-		}
-		res.Realm = internalRealm
+		return res, err
 	}
 
 	res.ContainerdNamespaceExists, err = b.runner.ExistsRealmContainerdNamespace(namespace)

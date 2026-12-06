@@ -26,6 +26,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/cmd/kuke/version"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/spf13/viper"
 )
 
@@ -89,16 +90,16 @@ func TestVersionCmdRun(t *testing.T) {
 		{
 			name:    "--no-daemon prints client version only",
 			args:    []string{"--no-daemon"},
-			wantOut: "Client: " + config.Version + "\n",
+			wantOut: "Client: " + buildinfo.Version() + "\n",
 		},
 		{
 			name: "daemon up, matching versions",
 			mock: &fakeDaemonClient{
 				pingVersionFn: func(_ context.Context) (string, error) {
-					return config.Version, nil
+					return buildinfo.Version(), nil
 				},
 			},
-			wantOut: "Client: " + config.Version + "\nDaemon: " + config.Version + "\n",
+			wantOut: "Client: " + buildinfo.Version() + "\nDaemon: " + buildinfo.Version() + "\n",
 		},
 		{
 			name: "daemon up, mismatch warns to stderr, exit 0",
@@ -107,7 +108,7 @@ func TestVersionCmdRun(t *testing.T) {
 					return "dummy-version", nil
 				},
 			},
-			wantOut: "Client: " + config.Version + "\nDaemon: dummy-version\n",
+			wantOut: "Client: " + buildinfo.Version() + "\nDaemon: dummy-version\n",
 		},
 		{
 			name: "daemon up, mismatch with --strict returns error",
@@ -117,7 +118,7 @@ func TestVersionCmdRun(t *testing.T) {
 					return "dummy-version", nil
 				},
 			},
-			wantErr: "version mismatch: client=" + config.Version + " daemon=dummy-version",
+			wantErr: "version mismatch: client=" + buildinfo.Version() + " daemon=dummy-version",
 		},
 		{
 			name: "daemon unreachable, warns to stderr, exit 0",
@@ -126,7 +127,7 @@ func TestVersionCmdRun(t *testing.T) {
 					return "", errors.New("connection refused")
 				},
 			},
-			wantOut: "Client: " + config.Version + "\n",
+			wantOut: "Client: " + buildinfo.Version() + "\n",
 		},
 	}
 
@@ -189,7 +190,7 @@ func TestVersionCmdRun_DaemonUnreachableNoMock(t *testing.T) {
 		t.Fatalf("expected nil error (daemon down is non-fatal), got: %v", err)
 	}
 
-	expectedOut := "Client: " + config.Version + "\n"
+	expectedOut := "Client: " + buildinfo.Version() + "\n"
 	if outBuf.String() != expectedOut {
 		t.Errorf("stdout mismatch:\n  got:  %q\n  want: %q", outBuf.String(), expectedOut)
 	}
@@ -223,7 +224,7 @@ func TestVersionCmdRun_MismatchStderr(t *testing.T) {
 	if !strings.Contains(errBuf.String(), "Warning: version mismatch") {
 		t.Errorf("expected version mismatch warning on stderr; got: %q", errBuf.String())
 	}
-	if !strings.Contains(errBuf.String(), config.Version) {
+	if !strings.Contains(errBuf.String(), buildinfo.Version()) {
 		t.Errorf("stderr should contain client version; got: %q", errBuf.String())
 	}
 	if !strings.Contains(errBuf.String(), "dummy") {

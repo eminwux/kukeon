@@ -65,13 +65,19 @@ type execStarter func(spec ctr.ExecSpec, stdio ctr.ExecStdio) (ctr.ExecProcess, 
 // It validates the request, requires the container to exist and its task to
 // be running, then returns one end of a socket pair; the session on the
 // other end outlives this call and ends when the process exits, the caller
-// closes its end, or ctx (the daemon's lifetime) is cancelled. In kukeond
+// closes its end, or the client's lifetime (kukeond's, in the daemon) ends.
+// ctx is the call's: a caller already gone starts nothing, and its values
+// (the peer uid) reach the session, but its cancellation does not — kukeond
+// cancels it when the connection that carried the call closes. In kukeond
 // the RPC service passes the returned end back over the kukeond socket.
 func (c *Client) ExecContainer(
 	ctx context.Context,
 	doc v1beta1.ContainerDoc,
 	req kukeonv1.ExecRequest,
 ) (*net.UnixConn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := validateExecRequest(req); err != nil {
 		return nil, err
 	}
@@ -109,7 +115,11 @@ func (c *Client) ExecContainer(
 		},
 		audit: execAuditAttrs(ctx, container.Spec, execID, req),
 	}
-	go session.run(ctx)
+	sessionCtx, cancel := c.outliveCall(ctx)
+	go func() {
+		defer cancel()
+		session.run(sessionCtx)
+	}()
 	return callerEnd, nil
 }
 

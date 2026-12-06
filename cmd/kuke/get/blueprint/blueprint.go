@@ -31,9 +31,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewBlueprintCmd builds `kuke get blueprint(s)` (issue #643). With a name it
 // shows one Blueprint's full document (parameters, slot declarations, cell
 // template); without one it lists every Blueprint bound to the filter scope or
@@ -49,7 +46,7 @@ func NewBlueprintCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -114,14 +111,19 @@ func NewBlueprintCmd() *cobra.Command {
 				if !result.MetadataExists {
 					return blueprintNotFoundErr(cmd, client, name, realm, space, stack)
 				}
-				return printBlueprint(cmd, &result.Blueprint, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Blueprint, blueprintColumns())
 			}
 
 			blueprints, err := client.ListBlueprints(cmd.Context(), realm, space, stack)
 			if err != nil {
 				return err
 			}
-			return printBlueprints(cmd, blueprints, outputFormat)
+			// A nil slice encodes as JSON null; normalize so an empty list
+			// emits [] like cells/containers and the YAML path already do.
+			if blueprints == nil {
+				blueprints = []v1beta1.CellBlueprintDoc{}
+			}
+			return shared.Render(cmd, outputFormat, blueprints, blueprintColumns())
 		},
 	}
 
@@ -143,13 +145,6 @@ func NewBlueprintCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("o", config.CompleteOutputFormat)
 
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 // blueprintNotFoundErr builds the single-get miss error. It surfaces the exact
@@ -180,60 +175,36 @@ func blueprintNotFoundErr(
 	return errors.New(base)
 }
 
-func printBlueprint(cmd *cobra.Command, blueprint *v1beta1.CellBlueprintDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, blueprint)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, blueprint)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printBlueprints(cmd, []v1beta1.CellBlueprintDoc{*blueprint}, format)
+// blueprintColumns are the columns of `kuke get blueprints`. A harness
+// Blueprint shows where it was rendered from (issue #1731); any other has "-"
+// there.
+func blueprintColumns() shared.Columns[v1beta1.CellBlueprintDoc] {
+	origin := func(b *v1beta1.CellBlueprintDoc) v1beta1.CellBlueprintOrigin {
+		if b.Metadata.Origin != nil {
+			return *b.Metadata.Origin
+		}
+		return v1beta1.CellBlueprintOrigin{}
 	}
-}
-
-func printBlueprints(cmd *cobra.Command, blueprints []v1beta1.CellBlueprintDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, blueprints)
-	case shared.OutputFormatJSON:
-		// A nil slice encodes as JSON null; normalize so an empty list
-		// emits [] like cells/containers and the YAML path already do.
-		if blueprints == nil {
-			blueprints = []v1beta1.CellBlueprintDoc{}
-		}
-		return shared.PrintJSON(cmd, blueprints)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(blueprints) == 0 {
-			cmd.Println("No blueprints found.")
-			return nil
-		}
-		// A harness Blueprint shows where it was rendered from (issue
-		// #1731); any other has "-" there.
-		headers := []string{"NAME", "REALM", "SPACE", "STACK", "SOURCE", "PATH", "COMMIT", "KUKE"}
-		rows := make([][]string, 0, len(blueprints))
-		for i := range blueprints {
-			b := &blueprints[i]
-			origin := v1beta1.CellBlueprintOrigin{}
-			if b.Metadata.Origin != nil {
-				origin = *b.Metadata.Origin
-			}
-			rows = append(rows, []string{
-				b.Metadata.Name,
-				dashIfEmpty(b.Metadata.Realm),
-				dashIfEmpty(b.Metadata.Space),
-				dashIfEmpty(b.Metadata.Stack),
-				dashIfEmpty(origin.Source),
-				dashIfEmpty(origin.Path),
-				dashIfEmpty(shortCommit(origin.Commit)),
-				dashIfEmpty(origin.KukeVersion),
-			})
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, blueprints)
+	return shared.Columns[v1beta1.CellBlueprintDoc]{
+		Empty: "No blueprints found.",
+		List: []shared.Column[v1beta1.CellBlueprintDoc]{
+			{Header: "NAME", Value: func(b *v1beta1.CellBlueprintDoc) string { return b.Metadata.Name }},
+			{Header: "REALM", Value: func(b *v1beta1.CellBlueprintDoc) string { return dashIfEmpty(b.Metadata.Realm) }},
+			{Header: "SPACE", Value: func(b *v1beta1.CellBlueprintDoc) string { return dashIfEmpty(b.Metadata.Space) }},
+			{Header: "STACK", Value: func(b *v1beta1.CellBlueprintDoc) string { return dashIfEmpty(b.Metadata.Stack) }},
+			{
+				Header: "SOURCE",
+				Value:  func(b *v1beta1.CellBlueprintDoc) string { return dashIfEmpty(origin(b).Source) },
+			},
+			{Header: "PATH", Value: func(b *v1beta1.CellBlueprintDoc) string { return dashIfEmpty(origin(b).Path) }},
+			{Header: "COMMIT", Value: func(b *v1beta1.CellBlueprintDoc) string {
+				return dashIfEmpty(shortCommit(origin(b).Commit))
+			}},
+			{
+				Header: "KUKE",
+				Value:  func(b *v1beta1.CellBlueprintDoc) string { return dashIfEmpty(origin(b).KukeVersion) },
+			},
+		},
 	}
 }
 

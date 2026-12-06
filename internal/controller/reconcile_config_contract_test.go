@@ -45,20 +45,21 @@ func applyContractConfig(
 		err   error
 		wrote bool
 	}{}
-	for name, call := range map[string]func(runner.Runner, intmodel.CellConfig) (applypkg.ReconcileResult, error){
+	for name, call := range map[string]func(runner.Runner, runner.Store, intmodel.CellConfig) (applypkg.ReconcileResult, error){
 		"ReconcileConfig": applypkg.ReconcileConfig,
 		"CreateConfig":    applypkg.CreateConfig,
 	} {
 		wrote := false
-		f := newFakeRunner(runnertest.Fake{
+		f := newFakeRunnerWithStore(runnertest.Fake{
 			GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+		}, runnertest.FakeStore{
 			GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 				return blueprintCarrier(t, bp), nil
 			},
 			WriteConfigFn:         func(intmodel.CellConfig) (bool, error) { wrote = true; return true, nil },
 			WriteConfigIfAbsentFn: func(intmodel.CellConfig) error { wrote = true; return nil },
 		})
-		_, err := call(f, configCarrier(t, cfg))
+		_, err := call(f, f, configCarrier(t, cfg))
 		out[name] = struct {
 			err   error
 			wrote bool

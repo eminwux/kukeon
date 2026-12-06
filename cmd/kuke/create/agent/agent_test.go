@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	agentcmd "github.com/eminwux/kukeon/cmd/kuke/create/agent"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -104,7 +105,7 @@ func (f *fakeClient) StartCell(_ context.Context, doc v1beta1.CellDoc) (kukeonv1
 
 func runCmd(t *testing.T, f *fakeClient, attach agentcmd.AttachFunc, args ...string) (string, error) {
 	t.Helper()
-	ctx := context.WithValue(t.Context(), agentcmd.MockControllerKey{}, kukeonv1.Client(f))
+	ctx := context.WithValue(t.Context(), kukeshared.MockControllerKey{}, kukeonv1.Client(f))
 	if attach != nil {
 		ctx = context.WithValue(ctx, agentcmd.MockAttachKey{}, attach)
 	}

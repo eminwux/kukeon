@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/create/registrycredential"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -282,7 +283,7 @@ func TestRegistryCredentialUpsert(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, registrycredential.MockControllerKey{}, kukeonv1.Client(fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 			cmd.SetContext(ctx)
 
 			cmd.SetArgs(tt.args)
@@ -361,7 +362,7 @@ func TestRegistryCredentialFromFile(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, registrycredential.MockControllerKey{}, kukeonv1.Client(fake))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 	cmd.SetContext(ctx)
 
 	cmd.SetArgs([]string{"default", "--server", "ghcr.io", "--username", "alice", "--from-file", tokenPath})

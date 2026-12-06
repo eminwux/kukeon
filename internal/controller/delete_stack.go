@@ -19,7 +19,6 @@ package controller
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -43,19 +42,9 @@ type DeleteStackResult struct {
 func (b *Exec) DeleteStack(stack intmodel.Stack, force, cascade bool) (DeleteStackResult, error) {
 	var res DeleteStackResult
 
-	name := strings.TrimSpace(stack.Metadata.Name)
-	if name == "" {
-		return res, errdefs.ErrStackNameRequired
-	}
-
-	realmName := strings.TrimSpace(stack.Spec.RealmName)
-	if realmName == "" {
-		return res, errdefs.ErrRealmNameRequired
-	}
-
-	spaceName := strings.TrimSpace(stack.Spec.SpaceName)
-	if spaceName == "" {
-		return res, errdefs.ErrSpaceNameRequired
+	realmName, spaceName, name, err := stackNames(stack)
+	if err != nil {
+		return res, err
 	}
 
 	internalStack, err := b.runner.GetStack(stack)
@@ -71,63 +60,26 @@ func (b *Exec) DeleteStack(stack intmodel.Stack, force, cascade bool) (DeleteSta
 		RealmName: realmName,
 		SpaceName: spaceName,
 		Stack:     internalStack,
-		Deleted:   []string{},
 	}
 
-	// Use private cascade method for deletion
-	// Track deleted cells for result building (list before deletion to know what will be deleted)
-	if cascade {
-		cells, listErr := b.runner.ListCells(realmName, spaceName, name)
-		if listErr != nil {
-			return res, fmt.Errorf("failed to list cells: %w", listErr)
-		}
-		// Track cells that will be deleted
-		for _, cell := range cells {
-			res.Deleted = append(res.Deleted, fmt.Sprintf("cell:%s", cell.Metadata.Name))
-		}
-	}
-
-	// Delete the resource itself (private method handles cascade deletion)
-	if err = b.deleteStackCascade(internalStack, force, cascade); err != nil {
-		return res, fmt.Errorf("%w: %w", errdefs.ErrDeleteStack, err)
+	// The private cascade method deletes the cells and the stack itself.
+	res.Deleted, err = deleteScope(b.cellsOf(realmName, spaceName, name), cascade,
+		func() error { return b.deleteStackCascade(internalStack, force, cascade) },
+		errdefs.ErrDeleteStack, "metadata", "cgroup")
+	if err != nil {
+		return res, err
 	}
 
 	res.MetadataDeleted = true
 	res.CgroupDeleted = true
-	res.Deleted = append(res.Deleted, "metadata", "cgroup")
 	return res, nil
 }
 
-// deleteStackCascade handles cascade deletion logic using runner methods directly.
-// It returns an error if deletion fails, but does not return result types.
+// deleteStackCascade deletes the stack's cells when cascade is set, then the
+// stack itself through the runner.
 func (b *Exec) deleteStackCascade(stack intmodel.Stack, force, cascade bool) error {
-	realmName := strings.TrimSpace(stack.Spec.RealmName)
-	spaceName := strings.TrimSpace(stack.Spec.SpaceName)
-	stackName := strings.TrimSpace(stack.Metadata.Name)
-
-	// If cascade is true, list and delete child resources (cells)
-	if cascade {
-		cells, listErr := b.runner.ListCells(realmName, spaceName, stackName)
-		if listErr != nil {
-			return fmt.Errorf("failed to list cells: %w", listErr)
-		}
-		for _, cell := range cells {
-			if delErr := b.deleteCellInternal(cell); delErr != nil {
-				return fmt.Errorf("failed to delete cell %q: %w", cell.Metadata.Name, delErr)
-			}
-		}
-	} else if !force {
-		// Validate no child resources exist
-		cells, listErr := b.runner.ListCells(realmName, spaceName, stackName)
-		if listErr != nil {
-			return fmt.Errorf("failed to list cells: %w", listErr)
-		}
-		if len(cells) > 0 {
-			return fmt.Errorf("%w: stack %q has %d cell(s). Use --cascade to delete them or --force to skip validation",
-				errdefs.ErrResourceHasDependencies, stackName, len(cells))
-		}
-	}
-
-	// Delete the resource itself via runner
-	return b.runner.DeleteStack(stack)
+	cells := b.cellsOf(stack.Spec.RealmName, stack.Spec.SpaceName, stack.Metadata.Name)
+	return cells.cascade(verbDelete, force, cascade,
+		func(cell intmodel.Cell) error { return b.deleteCellInternal(cell) },
+		func() error { return b.runner.DeleteStack(stack) })
 }

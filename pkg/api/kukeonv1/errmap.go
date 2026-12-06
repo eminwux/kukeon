@@ -20,7 +20,7 @@ import (
 	"errors"
 	"io/fs"
 
-	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/pkg/api/errdefs"
 )
 
 // APIError is a serializable error. Kind identifies the error class; client

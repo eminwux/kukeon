@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/create/secret"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -158,7 +159,7 @@ func TestNewSecretCmdRunE(t *testing.T) {
 
 			if tt.clientFn != nil {
 				fake := &fakeClient{createSecretFn: tt.clientFn}
-				ctx = context.WithValue(ctx, secret.MockControllerKey{}, kukeonv1.Client(fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 			}
 			cmd.SetContext(ctx)
 

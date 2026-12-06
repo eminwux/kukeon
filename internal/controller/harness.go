@@ -45,7 +45,7 @@ func (b *Exec) ApplyHarnesses(docs []parser.Document) (ApplyResult, error) {
 				errdefs.ErrHarnessBlueprint, doc.Index)
 		}
 	}
-	release, err := b.runner.LockTeams()
+	release, err := b.store.LockTeams()
 	if err != nil {
 		return ApplyResult{}, err
 	}
@@ -56,7 +56,7 @@ func (b *Exec) ApplyHarnesses(docs []parser.Document) (ApplyResult, error) {
 // storedBlueprint reads the Blueprint stored at ref: whether there is one,
 // and its origin when it is a harness Blueprint.
 func (b *Exec) storedBlueprint(ref scopedRef) (bool, *v1beta1.CellBlueprintOrigin, error) {
-	stored, err := b.runner.GetBlueprint(intmodel.CellBlueprint{Metadata: intmodel.CellBlueprintMetadata{
+	stored, err := b.store.GetBlueprint(intmodel.CellBlueprint{Metadata: intmodel.CellBlueprintMetadata{
 		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
 	}})
 	if errors.Is(err, errdefs.ErrBlueprintNotFound) {
@@ -148,13 +148,13 @@ func (b *Exec) checkHarnessDelete(md intmodel.CellBlueprintMetadata) error {
 
 // configsUsing names the stored Configs whose blueprint is ref.
 func (b *Exec) configsUsing(ref scopedRef) ([]string, error) {
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("list configs: %w", err)
 	}
 	var out []string
 	for _, listed := range configs {
-		stored, getErr := b.runner.GetConfig(listed)
+		stored, getErr := b.store.GetConfig(listed)
 		if errors.Is(getErr, errdefs.ErrConfigNotFound) {
 			continue
 		} else if getErr != nil {
@@ -176,7 +176,7 @@ func (b *Exec) configsUsing(ref scopedRef) ([]string, error) {
 // harnessSourceUsers names the harness Blueprints of realm rendered from
 // the Source name (issue #1731).
 func (b *Exec) harnessSourceUsers(name, realm string) ([]string, error) {
-	listed, err := b.runner.ListBlueprints(realm, "", "")
+	listed, err := b.store.ListBlueprints(realm, "", "")
 	if err != nil {
 		return nil, fmt.Errorf("list blueprints: %w", err)
 	}

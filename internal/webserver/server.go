@@ -29,10 +29,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/internal/celllifecycle"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/internal/webui"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -239,7 +239,7 @@ type connectionInfo struct {
 // daemonVersion absent, and the inventory requests report the outage.
 func connectionHandler(endpoint string, dial Dial) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		info := connectionInfo{Endpoint: endpoint, Version: config.Version}
+		info := connectionInfo{Endpoint: endpoint, Version: buildinfo.Version()}
 		ctx, cancel := context.WithTimeout(r.Context(), versionTimeout)
 		defer cancel()
 		if client, err := dial(ctx); err == nil {

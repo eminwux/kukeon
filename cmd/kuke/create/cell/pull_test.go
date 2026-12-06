@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/kuke/create/cell"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -100,7 +101,7 @@ func TestCreateCell_WarnsOfImagePull(t *testing.T) {
 			cmd, out := newTestExecCmd(t, nil)
 			var errOut bytes.Buffer
 			cmd.SetErr(&errOut)
-			cmd.SetContext(context.WithValue(cmd.Context(), cell.MockControllerKey{}, kukeonv1.Client(client)))
+			cmd.SetContext(context.WithValue(cmd.Context(), kukeshared.MockControllerKey{}, kukeonv1.Client(client)))
 			cmd.SetArgs(append([]string{"web", "--realm", "r", "--space", "s", "--stack", "t"}, source...))
 			if err := cmd.Execute(); err != nil {
 				t.Fatalf("Execute: %v", err)

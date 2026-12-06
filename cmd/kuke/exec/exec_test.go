@@ -33,6 +33,7 @@ import (
 	"github.com/creack/pty"
 	execcmd "github.com/eminwux/kukeon/cmd/kuke/exec"
 	"github.com/eminwux/kukeon/cmd/kuke/internal/terminaltest"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/execstream"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -124,7 +125,7 @@ func run(t *testing.T, d *daemon, stdin io.Reader, args ...string) *result {
 	t.Helper()
 	t.Cleanup(viper.Reset)
 	res := &result{cmd: execcmd.NewExecCmd()}
-	res.cmd.SetContext(context.WithValue(context.Background(), execcmd.MockControllerKey{}, kukeonv1.Client(d)))
+	res.cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(d)))
 	res.cmd.SetOut(&res.stdout)
 	res.cmd.SetErr(&res.stderr)
 	if stdin != nil {

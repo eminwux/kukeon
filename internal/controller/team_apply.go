@@ -60,7 +60,7 @@ func (b *Exec) ApplyTeam(docs []parser.Document, req TeamApply) (ApplyResult, er
 	if req.Team == "" {
 		return ApplyResult{}, fmt.Errorf("%w: a team apply names its team", errdefs.ErrInvalidTeam)
 	}
-	release, err := b.runner.LockTeams()
+	release, err := b.store.LockTeams()
 	if err != nil {
 		return ApplyResult{}, err
 	}
@@ -77,7 +77,7 @@ func (b *Exec) prepareTeamApply(pending *parser.Document, req TeamApply) error {
 		}
 	} else if req.IfRevision != "" {
 		md := pending.TeamDoc.Metadata
-		stored, err := b.runner.GetTeam(intmodel.Team{
+		stored, err := b.store.GetTeam(intmodel.Team{
 			Metadata: intmodel.TeamMetadata{Name: md.Name, Realm: md.Realm},
 		})
 		if err != nil && !errors.Is(err, errdefs.ErrTeamNotFound) {

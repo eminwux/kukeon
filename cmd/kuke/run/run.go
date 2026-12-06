@@ -60,9 +60,6 @@ var errRemovedProfileFlag = errors.New(
 		"see docs/site/guides/migrate-cellprofile-to-blueprint.md",
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewRunCmd builds the `kuke run` cobra command — the docker-model fused verb
 // (epic:cell-identity #1025). The optional positional names an existing cell to
 // start + attach; `--from-blueprint` / `--from-config` / `--clone` create + start
@@ -497,7 +494,7 @@ func runRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukshared.ResolveClient(cmd, kukshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -590,7 +587,7 @@ func watchPulls[T any](
 	watch := kukshared.PullWatch{
 		Cells:  cells,
 		ErrOut: cmd.ErrOrStderr(),
-		Dial:   func() (kukeonv1.Client, error) { return resolveClient(cmd) },
+		Dial:   func() (kukeonv1.Client, error) { return kukshared.ResolveClient(cmd, kukshared.DaemonOnly) },
 	}
 	if !flags.detach {
 		watch.Screens = kukshared.ScreensFromCmd(cmd)
@@ -1611,11 +1608,4 @@ func nonRootContainers(cs []v1beta1.ContainerSpec) []v1beta1.ContainerSpec {
 		}
 	}
 	return out
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukshared.DaemonClientFromCmd(cmd)
 }

@@ -151,8 +151,13 @@ type scopeLevels struct {
 // defaults levels.
 //
 //nolint:funlen // the single render pipeline, kept linear so its step order reads top to bottom.
-func renderCellFromConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding) (cellRender, error) {
-	resolved, err := resolveConfig(r, cfg, binding)
+func renderCellFromConfig(
+	r runner.Runner,
+	s runner.Store,
+	cfg intmodel.CellConfig,
+	binding cellBinding,
+) (cellRender, error) {
+	resolved, err := resolveConfig(r, s, cfg, binding)
 	if err != nil {
 		return cellRender{}, err
 	}
@@ -231,7 +236,7 @@ func renderCellFromConfig(r runner.Runner, cfg intmodel.CellConfig, binding cell
 		cellDoc.Spec.AutoDelete = true
 	}
 
-	sourceValues, err := sourceIdentityValues(r, cellDoc, values)
+	sourceValues, err := sourceIdentityValues(s, cellDoc, values)
 	if err != nil {
 		return cellRender{}, err
 	}
@@ -328,14 +333,21 @@ type configResolution struct {
 // missing blueprint, a component or mode the blueprint does not have, a
 // per-cell input the Config does not take — and reports, without failing, how
 // the connectors resolve.
-func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding) (configResolution, error) {
+//
+//nolint:funlen // the first half of the render pipeline, kept linear like renderCellFromConfig.
+func resolveConfig(
+	r runner.Runner,
+	s runner.Store,
+	cfg intmodel.CellConfig,
+	binding cellBinding,
+) (configResolution, error) {
 	cfgDoc, err := apischeme.ConvertCellConfigToExternal(cfg)
 	if err != nil {
 		return configResolution{}, fmt.Errorf("decode lineage config: %w", err)
 	}
 	cfgRevision := configRevision(cfgDoc)
 
-	bpDoc, bpRevision, err := lookupConfigBlueprint(r, cfgDoc)
+	bpDoc, bpRevision, err := lookupConfigBlueprint(s, cfgDoc)
 	if err != nil {
 		return configResolution{}, err
 	}
@@ -413,7 +425,7 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 
 	// Expand every git.identityRef into the identity it names, level by
 	// level, so the merge below sees ordinary git blocks.
-	git := &gitIdentityExpander{r: r}
+	git := &gitIdentityExpander{s: s}
 	for i := range requirements {
 		if requirements[i].Connector.Delivery == v1beta1.ConnectorDeliveryGit {
 			git.desc = &requirements[i].Connector
@@ -453,7 +465,7 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 			applypkg.StateVolumeScopeValues[2]: ref.Stack,
 		})
 	}
-	merged, values = hostCleanSkills(r, bpDoc, merged, values, volumes)
+	merged, values = hostCleanSkills(s, bpDoc, merged, values, volumes)
 	if merged, values, err = cleanSkillsValue(cfgDoc.Metadata.Name, bpDoc, merged, values); err != nil {
 		return configResolution{}, err
 	}
@@ -472,7 +484,7 @@ func resolveConfig(r runner.Runner, cfg intmodel.CellConfig, binding cellBinding
 		merged:      merged,
 		values:      values,
 		binding:     binding,
-		connectors: connectorStatuses(r, requirements, merged, values, git, harnessState{
+		connectors: connectorStatuses(r, s, requirements, merged, values, git, harnessState{
 			state: state, cfg: cfgDoc.Metadata, cellVolume: cellVolume,
 			cleanSkills: merged.Spec.Values[teamconfig.ParamCleanSkills],
 			self:        applypkg.CellKey{Realm: realmName, Space: spaceName, Stack: stackName, Name: binding.Name},
@@ -689,7 +701,7 @@ func declaresParameter(bp v1beta1.CellBlueprintDoc, name string) bool {
 // --connector pick ignores a value from the Config or a scope default: only
 // its own --param counts. Without a host Volume nothing changes.
 func hostCleanSkills(
-	r runner.Runner, bp v1beta1.CellBlueprintDoc, merged v1beta1.CellConfigDoc,
+	s runner.Store, bp v1beta1.CellBlueprintDoc, merged v1beta1.CellConfigDoc,
 	values []v1beta1.RenderedValue, picked map[string]v1beta1.VolumeRef,
 ) (v1beta1.CellConfigDoc, []v1beta1.RenderedValue) {
 	key := teamconfig.ParamCleanSkills
@@ -700,7 +712,7 @@ func hostCleanSkills(
 	if ref == nil {
 		return merged, values
 	}
-	vol, err := r.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
+	vol, err := s.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
 		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
 	}})
 	if err != nil || !vol.Spec.IsHost() {
@@ -811,7 +823,7 @@ func applyParamOverrides(
 // level that set the default. Secret material is never read: only a secret's
 // type is looked up.
 func sourceIdentityValues(
-	r runner.Runner, cellDoc v1beta1.CellDoc, values []v1beta1.RenderedValue,
+	s runner.Store, cellDoc v1beta1.CellDoc, values []v1beta1.RenderedValue,
 ) ([]v1beta1.RenderedValue, error) {
 	cell, err := apischeme.ConvertCellDocToInternal(cellDoc)
 	if err != nil {
@@ -828,7 +840,7 @@ func sourceIdentityValues(
 		return v1beta1.RenderOriginBlueprint
 	}
 	typeOf := func(ref intmodel.ContainerSecretRef) string {
-		got, getErr := r.GetSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata(ref)})
+		got, getErr := s.GetSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata(ref)})
 		if getErr != nil {
 			return ""
 		}
@@ -874,10 +886,10 @@ func sourceIdentityValues(
 // the stored bytes of every blueprint, so an in-place overwrite of a shared
 // blueprint (#1560) changes it just as a repoint to another blueprint does.
 func lookupConfigBlueprint(
-	r runner.Runner, cfgDoc v1beta1.CellConfigDoc,
+	s runner.Store, cfgDoc v1beta1.CellConfigDoc,
 ) (v1beta1.CellBlueprintDoc, string, error) {
 	ref := cfgDoc.Spec.Blueprint
-	bpCarrier, getErr := r.GetBlueprint(intmodel.CellBlueprint{
+	bpCarrier, getErr := s.GetBlueprint(intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{
 			Name:  ref.Name,
 			Realm: ref.Realm,

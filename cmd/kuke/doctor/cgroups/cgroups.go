@@ -35,11 +35,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in
-// tests of the `--scope realm|space|stack|cell` paths. Mirrors the same
-// pattern used by `cmd/kuke/get/...` subcommands so test setup is uniform.
-type MockControllerKey struct{}
-
 // scope kinds accepted by the --scope flag.
 const (
 	scopeRealm = "realm"
@@ -159,7 +154,7 @@ func runDoctor(cmd *cobra.Command, root string, nested, probe, verbose bool, tar
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := shared.ResolveClient(cmd, shared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -443,14 +438,4 @@ func (t scopedTarget) label() string {
 	default:
 		return ""
 	}
-}
-
-// resolveClient honors the same MockControllerKey injection convention
-// used by `cmd/kuke/get/...`, then falls through to ClientFromCmd which
-// picks --no-daemon vs RPC dial based on flags.
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mock, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mock, nil
-	}
-	return shared.ClientFromCmd(cmd)
 }

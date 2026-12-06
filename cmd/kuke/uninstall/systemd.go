@@ -97,7 +97,7 @@ type SystemdRemovalReport struct {
 type SystemdRemover func(ctx context.Context) []SystemdRemovalReport
 
 // MockSystemdRemoverKey injects a SystemdRemover via cmd.Context() for tests
-// in the same package layout as MockControllerKey.
+// in the same way as kukshared.MockControllerKey.
 type MockSystemdRemoverKey struct{}
 
 // systemdHost holds the host seams the unit teardown calls, so tests can

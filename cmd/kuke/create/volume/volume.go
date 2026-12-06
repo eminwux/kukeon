@@ -40,9 +40,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewVolumeCmd builds `kuke create volume <name>` (issue #1236).
 func NewVolumeCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -121,7 +118,7 @@ func runCreateVolume(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -162,13 +159,6 @@ func tagLoginIdentity(doc v1beta1.VolumeDoc, connectorName, methodName string) (
 		return doc, err
 	}
 	return loginidentity.VolumeDoc(conn, method, v1beta1.VolumeRef(doc.Metadata)), nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func printVolumeResult(cmd *cobra.Command, result kukeonv1.CreateVolumeResult) {

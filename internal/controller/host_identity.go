@@ -77,7 +77,7 @@ func (b *Exec) hostVolumeAllowedForCell(cell intmodel.Cell, hv ctr.ResolvedVolum
 		return fmt.Errorf("%w: cell %q mounts host volume %q (%s) and is not created from a Config",
 			errdefs.ErrHostIdentityUnsupported, cell.Metadata.Name, hv.Name, hv.HostPath)
 	}
-	cfg, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: ref})
+	cfg, err := b.store.GetConfig(intmodel.CellConfig{Metadata: ref})
 	if err != nil {
 		return fmt.Errorf("%w: cell %q mounts host volume %q and its Config %q cannot be read: %w",
 			errdefs.ErrHostIdentityUnsupported, cell.Metadata.Name, hv.Name, ref.Name, err)

@@ -29,9 +29,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewSpaceCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "space [name]",
@@ -61,7 +58,7 @@ func NewSpaceCmd() *cobra.Command {
 				Spec:     v1beta1.SpaceSpec{RealmID: realm},
 			}
 
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return err
 			}
@@ -83,13 +80,6 @@ func NewSpaceCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
 
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func printSpaceResult(cmd *cobra.Command, result kukeonv1.CreateSpaceResult) {

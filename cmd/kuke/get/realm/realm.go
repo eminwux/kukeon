@@ -26,14 +26,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 func NewRealmCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -65,7 +61,7 @@ func NewRealmCmd() *cobra.Command {
 				return errdefs.ErrSelectorWithName
 			}
 
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -85,7 +81,7 @@ func NewRealmCmd() *cobra.Command {
 				if !result.MetadataExists {
 					return fmt.Errorf("realm %q not found", name)
 				}
-				return printRealm(cmd, &result.Realm, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Realm, realmColumns())
 			}
 
 			realms, err := client.ListRealms(cmd.Context())
@@ -93,7 +89,7 @@ func NewRealmCmd() *cobra.Command {
 				return err
 			}
 			realms = filterRealmsBySelector(realms, selector)
-			return printRealms(cmd, realms, outputFormat)
+			return shared.Render(cmd, outputFormat, realms, realmColumns())
 		},
 	}
 
@@ -116,13 +112,6 @@ func NewRealmCmd() *cobra.Command {
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
 // filterRealmsBySelector returns the subset of realms whose
 // Metadata.Labels satisfy selector. A nil or empty selector returns the
 // input slice unmodified so the common no-flag path skips the allocation.
@@ -139,53 +128,19 @@ func filterRealmsBySelector(realms []v1beta1.RealmDoc, selector *shared.LabelSel
 	return out
 }
 
-func printRealm(cmd *cobra.Command, realm *v1beta1.RealmDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, realm)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, realm)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printRealms(cmd, []v1beta1.RealmDoc{*realm}, format)
-	}
-}
-
-func printRealms(
-	cmd *cobra.Command,
-	realms []v1beta1.RealmDoc,
-	format shared.OutputFormat,
-) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, realms)
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, realms)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(realms) == 0 {
-			cmd.Println("No realms found.")
-			return nil
-		}
-		wide := format == shared.OutputFormatWide
-		headers := []string{"NAME", "STATE", "AGE"}
-		if wide {
-			headers = append(headers, "NAMESPACE")
-		}
-		now := time.Now()
-		rows := make([][]string, 0, len(realms))
-		for i := range realms {
-			r := &realms[i]
-			state := (&r.Status.State).String()
-			row := []string{r.Metadata.Name, state, shared.RenderAge(r.Status.CreatedAt, now)}
-			if wide {
-				row = append(row, r.Spec.Namespace)
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, realms)
+// realmColumns are the columns of `kuke get realms`; -o wide adds NAMESPACE.
+func realmColumns() shared.Columns[v1beta1.RealmDoc] {
+	now := time.Now()
+	return shared.Columns[v1beta1.RealmDoc]{
+		Empty: "No realms found.",
+		List: []shared.Column[v1beta1.RealmDoc]{
+			{Header: "NAME", Value: func(r *v1beta1.RealmDoc) string { return r.Metadata.Name }},
+			{Header: "STATE", Value: func(r *v1beta1.RealmDoc) string { return (&r.Status.State).String() }},
+			{
+				Header: "AGE",
+				Value:  func(r *v1beta1.RealmDoc) string { return shared.RenderAge(r.Status.CreatedAt, now) },
+			},
+			{Header: "NAMESPACE", Wide: true, Value: func(r *v1beta1.RealmDoc) string { return r.Spec.Namespace }},
+		},
 	}
 }

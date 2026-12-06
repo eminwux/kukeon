@@ -67,7 +67,7 @@ func (b *Exec) ensurePerCellVolumes(cell intmodel.Cell) error {
 			// An ensure mount states no spec. Keep the one an existing Volume
 			// has — its reclaim policy and its login-identity tag — instead
 			// of resetting it on every start.
-			existing, getErr := b.runner.GetVolume(vol)
+			existing, getErr := b.store.GetVolume(vol)
 			switch {
 			case getErr == nil:
 				vol.Spec = existing.Spec
@@ -91,7 +91,7 @@ func (b *Exec) ensurePerCellVolumes(cell intmodel.Cell) error {
 					vol.Spec.LoginMarker = tag.LoginMarker
 				}
 			}
-			if _, err := applypkg.ReconcileVolume(b.runner, vol); err != nil {
+			if _, err := applypkg.ReconcileVolume(b.runner, b.store, vol); err != nil {
 				return fmt.Errorf(
 					"%w: ensure volume %q for cell %q: %w",
 					errdefs.ErrWriteVolume, vol.Metadata.Name, cell.Metadata.Name, err,
@@ -113,11 +113,11 @@ func (b *Exec) loginVolumeTags(cell intmodel.Cell) map[intmodel.VolumeMetadata]i
 	if !ok {
 		return nil
 	}
-	cfg, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: ref})
+	cfg, err := b.store.GetConfig(intmodel.CellConfig{Metadata: ref})
 	if err != nil {
 		return nil
 	}
-	resolved, err := resolveConfig(b.runner, cfg, bindingFromCell(cell))
+	resolved, err := resolveConfig(b.runner, b.store, cfg, bindingFromCell(cell))
 	if err != nil {
 		return nil
 	}

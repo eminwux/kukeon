@@ -58,11 +58,12 @@ func configStoreKey(md intmodel.CellConfigMetadata) string {
 	return strings.Join([]string{md.Realm, md.Space, md.Stack, md.Name}, "/")
 }
 
-func (s *teamStore) runner() *runnertest.Fake {
-	return newFakeRunner(runnertest.Fake{
+func (s *teamStore) runner() *fakeRunner {
+	return newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(sp intmodel.Space) (intmodel.Space, error) { return sp, nil },
 		GetStackFn: func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
+	}, runnertest.FakeStore{
 		WriteBlueprintFn: func(bp intmodel.CellBlueprint) (bool, error) {
 			_, existed := s.blueprints[blueprintStoreKey(bp.Metadata)]
 			s.blueprints[blueprintStoreKey(bp.Metadata)] = bp

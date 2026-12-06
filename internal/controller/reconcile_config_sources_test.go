@@ -67,9 +67,10 @@ func sourcesListConfig() ext.CellConfigDoc {
 
 // configRunner serves bp as the referenced blueprint and records the
 // documents the reconcile and create paths write.
-func configRunner(t *testing.T, bp ext.CellBlueprintDoc, wrote *[]byte) *runnertest.Fake {
-	return newFakeRunner(runnertest.Fake{
+func configRunner(t *testing.T, bp ext.CellBlueprintDoc, wrote *[]byte) *fakeRunner {
+	return newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return blueprintCarrier(t, bp), nil
 		},
@@ -89,7 +90,8 @@ func configRunner(t *testing.T, bp ext.CellBlueprintDoc, wrote *[]byte) *runnert
 func TestReconcileConfig_StoresSources(t *testing.T) {
 	var wrote []byte
 	cfg := sourcesListConfig()
-	if _, err := applypkg.ReconcileConfig(configRunner(t, sourcesListBlueprint(), &wrote), configCarrier(t, cfg)); err != nil {
+	f := configRunner(t, sourcesListBlueprint(), &wrote)
+	if _, err := applypkg.ReconcileConfig(f, f, configCarrier(t, cfg)); err != nil {
 		t.Fatalf("ReconcileConfig() error = %v", err)
 	}
 	stored, err := apischeme.ConvertCellConfigToExternal(intmodel.CellConfig{Document: wrote})
@@ -108,13 +110,13 @@ func TestConfigSources_RefusedWithoutSourcesList(t *testing.T) {
 	cfg := sourcesListConfig()
 	cfg.Spec.Blueprint = ext.CellConfigBlueprintRef{Name: "dev", Realm: "kuke-system"}
 	cfg.Spec.Repos = map[string]ext.CellConfigRepoFill{"project": {URL: "git@github.com:eminwux/kukeon.git"}}
-	for name, run := range map[string]func(*runnertest.Fake) error{
-		"apply": func(f *runnertest.Fake) error {
-			_, err := applypkg.ReconcileConfig(f, configCarrier(t, cfg))
+	for name, run := range map[string]func(*fakeRunner) error{
+		"apply": func(f *fakeRunner) error {
+			_, err := applypkg.ReconcileConfig(f, f, configCarrier(t, cfg))
 			return err
 		},
-		"create": func(f *runnertest.Fake) error {
-			_, err := applypkg.CreateConfig(f, configCarrier(t, cfg))
+		"create": func(f *fakeRunner) error {
+			_, err := applypkg.CreateConfig(f, f, configCarrier(t, cfg))
 			return err
 		},
 	} {
@@ -163,7 +165,8 @@ func TestReconcileConfig_RefusesBadSources(t *testing.T) {
 			cfg := sourcesListConfig()
 			tc.mutate(&cfg)
 			var wrote []byte
-			_, err := applypkg.ReconcileConfig(configRunner(t, sourcesListBlueprint(), &wrote), configCarrier(t, cfg))
+			f := configRunner(t, sourcesListBlueprint(), &wrote)
+			_, err := applypkg.ReconcileConfig(f, f, configCarrier(t, cfg))
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), tc.names) {
 				t.Fatalf("err = %v, want %v naming %s", err, tc.want, tc.names)
 			}

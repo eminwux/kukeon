@@ -17,7 +17,6 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -49,16 +48,10 @@ func (r *Exec) PurgeRealm(realm intmodel.Realm) (bool, error) {
 
 	// Get realm via internal model to ensure metadata accuracy (if available)
 	// Note: DeleteRealm is handled at the controller level, this function focuses on comprehensive cleanup
-	internalRealm, err := r.GetRealm(realm)
-	if err != nil && !errors.Is(err, errdefs.ErrRealmNotFound) {
-		return false, fmt.Errorf("%w: %w", errdefs.ErrGetRealm, err)
-	}
-
-	// Use internalRealm if available, otherwise use provided realm as fallback
-	realmForOps := internalRealm
-	realmNotFound := errors.Is(err, errdefs.ErrRealmNotFound)
-	if realmNotFound {
-		realmForOps = realm
+	// Use the stored realm if available, otherwise use provided realm as fallback
+	realmForOps, err := getForPurge(r.GetRealm, realm, errdefs.ErrRealmNotFound, errdefs.ErrGetRealm)
+	if err != nil {
+		return false, err
 	}
 
 	if err = r.ensureClientConnected(); err != nil {
@@ -170,15 +163,9 @@ func (r *Exec) PurgeRealm(realm intmodel.Realm) (bool, error) {
 
 	// Force remove realm cgroup
 	// Try to use stored CgroupPath first, fallback to DefaultRealmSpec if not available
-	mountpoint := r.ctrClient.GetCgroupMountpoint()
-	cgroupGroup := realmForOps.Status.CgroupPath
-	if cgroupGroup == "" {
-		// Fallback to DefaultRealmSpec if CgroupPath is not set
-		spec := ctr.DefaultRealmSpec(realmForOps)
-		cgroupGroup = spec.Group
-	}
 	// DeleteCgroup is now idempotent - it will return nil if cgroup doesn't exist
-	if err = r.ctrClient.DeleteCgroup(cgroupGroup, mountpoint); err != nil {
+	cgroupGroup, err := r.deleteScopeCgroup(realmForOps.Status.CgroupPath, ctr.DefaultRealmSpec(realmForOps).Group)
+	if err != nil {
 		r.logger.WarnContext(r.ctx, "failed to delete realm cgroup during purge", "cgroup", cgroupGroup, "error", err)
 		// Continue with cleanup even if cgroup deletion fails
 	}

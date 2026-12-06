@@ -35,7 +35,7 @@ const alphaTeamDoc = "apiVersion: v1beta1\nkind: Team\nmetadata:\n  name: alpha\
 
 // deleteTeamFixture is alpha and beta, each with one Config; alpha's
 // blueprint is its own, and a shared blueprint is referenced by both.
-func deleteTeamFixture(t *testing.T) (*teamStore, *teamStoreFake, *runnertest.Fake) {
+func deleteTeamFixture(t *testing.T) (*teamStore, *teamStoreFake, *fakeRunner) {
 	t.Helper()
 	configs := newTeamStore(t)
 	configs.storeBlueprint(sharedBlueprint("shared-bp"))
@@ -225,7 +225,7 @@ func TestGetAndListTeams(t *testing.T) {
 
 func TestGetTeamDefaults(t *testing.T) {
 	teams := newTeamStoreFake()
-	f := newFakeRunner(runnertest.Fake{})
+	f := newFakeStore(runnertest.FakeStore{})
 	teams.install(f)
 	exec := setupTestController(t, f)
 	if _, found, err := exec.GetTeamDefaults(""); err != nil || found {

@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/create/secret"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -58,7 +59,7 @@ func runTypedCreate(t *testing.T, stdin string, args ...string) (*v1beta1.Secret
 	cmd.SetIn(strings.NewReader(stdin))
 	ctx := context.WithValue(
 		context.Background(), types.CtxLogger, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	cmd.SetContext(context.WithValue(ctx, secret.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs(args)
 	err := cmd.Execute()
 	return sent, out.String(), err

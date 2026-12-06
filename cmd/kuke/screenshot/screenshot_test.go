@@ -31,6 +31,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/kuke/internal/terminaltest"
 	screenshotcmd "github.com/eminwux/kukeon/cmd/kuke/screenshot"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -58,7 +59,7 @@ func newCmd(t *testing.T, fc *terminaltest.Client) (*cobra.Command, *bytes.Buffe
 	t.Cleanup(func() { _ = fc.Close() })
 
 	cmd := screenshotcmd.NewScreenshotCmd()
-	ctx := context.WithValue(context.Background(), screenshotcmd.MockControllerKey{}, kukeonv1.Client(fc))
+	ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 	out := &bytes.Buffer{}
 	cmd.SetOut(out)
