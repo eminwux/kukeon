@@ -595,12 +595,6 @@ func generateUniqueCellName(t *testing.T) string {
 	return fmt.Sprintf("e-ce-%s", uniqueNameID())
 }
 
-// generateUniqueContainerName generates a unique container name for tests.
-func generateUniqueContainerName(t *testing.T) string {
-	t.Helper()
-	return fmt.Sprintf("e-co-%s", uniqueNameID())
-}
-
 // verifyCellMetadataExists verifies cell metadata file exists.
 func verifyCellMetadataExists(t *testing.T, runPath, realmName, spaceName, stackName, cellName string) bool {
 	t.Helper()

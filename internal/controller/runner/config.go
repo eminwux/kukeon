@@ -297,8 +297,8 @@ type configListFields struct {
 
 // readConfigListFields reads the config document at path and returns its
 // metadata.labels, metadata.annotations and spec.schedule summary, all nil on
-// any failure. Like readLabelsFromDoc it logs at debug rather than failing: a
-// half-written or corrupt document must not fail the whole list.
+// any failure. It logs at debug rather than failing: a half-written or
+// corrupt document must not fail the whole list (issue #1027).
 func (r *Exec) readConfigListFields(path string) configListFields {
 	data, err := os.ReadFile(path)
 	if err != nil {

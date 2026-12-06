@@ -60,13 +60,7 @@ func DefineKVNoViperDefault(envName, viperKey, defaultVal string) Var {
 	}
 }
 
-func Define(envName string, defaultVal ...string) Var {
-	return DefineKV(envName, "", defaultVal...)
-}
-
-func (v *Var) EnvKey() string               { return v.Key }
-func (v *Var) EnvVar() string               { return v.Key }
-func (v *Var) DefaultValue() (string, bool) { return v.Default, v.HasDefault }
+func (v *Var) EnvVar() string { return v.Key }
 
 // ValueOrDefault defines precedence: viper (if ViperKey set and value present) → OS env → default → "".
 func (v *Var) ValueOrDefault() string {
@@ -89,20 +83,6 @@ func (v *Var) BindEnv() error {
 	}
 	return viper.BindEnv(v.ViperKey, v.Key)
 }
-
-func (v *Var) Set(value string) error {
-	return os.Setenv(v.Key, value)
-}
-
-func (v *Var) SetDefault(val string) {
-	v.Default = val
-	v.HasDefault = true
-	if v.ViperKey != "" {
-		viper.SetDefault(v.ViperKey, val)
-	}
-}
-
-func KV(v Var, value string) string { return v.Key + "=" + value }
 
 // ---- Declare statically (Viper key optional per var) ----.
 var (

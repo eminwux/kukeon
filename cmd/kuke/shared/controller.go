@@ -38,59 +38,6 @@ func LoggerFromCmd(cmd *cobra.Command) (*slog.Logger, error) {
 	return logger, nil
 }
 
-// ControllerFromCmd instantiates a controller.Exec configured with the shared
-// persistent flags (run path, containerd socket) used by the parent command.
-func ControllerFromCmd(cmd *cobra.Command) (*controller.Exec, error) {
-	logger, err := LoggerFromCmd(cmd)
-	if err != nil {
-		return nil, err
-	}
-
-	opts := controller.Options{
-		RunPath:          viper.GetString(config.KUKEON_ROOT_RUN_PATH.ViperKey),
-		ContainerdSocket: viper.GetString(config.KUKEON_ROOT_CONTAINERD_SOCKET.ViperKey),
-	}
-
-	return controller.NewControllerExec(cmd.Context(), logger, opts), nil
-}
-
-// GetControllerWithMock is a generic helper to get a controller from context,
-// supporting mock injection via a context key. If a mock is found in the context,
-// it is returned. Otherwise, a real controller is created using ControllerFromCmd.
-// The mockKey should be a unique type used as the context key.
-func GetControllerWithMock[T any](
-	cmd *cobra.Command,
-	mockKey any,
-	realController func(*cobra.Command) (T, error),
-) (T, error) {
-	// Check for mock controller in context
-	if mockCtrl, ok := cmd.Context().Value(mockKey).(T); ok {
-		return mockCtrl, nil
-	}
-
-	// Get real controller
-	return realController(cmd)
-}
-
-// GetControllerWithMockWrapper is a convenience function that wraps GetControllerWithMock
-// to use ControllerFromCmd as the real controller factory.
-func GetControllerWithMockWrapper[T any](cmd *cobra.Command, mockKey any, wrapper func(*controller.Exec) T) (T, error) {
-	var zero T
-
-	// Check for mock controller in context
-	if mockCtrl, ok := cmd.Context().Value(mockKey).(T); ok {
-		return mockCtrl, nil
-	}
-
-	// Get real controller and wrap it
-	realCtrl, err := ControllerFromCmd(cmd)
-	if err != nil {
-		return zero, err
-	}
-
-	return wrapper(realCtrl), nil
-}
-
 // ClientFromCmd returns a kukeonv1.Client selected by the
 // `kukeon/noDaemon` viper key, which is fed (in precedence order) by:
 //   - `--no-daemon` on the commands that still expose it: `init`,

@@ -51,7 +51,7 @@ type BuildVersion struct {
 	Short string
 }
 
-//nolint:gochecknoglobals // compiled once; read-only
+// Compiled once; read-only.
 var (
 	stableVersion = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)$`)
 	edgeVersion   = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)-([0-9]+)-g([0-9a-f]{7,40})$`)

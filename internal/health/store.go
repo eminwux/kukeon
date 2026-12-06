@@ -277,7 +277,7 @@ func (s *Store) Submit(report kukeonv1.HealthReport) (kukeonv1.HealthReport, err
 	// The new report counts toward Keep wherever its CreatedAt sorts.
 	all, err := s.load()
 	if err != nil {
-		return report, nil //nolint:nilerr // the report is stored; pruning retries on the next submit
+		return report, nil // the report is stored; pruning retries on the next submit
 	}
 	for i := s.keep(); i < len(all); i++ {
 		_ = os.Remove(s.path(all[i].Metadata.Name))
