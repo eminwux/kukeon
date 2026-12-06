@@ -69,13 +69,13 @@ These are what the controller and utility code operate on. They don't carry `api
 
 ## internal/apischeme — the translation layer
 
-`apischeme` is the only `internal/` package allowed to import `pkg/api/model/*`. It exposes three functions per resource:
+`pkg/api/model` is the wire model: the versioned documents that cross the API boundary and are stored on disk. `apischeme` owns the conversion between those documents and the internal types. Other `internal/` packages import `pkg/api/model` as well (the controller, the RPC clients and the web server all do); the conversion itself belongs in `apischeme`. It exposes three functions per resource:
 
 - `Convert<Resource>DocToInternal(ext) → (internal, error)` — external → internal.
 - `Build<Resource>ExternalFromInternal(internal, version) → (external, error)` — internal → external for a given API version.
 - `Normalize<Resource>(ext) → (internal, version, error)` — external → internal. An empty `apiVersion` is treated as `v1beta1` here, but only for documents built in code (for example a probe `ContainerDoc`). User-written YAML never reaches `Normalize*` without one: `kuke apply` and the health-report store reject a document whose `apiVersion` is missing before conversion.
 
-Every request crosses `apischeme` on the way in, and every response crosses it on the way out. Controllers never see `v1beta1.RealmDoc`.
+Every request crosses `apischeme` on the way in, and every response crosses it on the way out.
 
 ## Why this indirection?
 

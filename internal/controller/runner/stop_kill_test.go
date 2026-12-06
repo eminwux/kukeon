@@ -46,11 +46,9 @@ import (
 // / KillCell exercise are non-trivial; everything else returns the zero value
 // to satisfy the ctr.Client interface.
 type stopKillFakeClient struct {
-	stopContainerFn       func(namespace, id string, opts ctr.StopContainerOptions) (*containerd.ExitStatus, error)
-	killContainerTaskFn   func(namespace, id string) error
-	deleteContainerCalls  int64
-	stopContainerCalls    int64
-	killContainerTaskHits int64
+	stopContainerFn      func(namespace, id string, opts ctr.StopContainerOptions) (*containerd.ExitStatus, error)
+	deleteContainerCalls int64
+	stopContainerCalls   int64
 }
 
 func (c *stopKillFakeClient) Connect() error { return nil }
@@ -343,8 +341,8 @@ func TestKillCell_PreservesContainerRecord(t *testing.T) {
 	realm, space, stack, cellName := "kuke-system", "kukeon", "kukeon", "demo"
 	fake := &stopKillFakeClient{
 		stopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
-			// KillCell calls StopContainer with Force=true via killContainerTask;
-			// the per-task SIGKILL surface is the only stop-equivalent the fake
+			// KillCell calls StopContainer with Force=true; the per-task
+			// SIGKILL surface is the only stop-equivalent the fake
 			// needs to acknowledge.
 			return nil, nil
 		},

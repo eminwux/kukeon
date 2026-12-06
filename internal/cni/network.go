@@ -210,15 +210,6 @@ func (m *Manager) CreateNetworkWithConfig(cfg NetworkConfig) (string, error) {
 	return target, nil
 }
 
-// CreateNetwork is a backward-compatible helper using discrete params.
-func (m *Manager) CreateNetwork(networkName, bridgeName, subnetCIDR string) (string, error) {
-	return m.CreateNetworkWithConfig(NetworkConfig{
-		Name:       networkName,
-		BridgeName: bridgeName,
-		SubnetCIDR: subnetCIDR,
-	})
-}
-
 // DeleteNetwork removes a CNI network config file from the filesystem.
 func (m *Manager) DeleteNetwork(networkName, configPath string) error {
 	if networkName == "" {

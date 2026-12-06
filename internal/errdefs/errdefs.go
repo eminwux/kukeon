@@ -57,12 +57,10 @@ var (
 	ErrUnsupportedAPIVersion  = errors.New("unsupported apiVersion")
 	ErrUnknownKind            = errors.New("unknown kind")
 	ErrConversionFailed       = errors.New("conversion failed")
-	ErrDefaultingFailed       = errors.New("defaulting failed")
 	ErrCheckNetworkExists     = errors.New("failed to check if network exists")
 	ErrBridgePluginMissing    = errors.New("bridge plugin missing from conflist")
 	ErrGetSpace               = errors.New("failed to get space")
 	ErrSpaceNotFound          = errors.New("space not found")
-	ErrSpaceDocRequired       = errors.New("space document is required")
 	ErrSpaceNameRequired      = errors.New("space name is required")
 	ErrRealmNameRequired      = errors.New("realm name is required")
 	ErrInvalidRealmName       = errors.New("realm name is invalid")
@@ -130,7 +128,6 @@ var (
 	ErrDeleteSpace             = errors.New("failed to delete space")
 	ErrDeleteStack             = errors.New("failed to delete stack")
 	ErrDeleteCell              = errors.New("failed to delete cell")
-	ErrDeleteContainer         = errors.New("failed to delete container")
 	ErrResourceHasDependencies = errors.New("resource has child resources")
 
 	// Cgroup-related errors.
@@ -270,11 +267,8 @@ var (
 
 	// Volume-related errors.
 
-	ErrVolumeSourceRequired    = errors.New("volume source is required")
 	ErrVolumeTargetRequired    = errors.New("volume target is required")
-	ErrVolumeSourceNotAbsolute = errors.New("volume source must be an absolute host path")
 	ErrVolumeTargetNotAbsolute = errors.New("volume target must be an absolute container path")
-	ErrVolumeSourceNotFound    = errors.New("volume source does not exist on the host")
 	ErrVolumeKindUnknown       = errors.New(
 		"volume kind is not recognized; expected \"\", \"bind\", \"tmpfs\", or \"volume\"",
 	)

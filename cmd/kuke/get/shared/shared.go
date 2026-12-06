@@ -19,13 +19,10 @@ package shared
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/config"
-	createshared "github.com/eminwux/kukeon/cmd/kuke/create/shared"
-	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
@@ -190,14 +187,4 @@ func RenderAge(t time.Time, now time.Time) string {
 	default:
 		return fmt.Sprintf("%ds", int(d/time.Second))
 	}
-}
-
-// ControllerFromCmd reuses the controller helper from create/shared.
-func ControllerFromCmd(cmd *cobra.Command) (*controller.Exec, error) {
-	return createshared.ControllerFromCmd(cmd)
-}
-
-// LoggerFromCmd reuses the logger helper from create/shared.
-func LoggerFromCmd(cmd *cobra.Command) (*slog.Logger, error) {
-	return createshared.LoggerFromCmd(cmd)
 }

@@ -152,10 +152,6 @@ func TestHierarchyEntryPoints_RejectInvalidNames(t *testing.T) {
 			errdefs.ErrInvalidRealmName,
 		},
 		{
-			"PurgeContainer realm", func(r *Exec, b string) error { return r.PurgeContainer(realmReq(b), "s_st_c_w") },
-			errdefs.ErrInvalidRealmName,
-		},
-		{
 			"ListSpaces realm", func(r *Exec, b string) error { _, err := r.ListSpaces(b); return err },
 			errdefs.ErrInvalidRealmName,
 		},

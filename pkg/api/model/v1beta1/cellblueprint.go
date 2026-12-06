@@ -240,13 +240,6 @@ type BlueprintComponentMode struct {
 	Secrets    []BlueprintSecretSlot    `json:"secrets,omitempty"     yaml:"secrets,omitempty"`
 }
 
-// CellProfileParameter is the pre-#986 name for CellBlueprintParameter, kept as
-// a deprecated alias for one release so sibling projects (sbsh, sbcrew, …) can
-// rename on their own cadence. The on-wire YAML/JSON shape is unchanged.
-//
-// Deprecated: use CellBlueprintParameter. Scheduled for removal in v0.7.0.
-type CellProfileParameter = CellBlueprintParameter
-
 // BlueprintCellSpec is the cell template body of a CellBlueprint. It mirrors
 // the runtime CellSpec's user-authorable surface but is a deliberately
 // decoupled type: its containers carry structural slot declarations

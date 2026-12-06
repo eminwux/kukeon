@@ -37,19 +37,21 @@ type MockControllerKey struct{}
 In the `RunE` function (or equivalent), check the context for a mock controller first:
 
 ```go
-RunE: func(cmd *cobra.Command, args []string) error {
-    var ctrl resourceController
-    if mockCtrl, ok := cmd.Context().Value(MockControllerKey{}).(resourceController); ok {
-        ctrl = mockCtrl
-    } else {
-        realCtrl, err := shared.ControllerFromCmd(cmd)
-        if err != nil {
-            return err
-        }
-        ctrl = &controllerWrapper{ctrl: realCtrl}
+func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
+    if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
+        return mockClient, nil
     }
+    return shared.DaemonClientFromCmd(cmd)
+}
 
-    // Use ctrl for operations...
+RunE: func(cmd *cobra.Command, args []string) error {
+    client, err := resolveClient(cmd)
+    if err != nil {
+        return err
+    }
+    defer func() { _ = client.Close() }()
+
+    // Use client for operations...
 }
 ```
 
@@ -200,7 +202,7 @@ import (
 
 ```go
 var controllerFactory = func(cmd *cobra.Command) (resourceController, error) {
-    return shared.ControllerFromCmd(cmd)
+    return shared.DaemonClientFromCmd(cmd)
 }
 
 // In test:
@@ -1429,15 +1431,6 @@ import v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 
 // BAD: Direct import in any internal package except apischeme
 ```
-
-### ⚠️ SPECIAL CASES
-
-**Daemon API (`pkg/api/apidaemon`):**
-
-- `internal/daemon` importing `pkg/api/apidaemon` is currently acceptable
-- This is a control API, not a resource API
-- Less likely to require versioning
-- Consider abstracting if versioning becomes necessary
 
 ## Test Requirements
 

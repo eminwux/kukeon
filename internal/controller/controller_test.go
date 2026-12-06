@@ -733,13 +733,6 @@ func (f *fakeRunner) StopContainer(cell intmodel.Cell, containerID string) error
 	return errors.New("unexpected call to StopContainer")
 }
 
-func (f *fakeRunner) KillContainer(cell intmodel.Cell, containerID string) error {
-	if f.KillContainerFn != nil {
-		return f.KillContainerFn(cell, containerID)
-	}
-	return errors.New("unexpected call to KillContainer")
-}
-
 func (f *fakeRunner) DeleteContainer(cell intmodel.Cell, containerID string) error {
 	if f.DeleteContainerFn != nil {
 		return f.DeleteContainerFn(cell, containerID)
@@ -812,13 +805,6 @@ func (f *fakeRunner) PurgeCell(cell intmodel.Cell) (runner.PurgeCellOutcome, err
 		return f.PurgeCellFn(cell)
 	}
 	return runner.PurgeCellOutcome{}, errors.New("unexpected call to PurgeCell")
-}
-
-func (f *fakeRunner) PurgeContainer(realm intmodel.Realm, containerID string) error {
-	if f.PurgeContainerFn != nil {
-		return f.PurgeContainerFn(realm, containerID)
-	}
-	return errors.New("unexpected call to PurgeContainer")
 }
 
 // Bootstrap

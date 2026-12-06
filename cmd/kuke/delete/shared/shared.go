@@ -17,24 +17,10 @@
 package shared
 
 import (
-	"log/slog"
-
 	"github.com/eminwux/kukeon/cmd/config"
-	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// ControllerFromCmd uses the centralized controller helper from kuke/shared.
-func ControllerFromCmd(cmd *cobra.Command) (*controller.Exec, error) {
-	return kukshared.ControllerFromCmd(cmd)
-}
-
-// LoggerFromCmd uses the centralized logger helper from kuke/shared.
-func LoggerFromCmd(cmd *cobra.Command) (*slog.Logger, error) {
-	return kukshared.LoggerFromCmd(cmd)
-}
 
 // ParseCascadeFlag reads the persistent --cascade flag from the command.
 func ParseCascadeFlag(cmd *cobra.Command) bool {
