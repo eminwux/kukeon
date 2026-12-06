@@ -428,23 +428,24 @@ web-ui-test: kuke
 web-ui-unit:
 	cd web && npm run typecheck && npm run test:unit
 
-# Docs screenshots (#1965): web/apps/local/tests/screenshots.spec.mjs writes the
-# PNGs of docs/site/assets/screenshots from fake data, one test per image. They
-# come from the embedded console in internal/webui/dist, so run `make web-ui`
+# Docs screenshots (#1965): web/apps/local/tests/screenshots.spec.mjs writes 8
+# of the 16 PNGs of docs/site/assets/screenshots from fake data, one test per
+# image. They come from the embedded console in internal/webui/dist, so run `make web-ui`
 # first when the console source changed. SHOTS="<name> <name>" (names without
 # .png) rewrites only those images, for a change to one flow: each test title
 # starts with its name in brackets, so SHOTS="new" leaves new-shell.png alone.
-# Without SHOTS every image is rewritten. Do that only in the fixed environment,
+# Without SHOTS all 8 are rewritten. Do that only in the fixed environment,
 # a kukeon dev role cell: the console ships no fonts, so another host renders
 # every image differently. Needs Playwright's Chromium
 # (cd web/apps/local && npx playwright install --with-deps chromium).
 #
-# Two images of that directory are live shots (#1974), pictures of real agent
-# sessions: this target never writes them, and refuses a SHOTS that names one.
+# The other 8 images of that directory are live shots (#1974), pictures of a
+# real kukeon host: this target never writes them, and refuses a SHOTS that
+# names one.
 # The npm script names its spec with the directory, tests/screenshots.spec.mjs:
 # Playwright matches that argument anywhere in a path, so the bare file name
 # would also select live-screenshots.spec.mjs.
-docs_screenshots_live := cell-terminal-claude cell-terminal-codex
+docs_screenshots_live := workbench cell-terminal-claude cell-terminal-codex cell-terminal-shell cell-terminal-kali new-agent replay shared-attach
 docs_screenshots_empty :=
 docs_screenshots_space := $(docs_screenshots_empty) $(docs_screenshots_empty)
 docs_screenshots_grep = $(subst $(docs_screenshots_space),|,$(foreach shot,$(SHOTS),\[$(shot)\]))
@@ -456,16 +457,19 @@ docs-screenshots: kuke
 	cd web/apps/local && npm run test:screenshots$(if $(strip $(SHOTS)), -- --grep '$(docs_screenshots_grep)')
 
 # The live shots (#1974): web/apps/local/tests/live-screenshots.spec.mjs opens
-# two cells of the running web UI and writes cell-terminal-claude.png and
-# cell-terminal-codex.png to KUKE_LIVE_OUT (default /tmp/kukeon-live-shots),
+# pages of the running web UI and writes the 8 PNGs named in
+# docs_screenshots_live to KUKE_LIVE_OUT (default /tmp/kukeon-live-shots),
 # outside the repository. No other target and no CI job runs it. It needs a
 # running kukeond, the web UI of the daemon's host at KUKE_LIVE_URL (default
-# http://localhost:5129) and the two agent cells, named in KUKE_LIVE_CLAUDE_CELL
-# and KUKE_LIVE_CODEX_CELL as realm/space/stack/cell. Follow the
-# docs-screenshots skill's live procedure
-# (.claude/skills/docs-screenshots/SKILL.md): it sets up the agents and their
-# screens, and each image is checked against its privacy checklist before it is
-# copied into docs/site/assets/screenshots.
+# http://localhost:5129) and four cells, each named as realm/space/stack/cell:
+# a Claude agent (KUKE_LIVE_CLAUDE_CELL), a Codex agent (KUKE_LIVE_CODEX_CELL),
+# a Debian Shell (KUKE_LIVE_SHELL_CELL) and a Kali Shell (KUKE_LIVE_KALI_CELL).
+# A terminal shot shows the whole terminal, and fails when the session's size
+# isn't the browser's. With KUKE_LIVE_HOLD set, each terminal test waits,
+# attached, for KUKE_LIVE_OUT/<shot>.go. Follow the docs-screenshots skill's
+# live procedure (.claude/skills/docs-screenshots/SKILL.md): it prepares the
+# cells and their screens, and each image is checked against its privacy
+# checklist before it is copied into docs/site/assets/screenshots.
 docs-screenshots-live: kuke
 	cd web/apps/local && npm run test:live-screenshots
 
