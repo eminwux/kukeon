@@ -8,6 +8,8 @@
 # role here and only drifts. go regenerates it on demand for workspace tooling.
 /go.work.sum
 /TODO
+# mkdocs output (site_dir in mkdocs.yml; make docs-build)
+/build/
 **/__debug_bin*
 /node_modules/**
 /local/**

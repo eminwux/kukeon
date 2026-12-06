@@ -195,8 +195,7 @@ jobs:
   # Runs the hooks in .pre-commit-config.yaml, the same ones `pre-commit
   # install` puts on a development host, over the files the change touches.
   # golangci-lint reports only on lines new since main
-  # (`--new-from-merge-base origin/main` in the hook). gitlint is a commit-msg
-  # hook and does not run here.
+  # (`--new-from-merge-base origin/main` in the hook).
   #
   # On main the job cannot fail the run (continue-on-error): a formatting slip
   # must not hold back the edge build. It still runs there so that the

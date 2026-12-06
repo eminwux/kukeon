@@ -6,7 +6,7 @@
 # team/harnesses/. test-harnesses checks the packaged assets and the image build
 # plan without building or pushing anything.
 .PHONY: test-harnesses
-test-harnesses:
+test-harnesses: ## Check the harness definitions, catalogs and image plan
 	go test ./internal/team/harnessassets
 	python3 -m unittest discover -s team/harnesses/codex/tests -v
 	python3 -m unittest discover -s team/harnesses/tests -v
@@ -20,19 +20,19 @@ test-harnesses:
 # expose one target per harness. One installer serves every role.
 ROLE ?= team/roles/majordomo
 .PHONY: claude codex opencode-openrouter
-claude codex opencode-openrouter:
+claude codex opencode-openrouter: ## Materialize ROLE for that harness
 	@sh team/scripts/materialize-role.sh '$(ROLE)' '$@'
 
 # Live check against a disposable kukeond. Refuses to run without an explicit
 # endpoint.
 .PHONY: test-team-integration
-test-team-integration:
+test-team-integration: ## Team init against a disposable kukeond (KUKETEAMS_INTEGRATION_HOST)
 	@test -n "$(KUKETEAMS_INTEGRATION_HOST)" || { echo 'Set KUKETEAMS_INTEGRATION_HOST to a disposable kukeond Unix endpoint' >&2; exit 1; }
 	go test -race ./internal/team/initialize -run '^TestKukeondIntegration$$' -count=1 -v
 
 # Launches the published Codex majordomo through `kuke team init` + `kuke run`
 # against an explicit endpoint; see docs/team-remote-majordomo-check.md.
 .PHONY: test-remote-majordomo
-test-remote-majordomo: kuke
+test-remote-majordomo: kuke ## Launch the published Codex majordomo (KUKETEAMS_REMOTE_HOST)
 	@test -n "$(KUKETEAMS_REMOTE_HOST)" || { echo 'Set KUKETEAMS_REMOTE_HOST explicitly; see docs/team-remote-majordomo-check.md' >&2; exit 1; }
 	go test -race ./internal/team/launchcheck -run '^TestRemoteMajordomo$$' -count=1 -v -timeout 10m

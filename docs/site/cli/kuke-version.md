@@ -31,10 +31,10 @@ For release builds, the version string is the semver tag. For dev builds, it's w
 
 ## Flags
 
-| Flag          | Default | Description                                                                                                              |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `--no-daemon` | `false` | Skip the daemon query — print only `Client: <ver>`                                                                       |
-| `--strict`    | `false` | Exit with non-zero status on a client/daemon version mismatch (the warning on stderr is emitted in both modes)           |
+| Flag          | Default | Description                                                                                                    |
+| ------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `--no-daemon` | `false` | Skip the daemon query — print only `Client: <ver>`                                                             |
+| `--strict`    | `false` | Exit with non-zero status on a client/daemon version mismatch (the warning on stderr is emitted in both modes) |
 
 Plus all [global flags](kuke.md).
 
