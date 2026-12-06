@@ -2,6 +2,10 @@ module github.com/eminwux/kukeon
 
 go 1.26.6
 
+// The web/ npm workspace installs dependencies that ship Go packages; keep
+// them out of ./... patterns (go list, go test, golangci-lint).
+ignore ./web/node_modules
+
 require (
 	github.com/containerd/cgroups/v3 v3.1.3
 	github.com/containerd/containerd/api v1.12.0
