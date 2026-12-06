@@ -273,8 +273,17 @@ func (b *Exec) createCellInternal(cell intmodel.Cell, startAfterCreate bool) (Cr
 		// the freshly-created path is touched: an existing cell
 		// (wasCreated=false) went through EnsureCell, which never re-marks
 		// Ready, so its live state must be left untouched.
+		// The write takes the cell lock and is must-exist, so a cell deleted
+		// since it was created is not written back (issue #1979).
 		resultCell.Status.State = intmodel.CellStateStopped
-		if err = b.runner.UpdateCellMetadata(resultCell); err != nil {
+		err = b.runner.PatchCellMetadata(resultCell, func(fresh *intmodel.Cell) bool {
+			if fresh.Status.State == intmodel.CellStateStopped {
+				return false
+			}
+			fresh.Status.State = intmodel.CellStateStopped
+			return true
+		})
+		if err != nil {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrUpdateCellMetadata, err)
 		}
 	}

@@ -49,9 +49,14 @@ func TestMaterializeCell_NewCell_SkipsStart(t *testing.T) {
 			startCalled = true
 			return cell, nil
 		},
-		UpdateCellMetadataFn: func(cell intmodel.Cell) error {
-			persistCalled = true
-			persisted = cell
+		// The correction is a locked, must-exist patch (issue #1979): apply the
+		// mutation to the freshly-created (Ready) cell the patch would read.
+		PatchCellMetadataFn: func(cell intmodel.Cell, mutate func(fresh *intmodel.Cell) bool) error {
+			fresh := buildTestCell(cell.Metadata.Name, "test-realm", "test-space", "test-stack")
+			if mutate(&fresh) {
+				persistCalled = true
+				persisted = fresh
+			}
 			return nil
 		},
 	}
@@ -84,7 +89,7 @@ func TestMaterializeCell_NewCell_SkipsStart(t *testing.T) {
 	// Ready, finds no live root task, and refuses with a spurious divergence
 	// error. The corrected state must be both persisted and reflected in the result.
 	if !persistCalled {
-		t.Fatal("expected MaterializeCell to persist the corrected (Stopped) state via UpdateCellMetadata")
+		t.Fatal("expected MaterializeCell to persist the corrected (Stopped) state via PatchCellMetadata")
 	}
 	if persisted.Status.State != intmodel.CellStateStopped {
 		t.Errorf("persisted state = %v, want Stopped", persisted.Status.State)

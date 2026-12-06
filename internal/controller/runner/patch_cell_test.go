@@ -123,6 +123,64 @@ func TestPatchCellMetadata_DeletedCellStaysDeleted(t *testing.T) {
 	}
 }
 
+// TestEnsureCell_DeletedCellStaysDeleted pins that EnsureCell on a cell whose
+// metadata was deleted after the caller read it (DeleteCell, or the
+// reconciler's auto-delete, between the controller's unlocked GetCell and the
+// ensure) returns ErrCellNotFound and does not write the cell back (issue
+// #1979).
+func TestEnsureCell_DeletedCellStaysDeleted(t *testing.T) {
+	r := newGenerationTestExec(t, t.TempDir())
+	seed := seedCell(t, r)
+	path := fs.CellMetadataPath(r.opts.RunPath, "r1", "s1", "st1", "c1")
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("remove cell metadata: %v", err)
+	}
+
+	if _, err := r.EnsureCell(seed); !errors.Is(err, errdefs.ErrCellNotFound) {
+		t.Fatalf("EnsureCell error = %v, want ErrCellNotFound", err)
+	}
+	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+		t.Errorf("cell metadata recreated by EnsureCell after delete: stat err = %v", statErr)
+	}
+}
+
+// TestEnsureCell_WaitsForTheCellLock pins that EnsureCell serialises with the
+// lifecycle ops: a delete holding the per-cell lock finishes before the ensure
+// reads the cell.
+func TestEnsureCell_WaitsForTheCellLock(t *testing.T) {
+	r := newGenerationTestExec(t, t.TempDir())
+	seed := seedCell(t, r)
+	path := fs.CellMetadataPath(r.opts.RunPath, "r1", "s1", "st1", "c1")
+
+	release := r.lockCell(seed)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.EnsureCell(seed)
+		done <- err
+	}()
+	select {
+	case <-done:
+		t.Fatal("EnsureCell returned while the per-cell lock was held")
+	case <-time.After(200 * time.Millisecond):
+	}
+	// The lock holder deletes the cell, as DeleteCell does.
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("remove cell metadata: %v", err)
+	}
+	release()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errdefs.ErrCellNotFound) {
+			t.Fatalf("EnsureCell error = %v, want ErrCellNotFound", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("EnsureCell did not proceed after the lock was released")
+	}
+	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+		t.Errorf("cell metadata recreated by EnsureCell after delete: stat err = %v", statErr)
+	}
+}
+
 // TestPersistCellStatusGuarded_DeletedCellStaysDeleted is case 12 (AC8) for
 // the reconciler's status persist: a write from a snapshot listed before
 // DeleteCell is a benign skip, not a resurrection.
