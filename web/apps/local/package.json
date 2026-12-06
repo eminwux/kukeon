@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test browser.spec.mjs majordomo.spec.mjs mount.spec.mjs extension.spec.mjs components.spec.mjs",
     "test:smoke": "playwright test daemon.spec.mjs",
-    "test:onboarding": "playwright test onboarding.spec.mjs"
+    "test:onboarding": "playwright test onboarding.spec.mjs",
+    "test:screenshots": "playwright test screenshots.spec.mjs"
   },
   "dependencies": {
     "@kukeon/console": "0.0.0",
