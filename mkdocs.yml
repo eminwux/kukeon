@@ -6,6 +6,7 @@ site_url: https://kukeon.io
 repo_name: eminwux/kukeon
 repo_url: https://github.com/eminwux/kukeon
 edit_uri: edit/main/docs/site/
+copyright: Copyright &copy; 2025-2027 Emiliano Spinella (eminwux)
 
 docs_dir: docs/site
 site_dir: build

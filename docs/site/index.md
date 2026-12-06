@@ -286,6 +286,4 @@ kuke create agent --harness claude -a
 
 </div>
 
-<p class="kk-footer__note">© 2025 Emiliano Spinella (eminwux)</p>
-
 </footer>
