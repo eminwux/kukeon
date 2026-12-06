@@ -248,16 +248,19 @@ func (r *Exec) guardDiskPressure(cell intmodel.Cell) error {
 // metadata. It takes the per-cell lock and re-reads the cell under it, so a
 // cell deleted between the caller's unlocked read and the lock (DeleteCell, or
 // the reconciler's auto-delete) returns errdefs.ErrCellNotFound and stays
-// deleted instead of being written back at generation 1 (issue #1979).
+// deleted instead of being written back at generation 1 (issue #1979). It
+// ensures and writes that re-read copy, not the caller's snapshot, so a change
+// another lock holder persisted in between is kept.
 //
 // Because it holds the cell lock, it must not be called from code that
 // already holds it; use ensureCellLocked there.
 func (r *Exec) EnsureCell(cell intmodel.Cell) (intmodel.Cell, error) {
 	defer r.lockCell(cell)()
-	if _, err := r.GetCell(cell); err != nil {
+	current, err := r.GetCell(cell)
+	if err != nil {
 		return intmodel.Cell{}, err
 	}
-	return r.ensureCellLocked(cell)
+	return r.ensureCellLocked(current)
 }
 
 // ensureCellLocked is EnsureCell's body. The caller must hold the per-cell
