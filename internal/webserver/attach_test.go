@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -95,7 +96,7 @@ func TestAttachBridge(t *testing.T) {
 	resized := make(chan [2]int, 1)
 	mux := http.NewServeMux()
 	registerAttachRouteWith(mux, func(context.Context) (kukeonv1.Client, error) { return client, nil },
-		func(_ context.Context, opts attach.Options) error {
+		func(ctx context.Context, opts attach.Options) error {
 			if opts.SocketPath != "/daemon/resolved" {
 				return errors.New("wrong socket")
 			}
@@ -114,11 +115,26 @@ func TestAttachBridge(t *testing.T) {
 				return err
 			}
 			_, _ = opts.Stdout.Write(buf)
-			if _, err = io.ReadFull(opts.Stdin, buf); err != nil {
+			// From here on the browser sends nothing, then goes away: the
+			// session must end through ctx alone, because every byte written
+			// to its input reaches the harness (issue #1977). Once ctx ends,
+			// read what is waiting in the input without blocking.
+			<-ctx.Done()
+			fd := int(opts.Stdin.Fd())
+			if err = syscall.SetNonblock(fd, true); err != nil {
 				return err
 			}
-			detached <- buf
-			return nil
+			var input []byte
+			chunk := make([]byte, 64)
+			for {
+				n, readErr := syscall.Read(fd, chunk)
+				if n <= 0 || readErr != nil {
+					break
+				}
+				input = append(input, chunk[:n]...)
+			}
+			detached <- input
+			return ctx.Err()
 		}, func(_ context.Context, socket string, cols, rows int) error {
 			if socket != "/daemon/resolved" {
 				return errors.New("wrong socket")
@@ -178,11 +194,11 @@ func TestAttachBridge(t *testing.T) {
 	_ = ws.Close()
 	select {
 	case got := <-detached:
-		if string(got) != "\x1d\x1d" {
-			t.Fatalf("detach %q", got)
+		if len(got) != 0 {
+			t.Fatalf("closing the browser wrote %q to the session's input; want nothing", got)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("detach not forwarded")
+	case <-time.After(10 * time.Second):
+		t.Fatal("closing the browser did not end the attach")
 	}
 	doc := <-client.target
 	if doc.Metadata.Name != "work" || doc.Spec.RealmID != "r" || doc.Spec.SpaceID != "s" || doc.Spec.StackID != "t" ||

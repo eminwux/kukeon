@@ -77,7 +77,6 @@ func registerAttachRouteWith(
 		func(w http.ResponseWriter, r *http.Request) {
 			const maxInputBytes = 64 * 1024
 			const writeTimeout = 10 * time.Second
-			const detachTimeout = 3 * time.Second
 			const initialRows, initialCols = 24, 80
 			sock, err := upgradeTerminal(w, r, maxInputBytes, writeTimeout)
 			if err != nil {
@@ -221,12 +220,12 @@ func registerAttachRouteWith(
 					}
 				}
 			}
-			// The normal detach sequence asks sbsh to release its client registration.
-			_, _ = master.Write([]byte{0x1d, 0x1d})
-			select {
-			case <-finished:
-			case <-time.After(detachTimeout):
-			}
+			// Ending the session context detaches: sbsh's attach client closes
+			// its connection, and the terminal server drops a client whose
+			// connection closes, leaving the session running. Writing the ^]^]
+			// detach keystroke instead reaches the session: sbsh forwards the
+			// first ^] and answers the pair with a BEL, which a harness reads
+			// as Ctrl+G, its open-an-editor key (issue #1977).
 			stop()
 			<-finished
 			_ = master.Close()
