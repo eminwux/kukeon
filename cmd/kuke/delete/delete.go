@@ -54,6 +54,9 @@ func NewDeleteCmd() *cobra.Command {
 		Use:     "delete [name]",
 		Aliases: []string{"d"},
 		Short:   "Delete Kukeon resources (realm, space, stack, cell, secret, blueprint, volume, config, healthreport, team, source)",
+		// A failed -f delete returns an error after printing -o json/yaml to
+		// stdout; cobra's usage text would land after the document there.
+		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Check if -f flag is provided
 			file, err := cmd.Flags().GetString("file")
