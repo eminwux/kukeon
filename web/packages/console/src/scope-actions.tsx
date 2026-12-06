@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { canConfirmDestructiveAction, disruptsDaemon } from "./lifecycle-policy.js";
-import { DocumentRowLink, RowAction, RowActions } from "@kukeon/ui";
+import { Checkbox, ConfirmDialog, DocumentRowLink, Field, Input, Menu, Notice, RowAction, RowActions, type MenuItem } from "@kukeon/ui";
 import { kinds, resourceLink, titles } from "./routes";
 import type { LifecycleFeedback, PurgeOptions } from "./lifecycle";
-import { useModalDialog } from "@kukeon/ui";
 
 export type ParentAction = "delete" | "purge";
 
@@ -13,7 +12,8 @@ const childNoun = (depth: number, count: number) => {
 };
 
 // Confirmation for deleting or purging a realm, space or stack (#1495), generalized from
-// CellActionConfirmation. cascade and force map to the CLI flags and start off.
+// CellActionConfirmation. cascade and force map to the CLI flags and start off. The confirm button names the
+// action ("Delete realm") and is the dialog's one filled, red button (#1952).
 function ParentActionConfirmation({
   action,
   scope,
@@ -27,7 +27,6 @@ function ParentActionConfirmation({
   onCancel: () => void;
   onConfirm: (options: PurgeOptions) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [typedScope, setTypedScope] = useState("");
   const [force, setForce] = useState(false);
@@ -38,53 +37,28 @@ function ParentActionConfirmation({
   const children = counts.map((count, index) => `${count} ${childNoun(scope.length + index, count)}`).join(", ");
   const hasChildren = counts.some(count => count > 0);
 
-  useModalDialog(dialog);
-
   const consequence = action === "delete"
     ? `Delete removes this ${kind}'s metadata and cgroup when kukeond validation permits. It does not perform Purge's broader cleanup.`
     : `Purge requests the CLI's comprehensive ${kind} cleanup, including daemon-managed resources such as CNI networks and orphaned containers. Cleanup can be partial, and Purge may not be reversible.`;
   const enabled = canConfirmDestructiveAction(action, acknowledged, typedScope, fullScope);
 
-  return <dialog
-    className={`cell-action-dialog ${action === "purge" ? "is-purge" : ""}`}
-    ref={dialog}
-    aria-labelledby="parent-action-dialog-title"
-    aria-describedby="parent-action-dialog-description"
-    onCancel={event => { event.preventDefault(); onCancel(); }}
-    onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
+  return <ConfirmDialog
+    title={`${verb} ${kind}`}
+    className={action === "purge" ? "is-purge" : ""}
+    description={<>{consequence} The {kind} stays listed until a fresh daemon read confirms its removal.</>}
+    facts={[{ term: "Exact target", value: <code>{fullScope}</code> }, { term: "Contains (current inventory)", value: children }]}
+    confirm={`${verb} ${kind}`}
+    enabled={enabled}
+    onCancel={onCancel}
+    onConfirm={() => onConfirm({ force, cascade })}
   >
-    <form onSubmit={event => { event.preventDefault(); if (enabled) onConfirm({ force, cascade }); }}>
-      <h2 id="parent-action-dialog-title">{verb} {kind}</h2>
-      <p id="parent-action-dialog-description">{consequence} The {kind} stays listed until a fresh daemon read confirms its removal.</p>
-      <dl className="cell-action-target">
-        <dt>Exact target</dt><dd><code>{fullScope}</code></dd>
-        <dt>Contains (current inventory)</dt><dd>{children}</dd>
-      </dl>
-      {disruptsDaemon(scope) && <p className="scope-action-warning" role="note">
-        This {kind} is inside the <code>kuke-system</code> realm, where kukeond runs. This action can stop kukeond and disconnect this UI. Recover with <code>kuke init</code>.
-      </p>}
-      {hasChildren && <p>Without <code>--cascade</code> or <code>--force</code>, kukeond refuses to {action} a {kind} that has children.</p>}
-      <label className="cell-action-option">
-        <input type="checkbox" checked={cascade} onChange={event => setCascade(event.target.checked)} />
-        Pass <code>--cascade</code> ({action} child resources first)
-      </label>
-      <label className="cell-action-option">
-        <input type="checkbox" checked={force} onChange={event => setForce(event.target.checked)} />
-        Pass <code>--force</code> (skip validation)
-      </label>
-      {action === "delete" && <label className="cell-action-acknowledgment">
-        <input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-        I understand Delete removes this {kind} but does not perform Purge cleanup.
-      </label>}
-      {action === "purge" && <label className="cell-action-scope-confirmation">Type the full target above to enable Purge
-        <input autoComplete="off" spellCheck={false} value={typedScope} onChange={event => setTypedScope(event.target.value)} />
-      </label>}
-      <div className="cell-action-dialog-buttons">
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button className="danger-action" type="submit" disabled={!enabled}>Confirm {verb}</button>
-      </div>
-    </form>
-  </dialog>;
+    {disruptsDaemon(scope) && <Notice tone="warning"><p>This {kind} is inside the <code>kuke-system</code> realm, where kukeond runs. This action can stop kukeond and disconnect this UI. Recover with <code>kuke init</code>.</p></Notice>}
+    {hasChildren && <p>Without <code>--cascade</code> or <code>--force</code>, kukeond refuses to {action} a {kind} that has children.</p>}
+    <Checkbox checked={cascade} onChange={event => setCascade(event.target.checked)} label={<>Pass <code>--cascade</code> ({action} child resources first)</>} />
+    <Checkbox checked={force} onChange={event => setForce(event.target.checked)} label={<>Pass <code>--force</code> (skip validation)</>} />
+    {action === "delete" && <Checkbox checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} label={`I understand Delete removes this ${kind} but does not perform Purge cleanup.`} />}
+    {action === "purge" && <Field label="Type the full target above to enable Purge"><Input autoComplete="off" spellCheck={false} value={typedScope} onChange={event => setTypedScope(event.target.value)} /></Field>}
+  </ConfirmDialog>;
 }
 
 type ParentActionsProps = {
@@ -130,11 +104,15 @@ export function ParentRowActions(props: ParentActionsProps) {
   </>;
 }
 
-// The Delete and Purge buttons of a Realm's, Space's or Stack's page header.
+// The Delete and Purge of a Realm's, Space's or Stack's page, in its header's More actions menu (#1952). The
+// kuke-system realm keeps them, disabled, with the reason as their tooltip; its page says why in a notice.
 export function ParentPageActions(props: ParentActionsProps) {
   const { pending, actions, dialog } = useParentActions(props);
+  const items: MenuItem[] = props.allowed
+    ? actions.map(({ action, verb, busy, start }) => ({ label: busy ? action === "delete" ? "Deleting…" : "Purging…" : `${verb}…`, danger: true, disabled: pending, onSelect: start }))
+    : (["Delete…", "Purge…"]).map(label => ({ label, danger: true, disabled: true, title: "kukeond runs in this realm", onSelect: () => undefined }));
   return <>
-    {actions.map(({ action, verb, busy, start }) => <button key={action} type="button" className="danger-action" disabled={pending} onClick={start}>{busy ? action === "delete" ? "Deleting…" : "Purging…" : verb}</button>)}
+    <Menu label="More actions" icon="more" items={items} />
     {dialog}
   </>;
 }

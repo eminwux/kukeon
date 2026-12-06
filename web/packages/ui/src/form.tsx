@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { createContext, useContext, useId, type InputHTMLAttributes, type Ref, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 // Form controls (#1950): one label, hint, error and required style. A Field gives its control an id, and
 // points aria-describedby at the hint and the error, so Input, Select and Textarea inside it need no wiring.
@@ -34,7 +34,8 @@ function useFieldProps(props: { id?: string; required?: boolean; "aria-invalid"?
   };
 }
 
-export function Input({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement>) {
+// ref reaches the <input> (React 19 passes it as a prop).
+export function Input({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input {...props} {...useFieldProps(props)} className={`input ${className}`.trim()} />;
 }
 

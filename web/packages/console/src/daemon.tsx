@@ -5,6 +5,8 @@ import type { InventoryResource } from "./inventory";
 import { MAX_CHARS, MAX_LINES, applyChunk, emptyLogBuffer, healthLabel, healthTone, type LogBuffer, type LogChunk } from "./log-buffer.js";
 import { AskMajordomo, oneLine } from "./majordomo";
 import { apiFetch } from "@kukeon/api-client";
+import { Button, CollectionState, FactList, Notice, Section, Tabs } from "@kukeon/ui";
+import { DateTime } from "./date-time";
 
 // DaemonHealth mirrors GET /api/daemon/health (issue #1386, step 6). It only
 // reports whether kukeond answered a Ping over the configured socket.
@@ -36,12 +38,20 @@ export function HealthBadge({ status }: { status?: string }) {
 // The Daemon page's tabs (#1635): Status (the connectivity check), Health (the sweep reports), Logs and
 // Connectors (the connector catalog the server embeds, #1790).
 export function DaemonNav({ current }: { current: "status" | "health" | "logs" | "connectors" }) {
-  return <nav className="daemon-tabs" aria-label="Daemon sections">
-    <a href={daemonLink()} aria-current={current === "status" ? "page" : undefined}>Status</a>
-    <a href={healthLink()} aria-current={current === "health" ? "page" : undefined}>Health</a>
-    <a href={daemonLink("logs")} aria-current={current === "logs" ? "page" : undefined}>Logs</a>
-    <a href={daemonLink("connectors")} aria-current={current === "connectors" ? "page" : undefined}>Connectors</a>
-  </nav>;
+  return <Tabs label="Daemon sections" tabs={[
+    { id: "status", label: "Status", href: daemonLink(), current: current === "status" },
+    { id: "health", label: "Health", href: healthLink(), current: current === "health" },
+    { id: "logs", label: "Logs", href: daemonLink("logs"), current: current === "logs" },
+    { id: "connectors", label: "Connectors", href: daemonLink("connectors"), current: current === "connectors" },
+  ]} />;
+}
+
+// remedy says what to do about a failed connectivity check.
+function remedy(status: string): string {
+  return status === "permission_denied" ? "Run kuke serve as a user that can open the daemon socket (for example, a member of the kukeon group)."
+    : status === "daemon_outdated" ? "Upgrade kukeond to match this kuke serve build."
+    : status === "unavailable" ? "Check that kukeond is running (kuke daemon start) and that the selected socket is correct."
+    : "kukeond answered but the check did not succeed; see the daemon logs.";
 }
 
 function daemonQuestion(data: DaemonHealth): string {
@@ -54,31 +64,31 @@ export function DaemonHealthPage({ revision, inventory }: { revision: number; in
   const health = useResource<DaemonHealth>("/daemon/health", revision + checks);
   const data = health.data;
   const versionsDiffer = !!data?.daemonVersion && displayVersion(data.daemonVersion) !== displayVersion(data.serverVersion);
+  const connectivity = health.loading && !data ? undefined : data?.status ?? (health.error?.code === "unavailable" ? "unavailable" : undefined);
+  // One FactList (#1952): versions in mono that never break, and Check again as the section's action.
   return <>
     <DaemonNav current="status" />
     {health.error && <ErrorNotice error={health.error} kind="Daemon" />}
     {health.error && data && <p className="stale">Stale health result — the web server could not be reached.</p>}
-    <section className="panel daemon-health" aria-label="Daemon connectivity" aria-busy={health.loading}>
-      <div className="panel-heading"><h2>Connectivity</h2><div className="health-report-actions">{data && <AskMajordomo prominent={!!data.error} question={daemonQuestion(data)} subject="the kukeond daemon" />}<button type="button" onClick={() => setChecks(n => n + 1)} disabled={health.loading}>{health.loading ? "Checking…" : "Check again"}</button></div></div>
-      <div className="panel-body">
-        <div className="status-grid">
-          <div className="status-card"><span>Connectivity</span><HealthBadge status={health.loading && !data ? undefined : data?.status ?? (health.error?.code === "unavailable" ? "unavailable" : undefined)} /></div>
-          <div className="status-card"><span>kukeond version</span><strong className="mono-id">{data?.status === "reachable" ? displayVersion(data.daemonVersion) : "Unknown"}</strong>{versionsDiffer && <small>Differs from kuke serve</small>}</div>
-          <div className="status-card"><span>kuke serve version</span><strong className="mono-id">{displayVersion(data?.serverVersion)}</strong></div>
-          <div className="status-card"><span>Response time</span><strong>{data ? `${data.latencyMs} ms` : "—"}</strong></div>
+    <div className="resource-sections">
+      <Section title="Connectivity" label="Daemon connectivity" className="daemon-health" actions={<>{data && <AskMajordomo prominent={!!data.error} question={daemonQuestion(data)} subject="the kukeond daemon" />}<Button size="sm" busy={health.loading} disabled={health.loading} onClick={() => setChecks(n => n + 1)}>{health.loading ? "Checking…" : "Check again"}</Button></>}>
+        <div aria-busy={health.loading}>
+          <FactList className="daemon-details" facts={[
+            { term: "Connectivity", value: <HealthBadge status={connectivity} /> },
+            { term: "kukeond version", value: <><span className="version">{data?.status === "reachable" ? displayVersion(data.daemonVersion) : "Unknown"}</span>{versionsDiffer && <span className="description"> · differs from kuke serve</span>}</> },
+            { term: "kuke serve version", value: <span className="version">{displayVersion(data?.serverVersion)}</span> },
+            { term: "Response time", value: data ? `${data.latencyMs} ms` : "Not measured yet" },
+            { term: "Socket", value: data?.endpoint ?? "Loading…", mono: true },
+            { term: "Last checked", value: data?.checkedAt ? <DateTime value={data.checkedAt} /> : "Not checked yet" },
+            { term: "Inventory refreshed", value: <>{inventory.data ? <DateTime value={inventory.data.updatedAt} /> : inventory.loading ? "Refreshing…" : "Not refreshed"}{(inventory.error || !!inventory.data?.failures.length) && <span className="stale"> · incomplete or stale</span>}</> },
+          ]} />
         </div>
-        <dl className="details-grid daemon-details">
-          <dt>Socket</dt><dd><code>{data?.endpoint ?? "Loading…"}</code></dd>
-          <dt>Last checked</dt><dd>{data?.checkedAt ? <time dateTime={data.checkedAt}>{new Date(data.checkedAt).toLocaleString()}</time> : "Not checked yet"}</dd>
-          <dt>Inventory refreshed</dt><dd>{inventory.data ? <time dateTime={inventory.data.updatedAt}>{new Date(inventory.data.updatedAt).toLocaleString()}</time> : inventory.loading ? "Refreshing…" : "Not refreshed"}{(inventory.error || !!inventory.data?.failures.length) && <span className="stale"> · incomplete or stale</span>}</dd>
-        </dl>
-        {data?.error && <div className="error" role="alert"><strong>{healthLabel(data.status)}</strong><p>{data.error.message}</p><p>{data.status === "permission_denied" ? "Run kuke serve as a user that can open the daemon socket (for example, a member of the kukeon group)." : data.status === "daemon_outdated" ? "Upgrade kukeond to match this kuke serve build." : data.status === "unavailable" ? "Check that kukeond is running (kuke daemon start) and that the selected socket is correct." : "kukeond answered but the check did not succeed; see the daemon logs."}</p></div>}
-      </div>
-    </section>
-    <section className="panel" aria-label="Health scope">
-      <div className="panel-heading"><h2>What this check covers</h2></div>
-      <div className="panel-body"><p className="description">Connectivity means kukeond answered a ping on the selected socket using this server's permissions. It does not report the health of cells, containers, cgroups, networking or other subsystems. Review cell states in <a className="text-link" href={overviewLink()}>Overview</a>, read the <a className="text-link" href={daemonLink("logs")}>daemon logs</a>, or run <code>kuke status</code> for host pre-flight and state-consistency checks.</p></div>
-    </section>
+        {data?.error && <Notice tone="danger" title={healthLabel(data.status)}><p>{data.error.message}</p><p>{remedy(data.status)}</p></Notice>}
+      </Section>
+      <Section title="What this check covers" label="Health scope">
+        <p className="description">Connectivity means kukeond answered a ping on the selected socket using this server's permissions. It does not report the health of cells, containers, cgroups, networking or other subsystems. Review cell states in <a className="text-link" href={overviewLink()}>Overview</a>, read the <a className="text-link" href={daemonLink("logs")}>daemon logs</a>, or run <code>kuke status</code> for host pre-flight and state-consistency checks.</p>
+      </Section>
+    </div>
   </>;
 }
 
@@ -189,25 +199,32 @@ export function DaemonLogsPage({ revision }: { revision: number }) {
   const lines = buffer.lines;
   return <>
     <DaemonNav current="logs" />
-    <section className="panel daemon-logs" aria-label="Daemon logs" aria-busy={loading}>
-      <div className="panel-heading"><h2>kukeond output</h2><span className="badge" role="status">{following ? "Following" : "Paused"}</span></div>
+    {/* The log in a Well, its source behind a disclosure (#1952). */}
+    <section className="daemon-logs" aria-label="Daemon logs" aria-busy={loading}>
+      <h2 className="sr-only">kukeond output</h2>
       <div className="list-controls log-controls">
-        <button type="button" aria-pressed={following} onClick={() => setFollowing(value => !value)}>{following ? "Pause" : "Follow"}</button>
-        <button type="button" onClick={() => setReloads(n => n + 1)} disabled={loading}>Reload latest</button>
-        <button type="button" onClick={() => void copy()} disabled={!lines.length}>Copy</button>
-        <span className="result-count">{lines.length} lines</span>
+        <Button size="sm" aria-pressed={following} onClick={() => setFollowing(value => !value)}>{following ? "Pause" : "Follow"}</Button>
+        <Button size="sm" onClick={() => setReloads(n => n + 1)} disabled={loading}>Reload latest</Button>
+        <Button size="sm" onClick={() => void copy()} disabled={!lines.length}>Copy</Button>
+        <span className="result-count">{lines.length} lines · <span role="status">{following ? "Following" : "Paused"}</span></span>
       </div>
-      <p className="description log-meta">
-        Source {buffer.source ? <code>{buffer.source}</code> : "not resolved"} · read through kukeond · verbatim output in arrival order · this page keeps at most {MAX_LINES.toLocaleString()} lines ({(MAX_CHARS / 1_000_000).toLocaleString()} MB).
-      </p>
+      <details className="log-details">
+        <summary>Log details</summary>
+        <FactList facts={[
+          { term: "Source", value: buffer.source || "Not resolved", mono: !!buffer.source },
+          { term: "Read through", value: "kukeond" },
+          { term: "Order", value: "Verbatim output in arrival order" },
+          { term: "Kept", value: `At most ${MAX_LINES.toLocaleString()} lines (${(MAX_CHARS / 1_000_000).toLocaleString()} MB)` },
+        ]} />
+      </details>
       {copyState && <p className="description" role="status">{copyState}</p>}
-      {buffer.omitted && lines.length > 0 && <p className="description log-omitted">Earlier output is not shown.</p>}
-      {notice && <p className="stale" role="status">{notice}</p>}
+      {notice && <Notice tone="warning"><p>{notice}</p></Notice>}
       {error && <ErrorNotice error={error} kind="Daemon log" />}
       {error && lines.length > 0 && <p className="stale">{following ? "Following is retrying; the output below may be out of date." : "The output below may be out of date."}</p>}
-      {loading && !lines.length && <p className="scope-filter" role="status">Loading daemon logs…</p>}
-      {!loading && !error && !lines.length && <div className="empty-state"><h3>No log output yet</h3><p>kukeond has not written any complete lines. Follow to watch for new output.</p></div>}
-      {lines.length > 0 && <pre ref={output} className="log-output" tabIndex={0} aria-label="kukeond log output" onScroll={event => {
+      {loading && !lines.length && <CollectionState state="loading" noun="daemon logs" />}
+      {!loading && !error && !lines.length && <CollectionState state="empty" noun="log output" detail="kukeond has not written any complete lines. Follow to watch for new output." />}
+      {buffer.omitted && lines.length > 0 && <p className="description log-omitted">Earlier output is not shown.</p>}
+      {lines.length > 0 && <pre ref={output} className="log-output well" tabIndex={0} aria-label="kukeond log output" onScroll={event => {
         const node = event.currentTarget;
         stickToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
       }}>{lines.join("\n")}</pre>}

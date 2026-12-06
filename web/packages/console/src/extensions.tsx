@@ -146,7 +146,7 @@ export function TopBarStart() {
 // OverviewCards renders the available extensions' Overview cards.
 export function OverviewCards() {
   const extensions = useExtensions();
-  return <>{extensions.available.flatMap(extension => (extension.slots?.overviewCards ?? []).map(card => <div className="summary-card panel extension-card" key={`${extension.id}:${card.id}`}><card.component {...extensions.context(extension)} /></div>))}</>;
+  return <>{extensions.available.flatMap(extension => (extension.slots?.overviewCards ?? []).map(card => <div className="tile extension-card" key={`${extension.id}:${card.id}`}><card.component {...extensions.context(extension)} /></div>))}</>;
 }
 
 // The user menu's extension entries, resolved to an href or an action.

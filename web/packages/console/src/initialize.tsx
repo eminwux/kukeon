@@ -80,7 +80,8 @@ async function reapply(): Promise<boolean> {
 // text. compact is the sidebar's form: the button and its status only.
 // onChanged re-reads the inventory and the catalog once an init or a reapply
 // finished, whichever prompt started it.
-export function InitializePrompt({ onChanged, compact = false, subject = "the kuke and default teams" }: { onChanged: () => void; compact?: boolean; subject?: string }) {
+// secondary draws Initialize as a secondary button, where the page already has its one filled button (#1952).
+export function InitializePrompt({ onChanged, compact = false, subject = "the kuke and default teams", secondary = false }: { onChanged: () => void; compact?: boolean; subject?: string; secondary?: boolean }) {
   const current = useSyncExternalStore(subscribe, () => state);
   const { notify } = useNotify();
   const seen = useRef(current.completed);
@@ -100,7 +101,7 @@ export function InitializePrompt({ onChanged, compact = false, subject = "the ku
   const conflict = phase === "conflict" || phase === "reapplying";
   const notes = result ? [...result.notes, ...result.teams.flatMap(team => [...team.missingSecrets, ...team.notes])] : [];
   return <div className={`initialize-prompt${compact ? " is-compact" : ""}`}>
-    {!conflict && phase !== "done" && <button type="button" className="primary-action initialize-button" disabled={phase === "pending"} aria-busy={phase === "pending" || undefined} title={`Runs kuke team init: stores ${subject}`} onClick={() => void run()}>Initialize</button>}
+    {!conflict && phase !== "done" && <button type="button" className={secondary ? "initialize-button" : "primary-action initialize-button"} disabled={phase === "pending"} aria-busy={phase === "pending" || undefined} title={`Runs kuke team init: stores ${subject}`} onClick={() => void run()}>Initialize</button>}
     {phase === "pending" && <p className="initialize-status" role="status">Initializing… fetching kukeon source</p>}
     {conflict && <div className="initialize-conflict" role="group" aria-label="Already initialized">
       <p><strong>Already initialized.</strong> The kuke team is stored; reapply recomposes it from its stored declaration.</p>

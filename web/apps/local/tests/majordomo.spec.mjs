@@ -898,7 +898,7 @@ test("the Health page shows the latest report, its findings and the history", as
   const tabs = page.getByRole("navigation", { name: "Daemon sections" });
   await tabs.getByRole("link", { name: "Health" }).click();
   await expect(page).toHaveURL(/#\/daemon\/health$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Daemon" })).toBeVisible();
   await expect(tabs.getByRole("link")).toHaveText(["Status", "Health", "Logs", "Connectors"]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Health");
 
@@ -1082,4 +1082,23 @@ test("the Health page says whether a sweep can file issues: GitHub access off, t
   await page.reload();
   await expect(filing).toContainText("Issue filing has a token: gh-token (realm).");
   await expect(filing).not.toContainText("Token missing");
+});
+
+// #1952: the Health page shows each notice once, and no table without rows.
+test("two sweeps that cannot file issues share one notice, and without a report there is no History table", async ({ page }) => {
+  const sweep = (name, harness) => config(name, { ...sweepLabels, "kukeon.io/harness": harness }, { spec: { schedule: { cron: "@hourly", suspend: false }, components: [] } });
+  await world(page, { configs: [sweep("kuke-majordomo-claude-health-sweep", "claude"), sweep("kuke-majordomo-codex-health-sweep", "codex")] });
+  await page.goto(`${server.url}#/health`);
+  const schedule = page.getByRole("region", { name: "Sweep schedule" });
+  await expect(schedule.locator(".health-sweep")).toHaveCount(2);
+  const filing = schedule.locator(".health-filing");
+  await expect(filing.locator(".notice")).toHaveCount(1);
+  await expect(filing.locator(".notice")).toContainText("kuke-majordomo-claude-health-sweep, kuke-majordomo-codex-health-sweep");
+  await expect(filing).toContainText("GitHub access is off.");
+  await expect(page.getByText("--file-issues <owner>/<repo>", { exact: false })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Health report" })).toContainText("No health report is stored.");
+  await expect(page.getByText("No health report is stored.", { exact: false })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Report history" })).toHaveCount(0);
+  await expect(page.locator(".workspace-content table")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Health report" }).locator("dd").filter({ hasText: /^—$/ })).toHaveCount(0);
 });

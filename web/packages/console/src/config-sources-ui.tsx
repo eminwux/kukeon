@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Notice, Section, buttonClass } from "@kukeon/ui";
 import { RepositorySourcePicker } from "./source-picker";
 import { secretChoices } from "./config-form.mjs";
 import { sendJSON, toFailure } from "./connector-ui";
@@ -107,10 +108,10 @@ export function ConfigSources({ doc, scope, revision, onChanged }: { doc: Config
   if (!blueprint.data) {
     if (!stored.length) return null;
     // The stored entries still show when the Blueprint cannot be read.
-    return <section className="panel config-sources" aria-label="Sources"><div className="panel-heading"><h2>Sources</h2><span className="badge">From spec.sources</span></div><div className="panel-body">
-      {blueprint.loading ? <p role="status">Loading the Blueprint…</p> : <p className="stale">The Blueprint could not be read{blueprint.error ? `: ${blueprint.error.message}` : ""}. The sources cannot be edited here.</p>}
+    return <Section title="Sources" className="config-sources" actions={<span className="source-note">From spec.sources</span>}>
+      {blueprint.loading ? <p role="status">Loading the Blueprint…</p> : <Notice tone="warning"><p>The Blueprint could not be read{blueprint.error ? `: ${blueprint.error.message}` : ""}. The sources cannot be edited here.</p></Notice>}
       <ul>{stored.map(entry => <li key={entry.name}><code>{entry.name}</code> — <code>{entry.url}</code></li>)}</ul>
-    </div></section>;
+    </Section>;
   }
   if (!sources) return null;
   const entries = edit?.entries ?? stored;
@@ -129,17 +130,15 @@ export function ConfigSources({ doc, scope, revision, onChanged }: { doc: Config
       onChanged();
     } catch (caught) { report(toFailure(caught), toast, setError); } finally { setPending(false); }
   }
-  return <section className="panel config-sources" aria-label="Sources" aria-busy={pending}>
-    <div className="panel-heading"><h2>Sources</h2><span className="badge">From spec.sources</span>{team && <a className="document-action" href={teamsLink(team, "edit")}>Edit team</a>}</div>
-    <div className="panel-body">
+  // Save sources is secondary (#1952): the Config page's one filled button is in its heading.
+  return <Section title="Sources" className="config-sources" actions={<><span className="source-note">From spec.sources</span>{team && <a className={buttonClass({ size: "sm" })} href={teamsLink(team, "edit")}>Edit team</a>}</>}>
       {team && <p className="connector-team" role="note">Sources are set by team <a href={teamsLink(team)}><code>{team}</code></a>. They are read-only here because applying the team re-renders this Config; change them with <strong>Edit team</strong>.</p>}
       <SourcesEditor sources={sources} values={values} entries={entries} project={project} secrets={secrets.data} readOnly={!!team} disabled={pending} onChange={(next, nextProject) => { setError(undefined); setEdit({ entries: next, project: nextProject }); }} />
-      {secrets.error && !team && <p className="stale">Identities could not be listed: {secrets.error.message}.</p>}
+      {secrets.error && !team && <Notice tone="warning"><p>Identities could not be listed: {secrets.error.message}.</p></Notice>}
       {error && <ErrorNotice error={error} kind="Config" />}
       {!team && <div className="document-editor-actions">
-        <button type="button" disabled={pending || !changed} onClick={() => { setEdit(undefined); setError(undefined); }}>Cancel</button>
-        <button type="button" className="primary-action" disabled={pending || !changed} onClick={() => void save()}>{pending ? "Saving…" : "Save sources"}</button>
+        <Button disabled={pending || !changed} onClick={() => { setEdit(undefined); setError(undefined); }}>Cancel</Button>
+        <Button disabled={pending || !changed} onClick={() => void save()}>{pending ? "Saving…" : "Save sources"}</Button>
       </div>}
-    </div>
-  </section>;
+  </Section>;
 }

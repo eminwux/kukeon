@@ -317,9 +317,9 @@ navigation row. The breadcrumb root is **Overview** on Manage pages and
 **Workbench** on Workbench pages.
 
 The Overview (`#/resources`) leads with the cells needing attention and the
-cell summary, then the realm, space and stack counts and a **Health** card: the
+cell summary, then one row of equal tiles — cells, realms, spaces, stacks and a **Health** tile: the
 time of the newest stored sweep report and its number of findings, **No report
-stored**, or **Unavailable** when the list cannot be read; it opens the Daemon
+yet**, or **Unavailable** when the list cannot be read; it opens the Daemon
 page's Health tab. The **Manage** side of the switch shows a dot, with the
 reasons in its accessible name and tooltip, when the daemon is unreachable or
 permission is denied, when the web and daemon versions differ, or when the
@@ -642,9 +642,11 @@ warning).
 
 ## Daemon health
 
-**Manage → Daemon** has three tabs: **Status** (`#/daemon`), **Health**
-(`#/daemon/health`, the [sweep reports](#health-page)) and **Logs**
-(`#/daemon/logs`). The Status tab checks connectivity to kukeond by sending a
+**Manage → Daemon** has four tabs: **Status** (`#/daemon`), **Health**
+(`#/daemon/health`, the [sweep reports](#health-page)), **Logs**
+(`#/daemon/logs`) and **Connectors** (`#/daemon/connectors`). The page is
+titled **Daemon** on every tab (a connector's own page is titled with the
+connector). The Status tab checks connectivity to kukeond by sending a
 ping over the selected socket with the server's permissions. It shows:
 
 - **Connectivity**: **Reachable**, **Unavailable** (no socket, connection
@@ -654,8 +656,11 @@ ping over the selected socket with the server's permissions. It shows:
 - **kukeond version** as reported by the daemon (not the `kuke serve` build),
   and a note when the two differ.
 - The selected **Socket**, **Last checked** time, and response time.
+
 - **Inventory refreshed**: when the resource inventory was last read. This is
   separate from the health check.
+
+These are one list of facts; a version string is never broken across lines.
 
 **Check again** repeats the check, as does the toolbar **Refresh**. A reachable
 daemon does not mean cells, containers, cgroups, networking, or other
@@ -847,7 +852,8 @@ kukeon file itself.
   switches the schedule on per harness; it does so once, above the sweep list,
   naming the suspended configs. Once one sweep is on, the note is gone. No
   control on the Health page edits a schedule.
-- **Issue filing**, per sweep config (#1649): whether the sweep has a GitHub
+- **Issue filing**, for the sweep configs (#1649), one notice per condition —
+  configs that share a condition are named in one notice, not repeated: whether the sweep has a GitHub
   token to file issues with — **GitHub access is off** (the config does not
   render the `github` connector's component; links the `kuke` team's Edit team
   screen, whose Credentials step switches it on for majordomo, and names
@@ -861,7 +867,10 @@ kukeon file itself.
   classification (`kukeon`, `workload` or `unclear`), whether it is recurring
   or new, its evidence and suggested commands, and a link to the issue if one
   was filed.
-- **History** lists the stored reports; **Show** displays an older one.
+- **History** lists the stored reports; **Show** displays an older one. With
+  no stored report there is no History table: the report section says that no
+  report is stored, once. A fact the report does not carry (who submitted it)
+  is left out rather than shown as "—".
 - **Ask majordomo** on the report pastes a question naming it.
 
 | Method | Path                       | Purpose                                                                                                                                   |
@@ -883,6 +892,8 @@ newest output, up to 64 KiB. Earlier output that was not loaded is marked
 - **Reload latest** discards the shown output and reads the newest output
   again.
 - **Copy** copies the shown lines to the clipboard.
+- **Log details**, a disclosure above the output, names the log's source and
+  how the page reads and keeps it.
 - The browser keeps at most 2,000 lines (1 MB). Older lines are removed as new
   output arrives.
 

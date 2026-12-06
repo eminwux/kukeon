@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Checkbox, Field, Input, Notice, Section, type Fact } from "@kukeon/ui";
 import { ErrorNotice, useResource } from "./request";
 import { sendJSON, toFailure } from "./connector-ui";
 import type { Failure } from "./request";
@@ -14,17 +15,17 @@ import type { DefaultsChange, Sources, TeamSummary } from "./teams.mjs";
 // OutOfDateBadge marks a harness Blueprint another kuke version rendered.
 export function OutOfDateBadge({ origin, running }: { origin: HarnessOrigin | null; running?: string }) {
   if (!outOfDate(origin, running)) return null;
-  return <span className="badge harness-out-of-date" title={`Rendered by kuke ${origin?.kukeVersion}; this is kuke ${running}. Update renders it again.`}>out of date</span>;
+  return <span className="tag harness-out-of-date" title={`Rendered by kuke ${origin?.kukeVersion}; this is kuke ${running}. Update renders it again.`}>out of date</span>;
 }
 
-// HarnessOriginRows are the overview's rows for a harness Blueprint's origin.
-export function HarnessOriginRows({ origin, running }: { origin: HarnessOrigin; running?: string }) {
-  return <>
-    <dt>Source</dt><dd><a className="resource-name" href={sourcesLink(origin.source)}>{origin.source}</a></dd>
-    <dt>Path</dt><dd className="mono-id">{origin.path}</dd>
-    <dt>Commit</dt><dd className="mono-id" title={origin.commit}>{shortCommit(origin.commit) || "—"}</dd>
-    <dt>Kuke version</dt><dd>{origin.kukeVersion || "—"} <OutOfDateBadge origin={origin} running={running} /></dd>
-  </>;
+// harnessOriginFacts are the overview's facts for a harness Blueprint's origin.
+export function harnessOriginFacts(origin: HarnessOrigin, running?: string): Fact[] {
+  return [
+    { term: "Source", value: <a className="resource-name" href={sourcesLink(origin.source)}>{origin.source}</a> },
+    { term: "Path", value: origin.path, mono: true },
+    { term: "Commit", value: origin.commit ? <span title={origin.commit}>{shortCommit(origin.commit)}</span> : "—", mono: true },
+    { term: "Kuke version", value: <>{origin.kukeVersion || "—"} <OutOfDateBadge origin={origin} running={running} /></> },
+  ];
 }
 
 // HarnessUpdatePanel is Update: an optional ref, a preview of the commit and the Configs that go
@@ -44,22 +45,24 @@ export function HarnessUpdatePanel({ name, onChanged }: { name: string; onChange
       else { setPreview(undefined); setDone(result); onChanged(); }
     } catch (caught) { setError(toFailure(caught)); if (dryRun) setPreview(undefined); } finally { setPending(""); }
   }
-  return <section className="panel" aria-label="Update harness">
-    <div className="panel-heading"><h2>Update</h2></div>
-    <div className="panel-body">
+  // A form on a resource page (#1952): a Field capped at --form-max and the shared Buttons. The page header holds
+  // the page's one filled button, so Update is secondary.
+  return <Section title="Update" label="Update harness" className="harness-update">
+    <div className="resource-form">
       <p className="description">Renders harness {name} again from its Source and replaces this Blueprint, as <code>kuke harness update {name}</code> does. Configs that use it go OutOfSync.</p>
-      <label>Ref <span className="description">(optional: a branch, tag or commit)</span>
-        <input type="text" aria-label="Ref" value={ref} disabled={!!pending} onChange={event => { setRef(event.target.value); setPreview(undefined); }} /></label>
+      <Field label="Ref" hint="Optional: a branch, tag or commit.">
+        <Input type="text" value={ref} disabled={!!pending} onChange={event => { setRef(event.target.value); setPreview(undefined); }} />
+      </Field>
       <div className="form-actions">
-        <button type="button" disabled={!!pending} onClick={() => void run(true)}>{pending === "preview" ? "Checking…" : "Preview update"}</button>
-        <button type="button" className="primary-action" disabled={!!pending || !preview} title={preview ? undefined : "Preview the update first"} onClick={() => void run(false)}>{pending === "update" ? "Updating…" : "Update"}</button>
+        <Button busy={pending === "preview"} disabled={!!pending} onClick={() => void run(true)}>{pending === "preview" ? "Checking…" : "Preview update"}</Button>
+        <Button busy={pending === "update"} disabled={!!pending || !preview} title={preview ? undefined : "Preview the update first"} onClick={() => void run(false)}>{pending === "update" ? "Updating…" : "Update"}</Button>
       </div>
+    </div>
       {error && <ErrorNotice error={error} kind="Harness" />}
       {preview && <div role="status" aria-label="Update preview"><p>{updateSummary(preview)}</p><p>{outOfSyncNote(preview)}</p>
         {preview.misfits.length > 0 && <ul className="state-list" aria-label="Configs that no longer fit">{preview.misfits.map(misfit => <li key={misfit.config}><strong>{misfit.config}</strong>: {misfit.reason}</li>)}</ul>}</div>}
-      {done && <div className="health-sweep-started" role="status"><p>{updateSummary(done)}</p><p>{outOfSyncNote(done)}</p></div>}
-    </div>
-  </section>;
+      {done && <Notice title={updateSummary(done)}><p>{outOfSyncNote(done)}</p></Notice>}
+  </Section>;
 }
 
 // DefaultHarnessToggle sets whether a harness is one of the TeamDefaults harnesses, and lists the
@@ -78,14 +81,11 @@ export function DefaultHarnessToggle({ name, sources, revision, onChanged }: { n
     setPending(true); setError(undefined); setShown(on);
     try { setChange(await sendJSON<DefaultsChange>(defaultsAPI, toggledDefaults(sources, "harness", { name }, on))); onChanged(); } catch (caught) { setShown(undefined); setError(toFailure(caught)); } finally { setPending(false); }
   }
-  return <section className="panel" aria-label="Default harness">
-    <div className="panel-heading"><h2>Defaults</h2></div>
-    <div className="panel-body">
-      <label><input type="checkbox" aria-label={`Default harness ${name}`} checked={shown ?? (!!sources && isDefaultHarness(sources, name))} disabled={pending || !sources} onChange={event => void toggle(event.target.checked)} /> A default harness: teams that inherit the defaults' harnesses run their roles on it.</label>
+  return <Section title="Defaults" label="Default harness" className="default-harness">
+      <Checkbox aria-label={`Default harness ${name}`} checked={shown ?? (!!sources && isDefaultHarness(sources, name))} disabled={pending || !sources} onChange={event => void toggle(event.target.checked)} label="A default harness: teams that inherit the defaults' harnesses run their roles on it." />
       <p className="description">{inheriting.length ? <>Teams inheriting the defaults' harnesses: {inheriting.map((team, i) => <span key={team}>{i > 0 && ", "}<a href={teamsLink(team)}>{team}</a></span>)}.</> : teams.data ? "No stored team inherits the defaults' harnesses." : null}</p>
       {teams.error && <ErrorNotice error={teams.error} kind="Team" />}
       {error && <ErrorNotice error={error} kind="Defaults" />}
       {change && <p role="status">{inheritingNote(change)}</p>}
-    </div>
-  </section>;
+  </Section>;
 }

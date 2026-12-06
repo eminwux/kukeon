@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ErrorNotice, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
-import { RowAction, RowActions } from "@kukeon/ui";
+import { Button, DataTable, Field, Input, RowAction, RowActions, Section, buttonClass } from "@kukeon/ui";
 import { apiFetch } from "@kukeon/api-client";
 import { routeHref } from "./router";
 import { resourceLink } from "./routes";
@@ -93,22 +93,22 @@ export function RegistryCredentialsPanel({ realm, credentials, onSaved }: { real
     }
   }
 
-  return <section className="panel registry-credentials" aria-label="Registry credentials">
-    <div className="panel-heading"><h2>Registry credentials</h2><span className="badge">{credentials.length} configured</span><button ref={addButton} type="button" className="subtle-button" disabled={pending || form.mode === "adding"} onClick={event => open({ mode: "adding" }, event.currentTarget)}>Add credential</button></div>
-    <div className="panel-body">
+  // A Section with a table and a form of Fields (#1952): Add credential is secondary, as the realm's page
+  // keeps its one filled button in its heading.
+  return <Section title="Registry credentials" className="registry-credentials" actions={<><span className="count tabular-nums">{credentials.length} configured</span><button ref={addButton} type="button" className={buttonClass({ size: "sm" })} disabled={pending || form.mode === "adding"} onClick={event => open({ mode: "adding" }, event.currentTarget)}>Add credential</button></>}>
       <p className="description">Pull credentials for private registries. Each is stored as a Secret of the realm; tokens are write-only and never shown. Saving an entry for an existing server replaces it.</p>
-      {credentials.length ? <table className="data-table"><thead><tr><th scope="col">Server</th><th scope="col">Secret</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
-        {credentials.map(cred => <tr key={cred.serverAddress ?? ""}><td>{cred.serverAddress ? <code>{cred.serverAddress}</code> : serverLabel()}</td><td>{cred.secretRef ? <a className="resource-name" href={routeHref(`/secrets/${encodeURIComponent(cred.secretRef.realm || realm)}/${encodeURIComponent(cred.secretRef.name)}`)}>{cred.secretRef.name}</a> : <span className="description">None</span>}</td><td className="row-actions"><RowActions><RowAction icon="edit" label={`Replace credential for ${serverLabel(cred.serverAddress)}`} title="Replace credential" disabled={pending} onClick={event => open({ mode: "replacing", server: cred.serverAddress ?? "" }, event.currentTarget)} /></RowActions></td></tr>)}
-      </tbody></table> : <p>No registry credentials are configured for this realm.</p>}
+      {credentials.length ? <DataTable label="Registry credentials table" rows={credentials} rowKey={cred => cred.serverAddress ?? ""} columns={[
+        { key: "server", header: "Server", cell: cred => cred.serverAddress ? <code>{cred.serverAddress}</code> : serverLabel() },
+        { key: "secret", header: "Secret", cell: cred => cred.secretRef ? <a className="resource-name" href={routeHref(`/secrets/${encodeURIComponent(cred.secretRef.realm || realm)}/${encodeURIComponent(cred.secretRef.name)}`)}>{cred.secretRef.name}</a> : <span className="description">None</span> },
+      ]} actions={cred => <RowActions><RowAction icon="edit" label={`Replace credential for ${serverLabel(cred.serverAddress)}`} title="Replace credential" disabled={pending} onClick={event => open({ mode: "replacing", server: cred.serverAddress ?? "" }, event.currentTarget)} /></RowActions>} /> : <p>No registry credentials are configured for this realm.</p>}
       <p className="description">A credential can be replaced but not deleted here. To remove an entry, <a className="text-link" href={resourceLink([realm], false, true)}>edit the realm's document</a>; its Secret is kept.</p>
-      {form.mode !== "closed" && <><form className="registry-credential-form" aria-label="Add or replace registry credential" method="post" autoComplete="off" onSubmit={submit}>
-        <label>Server (empty: from image reference)<input ref={serverInput} name="server" value={server} placeholder="ghcr.io" autoComplete="off" spellCheck={false} onChange={e => setServer(e.target.value)} /></label>
-        <label>Username<input ref={usernameInput} name="username" value={username} required autoComplete="off" spellCheck={false} onChange={e => setUsername(e.target.value)} /></label>
-        <label>Token<input name="token" type="password" value={token} required autoComplete="new-password" spellCheck={false} onChange={e => setToken(e.target.value)} /></label>
-        <button type="submit" disabled={pending}>{pending ? "Saving…" : exists ? "Replace credential" : "Add credential"}</button>
-        <button type="button" disabled={pending} onClick={() => show({ mode: "closed" })}>Cancel</button>
+      {form.mode !== "closed" && <><form className="registry-credential-form resource-form" aria-label="Add or replace registry credential" method="post" autoComplete="off" onSubmit={submit}>
+        <Field label="Server" hint="Empty: taken from the image reference."><Input ref={serverInput} name="server" value={server} placeholder="ghcr.io" autoComplete="off" spellCheck={false} onChange={e => setServer(e.target.value)} /></Field>
+        <Field label="Username" required><Input ref={usernameInput} name="username" value={username} required autoComplete="off" spellCheck={false} onChange={e => setUsername(e.target.value)} /></Field>
+        <Field label="Token" required><Input name="token" type="password" value={token} required autoComplete="new-password" spellCheck={false} onChange={e => setToken(e.target.value)} /></Field>
+        <div className="form-actions"><Button type="submit" disabled={pending}>{pending ? "Saving…" : exists ? "Replace credential" : "Add credential"}</Button>
+        <Button disabled={pending} onClick={() => show({ mode: "closed" })}>Cancel</Button></div>
       </form>
       {error && <ErrorNotice error={error} />}</>}
-    </div>
-  </section>;
+  </Section>;
 }

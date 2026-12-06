@@ -5,6 +5,10 @@ import { RegistryCredentialsPanel } from "./registry-credentials";
 import { registryEntries } from "./connectors.mjs";
 import { UNAVAILABLE, formatImageCreated, formatImageSize, formatImageText, shortDigest, sortedLabels } from "./image-format.js";
 import { navigate } from "./router";
+import { CollectionState, DataTable, FactList, Input, Notice, Section, Select, Tag, type Column } from "@kukeon/ui";
+import { ListPagination, ListState, ResultCount, StaleNotice, collectionState, pageRows, shownPage } from "./list-parts";
+import { HeadingActions } from "./page-heading";
+import { DateTime } from "./date-time";
 
 // InventoryImage mirrors the kuke serve image-inventory response (#1406).
 // size and createdAt are null when containerd cannot resolve them.
@@ -13,22 +17,21 @@ type ImageList = { realm: string; namespace: string; images: InventoryImage[] };
 type ImageDetail = { realm: string; namespace: string; image: InventoryImage };
 type RealmDoc = { metadata: { name: string }; spec?: unknown };
 
-const pageSize = 25;
 function inventoryAPI(realm: string, ref?: string): string {
   return `/realms/${encodeURIComponent(realm)}/image-inventory` + (ref ? "/" + encodeURIComponent(ref) : "");
 }
 function Labels({ labels }: { labels: Record<string, string> }) {
   const entries = sortedLabels(labels);
-  return entries.length ? <>{entries.map(([key, value]) => <span className="badge label-badge" key={key}>{key}: {value}</span>)}</> : <>No labels</>;
+  return entries.length ? <span className="tag-list">{entries.map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}</span> : <>No labels</>;
 }
 
 function RealmPicker({ realm, revision }: { realm: string; revision: number }) {
   const realms = useResource<RealmDoc[]>("/realms", revision);
   const names = [...new Set([...(realms.data ?? []).map(doc => doc.metadata.name), realm].filter(Boolean))].sort();
-  return <label>Realm<select aria-label="Realm" value={realm} disabled={!names.length} onChange={e => { navigate(imagesLink(e.target.value)); }}>
+  return <label>Realm<Select aria-label="Realm" value={realm} disabled={!names.length} onChange={e => { navigate(imagesLink(e.target.value)); }}>
     {!names.length && <option value="">{realms.loading ? "Loading realms…" : "No realms"}</option>}
     {names.map(name => <option key={name} value={name}>{name}</option>)}
-  </select></label>;
+  </Select></label>;
 }
 
 // RealmRegistryCredentials is the selected Realm's registry credentials, the
@@ -41,42 +44,44 @@ function RealmRegistryCredentials({ realm, revision }: { realm: string; revision
   if (doc.error && !doc.data) return <ErrorNotice error={doc.error} />;
   if (!doc.data) return null;
   return <>
-    {doc.error && <p className="stale">Stale registry credentials — refresh failed.</p>}
+    {doc.error && <Notice tone="warning"><p>Stale registry credentials — refresh failed.</p></Notice>}
     <RegistryCredentialsPanel realm={realm} credentials={registryEntries(doc.data).map(entry => ({ serverAddress: entry.server || undefined, secretRef: entry.secret }))} onSaved={() => setSaved(n => n + 1)} />
   </>;
 }
 
+// The Images list (#1952): the shared list parts, one date format, and at 390px a stacked row of reference, size
+// and created time; the digest, media type and labels are on the image's page.
 function ImageListView({ realm, revision }: { realm: string; revision: number }) {
-  const list = useResource<ImageList>(inventoryAPI(realm), revision);
+  const [reads, setReads] = useState(0);
+  const list = useResource<ImageList>(inventoryAPI(realm), revision + reads);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const images = list.data?.images ?? [];
   const rows = images.filter(image => image.name.toLowerCase().includes(query.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
+  const currentPage = shownPage(page, rows.length);
+  const state = collectionState({ loaded: !!list.data, error: list.error, total: images.length, matching: rows.length });
+  const retry = () => setReads(n => n + 1);
+  const columns: Column<InventoryImage>[] = [
+    { key: "reference", header: "Reference", className: "image-ref", label: "", cell: image => <a className="resource-name" href={imagesLink(realm, image.name)} title={image.name}>{image.name}</a> },
+    { key: "size", header: "Size", kind: "numeric", className: "image-size", cell: image => formatImageSize(image.size) },
+    { key: "created", header: "Created", className: "image-created", cell: image => image.createdAt && formatImageCreated(image.createdAt) !== UNAVAILABLE ? <DateTime value={image.createdAt} /> : UNAVAILABLE },
+    { key: "digest", header: "Digest", kind: "mono", className: "image-extra", cell: image => image.digest ? <span title={image.digest}>{shortDigest(image.digest)}</span> : UNAVAILABLE },
+    { key: "media", header: "Media type", className: "image-media-type image-extra", cell: image => <span title={image.mediaType || undefined}>{formatImageText(image.mediaType)}</span> },
+    { key: "labels", header: "Labels", kind: "numeric", className: "image-extra", cell: image => sortedLabels(image.labels).length || "None" },
+  ];
   return <>
-    <p className="description images-intro">Images arrive when a cell pulls them, or through <code>kuke image load</code> and <code>kuke build</code>. This list is read-only.</p>
-    {list.error && <ErrorNotice error={list.error} />}
-    {list.error && list.data && <p className="stale">Stale image list — refresh failed.</p>}
-    <section className="panel" aria-label="Images list" aria-busy={list.loading}>
+    <p className="description list-intro">Images arrive when a cell pulls them, or through <code>kuke image load</code> and <code>kuke build</code>. This list is read-only.</p>
+    <section className="list-panel" aria-label="Images list" aria-busy={list.loading}>
       <div className="list-controls">
         <RealmPicker realm={realm} revision={revision} />
-        <label className="search-field">Search<input type="search" value={query} placeholder="Search image references…" onChange={e => { setQuery(e.target.value); setPage(0); }} /></label>
-        <span className="result-count">{rows.length} results</span>
+        <label className="search-field">Search<Input type="search" value={query} placeholder="Search image references…" onChange={e => { setQuery(e.target.value); setPage(0); }} /></label>
+        <ResultCount count={state ? 0 : rows.length} />
       </div>
       {list.data && <p className="description image-namespace">Containerd namespace <code>{list.data.namespace}</code></p>}
-      {list.loading && <p className="scope-filter" role="status">{list.data ? "Refreshing images…" : "Loading images…"}</p>}
-      {rows.length > 0 && <div className="table-scroll"><table className="image-table stackable"><thead><tr><th scope="col">Reference</th><th scope="col">Size</th><th scope="col">Created</th><th scope="col">Digest</th><th scope="col">Media type</th><th scope="col">Labels</th></tr></thead><tbody>
-        {rows.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map(image => <tr key={image.name}>
-          <td className="image-ref" data-label="Reference" title={image.name}><a className="resource-name" href={imagesLink(realm, image.name)}>{image.name}</a></td>
-          <td data-label="Size">{formatImageSize(image.size)}</td>
-          <td data-label="Created">{formatImageCreated(image.createdAt)}</td>
-          <td data-label="Digest">{image.digest ? <code title={image.digest}>{shortDigest(image.digest)}</code> : UNAVAILABLE}</td>
-          <td className="image-media-type" data-label="Media type" title={image.mediaType || undefined}>{formatImageText(image.mediaType)}</td>
-          <td data-label="Labels">{sortedLabels(image.labels).length || "None"}</td>
-        </tr>)}
-      </tbody></table></div>}
-      {!list.loading && !rows.length && <div className="empty-state"><h3>{list.error ? "Images could not be loaded" : images.length ? "No matching images" : "No images found"}</h3><p>{list.error ? "Refresh to retry." : images.length ? "Try another search." : `No images are installed in realm ${realm}'s containerd namespace.`}</p></div>}
-      <div className="pagination"><span>{rows.length ? `${currentPage * pageSize + 1}–${Math.min((currentPage + 1) * pageSize, rows.length)} of ${rows.length}` : "0 results"}</span><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button><button disabled={(currentPage + 1) * pageSize >= rows.length} onClick={() => setPage(currentPage + 1)}>Next</button></div>
+      {list.data && state !== "failed" && <StaleNotice error={list.error} noun="images" onRetry={retry} />}
+      {state ? <ListState state={state} noun="images" about={<>No images are installed in realm {realm}'s containerd namespace. A cell's first start pulls its images.</>} error={list.error} onClear={() => { setQuery(""); setPage(0); }} onRetry={retry} />
+        : <DataTable label="Images table" className="image-table" columns={columns} rows={pageRows(rows, currentPage)} rowKey={image => image.name} />}
+      <ListPagination page={currentPage} count={rows.length} label="Images pages" onPage={setPage} />
     </section>
     <RealmRegistryCredentials realm={realm} revision={revision} />
   </>;
@@ -86,20 +91,20 @@ function ImageDetailView({ realm, reference, revision }: { realm: string; refere
   const detail = useResource<ImageDetail>(inventoryAPI(realm, reference), revision);
   const image = detail.data?.image;
   return <>
-    <div className="detail-actions"><a href={imagesLink(realm)}>← Back to images in {realm}</a></div>
+    <HeadingActions back={<a className="page-back" href={imagesLink(realm)}>← Back to images in {realm}</a>} />
     {detail.loading && <p role="status">{image ? "Refreshing image…" : "Loading image…"}</p>}
     {detail.error && <ErrorNotice error={detail.error} kind={/realm not found/i.test(detail.error.message) ? "Realm" : "Image"} />}
     {detail.error && image && <p className="stale">Stale image details — refresh failed.</p>}
-    {image && <section className="panel" aria-label="Image details"><div className="panel-heading"><h2>Image</h2><span className="badge">Read only</span></div><div className="panel-body"><dl className="details-grid">
-      <dt>Reference</dt><dd><code>{image.name}</code></dd>
-      <dt>Realm</dt><dd>{detail.data?.realm}</dd>
-      <dt>Namespace</dt><dd><code>{detail.data?.namespace}</code></dd>
-      <dt>Size</dt><dd>{formatImageSize(image.size)}</dd>
-      <dt>Created</dt><dd>{formatImageCreated(image.createdAt)}</dd>
-      <dt>Digest</dt><dd>{image.digest ? <code>{image.digest}</code> : UNAVAILABLE}</dd>
-      <dt>Media type</dt><dd>{formatImageText(image.mediaType)}</dd>
-      <dt>Labels</dt><dd><Labels labels={image.labels} /></dd>
-    </dl></div></section>}
+    {image && <Section title="Image" label="Image details" actions={<span className="source-note">Read only</span>}><FactList facts={[
+      { term: "Reference", value: image.name, mono: true },
+      { term: "Realm", value: detail.data?.realm },
+      { term: "Namespace", value: detail.data?.namespace, mono: true },
+      { term: "Size", value: formatImageSize(image.size) },
+      { term: "Created", value: image.createdAt && formatImageCreated(image.createdAt) !== UNAVAILABLE ? <DateTime value={image.createdAt} /> : UNAVAILABLE },
+      { term: "Digest", value: image.digest || UNAVAILABLE, mono: !!image.digest },
+      { term: "Media type", value: formatImageText(image.mediaType) },
+      { term: "Labels", value: <Labels labels={image.labels} /> },
+    ]} /></Section>}
   </>;
 }
 
@@ -112,7 +117,7 @@ export function ImagesPage({ scope, revision }: { scope: string[]; revision: num
   if (!realm) {
     if (realms.loading) return <p role="status">Loading realms…</p>;
     if (realms.error) return <ErrorNotice error={realms.error} />;
-    return <div className="empty-state"><h3>No realms found</h3><p>Run <code>kuke init</code> to create the default realms.</p></div>;
+    return <CollectionState state="empty" noun="realms" detail={<>Run <code>kuke init</code> to create the default realms.</>} />;
   }
   return scope[1] ? <ImageDetailView key={realm + "\u0000" + scope[1]} realm={realm} reference={scope[1]} revision={revision} /> : <ImageListView key={realm} realm={realm} revision={revision} />;
 }

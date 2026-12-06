@@ -14,9 +14,9 @@ export function harnessOrigin(doc) {
   return { source: text(origin.source), path: text(origin.path), commit: text(origin.commit), kukeVersion: text(origin.kukeVersion) };
 }
 
-// shortCommit is a commit as the page lists it.
+// shortCommit is a commit as the console lists it (#1952): 10 characters; the full hash goes in its title.
 export function shortCommit(commit) {
-  return text(commit).slice(0, 12);
+  return text(commit).slice(0, 10);
 }
 
 // outOfDate reports whether another kuke version rendered the Blueprint than the one running.
