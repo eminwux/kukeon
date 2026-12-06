@@ -17,6 +17,10 @@ Coming from Kubernetes, the closest mapping is:
 
 Scale, resiliency, and multi-node concerns are deliberately out of scope.
 
+## I have outgrown `docker compose`. Do I need Kubernetes?
+
+Not for one host. Kukeon gives a single Linux host an explicit `Realm → Space → Stack → Cell → Container` hierarchy, with one CNI network per space and one cgroup subtree per layer, and no distributed control plane. Multi-node clusters and cross-region orchestration are out of scope: Kukeon is not a Kubernetes replacement.
+
 ## Can I run Kukeon and Docker on the same host?
 
 Yes. Kukeon uses its own containerd namespaces (`<realm>.kukeon.io` — `default.kukeon.io` and `kuke-system.kukeon.io` after `kuke init`). Docker uses `moby`. The two never see each other's containers.

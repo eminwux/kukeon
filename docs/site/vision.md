@@ -91,6 +91,7 @@ Kukeon is pre-v1. Manifests, CLI verbs and daemon semantics can still change bet
 | Persistence                       | Volumes and per-Config state volumes keep data and harness logins across cell restarts and re-creation. Terminals are recorded; `kuke log` prints them and the web UI replays them. |
 | Sessions outliving the browser    | Terminals keep running when the browser disconnects; reconnect to resume. Surviving a kukeond restart is not verified.                                                              |
 | Harnesses                         | Claude Code, Codex, OpenCode, a plain shell, and `script`.                                                                                                                          |
+| Spend control                     | **Not built.** There is no spend or budget control on agent cells.                                                                                                                  |
 | Platforms                         | Linux (amd64, arm64) with cgroup v2, containerd and iptables. CI tests on Ubuntu; Raspberry Pi is untested on real hardware.                                                        |
 
 ## A specialized use case: an organization of agents
