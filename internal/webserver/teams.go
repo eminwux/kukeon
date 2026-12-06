@@ -853,12 +853,15 @@ var errGitMissing = errors.New("git is not installed")
 
 // teamError keeps the sentinels apiErrorStatus maps and classifies every
 // other error as errTeamOperation, so it reaches the browser as a 422 with
-// its message rather than as an unavailable daemon.
+// its message rather than as an unavailable daemon. Only errors the RPC
+// client returns count as an unavailable daemon: a team operation composes
+// in process, and its YAML decoder and file reads return io.EOF and ENOENT
+// too.
 func teamError(err error) error {
 	if status, _ := apiErrorStatus(err); status != http.StatusServiceUnavailable {
 		return err
 	}
-	if errors.Is(err, errdefs.ErrDaemonTransport) || kukeonv1.DaemonUnreachable(err) ||
+	if errors.Is(err, errdefs.ErrDaemonTransport) || kukeonv1.RPCTransportFailed(err) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
