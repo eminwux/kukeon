@@ -35,6 +35,8 @@ test("packaged browser reads real daemon documents and unavailable socket", asyn
     // A Manage page: until first run is over, the Workbench has no sidebar, which holds the connection (#1846).
     await page.goto(`${server.url}#/resources`);
     await expect(page.getByLabel("Daemon connection").getByRole("status")).toHaveText("Connected");
+    // The socket path sits behind the footer's Connection details toggle (#1957).
+    await page.getByLabel("Daemon connection").getByRole("button", { name: "Connection details" }).click();
     await expect(page.getByLabel("Daemon connection")).toContainText(endpoint);
     for (const realm of realms) {
       const detail = await request.get(`${server.url}/api/realms/${encodeURIComponent(realm.metadata.name)}`);

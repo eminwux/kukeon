@@ -51,13 +51,19 @@ const majordomoCell = "majordomo"
 // harness image pull and two cell starts.
 const onboardingTimeout = 25 * time.Minute
 
+// daemonSmokeTimeout bounds the daemon smoke run: read-only page loads and
+// API reads against a daemon that is already up.
+const daemonSmokeTimeout = 5 * time.Minute
+
 // TestOnboarding_WebUI is first-run onboarding end to end (issue #1694): on a
 // host where only `kuke init` ran, a browser signs in to `kuke serve`, follows
 // the Workbench's Get started checklist — Initialize, a GitHub token that also
 // serves git, a login, a first agent — and enables majordomo, against a real
 // kukeond. The browser side is web/apps/local/tests/onboarding.spec.mjs;
 // this test owns the daemon: it bootstraps the runtime the way the installer
-// does, hands the spec the daemon's endpoint and tears everything down.
+// does, hands the spec the daemon's endpoint and tears everything down. Once
+// onboarding passes, the live-daemon smoke (daemon.spec.mjs) runs against the
+// same daemon.
 //
 // The daemon runs under a temporary run path, like the rest of the suite.
 // Majordomo's Config mounts the daemon's socket directory and staged kuke
@@ -170,6 +176,28 @@ func TestOnboarding_WebUI(t *testing.T) {
 		return
 	}
 	requireMajordomoMountsDaemonPaths(t, host, runPath)
+	runDaemonSmoke(t, npx, frontend, host, filepath.Join(binDir, kuke))
+}
+
+// runDaemonSmoke runs web/apps/local/tests/daemon.spec.mjs (`make
+// web-ui-smoke`) against this test's daemon once onboarding has populated it.
+// Edge Build runs the same spec against the installed edge build, but only
+// after a merge to main; here it runs on every pull request that runs the
+// onboarding e2e, so a web UI change that breaks it fails before merge.
+func runDaemonSmoke(t *testing.T, npx, frontend, host, binary string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), daemonSmokeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, npx, "playwright", "test", "daemon.spec.mjs", "--reporter=line")
+	cmd.Dir = frontend
+	cmd.Env = append(os.Environ(), "KUKE_WEB_SMOKE_HOST="+host, "KUKE_WEB_BINARY="+binary)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.WaitDelay = 10 * time.Second
+	if err := cmd.Run(); err != nil {
+		t.Errorf("daemon smoke browser run failed: %v (traces are under %s)",
+			err, filepath.Join(frontend, "test-results"))
+	}
 }
 
 // requireMajordomoMountsDaemonPaths checks that the majordomo cell mounts
