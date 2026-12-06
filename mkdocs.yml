@@ -1,5 +1,5 @@
 site_name: kukeon
-site_description: A lightweight, containerd-native orchestrator for structured container environments on a single machine
+site_description: Kukeon — The workbench for terminal lovers. Built for humans and agents. An open-source, terminal-native and agent-native Linux workbench.
 site_author: Emiliano Spinella (eminwux)
 site_url: https://kukeon.io
 
@@ -60,7 +60,9 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Vision: vision.md
+  - Vision:
+      - vision.md
+      - goal-compiler.md
   - Getting Started: getting-started.md
   - Installation:
       - install/prerequisites.md

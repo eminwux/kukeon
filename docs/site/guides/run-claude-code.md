@@ -2,7 +2,7 @@
 
 This guide walks a freshly-`kuke init`-ed host from zero to a live Claude Code prompt running inside a kukeon cell — first as a long-lived Attachable `Cell`, then as a parametrized `CellBlueprint` you can drive with `kuke run --from-blueprint` for one-shot prompts.
 
-[Claude Code](https://docs.claude.com/en/docs/claude-code/overview) is named in the [Vision](../vision.md) as the canonical agent workload kukeon's isolation primitives are measured against. The companion artifacts under [`docs/examples/claude-code/`](https://github.com/eminwux/kukeon/tree/main/docs/examples/claude-code) are the smallest end-to-end shape: an image, a Cell, and a CellBlueprint.
+[Claude Code](https://docs.claude.com/en/docs/claude-code/overview) is one of the agents the [Vision](../vision.md) names as first-class participants, and the agent workload kukeon's isolation primitives were first designed around ([Building a Goal Compiler](../goal-compiler.md#the-first-decision-agents-are-workloads)). The companion artifacts under [`docs/examples/claude-code/`](https://github.com/eminwux/kukeon/tree/main/docs/examples/claude-code) are the smallest end-to-end shape: an image, a Cell, and a CellBlueprint.
 
 The example does **not** bake API keys into the image and does not configure auth — bring your own per the upstream [setup docs](https://docs.claude.com/en/docs/claude-code/setup). It is the smallest end-to-end shape — an image, a Cell, and a CellBlueprint — with the broader fleet-runner plumbing (SSH bind, signed commits, agents/project-repo clones) deliberately stripped out.
 
