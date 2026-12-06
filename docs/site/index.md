@@ -7,9 +7,9 @@ hide:
 
 <section class="kk-hero" markdown>
 
-<p class="kk-eyebrow">Unleash the terminal.</p>
+# <span class="kk-hero__line">Kukeon —</span> <span class="kk-hero__line">The workbench for terminal lovers.</span> <span class="kk-hero__line">Built for humans and agents.</span>
 
-# <span class="kk-hero__name">Kukeon —</span> <span class="kk-hero__line">The workbench for terminal lovers.</span> <span class="kk-hero__line kk-hero__line--accent">Built for humans and agents.</span>
+<p class="kk-tagline">Unleash the terminal.</p>
 
 <p class="kk-lead">Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.</p>
 
@@ -28,7 +28,7 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 </div>
 
-<figure class="kk-shot kk-shot--hero" markdown>
+<figure class="kk-shot kk-shot--hero" data-title="Workbench" markdown>
 
 ![The Kukeon Workbench in the web UI: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](assets/screenshots/workbench.png){ width="1440" height="900" }
 
@@ -44,7 +44,7 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 <div class="kk-pair__grid" markdown>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Shell" markdown>
 
 ![A Shell cell's terminal in the web UI: a Debian prompt showing the kernel version and the first installed packages](assets/screenshots/cell-terminal-shell.png){ width="1144" height="360" loading="lazy" }
 
@@ -52,7 +52,7 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 </figure>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Claude agent" markdown>
 
 ![A Claude agent's terminal in the web UI: the agent has read, edited and test-run a release script, and waits at its prompt](assets/screenshots/cell-terminal-agent.png){ width="1144" height="360" loading="lazy" }
 
@@ -80,13 +80,13 @@ A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it a
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Config" markdown>
 
 ![A Config's page in the web UI showing its API document: the CellConfig's labels, its blueprint, its values and its cron schedule, and the schedule's status](assets/screenshots/config-document.png){ width="1144" height="774" loading="lazy" }
 
 </figure>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Configs" markdown>
 
 ![The Configs list under Manage: nine Configs with their scope, and one of them, docs-writer-claude-link-check, runs on the schedule 0 6 * * * with its next fire time](assets/screenshots/configs.png){ width="1144" height="482" loading="lazy" }
 
@@ -96,7 +96,7 @@ A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it a
 
 </section>
 
-<section class="kk-section kk-feature kk-feature--flip" markdown>
+<section class="kk-section kk-feature" markdown>
 
 <div class="kk-feature__text" markdown>
 
@@ -104,7 +104,7 @@ A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it a
 
 Several clients, people or agents, can attach to the same cell terminal at once and are told when others attach or detach. Agents and scripts can read a terminal's screen and type into it. There is no formal hand-over or lock.
 
-Teams organize agent roles and tasks. Sharing is shared access to one host: the web UI has one admin user and password, and there are no separate accounts or sharing permissions.
+Teams organize agent roles and tasks. Everyone shares one host: the web UI has one admin user and password, and there are no separate accounts or sharing permissions.
 
 [Shared attach in the Web UI tour](web-ui/index.md#shared-attach){ .kk-more }
 
@@ -112,13 +112,13 @@ Teams organize agent roles and tasks. Sharing is shared access to one host: the 
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Shell" markdown>
 
 ![A Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](assets/screenshots/shared-attach.png){ width="1176" height="848" loading="lazy" }
 
 </figure>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Team" markdown>
 
 ![A team's page in the web UI: two roles, writer and reviewer, each with its harness and Config, and a task, writer / link-check, Scheduled at 0 6 * * * with its next and last fire times](assets/screenshots/team.png){ width="1144" height="431" loading="lazy" }
 
@@ -138,13 +138,13 @@ Majordomo is Kukeon's own assistant: it changes things only when you ask.
 
 Its limits come from its instructions, not from a permission model. Its connection to kukeond can change runtime resources, authorization comes from your request, and there is no per-cell permission check: `kuke screenshot` and `kuke write` reach any attachable cell.
 
-[Agents as operators](vision.md#agents-as-operators){ .kk-more }
+[Agents as operators in Vision](vision.md#agents-as-operators){ .kk-more }
 
 </div>
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Majordomo" markdown>
 
 ![The majordomo panel in the web UI, open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](assets/screenshots/majordomo.png){ width="1176" height="560" loading="lazy" }
 
@@ -154,7 +154,7 @@ Its limits come from its instructions, not from a permission model. Its connecti
 
 </section>
 
-<section class="kk-section kk-feature kk-feature--flip" markdown>
+<section class="kk-section kk-feature" markdown>
 
 <div class="kk-feature__text" markdown>
 
@@ -170,7 +170,7 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" markdown>
+<figure class="kk-shot" data-title="Replay" markdown>
 
 ![Replay of a Shell's session inside its cell page in the web UI: a play button, a timeline at 0:11 of 0:11, Download, Live and Close, a speed menu and Skip idle](assets/screenshots/replay.png){ width="1144" height="560" loading="lazy" }
 
@@ -204,9 +204,13 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 
 ### Install
 
+<div class="kk-cmds" markdown>
+
 ```bash
 curl -fsSL https://kukeon.io/install.sh | bash
 ```
+
+</div>
 
 The installer checks the [prerequisites](install/prerequisites.md) and ends by printing the web UI's address and login. For the stable channel or a manual install, see [Install on Linux](install/install-linux.md).
 
@@ -218,9 +222,13 @@ The installer checks the [prerequisites](install/prerequisites.md) and ends by p
 
 Open `http://localhost:5129` and sign in. On a remote host, run `ssh -L 5129:localhost:5129 <host>` first. To print the login again:
 
+<div class="kk-cmds" markdown>
+
 ```bash
 kuke get secret web-ui-admin --realm kuke-system -o yaml
 ```
+
+</div>
 
 </div>
 
@@ -228,10 +236,15 @@ kuke get secret web-ui-admin --realm kuke-system -o yaml
 
 ### Launch a terminal or an agent
 
-A terminal: **New** → **Shell**. An agent: **New** → **Standalone agent**, or **New agent** in **Get started**, after you log in to Claude or Codex.
+For a terminal, choose **New** → **Shell**. For an agent, log in to Claude or Codex in **Get started**, then choose **New agent** there, or **New** → **Standalone agent**.
+
+<div class="kk-cmds" markdown>
 
 ```bash
 kuke run --image docker.io/library/debian:stable-slim
+```
+
+```bash
 kuke create agent --harness claude -a
 ```
 
@@ -239,7 +252,9 @@ kuke create agent --harness claude -a
 
 </div>
 
-[Follow Getting Started](getting-started.md){ .kk-btn .kk-btn--primary }
+</div>
+
+[Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
 
 </section>
 
