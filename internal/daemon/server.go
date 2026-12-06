@@ -460,7 +460,16 @@ func (s *Server) runSpaceNetworkReconcileOnce() {
 	}
 }
 
+// Bounds of the wait after a failed Accept, the ones net/http uses: a
+// persistent error such as EMFILE would otherwise spin a CPU and flood the
+// log (issue #1979).
+const (
+	acceptRetryMin = 5 * time.Millisecond
+	acceptRetryMax = time.Second
+)
+
 func (s *Server) acceptLoop(listener net.Listener) {
+	var retry time.Duration
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -473,9 +482,16 @@ func (s *Server) acceptLoop(listener net.Listener) {
 			if s.ctx.Err() != nil {
 				return
 			}
-			s.logger.WarnContext(s.ctx, "accept error", "error", err)
+			retry = min(max(retry+retry, acceptRetryMin), acceptRetryMax)
+			s.logger.WarnContext(s.ctx, "accept error", "error", err, "retry_in", retry)
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-time.After(retry):
+			}
 			continue
 		}
+		retry = 0
 		// The fd-aware codec is wire-identical to jsonrpc; it only adds
 		// SCM_RIGHTS to ConnectContainerTerminal replies.
 		go s.rpc.ServeCodec(kukeonv1.NewServerCodec(conn))
