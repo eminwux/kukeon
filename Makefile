@@ -252,6 +252,19 @@ lint: ## golangci-lint on the lines changed since origin/main, both modules
 	$(GOLANGCI_LINT) run --new-from-merge-base $(LINT_BASE) ./...
 	cd cmd/kukebuild && $(GOLANGCI_LINT) run --new-from-merge-base $(LINT_BASE) ./...
 
+# Known vulnerabilities reachable from either module, the standard library
+# included. GOTOOLCHAIN pins the run to go.mod's `go` line, the toolchain CI
+# and the release build use (setup-go's go-version-file), so the standard
+# library checked is the one the binaries ship with and a stale `go` line
+# fails here. Each module is checked on its own, like the rest of the build
+# (GOWORK=off).
+GOVULNCHECK_VERSION := v1.10.0
+GOVULNCHECK := GOTOOLCHAIN=go$(GO_VERSION) go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+.PHONY: vulncheck
+vulncheck: ## govulncheck on both modules with go.mod's toolchain
+	GOWORK=off $(GOVULNCHECK) ./...
+	cd cmd/kukebuild && GOWORK=off $(GOVULNCHECK) ./...
+
 # Ref the e2e suite uses for the local kukeond image. `kukebuild` writes it
 # straight into the kuke-system realm's containerd namespace before `go test`
 # runs `kuke init --kukeond-image`, so the test does not depend on a published
