@@ -37,6 +37,10 @@ const logChunk = (text, start = 0) => ({ json: { source: "/mock/log", data: Buff
 const failure = { status: 503, json: { error: { code: "unavailable", message: "Scoped read failed" } } };
 const nav = page => page.getByRole("navigation", { name: "Manage navigation" });
 const listSearch = page => page.locator(".list-controls").getByRole("searchbox");
+// A list's one count (#1952): "N results" beside the search on one page, else the pagination bar's range.
+const listCount = scope => scope.locator(".list-controls .result-count, .pagination > span");
+// A page's header actions, and the item of its More actions menu (#1952).
+const moreAction = async (page, name) => { await page.locator(".page-heading-actions").getByRole("button", { name: "More actions" }).click(); return page.getByRole("menuitem", { name }); };
 const terminalTools = page => page.locator(".cell-terminal-tools");
 const toasts = page => page.getByRole("region", { name: "Notifications" }).locator(".toast");
 const content = page => page.locator(".workspace-content");
@@ -532,7 +536,7 @@ test("the Workbench grid is home and the Overview keeps resource summaries and t
   for (const hash of ["#/resources", "#/administration", "#/dashboard"]) {
     await page.goto(`${server.url}${hash}`);
     await expect(page.locator(".page-heading h1"), hash).toHaveText("Overview");
-    await expect(page.locator(".summary-card").filter({ hasText: "Cells" }).locator("strong"), hash).toHaveText("2");
+    await expect(page.locator(".tile-row .tile").filter({ hasText: "Cells" }).locator(".tile-value"), hash).toHaveText("2");
   }
   await expect(page).toHaveTitle("Overview · kukeon");
   // The logo opens the grid from Manage too.
@@ -544,7 +548,7 @@ test("the Workbench grid is home and the Overview keeps resource summaries and t
   await expect(page.locator(".page-heading h1")).toHaveText("Workbench");
   await page.goto(`${server.url}#/resources`);
   for (const type of ["Realms", "Spaces", "Stacks", "Cells"]) {
-    await expect(page.locator(".summary-card").filter({ hasText: type }).locator("strong")).toHaveText("2");
+    await expect(page.locator(".tile-row .tile").filter({ hasText: type }).locator(".tile-value")).toHaveText("2");
     await expect(nav(page).getByRole("link", { name: type, exact: true })).toBeVisible();
   }
   // One flat list, no group headings (#1635).
@@ -558,7 +562,7 @@ test("the Workbench grid is home and the Overview keeps resource summaries and t
   await expect(page.locator(".toolbar-actions").getByRole("link", { name: "Overview" })).toHaveCount(0);
   await expect(page.locator(".toolbar-actions").getByRole("link", { name: "New", exact: true })).toBeVisible();
   await expect(page.locator(".breadcrumbs").getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("href", "#/resources");
-  await expect(page.locator(".summary-card").filter({ hasText: "Cells" }).getByRole("list", { name: "Cell states" })).toContainText("Running");
+  await expect(page.locator(".tile-row .tile").filter({ hasText: "Cells" }).getByLabel("Cell states")).toContainText("Running");
   const attention = page.getByRole("region", { name: "Cells needing attention" });
   await expect(attention.getByRole("link", { name: "api", exact: true })).toHaveAttribute("href", "#/resource/prod/shared/services/api");
   await expect(attention.getByRole("listitem")).toHaveCount(1);
@@ -1160,7 +1164,7 @@ for (const type of ["Realms", "Spaces", "Stacks", "Cells"]) {
     // The checkbox column leads (#1745), then Name and State.
     await expect(first.getByRole("cell").nth(2)).toContainText("Ready");
     await first.getByRole("link", { name: /View document/ }).click();
-    await expect(page.locator("pre")).toContainText('"futureField"');
+    await expect(page.locator(".document-view .well")).toContainText('"futureField"');
     await page.getByRole("link", { name: "Show overview" }).click();
     await expect(page.locator("pre")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
@@ -1189,9 +1193,9 @@ test("the Cells table selects every matching row across pages and deletes them i
   });
   await page.goto(`${server.url}#/cells`);
   const list = page.getByRole("region", { name: "Cells list" });
-  await expect(list.locator(".result-count")).toHaveText("60 results");
+  await expect(listCount(list)).toHaveText("1–25 of 60");
   await list.getByLabel("Filter by state").selectOption("inactive");
-  await expect(list.locator(".result-count")).toHaveText("30 results");
+  await expect(listCount(list)).toHaveText("1–25 of 30");
   const bar = list.getByRole("region", { name: "Bulk actions" });
   await expect(bar).toHaveCount(0);
   // The header box takes every matching row, not only the 25 on this page.
@@ -1218,7 +1222,7 @@ test("the Cells table selects every matching row across pages and deletes them i
   await expect(report.getByRole("list", { name: "Failed" })).toContainText("dev / shared / services / api-08");
   await expect(report.getByRole("list", { name: "Failed" })).toContainText("cell is busy");
   await expect(bar).toHaveCount(0);
-  await expect(list.locator(".result-count")).toHaveText("1 results");
+  await expect(listCount(list)).toHaveText("1 result");
 });
 
 test("every list table selects all its matching rows, and a batch skips each kuke-system target and asks for a typed purge phrase", async ({ page }) => {
@@ -1228,7 +1232,7 @@ test("every list table selects all its matching rows, and a batch skips each kuk
   for (const [type, noun] of [["Realms", "realms"], ["Spaces", "spaces"], ["Stacks", "stacks"], ["Cells", "cells"]]) {
     await page.goto(`${server.url}#/${type.toLowerCase()}`);
     const list = page.getByRole("region", { name: `${type} list` });
-    await expect(list.locator(".result-count")).toHaveText("2 results");
+    await expect(listCount(list)).toHaveText("2 results");
     await list.getByRole("checkbox", { name: `Select all 2 ${noun} matching` }).check();
     const bar = list.getByRole("region", { name: "Bulk actions" });
     await expect(bar.getByRole("status"), type).toHaveText(`2 ${noun} selected`);
@@ -1267,7 +1271,7 @@ test("lists filter by name and realm and retain complete scope for duplicate nam
   await expect(page.getByRole("row")).toHaveCount(2);
   await expect(page.getByRole("row").nth(1)).toContainText("prod / shared / services");
   await listSearch(page).fill("missing");
-  await expect(page.getByText("No matching resources")).toBeVisible();
+  await expect(page.getByText("No cells match")).toBeVisible();
   await listSearch(page).fill("api");
   await page.getByRole("link", { name: "api", exact: true }).click();
   await expect(page).toHaveURL(/#\/resource\/prod\/shared\/services\/api$/);
@@ -1301,8 +1305,9 @@ test("large lists paginate and search resets the current page", async ({ page })
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("26–32 of 32")).toBeVisible();
   await listSearch(page).fill("api-00");
-  await expect(page.getByText("1–2 of 2")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+  // A list of one page shows its count beside the search, and no pagination bar (#1952).
+  await expect(page.locator(".result-count")).toHaveText("2 results");
+  await expect(page.locator(".pagination")).toHaveCount(0);
 });
 
 test("refresh failures mark retained inventory and documents stale, retry recovers", async ({ page }) => {
@@ -1333,20 +1338,21 @@ test("partial scope failures never present counts as complete", async ({ page })
   await expect(content(page).getByText("Incomplete inventory")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
-  await expect(page.locator(".summary-card").filter({ hasText: "Cells" })).toContainText("Incomplete or stale data");
+  await expect(page.locator(".tile-row .tile").filter({ hasText: "Cells" })).toContainText("Incomplete or stale data");
   await expect(page.getByLabel("Daemon connection").getByRole("status")).toHaveText("Connected");
 });
 
 test("empty inventory and failed retrieval have different messages", async ({ page }) => {
   await mock(page, () => ({ json: [] }));
   await page.goto(`${server.url}#/realms`);
-  await expect(page.getByText("No realms found")).toBeVisible();
+  await expect(page.getByText("No realms yet")).toBeVisible();
   await page.unroute("**/api/realms**");
   await page.route("**/api/realms**", route => route.fulfill(failure));
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(inventoryIndicator(page, "stale")).toBeVisible();
-  await expect(page.getByText("Resources could not be fully loaded")).toBeVisible();
-  await expect(page.getByText("No realms found")).toHaveCount(0);
+  await expect(page.getByText("Couldn't load realms")).toBeVisible();
+  await expect(content(page).getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByText("No realms yet")).toHaveCount(0);
 });
 
 test("old resource bookmarks work and replaced requests cannot overwrite another scope", async ({ page }) => {
@@ -1486,7 +1492,7 @@ test("the Workbench, a cell page, the Cells list, a Config page and the team pag
   await expectBaseType(page, "Cells list");
   // Digits line up down a column: table cells and the pagination use tabular figures.
   expect(await tabular(page.locator("tbody td").first())).toBe("tabular-nums");
-  expect(await tabular(page.locator(".pagination").first())).toBe("tabular-nums");
+  expect(await tabular(page.locator(".result-count").first())).toBe("tabular-nums");
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
   await expect(page.locator(".page-heading h1")).toBeVisible();
   await expectBaseType(page, "Config page");
@@ -1495,11 +1501,11 @@ test("the Workbench, a cell page, the Cells list, a Config page and the team pag
   await expectBaseType(page, "team page");
   // The Overview tiles, the Daemon status tiles and the sidebar counts.
   await page.goto(`${server.url}#/resources`);
-  await expect(page.locator(".summary-card strong").first()).toBeVisible();
-  for (const tile of await page.locator(".summary-card strong").all()) expect(await tabular(tile)).toBe("tabular-nums");
+  await expect(page.locator(".tile-row .tile-value").first()).toBeVisible();
+  for (const tile of await page.locator(".tile-row .tile-value").all()) expect(await tabular(tile)).toBe("tabular-nums");
   await page.goto(`${server.url}#/daemon`);
-  await expect(page.locator(".status-card strong").first()).toBeVisible();
-  for (const tile of await page.locator(".status-card strong").all()) expect(await tabular(tile)).toBe("tabular-nums");
+  await expect(page.locator(".daemon-details dd").first()).toBeVisible();
+  for (const fact of await page.locator(".daemon-details dd").all()) expect(await tabular(fact)).toBe("tabular-nums");
   await page.goto(server.url);
   const counts = page.locator(".agent-row small, .team-row small, .cell-navigation-heading span, .cell-grid-heading small");
   await expect(counts.first()).toBeVisible();
@@ -1905,7 +1911,8 @@ for (const kind of ["blueprints", "configs", "volumes", "secrets"]) {
     await page.getByLabel("Filter by realm").selectOption("prod");
     await expect(page.getByRole("row")).toHaveCount(count);
     await listSearch(page).fill("missing");
-    await expect(page.getByText("No matching resources")).toBeVisible();
+    await expect(page.getByText(`No ${kind} match`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
     await listSearch(page).fill(kind === "secrets" ? "prod / shared / services / api" : "prod / shared / services");
     await expect(page.getByRole("row")).toHaveCount(2);
     await page.getByRole("link", { name: "shared-name", exact: true }).click();
@@ -1962,7 +1969,7 @@ test("the Blueprints page lists the harness Blueprints with their origin and ref
   for (const name of harnessNames) {
     await expect(row(name).locator('td[data-label="Source"]')).toHaveText("kukeon");
     await expect(row(name).locator('td[data-label="Path"]')).toHaveText(`team/harnesses/${name}`);
-    await expect(row(name).locator('td[data-label="Commit"]')).toHaveText("0123456789ab");
+    await expect(row(name).locator('td[data-label="Commit"]')).toHaveText("0123456789");
   }
   await expect(row("codex").locator('td[data-label="Kuke version"]')).toHaveText("v1.1.0 out of date");
   await expect(row("claude").locator('td[data-label="Kuke version"]')).toHaveText("v1.2.0");
@@ -1975,14 +1982,17 @@ test("the Blueprints page lists the harness Blueprints with their origin and ref
   await expect(row("mine").getByRole("button", { name: "Delete blueprint default / mine" })).toBeEnabled();
 
   await page.goto(`${server.url}#/blueprints/default/claude`);
-  const actions = content(page).locator(".detail-actions");
+  const actions = page.locator(".page-heading-actions");
   await expect(actions.getByRole("button", { name: "Edit document" })).toBeDisabled();
-  await expect(actions.getByRole("button", { name: "Delete" })).toBeDisabled();
+  // Delete is in More actions, disabled with its reason as its tooltip; one notice names both reasons (#1952).
+  await expect(await moreAction(page, "Delete…")).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(content(page)).toContainText("Delete is unavailable. Config web-dev-claude uses this Blueprint: delete it first.");
   await expect(content(page)).toContainText("Edit document is unavailable. A harness Blueprint is rendered from its Source: use Update to change it.");
   await page.goto(`${server.url}#/blueprints/default/mine`);
   await expect(actions.getByRole("link", { name: "Edit document" })).toBeVisible();
-  await expect(actions.getByRole("button", { name: "Delete" })).toBeEnabled();
+  await expect(await moreAction(page, "Delete…")).toBeEnabled();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Update harness" })).toHaveCount(0);
 });
 
@@ -1994,10 +2004,10 @@ test("Update renders a harness again at a ref, names the Configs going OutOfSync
   await update.getByRole("textbox", { name: "Ref" }).fill("v2");
   await update.getByRole("button", { name: "Preview update" }).click();
   const preview = update.getByRole("status", { name: "Update preview" });
-  await expect(preview).toContainText("Update renders harness claude at fedcba987654 (was 0123456789ab).");
+  await expect(preview).toContainText("Update renders harness claude at fedcba9876 (was 0123456789).");
   await expect(preview).toContainText("Config going OutOfSync: web-dev-claude.");
   await update.getByRole("button", { name: "Update", exact: true }).click();
-  await expect(update.getByRole("status")).toContainText("Updated harness claude at fedcba987654");
+  await expect(update.getByRole("status")).toContainText("Updated harness claude at fedcba9876");
   expect(world.posts.map(post => [post.path, post.body])).toEqual([["/api/harnesses/claude/update/preview", { ref: "v2" }], ["/api/harnesses/claude/update", { ref: "v2" }]]);
 
   world.fail = true;
@@ -2047,7 +2057,7 @@ test("config overview shows the enabled components and spec.env", async ({ page 
     return { json: document };
   });
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
-  const overview = page.locator(".details-grid");
+  const overview = page.locator(".resource-overview .fact-list");
   for (const name of ["github", "root", "kukeond-socket"]) await expect(overview.getByText(name, { exact: true })).toBeVisible();
   await expect(overview.getByText("REGION=eu-test", { exact: true })).toBeVisible();
   await expect(overview.getByText("AGENTS_REPO=eminwux/agents", { exact: true })).toBeVisible();
@@ -2056,7 +2066,7 @@ test("config overview shows the enabled components and spec.env", async ({ page 
 test("config overview says when nothing is enabled or set", async ({ page }) => {
   await mockCatalog(page);
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
-  const overview = page.locator(".details-grid");
+  const overview = page.locator(".resource-overview .fact-list");
   await expect(overview.getByText("None enabled", { exact: true })).toBeVisible();
 });
 
@@ -2250,7 +2260,7 @@ test("catalog refresh retains stale list and document with visible failure and r
   await expect(page.getByRole("row")).toHaveCount(6);
   fail = true;
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Stale secrets list — refresh failed.")).toBeVisible();
+  await expect(page.getByText("The secrets shown may be out of date")).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(6);
   fail = false;
   await page.goto(`${server.url}#/secrets/prod/shared-name?document=1`);
@@ -2267,11 +2277,11 @@ test("catalog empty results are distinct from retrieval failures", async ({ page
   let fail = false;
   await mockCatalog(page, () => fail ? failure : { json: [] });
   await page.goto(`${server.url}#/volumes`);
-  await expect(page.getByText("No volumes found")).toBeVisible();
+  await expect(page.getByText("No volumes yet")).toBeVisible();
   fail = true;
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Resources could not be loaded")).toBeVisible();
-  await expect(page.getByText("No volumes found")).toHaveCount(0);
+  await expect(page.getByText("Couldn't load volumes")).toBeVisible();
+  await expect(page.getByText("No volumes yet")).toHaveCount(0);
 });
 
 // New Cell's optional sections are collapsed disclosures (#1603); a test opens one by its heading.
@@ -2299,7 +2309,7 @@ test("create from config previews, prevents duplicate submits and opens the scop
     } else await route.fulfill({ json: { document, preview: "reviewed" } });
   });
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
-  await page.getByRole("link", { name: /Create Cell from this Config/ }).click();
+  await page.getByRole("link", { name: "Create cell from this config" }).click();
   await expect(page).toHaveURL(/#\/new-cell\?config=/);
   await page.getByLabel("Cell name (optional)").fill("new-cell");
   await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
@@ -2537,7 +2547,7 @@ test("a config is created from the form a blueprint describes, and the preview s
     ] } });
   });
   await page.goto(`${server.url}#/blueprints/prod/claude`);
-  await page.getByRole("link", { name: /Create Config from this Blueprint/ }).click();
+  await page.getByRole("link", { name: "Create config from this blueprint" }).click();
   await expect(page).toHaveURL(/#\/new-config\?blueprint=/);
   await expect(page.getByRole("heading", { name: "Answer the claude form" })).toBeVisible();
 
@@ -2627,7 +2637,7 @@ test("the config preview of an existing config shows each repo's git identity", 
     { kind: "git", key: "project.url", value: "git@github.com:o/project.git", origin: "config" },
   ] } }));
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
-  await page.getByRole("link", { name: /Create Cell from this Config/ }).click();
+  await page.getByRole("link", { name: "Create cell from this config" }).click();
   await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
   // Each value is listed under the source that set it (#1603), git values included.
   const sources = previewPanel(page).getByRole("group", { name: "Preview sources" });
@@ -2813,29 +2823,30 @@ test("create from config resolves configs and blueprint refs scoped at realm, sp
 });
 
 // #1603: the create action of a Config or Blueprint page is in the header row, and nothing sits between the
-// overview and the next panel. Delete comes after it, last on the right (#1855).
+// overview and the next panel. Since #1952 it is the page's one filled button, and More actions (holding Delete)
+// comes last on the right.
 test("Config and Blueprint pages put their create action in the header row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockCatalog(page);
-  for (const [kind, name] of [["configs", /Create Cell from this Config/], ["blueprints", /Create Config from this Blueprint/]]) {
+  for (const [kind, name] of [["configs", "Create cell from this config"], ["blueprints", "Create config from this blueprint"]]) {
     await page.goto(`${server.url}#/${kind}/prod/shared/services/shared-name`);
-    const actions = content(page).locator(".detail-actions");
+    const actions = page.locator(".page-heading-actions");
     const link = actions.getByRole("link", { name });
     await expect(link).toBeVisible();
     await expect(actions.locator("a").last()).toHaveText(name);
     const last = actions.locator("a, button").last();
-    await expect(last).toHaveText("Delete");
-    const [lastBox, rowBox] = [await last.boundingBox(), await actions.boundingBox()];
+    await expect(last).toHaveAccessibleName("More actions");
+    const [lastBox, rowBox] = [await last.boundingBox(), await page.locator(".page-heading-row").boundingBox()];
     expect(Math.abs((lastBox.x + lastBox.width) - (rowBox.x + rowBox.width))).toBeLessThan(2);
-    // The overview panel is followed directly by another panel, not by a stray link.
-    const overview = content(page).locator("section.panel").filter({ has: page.getByRole("heading", { name: "Resource overview" }) });
+    // The overview section is followed directly by another section, not by a stray link.
+    const overview = content(page).locator("section.resource-overview");
     await expect(overview).toBeVisible();
     expect(await overview.evaluate(el => el.nextElementSibling?.tagName)).not.toBe("A");
     await expect(content(page).locator(":scope > a.new-cell-action, .workspace-content > a.new-cell-action")).toHaveCount(0);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
-  await expect(content(page).locator(".detail-actions").getByRole("link", { name: /Create Cell from this Config/ })).toBeInViewport();
+  await expect(page.locator(".page-heading-actions").getByRole("link", { name: "Create cell from this config" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -2962,9 +2973,9 @@ test("kill and purge require explicit confirmation, and the cell Purge dialog of
   await page.getByRole("button", { name: "Kill cell…" }).click();
   let dialog = page.getByRole("dialog");
   await expect(dialog.getByText("dev / shared / services / api", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Confirm Kill" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Kill cell" })).toBeDisabled();
   await dialog.getByLabel("I understand this immediately terminates the cell's running containers.").check();
-  await dialog.getByRole("button", { name: "Confirm Kill" }).click();
+  await dialog.getByRole("button", { name: "Kill cell" }).click();
   await expect(toasts(page)).toContainText(["Cell killed"]);
   await expect(page.getByRole("button", { name: "Purge cell…" })).toHaveCount(0);
 
@@ -2976,9 +2987,9 @@ test("kill and purge require explicit confirmation, and the cell Purge dialog of
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(dialog).not.toContainText("--force");
   await expect(dialog).not.toContainText("--cascade");
-  await expect(dialog.getByRole("button", { name: "Confirm Purge" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Purge cell" })).toBeDisabled();
   await dialog.getByLabel("Type the full target above to enable Purge").fill("dev / shared / services / api");
-  await dialog.getByRole("button", { name: "Confirm Purge" }).click();
+  await dialog.getByRole("button", { name: "Purge cell" }).click();
   await expect(toasts(page)).toHaveCount(1);
   await expect(toasts(page)).toContainText("Cell purged");
   await expect(toasts(page)).not.toContainText("--force");
@@ -3001,7 +3012,7 @@ test("partial purge reports incomplete cleanup instead of success", async ({ pag
   await page.getByRole("button", { name: "Purge cell…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Type the full target above to enable Purge").fill("dev / shared / services / api");
-  await dialog.getByRole("button", { name: "Confirm Purge" }).click();
+  await dialog.getByRole("button", { name: "Purge cell" }).click();
   const feedback = toasts(page);
   await expect(feedback).toContainText("Purge incomplete.");
   await expect(feedback).not.toContainText("Cell purged.");
@@ -3037,7 +3048,7 @@ test("confirmed deletion closes only that cell terminal and removes only that ce
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("dev / shared / services / api", { exact: true })).toBeVisible();
   await dialog.getByLabel("I understand Delete removes this cell but does not perform Purge cleanup.").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete cell" }).click();
   await expect(page).toHaveURL(/#\/$/);
   await expect.poll(() => openSockets.size).toBe(1);
   expect([...openSockets].every(path => path.includes("/realms/prod/"))).toBeTruthy();
@@ -3064,7 +3075,7 @@ test("a rejected delete keeps the cell and its terminal session", async ({ page 
   await page.getByRole("button", { name: "Delete cell…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("I understand Delete removes this cell but does not perform Purge cleanup.").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete cell" }).click();
   await expect(toasts(page)).toContainText(["Permission denied"]);
   await expect(page.getByRole("link", { name: "Open dev / shared / services / api" })).toBeVisible();
   expect(closed).toBe(false);
@@ -3087,7 +3098,7 @@ test("an unavailable delete response reconciles the cell before reporting its ou
   await page.getByRole("button", { name: "Delete cell…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("I understand Delete removes this cell but does not perform Purge cleanup.").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete cell" }).click();
   await expect(toasts(page)).toContainText(["Daemon unavailable"]);
   await expect(toasts(page)).toContainText(["fresh daemon read confirms the cell still exists"]);
   await expect(page.getByRole("link", { name: "Open dev / shared / services / api" })).toBeVisible();
@@ -3151,11 +3162,11 @@ test("cells table row actions run lifecycle verbs, confirm destructive ones, and
   // Purge keeps its typed-scope confirmation.
   await devRow.getByRole("button", { name: `Purge cell ${dev}` }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("button", { name: "Confirm Purge" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Purge cell" })).toBeDisabled();
   // The dialog lives inside the nowrap, right-aligned actions cell; its copy must still wrap left-aligned at phone width.
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  const description = dialog.locator("#cell-action-dialog-description");
+  const description = dialog.locator(".ui-dialog-body > p").first();
   const layout = await description.evaluate(el => { const style = getComputedStyle(el); return { height: el.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight), whiteSpace: style.whiteSpace, textAlign: style.textAlign, overflow: el.scrollWidth - el.clientWidth }; });
   expect(layout.whiteSpace).toBe("normal");
   expect(layout.textAlign).toBe("left");
@@ -3170,7 +3181,7 @@ test("cells table row actions run lifecycle verbs, confirm destructive ones, and
   await devRow.getByRole("button", { name: `Delete cell ${dev}` }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("I understand Delete removes this cell but does not perform Purge cleanup.").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete cell" }).click();
   await expect(toasts(page).filter({ hasText: "Cell deleted" })).toHaveCount(1);
   await expect(page).toHaveURL(/#\/cells$/);
   await expect(devRow).toHaveCount(0);
@@ -3207,8 +3218,8 @@ test("space row Delete and Purge confirm the exact scope, surface child refusal 
   await expect(dialog).toContainText("1 stack, 1 cell");
   await expect(dialog.getByRole("checkbox", { name: /--cascade/ })).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /--force/ })).not.toBeChecked();
-  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
-  await expect(dialog.locator(".scope-action-warning")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Delete space" })).toBeDisabled();
+  await expect(dialog.locator(".notice-warning")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(posts).toHaveLength(0);
@@ -3216,7 +3227,7 @@ test("space row Delete and Purge confirm the exact scope, surface child refusal 
   // Purge requires the typed full scope; without cascade the daemon refusal is shown and the row stays.
   await row.getByRole("button", { name: `Purge space ${target}` }).click();
   dialog = page.getByRole("dialog");
-  const confirm = dialog.getByRole("button", { name: "Confirm Purge" });
+  const confirm = dialog.getByRole("button", { name: "Purge space" });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel("Type the full target above to enable Purge").fill("dev / share");
   await expect(confirm).toBeDisabled();
@@ -3233,7 +3244,7 @@ test("space row Delete and Purge confirm the exact scope, surface child refusal 
   dialog = page.getByRole("dialog");
   await dialog.getByRole("checkbox", { name: /--cascade/ }).check();
   await dialog.getByLabel("Type the full target above to enable Purge").fill(target);
-  await dialog.getByRole("button", { name: "Confirm Purge" }).click();
+  await dialog.getByRole("button", { name: "Purge space" }).click();
   await expect(toasts(page).filter({ hasText: "Space purged" })).toContainText("fresh daemon read confirms the space is gone");
   await expect(row).toHaveCount(0);
   await expect(page.locator("tbody tr").filter({ has: page.locator(".scope-cell", { hasText: /^prod$/ }) })).toBeVisible();
@@ -3253,14 +3264,14 @@ test("the kuke-system realm row has no Delete or Purge, and targets inside it wa
   const stackRow = page.locator("tbody tr").filter({ has: page.locator(".scope-cell", { hasText: "kuke-system / shared" }) });
   await stackRow.getByRole("button", { name: "Delete stack kuke-system / shared / services" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.locator(".scope-action-warning")).toContainText("can stop kukeond and disconnect this UI");
-  await expect(dialog.locator(".scope-action-warning")).toContainText("kuke init");
+  await expect(dialog.locator(".notice-warning")).toContainText("can stop kukeond and disconnect this UI");
+  await expect(dialog.locator(".notice-warning")).toContainText("kuke init");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`${server.url}#/stacks`);
   const defaultStack = page.locator("tbody tr").filter({ has: page.locator(".scope-cell", { hasText: "default / shared" }) });
   await defaultStack.getByRole("button", { name: "Delete stack default / shared / services" }).click();
-  await expect(page.getByRole("dialog").locator(".scope-action-warning")).toHaveCount(0);
+  await expect(page.getByRole("dialog").locator(".notice-warning")).toHaveCount(0);
 });
 
 test("config and blueprint rows link to the pre-filled creation pages", async ({ page }) => {
@@ -3327,17 +3338,17 @@ test("deleting a config confirms the full scope and known Cells, shows refusals 
 
   await deleteIcon.click();
   const dialog = page.getByRole("dialog", { name: "Delete config" });
-  await expect(dialog.locator(".cell-action-target")).toContainText("Config");
-  await expect(dialog.locator(".cell-action-target code")).toHaveText("prod / shared / services / shared-name");
+  await expect(dialog.locator(".fact-list")).toContainText("Config");
+  await expect(dialog.locator(".fact-list code")).toHaveText("prod / shared / services / shared-name");
   await expect(dialog.getByRole("region", { name: "Known related resources" }).getByRole("link", { name: "api", exact: true })).toHaveAttribute("href", "#/workspace/prod/shared/services/api");
-  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Delete config" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   expect(posts).toHaveLength(0);
 
   await deleteIcon.click();
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete config" }).click();
   await expect(content(page).getByRole("alert")).toContainText("failed to delete config document: read-only file system");
   await expect(row()).toHaveCount(1);
   expect(posts).toEqual([{ scope: { realm: "prod", space: "shared", stack: "services" } }]);
@@ -3345,7 +3356,7 @@ test("deleting a config confirms the full scope and known Cells, shows refusals 
   refuse = false;
   await deleteIcon.click();
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete config" }).click();
   await expect(row()).toHaveCount(0);
   await expect(toasts(page).filter({ hasText: "Config deleted." })).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(3);
@@ -3376,9 +3387,9 @@ async function mockDocuments(page, kind, onPost, { labels } = {}) {
   });
   return state;
 }
-const headerActions = page => page.locator(".detail-actions > div").locator("a, button");
+const headerActions = page => page.locator(".page-heading-actions").locator("a, button");
 
-test("catalog lists have their count and one New button in the heading, and rows order their actions", async ({ page }) => {
+test("catalog lists have their count beside the search and one New button in the heading, and rows order their actions", async ({ page }) => {
   await mockCatalog(page);
   for (const [kind, count, label, href, actions] of [
     ["blueprints", 4, "New blueprint", "#/new-blueprint", ["View document", "New config from this blueprint", "Edit document", "Delete…"]],
@@ -3388,7 +3399,7 @@ test("catalog lists have their count and one New button in the heading, and rows
   ]) {
     await page.goto(`${server.url}#/${kind}`);
     const heading = page.locator("main .page-heading");
-    await expect(heading.locator(".page-heading-count")).toHaveText(`${count} in total`);
+    await expect(page.locator(".list-controls .result-count")).toHaveText(`${count} results`);
     await expect(heading.getByRole("link")).toHaveText([label]);
     await expect(heading.getByRole("link")).toHaveAttribute("href", href);
     await expect(page.locator(".list-controls").getByRole("link")).toHaveCount(0);
@@ -3774,7 +3785,7 @@ test("a Config no team owns has Edit document first and Delete last on its page,
   await page.goto(`${server.url}#/configs/prod/shared-name`);
   await expect(page.getByText("No edits — delete from list")).toHaveCount(0);
   await expect(headerActions(page).first()).toHaveText("Edit document");
-  await expect(headerActions(page).last()).toHaveText("Delete");
+  await expect(headerActions(page).last()).toHaveAccessibleName("More actions");
   const editor = page.getByRole("textbox", { name: "Config document (YAML)" });
   await headerActions(page).first().click();
   await editor.fill("changed");
@@ -3804,7 +3815,7 @@ test("a team's Config has no Edit document and links to the team's Edit; the age
     await expect(content(page).getByRole("link", { name: "Edit team" })).toHaveAttribute("href", "#/teams/web/edit");
     await expect(page.getByRole("link", { name: "Edit document" })).toHaveCount(0);
     await expect(page.locator(".document-editor")).toHaveCount(0);
-    await expect(headerActions(page).last()).toHaveText("Delete");
+    await expect(headerActions(page).last()).toHaveAccessibleName("More actions");
   }
   expect(state.posts).toEqual([]);
 
@@ -3836,33 +3847,33 @@ for (const [kind, noun] of [["blueprints", "blueprint"], ["configs", "config"], 
     await page.goto(`${server.url}#/${kind}/prod/shared-name`);
     const dialog = page.getByRole("dialog", { name: `Delete ${noun}` });
     const confirm = async () => {
-      await page.getByRole("button", { name: "Delete", exact: true }).click();
-      await expect(dialog.locator(".cell-action-target code")).toHaveText("prod / shared-name");
+      await (await moreAction(page, "Delete…")).click();
+      await expect(dialog.locator(".fact-list code")).toHaveText("prod / shared-name");
       await expect(dialog.getByRole("region", { name: "Known related resources" })).toHaveCount(kind === "secrets" ? 0 : 1);
-      await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: `Delete ${noun}` })).toBeDisabled();
       await dialog.getByRole("checkbox").check();
     };
-    await expect(headerActions(page).last()).toHaveText("Delete");
+    await expect(headerActions(page).last()).toHaveAccessibleName("More actions");
     await confirm();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(posts).toBe(0);
     await confirm();
-    await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+    await dialog.getByRole("button", { name: `Delete ${noun}` }).click();
     await expect(content(page).getByRole("alert").filter({ hasText: "Delete failed: prod / shared-name" })).toContainText("read-only file system");
     await expect(page).toHaveURL(new RegExp(`#/${kind}/prod/shared-name$`));
     // The error toast stays until it is dismissed, so it must leave the header actions clickable.
     await expect(toasts(page)).toHaveClass(/error/);
     for (const width of [1440, 1280, 390]) {
       await page.setViewportSize({ width, height: 720 });
-      const header = await page.locator(".detail-actions").boundingBox();
+      const header = await page.locator(".page-heading-actions").boundingBox();
       await expect.poll(async () => (await toasts(page).boundingBox()).y).toBeGreaterThanOrEqual(header.y + header.height);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     refuse = false;
     await confirm();
-    await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+    await dialog.getByRole("button", { name: `Delete ${noun}` }).click();
     await expect(page).toHaveURL(new RegExp(`#/${kind}$`));
-    await expect(page.getByText(`No ${kind} found`)).toBeVisible();
+    await expect(page.getByText(`No ${kind} yet`)).toBeVisible();
     expect(posts).toBe(2);
   });
 }
@@ -3977,7 +3988,7 @@ test("a Volume is edited with Edit document, and a refusal is shown verbatim and
   await expect(page.getByText("No edits — delete from list")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Mounted by" })).toBeVisible();
   await expect(headerActions(page).first()).toHaveText("Edit document");
-  await expect(headerActions(page).last()).toHaveText("Delete");
+  await expect(headerActions(page).last()).toHaveAccessibleName("More actions");
   await headerActions(page).first().click();
   await expect(page).toHaveURL(/#\/volumes\/prod\/shared-name\?edit=1$/);
   await expect(page.getByRole("region", { name: "Mounted by" })).toHaveCount(0);
@@ -4184,7 +4195,12 @@ test("Realm, Space and Stack rows and pages order their actions, and cells have 
     await expect(row.locator(".row-action")).toHaveCount(4);
     expect(await row.locator(".row-action").evaluateAll(items => items.map(item => item.title))).toEqual(["View document", "Edit document", "Delete…", "Purge…"]);
     await page.goto(`${server.url}#/resource/${scope}`);
-    await expect(headerActions(page)).toHaveText(["Edit document", "View document", "Delete", "Purge"]);
+    // Delete and Purge are in More actions (#1952), the last header action.
+    await expect(headerActions(page)).toHaveText(["Edit document", "View document", ""]);
+    await expect(headerActions(page).last()).toHaveAccessibleName("More actions");
+    await headerActions(page).last().click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Delete…", "Purge…"]);
+    await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 390, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -4209,24 +4225,23 @@ test("Delete and Purge on a scope's page confirm like the row, stay on a refusal
   const dialog = page.getByRole("dialog");
 
   await page.goto(`${server.url}#/resource/dev/shared/services`);
-  await page.locator(".detail-actions").getByRole("button", { name: "Delete", exact: true }).click();
+  await (await moreAction(page, "Delete…")).click();
   await expect(dialog.getByRole("heading", { name: "Delete stack" })).toBeVisible();
   await expect(dialog.getByText("dev / shared / services", { exact: true })).toBeVisible();
   await expect(dialog).toContainText("1 cell");
-  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Delete stack" })).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /I understand/ }).check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete stack" }).click();
   await expect(page).toHaveURL(/#\/stacks$/);
   await expect(toasts(page).filter({ hasText: "Stack deleted." })).toBeVisible();
 
   await page.goto(`${server.url}#/resource/dev/shared`);
-  const purge = page.locator(".detail-actions").getByRole("button", { name: "Purge", exact: true });
   const confirmPurge = async cascade => {
-    await purge.click();
-    await expect(dialog.getByRole("button", { name: "Confirm Purge" })).toBeDisabled();
+    await (await moreAction(page, "Purge…")).click();
+    await expect(dialog.getByRole("button", { name: "Purge space" })).toBeDisabled();
     if (cascade) await dialog.getByRole("checkbox", { name: /--cascade/ }).check();
     await dialog.getByLabel("Type the full target above to enable Purge").fill("dev / shared");
-    await dialog.getByRole("button", { name: "Confirm Purge" }).click();
+    await dialog.getByRole("button", { name: "Purge space" }).click();
   };
   await confirmPurge(false);
   await expect(toasts(page).filter({ hasText: "Purge refused" })).toContainText("Enable cascade");
@@ -4243,13 +4258,16 @@ test("Delete and Purge on a scope's page confirm like the row, stay on a refusal
 test("the kuke-system realm's page has no Delete or Purge and says why, and its Spaces' pages have both", async ({ page }) => {
   await mock(page, path => path === "/api/realms" ? { json: [doc(["default"]), doc(["kuke-system"])] } : undefined);
   await page.goto(`${server.url}#/resource/kuke-system`);
-  await expect(headerActions(page)).toHaveText(["Edit document", "View document"]);
+  // The kuke-system realm keeps Delete and Purge in More actions, disabled with their reason (#1952).
+  await expect(await moreAction(page, "Delete…")).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Purge…" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Delete…" })).toHaveAttribute("title", "kukeond runs in this realm");
+  await page.keyboard.press("Escape");
   await expect(content(page).getByText("cannot be deleted or purged here, because kukeond runs in it")).toBeVisible();
   await page.goto(`${server.url}#/resource/kuke-system/shared`);
-  await expect(headerActions(page)).toHaveText(["Edit document", "View document", "Delete", "Purge"]);
   await expect(content(page).getByText("cannot be deleted or purged here")).toHaveCount(0);
-  await page.locator(".detail-actions").getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("dialog").locator(".scope-action-warning")).toContainText("can stop kukeond");
+  await (await moreAction(page, "Delete…")).click();
+  await expect(page.getByRole("dialog").locator(".notice-warning")).toContainText("can stop kukeond");
 });
 
 test("a Secret's page has Replace value first and Delete last, and says why its document cannot be edited", async ({ page }) => {
@@ -4257,7 +4275,7 @@ test("a Secret's page has Replace value first and Delete last, and says why its 
   await mockCatalog(page, url => { requests.push(url.pathname); return undefined; });
   await page.goto(`${server.url}#/secrets/prod/shared-name`);
   await expect(headerActions(page).first()).toHaveText("Replace value");
-  await expect(headerActions(page).last()).toHaveText("Delete");
+  await expect(headerActions(page).last()).toHaveAccessibleName("More actions");
   await expect(content(page).getByText("The document cannot be edited, because a Secret's value is never returned to the browser.")).toBeVisible();
   await headerActions(page).first().click();
   await expect(page).toHaveURL(/#\/secrets\/prod\/shared-name\?edit=1$/);
@@ -4429,7 +4447,7 @@ test("create-and-start reports through one toast that links to cellRead without 
   });
   const resizes = () => messages.filter(message => typeof message === "string" && JSON.parse(message).type === "resize").length;
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
-  await page.getByRole("link", { name: /Create Cell from this Config/ }).click();
+  await page.getByRole("link", { name: "Create cell from this config" }).click();
   await page.getByLabel("Cell name (optional)").fill("new-cell");
   await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
   // Start and attach are the defaults (#1603).
@@ -4465,7 +4483,8 @@ test("stale and incomplete inventory use a toolbar indicator with a failure popo
     if (failStacks && path === "/api/realms/prod/spaces/shared/stacks") return failure;
   });
   await page.goto(`${server.url}#/resources`);
-  await expect(page.locator(".summary-card").first()).toContainText("View all");
+  // The Cells tile has its count once the first inventory read is done.
+  await expect(page.locator(".tile-row .tile").first().locator(".tile-value")).toHaveText(/^\d+$/);
   await expect(page.locator(".inventory-indicator")).toHaveCount(0);
   let release;
   hold = { promise: new Promise(resolve => { release = resolve; }) };
@@ -4713,13 +4732,15 @@ test("Administration Images lists a realm's inventory, switches realm scope and 
   await nav(page).getByRole("link", { name: "Images" }).click();
   await expect(page).toHaveURL(/#\/images$/);
   // #1859: no New button, and one line saying where images come from.
-  await expect(content(page).locator(".images-intro")).toHaveText("Images arrive when a cell pulls them, or through kuke image load and kuke build. This list is read-only.");
+  await expect(content(page).locator(".list-intro")).toHaveText("Images arrive when a cell pulls them, or through kuke image load and kuke build. This list is read-only.");
   await expect(page.locator("main .page-heading").getByRole("link")).toHaveCount(0);
   const list = page.getByRole("region", { name: "Images list" });
   await expect(list.getByText("dev.kukeon.io")).toBeVisible();
   const sized = list.getByRole("row", { name: /alpine/ });
   await expect(sized).toContainText("3.2 MiB");
-  await expect(sized).toContainText("2026-01-02T03:04:05Z");
+  // One date format (#1952): the locale date and time, with the exact value in the <time> element.
+  await expect(sized.locator("time")).toHaveAttribute("datetime", "2026-01-02T03:04:05Z");
+  await expect(sized).not.toContainText("2026-01-02T03:04:05Z");
   await expect(sized).toContainText("sha256:0123456789ab…");
   await expect(sized).toContainText("application/vnd.oci.image.index.v1+json");
   const unsized = list.getByRole("row", { name: /unsized/ });
@@ -4730,7 +4751,7 @@ test("Administration Images lists a realm's inventory, switches realm scope and 
   await list.getByRole("combobox", { name: "Realm" }).selectOption("prod");
   await expect(page).toHaveURL(/#\/images\/prod$/);
   await expect(list.getByText("prod.kukeon.io")).toBeVisible();
-  await expect(list.getByRole("heading", { name: "No images found" })).toBeVisible();
+  await expect(list.getByText("No images yet")).toBeVisible();
 
   await page.goto(`${server.url}#/images/dev`);
   await list.getByRole("link", { name: "docker.io/library/alpine:3.19" }).click();
@@ -4771,17 +4792,19 @@ test("Images view distinguishes loading, missing image, permission, outdated dae
 
   mode = "fail";
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Stale image list — refresh failed.")).toBeVisible();
-  await expect(content(page).getByRole("alert")).toContainText("Daemon unavailable");
+  const stale = list.locator(".notice-warning");
+  await expect(stale).toContainText("The images shown may be out of date");
+  await expect(stale).toContainText("Daemon unavailable");
   await expect(list.getByRole("row", { name: /alpine/ })).toBeVisible();
   mode = "ok";
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Stale image list — refresh failed.")).toHaveCount(0);
+  await expect(page.getByText("The images shown may be out of date")).toHaveCount(0);
 
   mode = "permission";
   await page.goto(`${server.url}#/images/prod`);
   await expect(content(page).getByRole("alert")).toContainText("Permission denied");
-  await expect(list.getByRole("heading", { name: "Images could not be loaded" })).toBeVisible();
+  await expect(list.getByText("Couldn't load images")).toBeVisible();
+  await expect(list.getByRole("button", { name: "Try again" })).toBeVisible();
 
   mode = "outdated";
   await page.goto(`${server.url}#/images/dev`);
@@ -4830,7 +4853,7 @@ test("realm registry credentials list server and Secret on the Images page, keep
   await expect(panel.getByRole("link", { name: "edit the realm's document" })).toHaveAttribute("href", "#/resource/dev?edit=1");
   await expect(panel.getByRole("button", { name: /delete/i })).toHaveCount(0);
   const form = panel.getByRole("form", { name: "Add or replace registry credential" });
-  const add = panel.locator(".panel-heading").getByRole("button", { name: "Add credential" });
+  const add = panel.locator(".section-heading").getByRole("button", { name: "Add credential" });
   const replace = panel.getByRole("button", { name: "Replace credential for ghcr.io" });
   await expect(form).toHaveCount(0);
   await add.click();
@@ -4946,7 +4969,13 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   expect(await page.locator("tbody button").evaluateAll(els => els.filter(el => el.textContent.trim()).length)).toBe(0);
   const quick = rows.first().locator(".row-actions");
   for (const name of ["Kill", "Delete", "Purge"]) await expect(quick.getByRole("button", { name: new RegExp(`^${name} cell `) })).toHaveClass(/is-danger/);
-  expect(await quick.getByRole("button", { name: /^Delete cell / }).evaluate(el => getComputedStyle(el).color)).toBe(await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--color-danger)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; }));
+  // A danger action is neutral at rest and red on hover or focus (#1952): the list has no red at rest.
+  const dangerColour = await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "var(--color-danger)"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; });
+  const deleteCell = quick.getByRole("button", { name: /^Delete cell / });
+  expect(await deleteCell.evaluate(el => getComputedStyle(el).color)).not.toBe(dangerColour);
+  await deleteCell.hover();
+  await expect.poll(() => deleteCell.evaluate(el => getComputedStyle(el).color)).toBe(dangerColour);
+  await page.mouse.move(0, 0);
   for (const box of await rows.evaluateAll(els => els.map(el => el.getBoundingClientRect().height))) expect(box).toBeLessThanOrEqual(44);
   await expect(page.locator("tbody").getByText("View document")).toHaveCount(0);
   expect(await page.locator(".scope-cell").first().evaluate(el => getComputedStyle(el).fontFamily)).toContain("monospace");
@@ -4955,7 +4984,7 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   await action.focus();
   await expect.poll(() => action.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
   await page.keyboard.press("Enter");
-  await expect(page.locator("pre")).toContainText('"futureField"');
+  await expect(page.locator(".document-view .well")).toContainText('"futureField"');
 
   await page.goto(`${server.url}#/workspace/dev/shared/services/api-00`);
   const row = page.locator(".cell-page-title-row");
@@ -4986,7 +5015,7 @@ test("Overview shows an explicit all-Ready state when no cell needs attention", 
   const attention = page.getByRole("region", { name: "Cells needing attention" });
   await expect(attention).toContainText("All cells Ready");
   await expect(attention.getByRole("link")).toHaveCount(0);
-  await expect(attention.locator(".badge")).toHaveText("0 of 2 cells");
+  await expect(attention.locator(".section-actions .count")).toHaveText("0 of 2 cells");
   await expect(page.locator(".drift-badge")).toHaveCount(0);
 });
 
@@ -4996,7 +5025,7 @@ test("config drift shows in Needs attention, the Cells table and the sidebar, an
   await mock(page, path => /\/cells$/.test(path) ? { json: fixture(path, 2).map(cell => ({ ...cell, status: statuses[`${path.split("/")[3]}/${cell.metadata.name}`] ?? { state: "Ready" } })) } : undefined);
   await page.goto(`${server.url}#/resources`);
   const attention = page.getByRole("region", { name: "Cells needing attention" });
-  await expect(attention.locator(".panel-heading .badge")).toHaveText("2 of 4 cells");
+  await expect(attention.locator(".section-actions .count")).toHaveText("2 of 4 cells");
   const items = attention.getByRole("listitem");
   await expect(items).toHaveCount(2);
   const drifted = items.filter({ hasText: "dev / shared / services" });
@@ -5009,12 +5038,13 @@ test("config drift shows in Needs attention, the Cells table and the sidebar, an
   const failed = items.filter({ hasText: "prod / shared / services" });
   await expect(failed.locator(".state-badge")).toHaveText(["Ready", /^Drift unknown/]);
   await expect(failed.locator(".attention-reason")).toHaveText("Configuration comparison failed: config demo not found");
-  // The attention panel and the cell summary come before the realm, space and stack cards.
-  await expect(page.locator(".summary-card > span")).toHaveText(["Cells", "Realms", "Spaces", "Stacks", "Health"]);
-  const tops = await page.evaluate(() => [".attention-panel", ".summary-card-cells", ".summary-card:not(.summary-card-cells)"].map(selector => document.querySelector(selector).getBoundingClientRect().top));
-  expect(tops[0]).toBeLessThan(tops[1]);
-  expect(tops[1]).toBeLessThan(tops[2]);
-  await expect(page.locator(".summary-card-cells").getByRole("list", { name: "Cell states" })).toContainText("Ready");
+  // The attention panel comes first; then one row of equal tiles that the cells lead (#1952).
+  await expect(page.locator(".tile-row .tile-label")).toHaveText(["Cells", "Realms", "Spaces", "Stacks", "Health"]);
+  const tiles = await page.locator(".tile-row .tile").evaluateAll(els => els.map(el => el.getBoundingClientRect()).map(box => ({ top: Math.round(box.top), width: Math.round(box.width) })));
+  expect(new Set(tiles.map(tile => tile.width)).size).toBe(1);
+  const attentionBottom = await page.locator(".attention-panel").evaluate(el => el.getBoundingClientRect().bottom);
+  expect(tiles[0].top).toBeGreaterThan(attentionBottom);
+  await expect(page.locator(".tile-row .tile").first().getByLabel("Cell states")).toContainText("Ready");
 
   await page.goto(`${server.url}#/cells`);
   const rows = content(page).locator("tbody tr");
@@ -5084,7 +5114,7 @@ test("Administration Daemon shows connectivity, daemon version, socket and check
   const panel = page.getByRole("region", { name: "Daemon connectivity" });
   await expect(panel.locator(".state-badge")).toHaveText("Reachable");
   await expect(panel).toContainText("v1.2.4");
-  await expect(panel).toContainText("Differs from kuke serve");
+  await expect(panel).toContainText("differs from kuke serve");
   await expect(panel).toContainText("unix:///run/kukeon/kukeond.sock");
   await expect(panel.locator("time").first()).toHaveAttribute("dateTime", "2026-11-15T10:00:00Z");
   await expect(panel).toContainText("Inventory refreshed");
@@ -5146,9 +5176,10 @@ test("Daemon logs read the latest bounded output, follow and pause explicitly, a
   await expect(output).toHaveText("time=t1 level=INFO msg=started\nplain line");
   await expect(logs).toContainText("/opt/kukeon/kuke-system/kukeon/kukeon/kukeond/kukeond/container.log");
   await expect(logs).toContainText("Earlier output is not shown.");
-  await expect(logs).toContainText("at most 2,000 lines");
+  // The source and how the page keeps the log are behind Log details (#1952).
+  await expect(logs).toContainText("At most 2,000 lines");
   // Paused by default, like `kuke daemon logs` without -f: no polling.
-  await expect(logs.locator(".badge")).toHaveText("Paused");
+  await expect(logs.locator(".result-count [role=status]")).toHaveText("Paused");
   await page.waitForTimeout(2500);
   expect(requests).toEqual([-1]);
 
@@ -5158,7 +5189,7 @@ test("Daemon logs read the latest bounded output, follow and pause explicitly, a
   await expect(output).toContainText("followed line");
   expect(requests).toContain(140);
   await logs.getByRole("button", { name: "Pause" }).click();
-  await expect(logs.locator(".badge")).toHaveText("Paused");
+  await expect(logs.locator(".result-count [role=status]")).toHaveText("Paused");
   const paused = requests.length;
   await page.waitForTimeout(2500);
   expect(requests.length).toBe(paused);
@@ -5266,7 +5297,7 @@ test("an empty daemon log is distinct from a failed read", async ({ page }) => {
   await mockDaemon(page);
   await page.goto(`${server.url}#/daemon/logs`);
   const logs = page.getByRole("region", { name: "Daemon logs" });
-  await expect(logs.getByRole("heading", { name: "No log output yet" })).toBeVisible();
+  await expect(logs.getByText("No log output yet")).toBeVisible();
   await expect(logs.getByRole("alert")).toHaveCount(0);
   await expect(logs.getByRole("button", { name: "Copy" })).toBeDisabled();
 });
@@ -5415,7 +5446,7 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
   await nav(page).getByRole("link", { name: "Daemon" }).click();
   await page.getByRole("navigation", { name: "Daemon sections" }).getByRole("link", { name: "Connectors" }).click();
   await expect(page).toHaveURL(/#\/daemon\/connectors$/);
-  await expect(page.locator(".page-heading h1")).toHaveText("Connectors");
+  await expect(page.locator(".page-heading h1")).toHaveText("Daemon");
   await expect(page.getByRole("navigation", { name: "Daemon sections" }).getByRole("link")).toHaveText(["Status", "Health", "Logs", "Connectors"]);
   await expect(page.getByRole("navigation", { name: "Daemon sections" }).getByRole("link", { name: "Connectors" })).toHaveAttribute("aria-current", "page");
   await expect(nav(page).getByRole("link", { name: "Daemon" })).toHaveAttribute("aria-current", "page");
@@ -5542,14 +5573,14 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
   const deleteOther = page.getByRole("button", { name: "Delete Example identity example-other — dev / shared / services", exact: true });
   await deleteOther.click();
   const dialog = page.getByRole("dialog", { name: "Delete secret" });
-  await expect(dialog.locator(".cell-action-target code")).toHaveText("dev / shared / services / example-other");
-  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await expect(dialog.locator(".fact-list code")).toHaveText("dev / shared / services / example-other");
+  await expect(dialog.getByRole("button", { name: "Delete secret" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   expect(world.requests.at(-1).path).not.toContain("/delete");
   await deleteOther.click();
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete secret" }).click();
   await expect(toasts(page).filter({ hasText: "Example identity example-other deleted." })).toBeVisible();
   await expect(page).toHaveURL(/#\/identities$/);
   await page.goto(`${server.url}#/identities?connector=example-token`);
@@ -5878,7 +5909,7 @@ test("a connector page shows its title with the slug as context, and its scope p
   await expect(heading.locator("h1")).toHaveText("nope");
   await expect(heading.locator(".page-context")).toHaveCount(0);
   await page.goto(`${server.url}#/daemon/connectors`);
-  await expect(heading.locator("h1")).toHaveText("Connectors");
+  await expect(heading.locator("h1")).toHaveText("Daemon");
 });
 
 // #1790: the historical connector hashes open the matching new page — the catalog on the Daemon page, an
@@ -6466,7 +6497,7 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
   await page.getByRole("button", { name: "Delete Demo login identity fresh — dev" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete volume" });
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete volume" }).click();
   await expect(toasts(page).filter({ hasText: "Demo login identity fresh deleted." })).toBeVisible();
   expect(world.requests.at(-1)).toEqual({ path: "/api/catalog/volumes/fresh/delete?realm=dev", body: {} });
   await expect(page).toHaveURL(/#\/identities$/);
@@ -6757,7 +6788,7 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   await page.locator(".detail-actions").getByRole("button", { name: "Delete Example identity example-other — dev / shared / services" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete secret" });
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete secret" }).click();
   await expect(toasts(page).filter({ hasText: "Example identity example-other deleted." })).toBeVisible();
   expect(world.requests.at(-1)).toEqual({ path: "/api/catalog/secrets/example-other/delete?realm=dev&space=shared&stack=services", body: {} });
   await expect(page).toHaveURL(/#\/identities$/);
@@ -6837,7 +6868,7 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   await page.locator(".detail-actions").getByRole("button", { name: "Delete Demo login identity demo-personal — dev" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete volume" });
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete volume" }).click();
   await expect(toasts(page).filter({ hasText: "Demo login identity demo-personal deleted." })).toBeVisible();
   expect(world.requests.at(-1)).toEqual({ path: "/api/catalog/volumes/demo-personal/delete?realm=dev", body: {} });
   await expect(page).toHaveURL(/#\/identities$/);
@@ -7861,7 +7892,7 @@ test("lists fit tablet and phone widths, Realms omit Scope, short pages have no 
   }
   await page.setViewportSize({ width: 1024, height: 768 });
   await fits("#/images/dev", "1024x768");
-  await expect(page.locator(`td.image-ref[title="${longImages[2].name}"]`)).toHaveCount(1);
+  await expect(page.locator(`td.image-ref a[title="${longImages[2].name}"]`)).toHaveCount(1);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${server.url}#/realms`);
@@ -7872,7 +7903,7 @@ test("lists fit tablet and phone widths, Realms omit Scope, short pages have no 
 
   await page.route("**/api/catalog/volumes", route => route.fulfill({ json: [] }));
   await page.goto(`${server.url}#/volumes`);
-  await expect(page.getByRole("heading", { name: "No volumes found" })).toBeVisible();
+  await expect(page.getByText("No volumes yet")).toBeVisible();
   expect(await page.evaluate(() => document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight)).toBe(0);
 
   // Socket paths are segments that each end at a separator, so lines break only there. A scope path (#1950)
@@ -8018,7 +8049,8 @@ async function mockTeams(page) {
 }
 const wizard = page => page.getByRole("region", { name: /New team wizard|Edit team form/ });
 // The header row of a team's or a Source's page: Back, then its actions.
-const pageActions = page => content(page).locator(".detail-actions");
+// A page's actions: the shared heading's (#1952), or the .detail-actions row of a page not moved to it yet.
+const pageActions = page => page.locator(".detail-actions, main .page-heading");
 const lastPost = (world, path) => world.requests.filter(item => item.path === path && item.body).at(-1)?.body;
 
 test("New team reads a repository with a git identity, walks the steps, previews and adds the team, asking before a replace", async ({ page }) => {
@@ -8556,7 +8588,7 @@ test("the Teams list searches, and its rows open, edit and delete a team", async
   await expect(list.getByRole("button", { name: "Delete team kuke" })).toHaveCount(0);
 
   const search = list.getByRole("searchbox", { name: "Search" });
-  await expect(list.locator(".result-count")).toHaveText("2 results");
+  await expect(listCount(list)).toHaveText("2 results");
   await search.fill("EXAMPLE.test");
   await expect(rows).toHaveCount(1);
   await expect(list.locator(".result-count")).toHaveText("1 result");
@@ -8751,20 +8783,22 @@ test("the Sources page lists, searches, shows contents and toggles a default", a
 
   const rows = list.locator("tbody tr");
   const search = list.getByRole("searchbox", { name: "Search" });
-  await expect(list.locator(".result-count")).toHaveText("2 results");
+  await expect(listCount(list)).toHaveText("2 results");
   await search.fill("EMINWUX");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("kukeon");
   await expect(list.locator(".result-count")).toHaveText("1 result");
   await search.fill("nothing");
-  await expect(list.getByRole("heading", { name: "No matching sources" })).toBeVisible();
+  await expect(list.getByText("No sources match")).toBeVisible();
   await search.fill("");
 
   await agents.getByRole("link", { name: "agents", exact: true }).click();
   await expect(page).toHaveURL(/#\/sources\/agents$/);
-  await expect(page.locator(".page-heading").getByRole("link")).toHaveCount(0);
-  await expect(pageActions(page).locator("a, button")).toHaveText(["← Back to sources", "Edit", "Show contents", "Delete"]);
-  await expect(page.getByRole("region", { name: "Source overview" }).getByRole("list", { name: "Used by" })).toContainText("team web");
+  await expect(page.locator(".page-heading-action")).toHaveCount(0);
+  await expect(pageActions(page).locator("a, button")).toHaveText(["← Back to sources", "Edit", "Show contents", ""]);
+  await expect(pageActions(page).locator("button").last()).toHaveAccessibleName("More actions");
+  // Who uses the Source is a table of teams and roles (#1952).
+  await expect(page.getByRole("region", { name: "Source used by" }).getByRole("row").filter({ hasText: "web" })).toContainText("role dev");
   await pageActions(page).getByRole("button", { name: "Show contents" }).click();
   const contents = page.getByRole("region", { name: "Source contents" });
   await expect(contents.getByRole("table", { name: "Roles in agents" })).toContainText("pick-issue (@hourly)");
@@ -8916,12 +8950,12 @@ test("deleting a Source asks first on its row and its page, and an in-use Source
   // Known to be used: the dialog says by what and cannot be confirmed, on the row and on the page.
   for (const open of [
     () => page.getByRole("button", { name: "Delete source agents" }).click(),
-    async () => { await page.goto(`${server.url}#/sources/agents`); await pageActions(page).getByRole("button", { name: "Delete" }).click(); },
+    async () => { await page.goto(`${server.url}#/sources/agents`); await (await moreAction(page, "Delete…")).click(); },
   ]) {
     await open();
     await expect(dialog).toContainText("agents");
     await expect(dialog.getByRole("list", { name: "Used by" }).getByRole("listitem")).toHaveText(["team web (role dev)", "default role dev"]);
-    await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Delete source" })).toBeDisabled();
     await dialog.getByRole("button", { name: "Cancel" }).click();
   }
   expect(lastPost(world, "/api/sources/agents/delete")).toBeUndefined();
@@ -8930,19 +8964,19 @@ test("deleting a Source asks first on its row and its page, and an in-use Source
   await page.goto(`${server.url}#/sources`);
   const row = page.getByRole("button", { name: "Delete source kukeon" });
   await row.click();
-  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Delete source" })).toBeDisabled();
   await dialog.getByRole("checkbox").check();
   expect(lastPost(world, "/api/sources/kukeon/delete")).toBeUndefined();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete source" }).click();
   await expect(dialog.getByRole("alert")).toContainText("referenced by team late (harness claude)");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(row).toBeFocused();
 
   inUse = false;
   await page.goto(`${server.url}#/sources/kukeon`);
-  await pageActions(page).getByRole("button", { name: "Delete" }).click();
+  await (await moreAction(page, "Delete…")).click();
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete source" }).click();
   await expect(page).toHaveURL(/#\/sources$/);
   expect(lastPost(world, "/api/sources/kukeon/delete")).toEqual({});
   await expect(toasts(page).filter({ hasText: "Source kukeon deleted." })).toBeVisible();
@@ -9005,7 +9039,7 @@ test("a team-owned Config's page links to its team", async ({ page }) => {
   } }));
   await page.goto(`${server.url}#/configs/default/web/default/web-dev-claude`);
   await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
-  await expect(page.locator(".details-grid").getByRole("link", { name: "web", exact: true })).toHaveAttribute("href", "#/teams/web");
+  await expect(page.locator(".resource-overview .fact-list").getByRole("link", { name: "web", exact: true })).toHaveAttribute("href", "#/teams/web");
 });
 
 async function mockSecretWrites(page, writes, handler) {
@@ -9118,7 +9152,7 @@ test("an untagged Secret, cell-scoped too, has Replace value; a connector's Secr
   expect(writes).toHaveLength(1);
 
   await page.goto(`${server.url}#/secrets/dev/tagged?edit=1`);
-  const overview = page.locator(".details-grid");
+  const overview = page.locator(".resource-overview .fact-list");
   await expect(overview.locator("dt:text-is('Type') + dd")).toHaveText("basic-auth");
   await expect(overview.getByRole("link", { name: "example-token" })).toHaveAttribute("href", "#/daemon/connectors/example-token");
   const valuePanel = page.getByRole("region", { name: "Secret value" });
@@ -9158,7 +9192,7 @@ test("Volumes show reclaim policy and mount counts, and a Volume page lists moun
   await expect(row("dev / shared / services").getByRole("cell").nth(4)).toHaveText("0");
 
   await page.goto(`${server.url}#/volumes/dev/shared/data`);
-  await expect(page.locator(".details-grid dt")).toHaveText(["Name", "Scope", "Kind", "Reclaim policy"]);
+  await expect(page.locator(".resource-overview .fact-list dt")).toHaveText(["Name", "Scope", "Kind", "Reclaim policy"]);
   const mounted = page.getByRole("region", { name: "Mounted by" });
   await expect(mounted.getByRole("row")).toHaveCount(2);
   await expect(mounted.getByRole("row").nth(1).getByRole("cell")).toHaveText(["apidev / shared / services · by name", "Ready", "web", "/data", "Read-write", "No"]);
@@ -9199,7 +9233,9 @@ test("a scheduled Config shows its Schedule panel and list columns, and its cell
   await expect(list.getByRole("columnheader")).toHaveText(["", "Name", "Scope", "Schedule", "Next fire", "Actions"]);
   const row = name => list.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   await expect(row("sweep").getByRole("cell").nth(3)).toHaveText("*/15 * * * * (Europe/Madrid)");
-  await expect(row("sweep").getByRole("cell").nth(4)).toHaveText("2026-11-23T10:15:00Z");
+  // One date format (#1952): the locale string, with the exact time in the <time> element.
+  await expect(row("sweep").getByRole("cell").nth(4).locator("time")).toHaveAttribute("datetime", "2026-11-23T10:15:00Z");
+  await expect(row("sweep").getByRole("cell").nth(4)).not.toHaveText("2026-11-23T10:15:00Z");
   await expect(row("paused").getByRole("cell").nth(3)).toHaveText("@daily");
   await expect(row("paused").getByRole("cell").nth(4)).toHaveText("suspended");
   await expect(row("plain").getByRole("cell").nth(3)).toHaveText("—");
@@ -9223,7 +9259,7 @@ test("a scheduled Config shows its Schedule panel and list columns, and its cell
   await expect(page.getByRole("region", { name: "Schedule" }).locator("dt:text-is('State') + dd")).toHaveText("Suspended");
   await expect(page.getByRole("region", { name: "Schedule" }).locator("dt:text-is('Next fire') + dd")).toHaveText("— (suspended)");
   await page.goto(`${server.url}#/configs/dev/shared/services/plain`);
-  await expect(page.locator(".details-grid dt:text-is('Schedule') + dd")).toHaveText("None");
+  await expect(page.locator(".resource-overview .fact-list dt:text-is('Schedule') + dd")).toHaveText("None");
   await expect(page.getByRole("region", { name: "Schedule" })).toHaveCount(0);
 
   await page.goto(`${server.url}#/resource/dev/shared/services/sweep-1763892000`);
@@ -9588,18 +9624,18 @@ test("the Sync filter narrows the Cells table to drifted cells, ?sync= preselect
   const filter = list.getByLabel("Filter by sync");
   await expect(filter).toHaveValue("drift");
   await expect(filter.locator("option")).toHaveText(["All", "In sync", "Drift", "Drift unknown"]);
-  await expect(list.locator(".result-count")).toHaveText("28 results");
+  await expect(listCount(list)).toHaveText("1–25 of 28");
   await expect(list.locator("tbody tr").first().locator(".drift-badge")).toContainText("Drift");
   await expect(list.locator("tbody .drift-badge").filter({ hasText: "Drift unknown" })).toHaveCount(0);
   // It combines with Realm, State and Search.
   await list.getByLabel("Filter by realm").selectOption("dev");
-  await expect(list.locator(".result-count")).toHaveText("14 results");
+  await expect(listCount(list)).toHaveText("14 results");
   await list.getByLabel("Filter by state").selectOption("inactive");
-  await expect(list.locator(".result-count")).toHaveText("0 results");
+  await expect(list.locator(".collection-state.is-no-results")).toBeVisible();
   await list.getByLabel("Filter by state").selectOption("");
   await listSearch(page).fill("api-0");
   // api-00, api-03, api-06 and api-09.
-  await expect(list.locator(".result-count")).toHaveText("4 results");
+  await expect(listCount(list)).toHaveText("4 results");
   await listSearch(page).fill("");
   await list.getByLabel("Filter by realm").selectOption("");
   // Changing it returns to the first page, like the other filters.
@@ -9609,14 +9645,14 @@ test("the Sync filter narrows the Cells table to drifted cells, ?sync= preselect
   await expect(list.locator(".pagination")).toContainText("1–25 of 26");
   await expect(list.locator("tbody .drift-badge")).toHaveCount(0);
   await filter.selectOption("unknown");
-  await expect(list.locator(".result-count")).toHaveText("26 results");
+  await expect(listCount(list)).toHaveText("1–25 of 26");
   await expect(list.locator("tbody .drift-badge").filter({ hasNotText: "Drift unknown" })).toHaveCount(0);
   await filter.selectOption("");
-  await expect(list.locator(".result-count")).toHaveText("80 results");
+  await expect(listCount(list)).toHaveText("1–25 of 80");
   for (const [value, count] of [["in-sync", "26"], ["unknown", "26"], ["bogus", "80"], ["drift", "28"]]) {
     await page.goto(`${server.url}#/cells?sync=${value}`);
     await expect(list.getByLabel("Filter by sync"), value).toHaveValue(value === "bogus" ? "" : value);
-    await expect(list.locator(".result-count"), value).toHaveText(`${count} results`);
+    await expect(listCount(list), value).toHaveText(`1–25 of ${count}`);
   }
   // Drift, then the header box: every drifted cell on both pages, and one Restart batch over them that
   // skips the kuke-system ones.
@@ -10243,13 +10279,13 @@ test("the Daemon page has Status, Health and Logs tabs and #/health opens Health
   await expect(tabs.getByRole("link", { name: "Health" })).toHaveAttribute("href", "#/daemon/health");
   for (const hash of ["#/daemon/health", "#/health"]) {
     await page.goto(`${server.url}${hash}`);
-    await expect(page.locator(".page-heading h1"), hash).toHaveText("Health");
+    await expect(page.locator(".page-heading h1"), hash).toHaveText("Daemon");
     await expect(tabs.locator('[aria-current="page"]'), hash).toHaveText("Health");
     await expect(page.getByRole("region", { name: "Health report" }), hash).toContainText("kukeond restart loop");
     await expect(page.locator(".breadcrumbs > *"), hash).toHaveText(["Overview", "Daemon", "Health"]);
   }
   await tabs.getByRole("link", { name: "Logs" }).click();
-  await expect(page.locator(".page-heading h1")).toHaveText("Daemon logs");
+  await expect(page.locator(".page-heading h1")).toHaveText("Daemon");
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Logs");
 });
 
@@ -10261,13 +10297,13 @@ test("the Overview heading reads Overview and its Health card shows the newest r
       : path === "/api/health/reports" ? { json: [{ id: "r2", createdAt: "2026-11-21T09:30:00Z", since: "", until: "", summary: "", findings: 3, recurring: 0, filed: 0 }, { id: "r1", createdAt: "2026-11-20T09:30:00Z", since: "", until: "", summary: "", findings: 1, recurring: 0, filed: 0 }] } : failure);
   await page.goto(`${server.url}#/resources`);
   await expect(page.locator(".page-heading h1")).toHaveText("Overview");
-  const card = page.locator(".summary-card").filter({ hasText: "Health" });
+  const card = page.locator(".tile-row .tile").filter({ hasText: "Health" });
   await expect(card).toHaveAttribute("href", "#/daemon/health");
-  await expect(card.locator("strong")).toHaveText("3 findings");
+  await expect(card.locator(".tile-value")).toHaveText("3 findings");
   await expect(card.locator("time")).toHaveAttribute("datetime", "2026-11-21T09:30:00Z");
   mode = "none";
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(card).toContainText("No report stored");
+  await expect(card).toContainText("No report yet");
   mode = "error";
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(card).toContainText("Unavailable");
@@ -10282,13 +10318,13 @@ test("the Manage dot names a new report with findings until the Health tab shows
   await expect(manage).toHaveAccessibleName("Manage: 2 findings in the latest health report");
   await expect(manage.locator(".view-switch-dot")).toHaveCount(1);
   await manage.click();
-  await page.locator(".summary-card").filter({ hasText: "Health" }).click();
+  await page.locator(".tile-row .tile").filter({ hasText: "Health" }).click();
   await expect(page.getByRole("region", { name: "Health report" })).toContainText("Report r2");
   await expect(manage).toHaveAccessibleName("Manage");
   await expect(manage.locator(".view-switch-dot")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("kukeon-health-seen"))).toBe("r2");
   await page.reload();
-  await expect(page.locator(".page-heading h1")).toHaveText("Health");
+  await expect(page.locator(".page-heading h1")).toHaveText("Daemon");
   await page.goto(server.url);
   await expect(manage.locator(".view-switch-dot")).toHaveCount(0);
   // A version mismatch is a reason of its own.
@@ -11269,7 +11305,7 @@ test("an unnamed agent copy is listed as Claude agent, and renaming the agent an
   await expect(nav.locator(".cell-link-name")).toHaveText(["Reviewer #1", "Reviewer #2"]);
   // The Config page shows the agent's display name with its own Rename action.
   await page.goto(`${server.url}#/configs/dev/shared/services/default-agent-claude-0a0b0c`);
-  await expect(page.locator(".details-grid .display-name-row")).toContainText("Reviewer");
+  await expect(page.locator(".resource-overview .fact-with-action")).toContainText("Reviewer");
   await expect(page.getByRole("button", { name: "Rename agent dev / shared / services / default-agent-claude-0a0b0c" })).toBeVisible();
   expect(loads).toBe(1);
 });
@@ -11295,7 +11331,7 @@ test("template Configs carry a Template badge in Manage → Configs and are left
   await expect(row("default-agent-codex").locator(".template-badge")).toHaveText("Template");
   await expect(row("default-agent-codex-123456").locator(".template-badge")).toHaveCount(0);
   await row("default-agent-claude").getByRole("link", { name: "default-agent-claude", exact: true }).click();
-  await expect(page.locator(".details-grid .template-badge")).toHaveText("Template");
+  await expect(page.locator(".resource-overview .template-badge")).toHaveText("Template");
   await expect(page.getByRole("button", { name: /^Rename agent/ })).toHaveCount(0);
 });
 
@@ -12406,7 +12442,7 @@ test("the embedded console mounts no extensions and reads no capabilities", asyn
   await mock(page);
   await page.goto(`${server.url}#/resources`);
   await expect(nav(page).getByRole("link", { name: "Daemon" })).toBeVisible();
-  await expect(content(page).locator(".summary-grid .summary-card")).toHaveCount(5);
+  await expect(content(page).locator(".tile-row .tile")).toHaveCount(5);
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   await expect(content(page).getByRole("heading", { name: "Containers" })).toBeVisible();
   await expect(content(page).getByRole("tablist", { name: "Cell details sections" })).toHaveCount(0);
@@ -13851,4 +13887,170 @@ test("the shell, Workbench, cell, container and sign-in screens take every colou
   await page.reload();
   await expect(page.getByLabel("Password")).toBeVisible();
   expect(await untokenised(page), "sign-in").toEqual([]);
+});
+
+// #1952: the Manage lists and resource pages, restyled.
+// filledIn names the visible buttons and links under root drawn filled: the accent, or the danger red, as background.
+async function filledIn(page, root, colour = "--color-accent") {
+  return page.evaluate(([selector, token]) => {
+    const probe = document.createElement("div");
+    probe.style.background = `var(${token})`;
+    document.body.append(probe);
+    const fill = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll(`${selector} a, ${selector} button`)].filter(el => el.checkVisibility() && getComputedStyle(el).backgroundColor === fill).map(el => el.textContent.trim());
+  }, [root, colour]);
+}
+
+test("every Manage list has one filled button, its New <kind>, and shows its count once without a pagination bar", async ({ page }) => {
+  await mockCatalog(page);
+  for (const [route, label] of [["realms", "New realm"], ["cells", "New cell"], ["configs", "New config"], ["volumes", "New volume"]]) {
+    await page.goto(`${server.url}#/${route}`);
+    await expect(content(page).locator("tbody tr").first()).toBeVisible();
+    expect(await filledIn(page, ".workspace-content")).toEqual([label]);
+    await expect(content(page).locator(".result-count")).toHaveCount(1);
+    await expect(content(page).locator(".result-count")).toHaveText(/^\d+ results?$/);
+    await expect(content(page).locator(".pagination")).toHaveCount(0);
+    await expect(content(page).locator(".page-heading-count")).toHaveCount(0);
+  }
+});
+
+test("a loading list shows skeleton rows and no count; an empty one says what the kind is and offers New volume", async ({ page }) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await mockCatalog(page, async () => { await held; return { json: [] }; });
+  await page.goto(`${server.url}#/volumes`);
+  await expect(content(page).locator(".skeleton-row").first()).toBeVisible();
+  await expect(content(page)).not.toContainText(/\b0 results\b/);
+  await expect(content(page).locator(".result-count")).toHaveCount(0);
+  release();
+  const empty = content(page).locator(".collection-state.is-empty");
+  await expect(empty).toContainText("No volumes yet");
+  await expect(empty.getByRole("link", { name: "New volume" })).toHaveAttribute("href", "#/new-volume");
+  // The heading's New volume stays the page's one filled button.
+  expect(await filledIn(page, ".workspace-content")).toEqual(["New volume"]);
+});
+
+test("a search that hides every row offers Clear search, and a Cells list the daemon cannot serve shows the cause and Try again", async ({ page }) => {
+  let fail = false;
+  await mock(page, path => fail ? failure : undefined);
+  await page.goto(`${server.url}#/cells`);
+  await expect(content(page).locator("tbody tr")).toHaveCount(2);
+  await listSearch(page).fill("nothing matches this");
+  const none = content(page).locator(".collection-state.is-no-results");
+  await expect(none).toBeVisible();
+  await none.getByRole("button", { name: "Clear search" }).click();
+  await expect(listSearch(page)).toHaveValue("");
+  await expect(content(page).locator("tbody tr")).toHaveCount(2);
+  fail = true;
+  await page.reload();
+  const failed = content(page).getByRole("alert").filter({ hasText: "Scoped read failed" });
+  await expect(failed.first()).toBeVisible();
+  fail = false;
+  await content(page).getByRole("button", { name: "Try again" }).first().click();
+  await expect(content(page).locator("tbody tr")).toHaveCount(2);
+});
+
+test("the bulk bar has no red button, and its confirmation's one filled red button names the action", async ({ page }) => {
+  await mockCatalog(page);
+  await page.goto(`${server.url}#/volumes`);
+  await content(page).locator("tbody tr").first().locator(".table-check input").check();
+  const bar = content(page).getByRole("region", { name: "Bulk actions" });
+  await expect(bar).toBeVisible();
+  expect(await filledIn(page, ".workspace-content", "--color-danger")).toEqual([]);
+  const danger = await page.evaluate(() => { const p = document.createElement("div"); p.style.color = "var(--color-danger)"; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+  for (const color of await bar.locator("button").evaluateAll(els => els.map(el => getComputedStyle(el).color))) expect(color).not.toBe(danger);
+  await bar.getByRole("button", { name: /^Delete/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /^Delete 1 volume$/ })).toBeVisible();
+  expect(await filledIn(page, "dialog[open]", "--color-danger")).toEqual(["Delete 1 volume"]);
+  await expect(dialog.getByRole("button", { name: /^Confirm/ })).toHaveCount(0);
+});
+
+test("a Config page has one filled header button, sentence-case labels without arrows, Delete in More actions and no box inside a box", async ({ page }) => {
+  await mockCatalog(page);
+  await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
+  await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
+  const actions = page.locator(".page-heading-actions");
+  expect(await filledIn(page, ".workspace-content")).toEqual(["Create cell from this config"]);
+  for (const label of await actions.locator("a, button").evaluateAll(els => els.map(el => el.textContent.trim() || el.getAttribute("aria-label")))) {
+    expect(label).not.toMatch(/[→›»]/);
+    expect(label).not.toMatch(/^\S+ [A-Z]/);
+  }
+  await expect(actions.getByRole("button", { name: "Delete…" })).toHaveCount(0);
+  await actions.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // No element with a full border sits inside another one (#1952).
+  const nested = await page.evaluate(() => {
+    const boxed = el => { const s = getComputedStyle(el); return ["Top", "Right", "Bottom", "Left"].every(side => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== "none" && s[`border${side}Color`] !== "rgba(0, 0, 0, 0)") && !/^inline/.test(s.display) && !el.matches("input, select, textarea, button, dialog"); };
+    const root = document.querySelector(".workspace-content");
+    return [...root.querySelectorAll("*")].filter(el => el.checkVisibility() && boxed(el)).filter(el => { for (let up = el.parentElement; up && up !== root; up = up.parentElement) if (boxed(up)) return true; return false; }).map(el => el.className);
+  });
+  expect(nested).toEqual([]);
+});
+
+test("Images show one date format and no ISO strings, and at 390px a row is its reference, size and created time", async ({ page }) => {
+  const created = "2026-01-02T03:04:05Z";
+  await mock(page, path => path === "/api/realms/prod/image-inventory" ? { json: { realm: "prod", namespace: "prod.kukeon.io", images: [
+    { name: "ghcr.io/acme/api:1", size: 1048576, createdAt: created, digest: "sha256:0123456789abcdef0123", mediaType: "application/vnd.oci.image.index.v1+json", labels: { a: "b" } },
+  ] } } : undefined);
+  await page.goto(`${server.url}#/images/prod`);
+  const row = content(page).locator("tbody tr");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator("time")).toHaveAttribute("datetime", created);
+  await expect(content(page)).not.toContainText(/\d{4}-\d{2}-\d{2}T\d{2}:/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row.locator(".image-extra").first()).toBeHidden();
+  await expect(row.locator(".image-ref")).toBeVisible();
+  await expect(row.locator(".image-size")).toBeVisible();
+  await expect(row.locator(".image-created")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("the Daemon page is titled Daemon on all four tabs, and its versions never break", async ({ page }) => {
+  await mock(page);
+  await mockDaemon(page, { health: () => ({ json: healthBody({ daemonVersion: "v1.2.3-45-gabcdef0123456789", serverVersion: "v1.2.3-45-gabcdef0123456789" }) }) });
+  for (const tab of ["#/daemon", "#/daemon/health", "#/daemon/logs", "#/daemon/connectors"]) {
+    await page.goto(`${server.url}${tab}`);
+    await expect(page.locator(".page-heading h1")).toHaveText("Daemon");
+  }
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto(`${server.url}#/daemon`);
+  const version = content(page).locator(".daemon-details .version").first();
+  await expect(version).toHaveText("v1.2.3-45-gabcdef0123456789");
+  expect(await version.evaluate(el => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+  expect(await version.evaluate(el => el.getClientRects().length)).toBe(1);
+});
+
+test("at 390px a list and a resource page do not scroll sideways, and their controls are at least 24px", async ({ page }) => {
+  await mockCatalog(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const hash of ["#/volumes", "#/configs/prod/shared/services/shared-name", "#/resource/prod"]) {
+    await page.goto(`${server.url}${hash}`);
+    await expect(page.locator(".page-heading h1")).toBeVisible();
+    await expect(content(page).locator("tbody tr, .fact-list").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const small = await page.evaluate(() => [...document.querySelectorAll(".workspace-content button, .workspace-content input:not([type=checkbox]), .workspace-content select, .workspace-content .button")]
+      .filter(el => el.checkVisibility()).filter(el => { const r = el.getBoundingClientRect(); return r.height < 24; }).map(el => el.outerHTML.slice(0, 80)));
+    expect(small).toEqual([]);
+  }
+});
+
+test("a row's link is reached by keyboard and its focus ring stays inside its row", async ({ page }) => {
+  await mock(page);
+  await page.goto(`${server.url}#/realms`);
+  const link = content(page).locator("tbody tr").first().locator("a.resource-name, a").first();
+  await link.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  const [ring, row] = await link.evaluate(el => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect(), tr = el.closest("tr").getBoundingClientRect();
+    const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    return [{ top: r.top - out, bottom: r.bottom + out }, { top: tr.top, bottom: tr.bottom }];
+  });
+  expect(ring.top).toBeGreaterThanOrEqual(row.top - 0.5);
+  expect(ring.bottom).toBeLessThanOrEqual(row.bottom + 0.5);
 });

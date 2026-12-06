@@ -13,10 +13,11 @@ export function formatImageSize(size) {
   return `${value.toFixed(1)} ${"KMGTPE"[unit]}iB`;
 }
 
+// formatImageCreated is the console's one date format (#1952, date-time.tsx): the locale date and time, not ISO.
 export function formatImageCreated(createdAt) {
   if (!createdAt || createdAt.startsWith("0001-")) return UNAVAILABLE;
   const time = Date.parse(createdAt);
-  return Number.isFinite(time) ? new Date(time).toISOString().replace(".000Z", "Z") : UNAVAILABLE;
+  return Number.isFinite(time) ? new Date(time).toLocaleString() : UNAVAILABLE;
 }
 
 export function formatImageText(value) {

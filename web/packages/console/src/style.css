@@ -27,18 +27,14 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allo
 .primary-action { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); }
 .primary-action:hover:not(:disabled) { background: var(--color-accent); filter: brightness(.92); }
 /* Over button:hover, whose light background would hide the label. */
-.primary-action:disabled:hover { background: var(--color-accent); }
+.primary-action:disabled:hover, .button-primary:disabled:hover { background: var(--color-accent); }
+.button-danger:disabled:hover { background: var(--color-danger); }
 code, .mono-id { font-family: var(--font-mono); font-size: inherit; }
 button:hover { background: var(--color-fill-hover); }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 /* Tabular figures wherever numbers appear in tables, metrics and IDs (#1950), in one rule: the .tabular-nums
    utility the shared components apply, and the page selectors that show counts, metrics, times and versions. */
-.tabular-nums, table, code, .mono-id, time, .badge, .connection-versions dl, .summary-card strong, .summary-states li, .status-card strong, .result-count, .pagination, .replay-time, .cell-navigation-heading span, .cell-grid-heading small, .agent-row small, .team-row small, .cell-unread-count, .drift-no { font-variant-numeric: tabular-nums; }
-/* The Daemon page's status tiles. */
-.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-4); }
-.status-card { display: flex; align-items: start; flex-direction: column; gap: var(--space-4); padding: var(--space-5); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.status-card > span:first-child, .status-card small { color: var(--color-text-muted); font-size: var(--text-sm); }
-.status-card strong { font-size: var(--text-xl); line-height: 1.3; font-weight: var(--weight-medium); }
+.tabular-nums, table, code, .mono-id, time, .badge, .connection-versions dl, .result-count, .pagination, .replay-time, .cell-navigation-heading span, .cell-grid-heading small, .agent-row small, .team-row small, .cell-unread-count, .drift-no { font-variant-numeric: tabular-nums; }
 /* First Tab stop: hidden above the viewport until keyboard focus, then moves focus to main (#1567). */
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: calc(var(--z-toast) + 1); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-accent); font-weight: var(--weight-strong); transform: translateY(calc(-100% - 16px)); }
 .skip-link:focus { transform: none; }
@@ -107,7 +103,15 @@ select { border: 1px solid var(--color-border-strong); background: var(--color-s
 [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { content: attr(data-tooltip); position: absolute; top: calc(100% + 6px); right: 0; z-index: calc(var(--z-dialog) + 1); width: max-content; max-width: min(320px, 80vw); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-text); color: var(--color-bg); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.4; white-space: normal; text-align: left; pointer-events: none; }
 .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .workspace-content { max-width: 1200px; margin: 0 auto; padding: var(--space-5) clamp(var(--space-5), 3vw, var(--space-7)) var(--space-7); }
-.page-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+/* The page heading (#1952): the back link above, then the title and the page's actions on one row. */
+.page-heading { display: grid; gap: var(--space-2); margin-bottom: var(--space-5); }
+.page-heading-back { font-size: var(--text-sm); }
+.page-heading-back:empty, .page-heading-actions:empty { display: none; }
+.page-heading-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); }
+.page-heading-title { display: grid; gap: var(--space-1); min-width: 0; }
+.page-heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+.page-back { display: inline-flex; align-items: center; min-height: var(--target-min); color: var(--color-text-muted); }
+.page-back:hover { color: var(--color-accent); }
 h1 { font-size: var(--text-xl); line-height: 1.3; font-weight: var(--weight-strong); margin: 0; overflow-wrap: anywhere; }
 .page-context { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .description { color: var(--color-text-muted); font-size: var(--text-sm); margin: var(--space-4) 0 0; overflow-wrap: anywhere; }
@@ -139,16 +143,7 @@ pre { font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.8
   .sidebar { z-index: calc(var(--z-overlay) + 1); }
   .sidebar-scrim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: var(--z-overlay); background: var(--color-scrim); }
 }
-.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin: var(--space-5) 0; }
-@media (max-width: 760px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.summary-card { padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
-.summary-card:hover { border-color: var(--color-accent); }
-/* The cell summary leads the grid on its own row; realm, space and stack counts follow (#1568). */
-.summary-card-cells { grid-column: 1 / -1; }
-.summary-card > span { font-size: var(--text-md); color: var(--color-text-muted); }
-.summary-card strong { font-size: var(--text-xl); font-weight: var(--weight-medium); }
-.summary-states { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-.summary-states li { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+
 .attention-list li { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--color-border); font-size: var(--text-sm); }
 .attention-list li:last-child { border-bottom: 0; }
 .attention-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
@@ -157,7 +152,6 @@ pre { font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.8
 td .drift-badge { margin-left: var(--space-2); }
 .attention-list .mono-id { color: var(--color-text-muted); overflow-wrap: anywhere; }
 .attention-empty { display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-4) var(--space-5); font-size: var(--text-sm); color: var(--color-text-muted); }
-.summary-card small { font-size: var(--text-sm); color: var(--color-text-muted); }
 .panel-body { padding: var(--space-5); line-height: 1.6; }
 .panel-body > p:first-child { margin-top: 0; }
 .state-list li { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) 0; gap: var(--space-4); border-bottom: 1px solid var(--color-border); }
@@ -233,7 +227,7 @@ button:disabled { cursor: default; opacity: .4; }
    column to its narrowest segment; shrink-to-fit plus overflow-wrap already keeps a segment within the line. */
 .path-segment { display: inline-block; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-@media (max-width: 760px) { .scope-cell { min-width: 7rem; } th, td { padding-inline: var(--space-3); } .summary-card { padding: var(--space-4); } .attention-list li { grid-template-columns: minmax(0, 1fr) auto; } .attention-list .mono-id { grid-column: 1; grid-row: 2; } .details-grid { grid-template-columns: 90px minmax(0, 1fr); } }
+@media (max-width: 760px) { .scope-cell { min-width: 7rem; } th, td { padding-inline: var(--space-3); } .attention-list li { grid-template-columns: minmax(0, 1fr) auto; } .attention-list .mono-id { grid-column: 1; grid-row: 2; } .details-grid { grid-template-columns: 90px minmax(0, 1fr); } }
 .state-dot { display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; margin-right: var(--space-2); vertical-align: 1px; }
 .state-badge.tone-ok { color: var(--color-success); background: var(--color-success-bg); border-color: var(--color-success-border); }
 .state-badge.tone-stopped { color: var(--color-neutral); background: var(--color-neutral-bg); border-color: var(--color-neutral-border); }
@@ -339,12 +333,9 @@ button:disabled { cursor: default; opacity: .4; }
 .cell-action-target { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-4) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
 .cell-action-target dt { color: var(--color-text-muted); font-size: var(--text-sm); }
 .cell-action-target dd { margin: 0; overflow-wrap: anywhere; }
-.cell-action-target code, .cell-action-option code { color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); }
-.cell-action-acknowledgment, .cell-action-option { display: flex; align-items: flex-start; gap: var(--space-3); line-height: 1.5; font-size: var(--text-sm); }
-.cell-action-acknowledgment input, .cell-action-option input { flex: 0 0 auto; margin: 1px 0 0; }
-.cell-action-option-help { margin: calc(var(--space-3) * -1) 0 0 var(--space-6); color: var(--color-text-muted); font-size: var(--text-sm); line-height: 1.5; }
-.cell-action-scope-confirmation { display: grid; gap: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-medium); }
-.cell-action-scope-confirmation input { min-width: 0; width: 100%; padding: var(--space-3) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); font: inherit; font-family: var(--font-mono); }
+.cell-action-target code { color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); }
+.cell-action-acknowledgment { display: flex; align-items: flex-start; gap: var(--space-3); line-height: 1.5; font-size: var(--text-sm); }
+.cell-action-acknowledgment input { flex: 0 0 auto; margin: 1px 0 0; }
 .catalog-delete-dependents { display: grid; gap: var(--space-3); }
 .catalog-delete-dependents h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .cell-action-dialog-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
@@ -605,7 +596,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .connection-action:hover, .connection-action:focus-visible { color: var(--color-accent); background: var(--color-fill-selected); }
 .log-controls { flex-wrap: wrap; }
 .log-controls button[aria-pressed="true"] { background: var(--color-fill-selected); color: var(--color-accent); }
-.log-meta { padding: 0 var(--space-5); overflow-wrap: anywhere; }
 .log-omitted { padding: 0 var(--space-5); font-style: italic; }
 .log-output { white-space: pre; tab-size: 4; line-height: 1.55; }
 
@@ -614,7 +604,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
    buttons: an error toast stays until it is dismissed, so it would keep them from being clicked. */
 .toast-stack { position: fixed; top: max(var(--toast-top, 60px), calc(env(safe-area-inset-top, 0px) + 8px)); right: 16px; z-index: var(--z-toast); display: grid; gap: var(--space-3); width: min(360px, calc(100vw - 32px)); pointer-events: none; }
 .toast-stack[hidden] { display: none; }
-.app-shell.cell-screen ~ .toast-stack, .app-shell:has(.detail-actions, .page-heading-action) ~ .toast-stack { top: auto; bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
+.app-shell.cell-screen ~ .toast-stack, .app-shell:has(.detail-actions, .page-heading-actions > *) ~ .toast-stack { top: auto; bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
 .toast-stack > * { pointer-events: auto; }
 .toast { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-left-width: 3px; border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-raised); font-size: var(--text-sm); }
 .toast-icon { width: 8px; height: 8px; margin-top: var(--space-2); border-radius: var(--radius-full); background: currentColor; }
@@ -732,7 +722,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 td .ask-majordomo { margin-left: var(--space-3); vertical-align: middle; }
 .status-ask { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger-border); border-radius: var(--radius-md); background: var(--color-danger-bg); color: var(--color-danger); font-size: var(--text-md); }
 /* Health page (#1509). */
-.health-report-actions { display: flex; align-items: center; gap: var(--space-3); }
 .health-sweeps, .health-findings { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
 .health-sweep-heading, .health-finding-heading { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .health-sweep-heading button { margin-left: auto; }
@@ -758,7 +747,7 @@ td .ask-majordomo { margin-left: var(--space-3); vertical-align: middle; }
 /* Connectors (#1548): identities, scope defaults and the per-Config and per-cell pickers. */
 .badge.needs-connector { color: var(--color-warning); background: var(--color-warning-bg); border-color: var(--color-warning-border); font-weight: var(--weight-strong); white-space: nowrap; }
 .badge.harness-out-of-date { color: var(--color-warning); background: var(--color-warning-bg); border-color: var(--color-warning-border); font-weight: var(--weight-strong); white-space: nowrap; }
-.connectors-intro, .images-intro { margin: 0 0 var(--space-4); }
+.connectors-intro { margin: 0 0 var(--space-4); }
 .connector-methods { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
 .connector-status-list li { align-items: start; }
 .connector-status { display: grid; gap: var(--space-3); min-width: 0; flex: 1 1 auto; }
@@ -1040,7 +1029,6 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .agent-internal, .cell-link-cell, .cell-tile-cell, .cell-page-name { color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--text-sm); font-weight: var(--weight-regular); overflow-wrap: anywhere; }
 .cell-grid-heading .agent-internal { margin-left: var(--space-2); }
 .cell-page-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page-heading-action { margin-left: auto; align-self: center; }
 .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
 .display-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .rename-action { padding: var(--space-1) var(--space-3); font-size: var(--text-sm); }
@@ -1190,7 +1178,6 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .document-editor > label { font-size: var(--text-sm); }
 .document-editor textarea { width: 100%; min-width: 0; min-height: 420px; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.5; resize: vertical; }
 .document-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
-.page-heading-count { align-self: center; }
 
 /* Console extensions (#1754): the top bar's extension content, Overview cards, a cell's details tabs and the
    update notice of a route this host cannot run. */
@@ -1411,3 +1398,65 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 
 /* Sign in: while the session is checked only the brand and the check show. */
 .login-checking { justify-items: start; }
+
+/* Manage lists and resource pages (#1952). */
+/* A list: its controls, its rows or its collection state, and its pagination, in one surface. */
+.list-panel { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.list-panel > .notice, .list-panel > .bulk-report { margin: var(--space-3) var(--space-5); }
+.list-panel > .pagination { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-border); }
+.list-panel > .collection-state.is-loading { padding: var(--space-3) var(--space-5); }
+.list-controls .search-field { flex: 1 1 14rem; }
+.list-controls .result-count { margin-left: auto; }
+.list-intro { margin: 0 0 var(--space-4); }
+.collection-state-actions { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+/* A row's danger action is neutral until the pointer or focus reaches it: the list has no red at rest. */
+.row-action.is-danger { color: var(--color-text-muted); }
+.row-action.is-danger:hover:not(:disabled), .row-action.is-danger:focus-visible { color: var(--color-danger); background: var(--color-danger-bg); }
+/* The focus ring of a row's link stays inside its row, so it never covers the rows around it. */
+.data-table td a:focus-visible, .data-table td button:focus-visible, .table-check:focus-within { outline-offset: calc(var(--space-1) * -1); }
+.table-check:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: calc(var(--space-1) * -1); border-radius: var(--radius-md); }
+/* The overview's tiles share a row and its width. */
+.tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-4); margin: var(--space-5) 0; }
+.tile-row > .tile { text-decoration: none; color: inherit; }
+.tile-row > a.tile:hover { border-color: var(--color-accent); }
+.attention-panel .section-body { padding: 0; }
+/* A resource page: its sections stacked with one gap; the facts, document and forms inside them. */
+.resource-sections { display: grid; gap: var(--space-5); min-width: 0; }
+.resource-sections > * { margin: 0; }
+.document-view { display: grid; gap: var(--space-3); min-width: 0; }
+.document-view h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); }
+.document-view .well, .log-output.well { max-height: 70dvh; font-family: var(--font-mono); font-size: var(--text-sm); white-space: pre; }
+.tag-list { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.fact-with-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.resource-form { display: grid; gap: var(--space-4); max-width: var(--form-max); }
+.resource-form .form-actions, .rename-form .form-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.rename-form { display: grid; gap: var(--space-3); max-width: var(--form-max); }
+.document-edit { display: grid; gap: var(--space-3); min-width: 0; }
+.document-edit h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-strong); }
+.reference-error { margin: 0; color: var(--color-danger); overflow-wrap: anywhere; }
+.count { color: var(--color-text-muted); font-size: var(--text-sm); }
+/* No bordered box inside a bordered box: a notice, well or table inside a section or a list keeps its tint
+   and drops its border. */
+.section .notice, .list-panel .notice, .section .well, .section .tile, .section .health-enable { border-color: transparent; }
+.section .data-table th:first-child, .section .data-table td:first-child { padding-left: 0; }
+/* A confirmation's facts and controls. */
+.confirm-dialog .ui-dialog-body { display: grid; gap: var(--space-4); }
+.confirm-dialog .fact-list { grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); }
+/* The Daemon pages: versions never break; the log's details behind a disclosure. */
+.daemon-details .version { font-family: var(--font-mono); font-size: var(--text-md); white-space: nowrap; }
+.log-details { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
+.log-details > summary { min-height: var(--target-min); color: var(--color-text-muted); cursor: pointer; }
+.log-details .fact-list { margin-top: var(--space-2); }
+.log-omitted { margin: var(--space-3) 0; padding: 0; }
+.daemon-logs { display: grid; gap: var(--space-3); min-width: 0; }
+.daemon-logs .list-controls { padding: 0; border: 0; }
+.health-filing { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.connector-methods-disclosure > summary { cursor: pointer; color: var(--color-text-muted); }
+/* At a phone's width: no sideways scroll, and an image row is its reference, size and created time. */
+@media (max-width: 760px) {
+  .page-heading-actions { justify-content: flex-start; }
+  .list-controls .result-count { margin-left: 0; }
+  .image-table .image-extra { display: none; }
+  .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .daemon-details .version { white-space: normal; overflow-wrap: normal; }
+}

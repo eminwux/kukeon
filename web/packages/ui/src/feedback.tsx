@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Button } from "./button.js";
-import { Icon } from "./icons.js";
+import { Button, buttonClass } from "./button.js";
+import { Icon, type IconName } from "./icons.js";
+import { FactList, type Fact } from "./data.js";
+import { useModalDialog } from "./focus.js";
 
 // Notice (#1950): an info, warning or danger message in the page, with an optional action. A danger notice
 // is an alert; the others are announced politely.
@@ -13,14 +15,19 @@ export function Notice({ tone = "info", title, action, children }: { tone?: "inf
 }
 
 // CollectionState: what a list shows instead of rows (loading, empty, no results for the filter, or failed),
-// with the action that moves on from it (create the first one, clear the filter, retry).
+// with the action that moves on from it (create the first one, clear the filter, retry). Loading draws skeleton
+// rows and no counter (#1952); its title is announced, not shown.
 export type CollectionStateKind = "loading" | "empty" | "no-results" | "failed";
-export function CollectionState({ state, noun, detail, action }: { state: CollectionStateKind; noun: string; detail?: ReactNode; action?: ReactNode }) {
+export function CollectionState({ state, noun, detail, action, rows = 3 }: { state: CollectionStateKind; noun: string; detail?: ReactNode; action?: ReactNode; rows?: number }) {
   const title = state === "loading" ? `Loading ${noun}…` : state === "empty" ? `No ${noun} yet` : state === "no-results" ? `No ${noun} match` : `Couldn't load ${noun}`;
-  return <div className={`collection-state is-${state}`} role={state === "failed" ? "alert" : "status"} aria-busy={state === "loading" || undefined}>
+  if (state === "loading") return <div className="collection-state is-loading" role="status" aria-busy="true">
+    <span className="sr-only">{title}</span>
+    {Array.from({ length: rows }, (_, i) => <span key={i} className="skeleton-row" aria-hidden="true" />)}
+  </div>;
+  return <div className={`collection-state is-${state}`} role={state === "failed" ? "alert" : "status"}>
     <p className="collection-state-title">{title}</p>
     {detail && <p className="collection-state-detail">{detail}</p>}
-    {action && state !== "loading" && <div className="collection-state-action">{action}</div>}
+    {action && <div className="collection-state-action">{action}</div>}
   </div>;
 }
 
@@ -51,10 +58,46 @@ export function Dialog({ open, title, onClose, children, actions }: { open: bool
   </dialog>;
 }
 
+// ConfirmDialog is the Dialog of a confirmation (#1952): open while it is mounted, its facts in a FactList and,
+// last in the footer, the confirm button named for the action ("Delete volume"), filled red when the action
+// destroys something. Escape, Cancel, the close button and a click on the backdrop cancel; focus goes back to
+// the control that opened it, or to returnFocus when that control is gone.
+export function ConfirmDialog({ title, description, facts, confirm, enabled = true, danger = true, className = "", returnFocus, onCancel, onConfirm, children }: {
+  title: string;
+  description?: ReactNode;
+  facts?: Fact[];
+  confirm: string;
+  enabled?: boolean;
+  danger?: boolean;
+  className?: string;
+  returnFocus?: () => HTMLElement | null | undefined;
+  onCancel: () => void;
+  onConfirm: () => void;
+  children?: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useModalDialog(ref, returnFocus);
+  return <dialog ref={ref} className={`ui-dialog confirm-dialog ${className}`.trim()} aria-labelledby={`${id}-title`} aria-describedby={description ? `${id}-description` : undefined}
+    onCancel={event => { event.preventDefault(); onCancel(); }} onClick={event => { if (event.target === event.currentTarget) onCancel(); }}>
+    <form onSubmit={event => { event.preventDefault(); if (enabled) onConfirm(); }}>
+      <div className="ui-dialog-heading"><h2 id={`${id}-title`}>{title}</h2><Button icon="remove" label="Close" size="sm" onClick={onCancel} /></div>
+      <div className="ui-dialog-body">
+        {description && <p id={`${id}-description`}>{description}</p>}
+        {facts && facts.length > 0 && <FactList facts={facts} />}
+        {children}
+      </div>
+      <div className="ui-dialog-actions"><Button onClick={onCancel}>Cancel</Button><Button type="submit" variant={danger ? "danger" : "primary"} disabled={!enabled}>{confirm}</Button></div>
+    </form>
+  </dialog>;
+}
+
 // Menu: a button that opens a list of actions. Arrow keys move between them, Escape and a click outside
 // close it and return focus to the button.
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean };
-export function Menu({ label, items, children }: { label: string; items: MenuItem[]; children?: ReactNode }) {
+// title is the item's tooltip: why a disabled item is unavailable.
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; title?: string };
+// With icon and no children the trigger is an icon button, named and tooltipped by label.
+export function Menu({ label, items, icon, children }: { label: string; items: MenuItem[]; icon?: IconName; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -76,9 +119,10 @@ export function Menu({ label, items, children }: { label: string; items: MenuIte
     else if (event.key === "Tab") close(false);
   };
   return <div className="menu" ref={root} onKeyDown={open ? onKeyDown : undefined}>
-    <button ref={trigger} type="button" className="button button-secondary button-md" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{children ?? label}</button>
+    <button ref={trigger} type="button" className={buttonClass({ iconOnly: !!icon && !children })} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}
+      {...icon && !children ? { "aria-label": label, "data-tooltip": label } : {}}>{icon && <Icon name={icon} />}{children ?? (icon ? null : label)}</button>
     {open && <ul className="menu-list" id={id} role="menu" aria-label={label}>{items.map(item => <li key={item.label} role="none">
-      <button type="button" role="menuitem" tabIndex={-1} className={item.danger ? "is-danger" : undefined} disabled={item.disabled} onClick={() => { close(true); item.onSelect(); }}>{item.label}</button>
+      <button type="button" role="menuitem" tabIndex={-1} className={item.danger ? "is-danger" : undefined} disabled={item.disabled} title={item.title} onClick={() => { close(true); item.onSelect(); }}>{item.label}</button>
     </li>)}</ul>}
   </div>;
 }

@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { availableLifecycleActions, canConfirmDestructiveAction } from "./lifecycle-policy.js";
-import { Button, DocumentRowLink, Icon, RowAction, RowActions } from "@kukeon/ui";
+import { Button, Checkbox, ConfirmDialog, DocumentRowLink, Field, Icon, Input, RowAction, RowActions } from "@kukeon/ui";
 import { resourceLink, workspaceLink } from "./routes";
-import { useModalDialog } from "@kukeon/ui";
 
 export type LifecycleAction = "start" | "stop" | "restart" | "kill" | "delete" | "purge";
 export type DestructiveAction = Extract<LifecycleAction, "kill" | "delete" | "purge">;
@@ -29,12 +28,9 @@ function CellActionConfirmation({
   onCancel: () => void;
   onConfirm: (options?: PurgeOptions) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [typedScope, setTypedScope] = useState("");
   const fullScope = scope.join(" / ");
-
-  useModalDialog(dialog, returnFocus);
 
   const title = action === "kill" ? "Kill cell" : action === "delete" ? "Delete cell" : "Purge cell";
   const consequence = action === "kill"
@@ -44,39 +40,13 @@ function CellActionConfirmation({
       : "Purge requests the CLI's comprehensive cell cleanup, including cell removal and daemon-managed cleanup such as CNI resources and orphaned containers. Cleanup can be partial; the cell stays listed until kukeond confirms its metadata is gone. Purge is destructive and may not be reversible.";
   const enabled = canConfirmDestructiveAction(action, acknowledged, typedScope, fullScope);
 
-  return <dialog
-    className={`cell-action-dialog ${action === "purge" ? "is-purge" : ""}`}
-    ref={dialog}
-    aria-labelledby="cell-action-dialog-title"
-    aria-describedby="cell-action-dialog-description"
-    onCancel={event => { event.preventDefault(); onCancel(); }}
-    onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
-  >
-    <form onSubmit={event => { event.preventDefault(); if (enabled) onConfirm(action === "purge" ? cellPurgeOptions : undefined); }}>
-      <h2 id="cell-action-dialog-title">{title}</h2>
-      <p id="cell-action-dialog-description">{consequence}</p>
-      <dl className="cell-action-target"><dt>Exact target</dt><dd><code>{fullScope}</code></dd></dl>
-      {action === "delete" && <label className="cell-action-acknowledgment">
-        <input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-        I understand Delete removes this cell but does not perform Purge cleanup.
-      </label>}
-      {action === "kill" && <label className="cell-action-acknowledgment">
-        <input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-        I understand this immediately terminates the cell's running containers.
-      </label>}
-      {action === "purge" && <>
-        <label className="cell-action-scope-confirmation">Type the full target above to enable Purge
-          <input autoComplete="off" spellCheck={false} value={typedScope} onChange={event => setTypedScope(event.target.value)} />
-        </label>
-      </>}
-      <div className="cell-action-dialog-buttons">
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button className="danger-action" type="submit" disabled={!enabled}>
-          {action === "kill" ? "Confirm Kill" : action === "delete" ? "Confirm Delete" : "Confirm Purge"}
-        </button>
-      </div>
-    </form>
-  </dialog>;
+  // The confirm button names the action ("Kill cell") and is the dialog's one filled, red button (#1952).
+  return <ConfirmDialog title={title} className={action === "purge" ? "is-purge" : ""} description={consequence} facts={[{ term: "Exact target", value: <code>{fullScope}</code> }]}
+    confirm={title} enabled={enabled} returnFocus={returnFocus} onCancel={onCancel} onConfirm={() => onConfirm(action === "purge" ? cellPurgeOptions : undefined)}>
+    {action === "delete" && <Checkbox checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} label="I understand Delete removes this cell but does not perform Purge cleanup." />}
+    {action === "kill" && <Checkbox checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} label="I understand this immediately terminates the cell's running containers." />}
+    {action === "purge" && <Field label="Type the full target above to enable Purge"><Input autoComplete="off" spellCheck={false} value={typedScope} onChange={event => setTypedScope(event.target.value)} /></Field>}
+  </ConfirmDialog>;
 }
 
 // A "more" menu entry beyond the cell's operations (#1951): the toolbar's actions that fold into the menu when

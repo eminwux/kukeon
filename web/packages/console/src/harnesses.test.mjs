@@ -11,7 +11,7 @@ test("a Blueprint with an origin is a harness Blueprint; a hand-written one is n
   assert.deepEqual(harnessOrigin({ metadata: { name: "claude", origin } }), origin);
   assert.equal(harnessOrigin({ metadata: { name: "mine" } }), null);
   assert.equal(harnessOrigin({ metadata: { origin: { path: "x" } } }), null);
-  assert.equal(shortCommit(origin.commit), "0123456789ab");
+  assert.equal(shortCommit(origin.commit), "0123456789");
 });
 
 test("another kuke version's Blueprint is out of date", () => {
@@ -42,9 +42,9 @@ test("shell has no default toggle; inheriting teams are those without their own 
 
 test("an Update's summary and the Configs it puts OutOfSync", () => {
   const preview = { name: "claude", before: { commit: "aaaaaaaaaaaaaaaa" }, after: { commit: "bbbbbbbbbbbbbbbb" }, users: ["web-dev-claude"], written: false };
-  assert.equal(updateSummary(preview), "Update renders harness claude at bbbbbbbbbbbb (was aaaaaaaaaaaa).");
-  assert.equal(updateSummary({ ...preview, written: true }), "Updated harness claude at bbbbbbbbbbbb (was aaaaaaaaaaaa).");
-  assert.equal(updateSummary({ ...preview, after: preview.before }), "Update renders harness claude at aaaaaaaaaaaa, unchanged.");
+  assert.equal(updateSummary(preview), "Update renders harness claude at bbbbbbbbbb (was aaaaaaaaaa).");
+  assert.equal(updateSummary({ ...preview, written: true }), "Updated harness claude at bbbbbbbbbb (was aaaaaaaaaa).");
+  assert.equal(updateSummary({ ...preview, after: preview.before }), "Update renders harness claude at aaaaaaaaaa, unchanged.");
   assert.equal(outOfSyncNote(preview), "Config going OutOfSync: web-dev-claude. Each takes the new Blueprint when its cells restart.");
   assert.equal(outOfSyncNote({ users: [] }), "No Config uses this harness.");
 });

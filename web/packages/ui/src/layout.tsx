@@ -20,11 +20,12 @@ export function PageHeader({ title, scope, back, action, children }: {
   </header>;
 }
 
-// Section replaces .panel: a titled surface with optional actions in its heading row.
-export function Section({ title, level = 2, actions, children, className = "" }: { title: string; level?: 2 | 3; actions?: ReactNode; children: ReactNode; className?: string }) {
+// Section replaces .panel: a titled surface with optional actions in its heading row. It is the region its title
+// names, or label when the region needs a longer name than the heading.
+export function Section({ title, label, level = 2, actions, children, className = "" }: { title: string; label?: string; level?: 2 | 3; actions?: ReactNode; children: ReactNode; className?: string }) {
   const id = useId();
   const Heading = level === 3 ? "h3" : "h2";
-  return <section className={`section ${className}`.trim()} aria-labelledby={id}>
+  return <section className={`section ${className}`.trim()} {...label ? { "aria-label": label } : { "aria-labelledby": id }}>
     <div className="section-heading"><Heading id={id}>{title}</Heading>{actions && <div className="section-actions">{actions}</div>}</div>
     <div className="section-body">{children}</div>
   </section>;

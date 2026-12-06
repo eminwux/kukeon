@@ -17,7 +17,9 @@ test("image sizes use binary units like kuke get image", () => {
 });
 
 test("creation time renders as UTC and unknown times are unavailable", () => {
-  assert.equal(formatImageCreated("2026-01-02T03:04:05Z"), "2026-01-02T03:04:05Z");
+  // The console's one date format (#1952): the locale string, never ISO.
+  assert.equal(formatImageCreated("2026-01-02T03:04:05Z"), new Date("2026-01-02T03:04:05Z").toLocaleString());
+  assert.doesNotMatch(formatImageCreated("2026-01-02T03:04:05Z"), /T03:04:05/);
   assert.equal(formatImageCreated(null), UNAVAILABLE);
   assert.equal(formatImageCreated("0001-01-01T00:00:00Z"), UNAVAILABLE);
   assert.equal(formatImageCreated("not a time"), UNAVAILABLE);

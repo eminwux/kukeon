@@ -4,6 +4,7 @@ import { ManifestDiffGrid, ManifestDiffToolbar, useManifestDiff } from "./manife
 import { useFailureReport, useNotify } from "./notifications";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { navigate } from "./router";
+import { Button } from "@kukeon/ui";
 
 // DocumentReview is the diff Apply is offered with.
 function DocumentReview({ stored, edited, actions }: { stored: string; edited: string; actions: (changed: boolean) => ReactNode }) {
@@ -46,14 +47,14 @@ export function DocumentEditor({ label, kind, text, stored, toast, applyLabel = 
     try { const next = await onApply(text); if (shown.current) navigate(next); } catch (caught) { report(toFailure(caught), toast, setError); } finally { setPending(false); }
   }
 
-  const applyButton = (enabled: boolean) => <button type="button" className="primary-action" disabled={pending || disabled || !enabled} onClick={() => void apply()}>{pending ? "Applying…" : applyLabel}</button>;
+  const applyButton = (enabled: boolean) => <Button variant="primary" disabled={pending || disabled || !enabled} onClick={() => void apply()}>{pending ? "Applying…" : applyLabel}</Button>;
   return <div className="document-editor" aria-busy={pending}>
-    <label htmlFor={id}>{label}</label>
-    <textarea id={id} value={text} readOnly={pending} spellCheck={false} autoComplete="off" autoCapitalize="off" wrap="off" onChange={event => onText(event.target.value)} />
+    <label className="field-label" htmlFor={id}>{label}</label>
+    <textarea id={id} className="textarea document-text" value={text} readOnly={pending} spellCheck={false} autoComplete="off" autoCapitalize="off" wrap="off" onChange={event => onText(event.target.value)} />
     {error && <ErrorNotice error={error} kind={kind} />}
     <div className="document-editor-actions">
-      <button type="button" disabled={pending} onClick={onCancel}>Cancel</button>
-      {stored === undefined ? applyButton(!!text.trim()) : <button type="button" disabled={pending || reviewed === text} onClick={() => { setError(undefined); setReviewed(text); }}>Review changes</button>}
+      <Button disabled={pending} onClick={onCancel}>Cancel</Button>
+      {stored === undefined ? applyButton(!!text.trim()) : <Button disabled={pending || reviewed === text} onClick={() => { setError(undefined); setReviewed(text); }}>Review changes</Button>}
     </div>
     {stored !== undefined && reviewed === text && <DocumentReview stored={stored} edited={text} actions={changed => <div className="document-editor-actions">{applyButton(changed)}</div>} />}
   </div>;
@@ -82,10 +83,11 @@ export function StoredDocumentEdit({ kind, scope, documentAPI, applyAPI, page, d
     onChanged();
     return page;
   }
-  return <section className="panel" aria-label="Edit document"><div className="panel-heading"><h2>Edit document</h2></div><div className="panel-body">
+  // The editor, its diff and its notices sit on the page, not in a panel (#1952): each is a box of its own.
+  return <section className="document-edit" aria-label="Edit document"><h2>Edit document</h2>
     <p className="description">Apply replaces the stored {kind}. {description}</p>
     {stored.loading && !stored.data && <p role="status">Loading the stored document…</p>}
     {stored.error && <ErrorNotice error={stored.error} kind={kind} />}
     {stored.data && <DocumentEditor label={`${kind} document (YAML)`} kind={kind} text={edited ?? stored.data.document} stored={stored.data.document} toast={{ key, title: `Apply failed: ${scope.join(" / ")}` }} onText={setEdited} onApply={apply} onCancel={() => { navigate(page); }} />}
-  </div></section>;
+  </section>;
 }

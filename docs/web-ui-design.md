@@ -233,6 +233,10 @@ is not complete yet.
 ### Read
 
 - Every entity has a page. Header actions keep one order: **Back**, **Edit**, kind-specific actions, **Delete** last.
+- The back link sits above the title; the actions sit beside it. A page has at most one filled button, its primary action ("Create cell from this config"). Labels are sentence case and carry no trailing arrows.
+- **Delete** (and **Purge**) sit in the header's **More actions** menu. An action that is unavailable stays visible and disabled: its tooltip says why, and one notice on the page says it once.
+- Facts, sections and documents sit in one surface each: no bordered box inside a bordered box. A notice, document or table inside a section keeps its tint and drops its border.
+- Dates use one format everywhere: the browser's locale date and time, never an ISO string.
 - **View document** stays available on every page.
 - Notifications never cover the header actions or the **New \<kind\>** button: on a page with either, they sit at the bottom.
 
@@ -249,6 +253,8 @@ is not complete yet.
 
 - Delete is reachable from the row, from bulk select and from the entity's page.
 - Every delete asks for confirmation, naming the entity and what uses it.
+- The confirmation lists its targets as facts, and its confirm button is the dialog's one filled button: red, and named for the action and the kind ("Delete volume", "Kill cell", "Purge realm"), never **Confirm**.
+- A list's bulk bar and row actions show no red at rest: a row's delete icon turns red on hover or focus, and the bulk bar's buttons are neutral until their confirmation.
 - An entity whose delete would strand its users can't be deleted while they exist: Delete is disabled and names them. A Blueprint a Config uses is one.
 - A system entity cannot be deleted and its page says why.
 
@@ -256,6 +262,9 @@ is not complete yet.
 
 - Search, result count, and row actions in one order: open, create from, edit, delete.
 - Bulk select wherever delete exists.
+- The page's one filled button is its **New \<kind\>**; nothing else on a list is filled.
+- A list shows its count once: "N results" beside the search while its rows fit on one page (25), else in the pagination bar. A list of one page shows no pagination bar.
+- A list without rows shows one of four states: skeleton rows while it loads (never "0 results"); empty, with what the kind is and its create action; no results, with **Clear search**; failed, with the cause and **Try again**. A refresh that fails over rows already shown keeps them under one warning with **Try again**.
 
 ### Exceptions
 

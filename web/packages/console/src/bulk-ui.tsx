@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useModalDialog } from "@kukeon/ui";
+import { Button, Checkbox, ConfirmDialog, Field, Input, Notice } from "@kukeon/ui";
 import { useNotify } from "./notifications";
 import { batchSummary, batchTargets, counted, headerState, offeredActions, pruneSelection, purgePhrase, runBatch, toggleAll, toggleKey } from "./bulk.mjs";
 import type { PurgeOptions } from "./lifecycle";
@@ -49,11 +49,11 @@ export function SelectAllBox({ selection, matching, label }: { selection: Select
   const box = useRef<HTMLInputElement>(null);
   const state = selection.state(matching);
   useLayoutEffect(() => { if (box.current) box.current.indeterminate = state === "some"; }, [state]);
-  return <input ref={box} type="checkbox" className="bulk-check" aria-label={label} checked={state === "all"} disabled={!matching.length} onChange={() => selection.toggleAll(matching)} />;
+  return <label className="table-check"><input ref={box} type="checkbox" className="bulk-check" aria-label={label} checked={state === "all"} disabled={!matching.length} onChange={() => selection.toggleAll(matching)} /></label>;
 }
 
 export function SelectRowBox({ selection, rowKey, label }: { selection: Selection; rowKey: string; label: string }) {
-  return <input type="checkbox" className="bulk-check" aria-label={label} checked={selection.has(rowKey)} onChange={event => selection.toggle(rowKey, event.target.checked)} />;
+  return <label className="table-check"><input type="checkbox" className="bulk-check" aria-label={label} checked={selection.has(rowKey)} onChange={event => selection.toggle(rowKey, event.target.checked)} /></label>;
 }
 
 type Skipped<R> = { row: R; reason: string };
@@ -65,50 +65,36 @@ function BulkConfirmation<R extends BulkRow>({ action, targets, skipped, noun, o
   action: BulkAction<R>; targets: R[]; skipped: Skipped<R>[]; noun: (count: number) => string;
   onCancel: () => void; onConfirm: (options: PurgeOptions) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [typed, setTyped] = useState("");
   const [force, setForce] = useState(false);
   const [cascade, setCascade] = useState(false);
-  useModalDialog(dialog);
   const what = noun(targets.length);
   // purge 12 cells, purge 1 realm.
   const phrase = purgePhrase(targets.length, what.replace(/^\d+ /, ""));
   const enabled = action.purge ? typed.trim() === phrase : !action.acknowledgment || acknowledged;
-  return <dialog
-    className={`cell-action-dialog bulk-dialog${action.purge ? " is-purge" : ""}`}
-    ref={dialog}
-    aria-labelledby="bulk-dialog-title"
-    aria-describedby="bulk-dialog-description"
-    onCancel={event => { event.preventDefault(); onCancel(); }}
-    onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
+  // The destructive confirm is the one red button (#1952); the bar's buttons are all neutral.
+  return <ConfirmDialog
+    title={`${action.verb} ${what}`}
+    className={`bulk-dialog${action.purge ? " is-purge" : ""}`}
+    description={<>{action.consequence} Each one runs through its own request; a failure is listed and does not stop the rest.</>}
+    facts={[
+      { term: `Targets (${targets.length})`, value: <ul className="bulk-targets" tabIndex={0} aria-label="Targets">{targets.map(row => <li key={row.key}><code>{row.label}</code></li>)}</ul> },
+      ...skipped.length ? [{ term: `Skipped (${skipped.length})`, value: <ul className="bulk-targets" tabIndex={0} aria-label="Skipped">{skipped.map(item => <li key={item.row.key}><code>{item.row.label}</code> — {item.reason}</li>)}</ul> }] : [],
+    ]}
+    confirm={`${action.verb} ${what}`}
+    danger={!!action.danger}
+    enabled={enabled}
+    onCancel={onCancel}
+    onConfirm={() => onConfirm({ force, cascade })}
   >
-    <form onSubmit={event => { event.preventDefault(); if (enabled) onConfirm({ force, cascade }); }}>
-      <h2 id="bulk-dialog-title">{action.verb} {what}</h2>
-      <p id="bulk-dialog-description">{action.consequence} Each one runs through its own request; a failure is listed and does not stop the rest.</p>
-      <dl className="cell-action-target">
-        <dt>Targets ({targets.length})</dt>
-        <dd><ul className="bulk-targets" tabIndex={0} aria-label="Targets">{targets.map(row => <li key={row.key}><code>{row.label}</code></li>)}</ul></dd>
-        {!!skipped.length && <><dt>Skipped ({skipped.length})</dt>
-          <dd><ul className="bulk-targets" tabIndex={0} aria-label="Skipped">{skipped.map(item => <li key={item.row.key}><code>{item.row.label}</code> — {item.reason}</li>)}</ul></dd></>}
-      </dl>
-      {action.options && <>
-        <label className="cell-action-option"><input type="checkbox" checked={cascade} onChange={event => setCascade(event.target.checked)} />Pass <code>--cascade</code> to each ({action.name} child resources first)</label>
-        <label className="cell-action-option"><input type="checkbox" checked={force} onChange={event => setForce(event.target.checked)} />Pass <code>--force</code> to each (skip validation)</label>
-      </>}
-      {action.acknowledgment && !action.purge && <label className="cell-action-acknowledgment">
-        <input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
-        {action.acknowledgment}
-      </label>}
-      {action.purge && <label className="cell-action-scope-confirmation">Type <code>{phrase}</code> to enable Purge
-        <input autoComplete="off" spellCheck={false} value={typed} onChange={event => setTyped(event.target.value)} />
-      </label>}
-      <div className="cell-action-dialog-buttons">
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button className={action.danger ? "danger-action" : "primary-action"} type="submit" disabled={!enabled}>{action.verb} {what}</button>
-      </div>
-    </form>
-  </dialog>;
+    {action.options && <>
+      <Checkbox checked={cascade} onChange={event => setCascade(event.target.checked)} label={<>Pass <code>--cascade</code> to each ({action.name} child resources first)</>} />
+      <Checkbox checked={force} onChange={event => setForce(event.target.checked)} label={<>Pass <code>--force</code> to each (skip validation)</>} />
+    </>}
+    {action.acknowledgment && !action.purge && <Checkbox checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} label={action.acknowledgment} />}
+    {action.purge && <Field label={<>Type <code>{phrase}</code> to enable Purge</>}><Input autoComplete="off" spellCheck={false} value={typed} onChange={event => setTyped(event.target.value)} /></Field>}
+  </ConfirmDialog>;
 }
 
 // BulkActions is the bar over a table with selected rows. run is the table's own per-row request; it
@@ -144,20 +130,18 @@ export function BulkActions<R extends BulkRow>({ rows, actions, noun, selection,
   return <>
     {(!!rows.length || running) && <div className="bulk-bar" role="region" aria-label="Bulk actions">
       <span className="bulk-count" role="status">{running ? `${running}: ${noun(rows.length)}…` : `${noun(rows.length)} selected`}</span>
-      {offered.map(action => <button key={action.name} type="button" className={action.danger ? "danger-action" : undefined} disabled={!!running} onClick={() => {
+      {offered.map(action => <Button key={action.name} size="sm" disabled={!!running} onClick={() => {
         const { targets, skipped } = batchTargets(rows, row => reasonOf(row, action));
         setConfirming({ action, targets, skipped });
-      }}>{action.verb}…</button>)}
+      }}>{action.verb}…</Button>)}
       {!offered.length && <span className="description">No action applies to every selected row; each one is skipped.</span>}
       {extra}
-      <button type="button" className="subtle-button" disabled={!!running} onClick={selection.clear}>Clear</button>
+      <Button size="sm" disabled={!!running} onClick={selection.clear}>Clear</Button>
     </div>}
-    {report && <div className={report.failed.length ? "error bulk-report" : "bulk-report"} role={report.failed.length ? "alert" : "status"} aria-label={`${report.verb} report`}>
-      <strong>{report.verb}: {report.failed.length ? `${report.failed.length} failed` : "done"}{report.skipped.length ? `, ${report.skipped.length} skipped` : ""}</strong>
+    {report && <div className="bulk-report" aria-label={`${report.verb} report`} role={report.failed.length ? "alert" : "status"}><Notice tone={report.failed.length ? "danger" : "info"} title={<>{report.verb}: {report.failed.length ? `${report.failed.length} failed` : "done"}{report.skipped.length ? `, ${report.skipped.length} skipped` : ""}</>} action={<Button size="sm" onClick={() => setReport(undefined)}>Dismiss</Button>}>
       {!!report.failed.length && <ul aria-label="Failed">{report.failed.map(item => <li key={item.row.key}><code>{item.row.label}</code>: {item.message}</li>)}</ul>}
       {!!report.skipped.length && <ul aria-label="Skipped">{report.skipped.map(item => <li key={item.row.key}><code>{item.row.label}</code> — {item.reason}</li>)}</ul>}
-      <button type="button" className="subtle-button" onClick={() => setReport(undefined)}>Dismiss</button>
-    </div>}
+    </Notice></div>}
     {confirming && <BulkConfirmation action={confirming.action} targets={confirming.targets} skipped={confirming.skipped} noun={noun} onCancel={() => setConfirming(undefined)} onConfirm={options => void start(confirming.action, confirming.targets, confirming.skipped, options)} />}
   </>;
 }

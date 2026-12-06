@@ -6,8 +6,10 @@ export const tabularNums = "tabular-nums";
 
 // DataTable: 32px rows, monospace and numeric cells, an optional selection column and a row-action slot. It
 // stacks into labelled rows below 640px unless stack is false.
-export type Column<T> = { key: string; header: ReactNode; label?: string; cell: (row: T) => ReactNode; kind?: "text" | "mono" | "numeric" };
-export function DataTable<T>({ label, columns, rows, rowKey, selected, onSelect, actions, stack = true }: {
+// className is added to the column's cells and header; a column without a label keeps its stacked cell unlabelled
+// when label is "".
+export type Column<T> = { key: string; header: ReactNode; label?: string; cell: (row: T) => ReactNode; kind?: "text" | "mono" | "numeric"; className?: string };
+export function DataTable<T>({ label, columns, rows, rowKey, selected, onSelect, actions, stack = true, className = "" }: {
   label: string;
   columns: Column<T>[];
   rows: T[];
@@ -18,25 +20,30 @@ export function DataTable<T>({ label, columns, rows, rowKey, selected, onSelect,
   onSelect?: (keys: Set<string>) => void;
   actions?: (row: T) => ReactNode;
   stack?: boolean;
+  className?: string;
 }) {
   const selectable = !!selected && !!onSelect;
   const keys = rows.map(rowKey);
   const all = selectable && keys.length > 0 && keys.every(key => selected.has(key));
   const toggle = (key: string, on: boolean) => { const next = new Set(selected); if (on) next.add(key); else next.delete(key); onSelect?.(next); };
   return <div className="table-scroll">
-    <table className={`data-table ${tabularNums}${stack ? " stackable" : ""}${selectable ? " bulk-table" : ""}`} aria-label={label}>
+    <table className={`data-table ${tabularNums}${stack ? " stackable" : ""}${selectable ? " bulk-table" : ""} ${className}`.trim()} aria-label={label}>
       <thead><tr>
         {selectable && <th className="bulk-column"><label className="table-check"><input type="checkbox" aria-label="Select all rows" checked={all} onChange={event => onSelect(event.currentTarget.checked ? new Set([...selected, ...keys]) : new Set([...selected].filter(key => !keys.includes(key))))} /></label></th>}
-        {columns.map(column => <th key={column.key} className={column.kind === "numeric" ? "is-numeric" : undefined}>{column.header}</th>)}
+        {columns.map(column => <th key={column.key} className={cellClass(column) || undefined}>{column.header}</th>)}
         {actions && <th><span className="sr-only">Actions</span></th>}
       </tr></thead>
       <tbody>{rows.map((row, i) => <tr key={keys[i]}>
         {selectable && <td className="bulk-column" data-label="Select"><label className="table-check"><input type="checkbox" aria-label={`Select row ${keys[i]}`} checked={selected.has(keys[i])} onChange={event => toggle(keys[i], event.currentTarget.checked)} /></label></td>}
-        {columns.map(column => <td key={column.key} className={column.kind === "mono" ? "mono-id" : column.kind === "numeric" ? "is-numeric" : undefined} data-label={column.label ?? (typeof column.header === "string" ? column.header : column.key)}>{column.cell(row)}</td>)}
+        {columns.map(column => <td key={column.key} className={[column.kind === "mono" ? "mono-id" : "", cellClass(column)].filter(Boolean).join(" ") || undefined} data-label={column.label === "" ? undefined : column.label ?? (typeof column.header === "string" ? column.header : column.key)}>{column.cell(row)}</td>)}
         {actions && <td className="row-actions">{actions(row)}</td>}
       </tr>)}</tbody>
     </table>
   </div>;
+}
+
+function cellClass<T>(column: Column<T>): string {
+  return [column.kind === "numeric" ? "is-numeric" : "", column.className ?? ""].filter(Boolean).join(" ");
 }
 
 // FactList: a resource's facts, term and value, replacing .details-grid.

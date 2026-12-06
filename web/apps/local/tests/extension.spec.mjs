@@ -80,7 +80,7 @@ test("with its capability the fixture extension's route, nav entries and slots r
     await page.goto(`${server.url}#/resources`);
     // topBarStart and overviewCards.
     await expect(page.locator(".toolbar").getByText("Fixture top bar")).toBeVisible();
-    await expect(content(page).locator(".summary-grid .extension-card")).toContainText("Fixture card42");
+    await expect(content(page).locator(".tile-row .extension-card")).toContainText("Fixture card42");
     // The Manage entry opens the route, which renders with the host's capabilities.
     await manageNav(page).getByRole("link", { name: "Fixture reports" }).click();
     await expect(page).toHaveURL(/#\/ext\/fixture\/reports$/);
@@ -128,7 +128,7 @@ for (const [name, capabilities, reason] of [
     const server = await serve(capabilities);
     try {
       await page.goto(`${server.url}#/resources`);
-      await expect(content(page).locator(".summary-grid .summary-card-health")).toBeVisible();
+      await expect(content(page).locator(".tile-row .tile").filter({ hasText: "Health" })).toBeVisible();
       await expect.poll(() => server.apiPaths.includes("/capabilities")).toBe(true);
       await expect(manageNav(page).getByRole("link", { name: "Daemon" })).toBeVisible();
       await expect(manageNav(page).getByRole("link", { name: "Fixture reports" })).toHaveCount(0);

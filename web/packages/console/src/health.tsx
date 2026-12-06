@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, CollectionState, DataTable, FactList, Notice, Section } from "@kukeon/ui";
 import { systemTeam } from "./teams.mjs";
 import { useResource, ErrorNotice } from "./request";
 import { AskMajordomo, configScope, harnessLabel, majordomoRole, oneLine, sweepTask, type ConfigDoc, type Majordomo } from "./majordomo";
@@ -82,28 +83,39 @@ function filingComponents(connector: Connector | undefined): string[] {
   return connector.methods.length ? connector.methods.map(method => method.component) : [connector.name];
 }
 
-// FilingAccess says whether a sweep Config can file issues (#1649, AC9): GitHub access off (the component is
+// filingCondition says whether a sweep Config can file issues (#1649, AC9): GitHub access off (the component is
 // not on the Config), its token missing (the connector does not resolve), or the token it files with.
-function FilingAccess({ config, connector }: { config: ConfigDoc; connector: Connector | undefined }) {
+type FilingCondition = { key: string; tone: "info" | "warning"; body: ReactNode };
+function filingCondition(config: ConfigDoc, connector: Connector | undefined): FilingCondition {
   const title = connector?.title || "GitHub";
   const components = Array.isArray(config.spec?.components) ? (config.spec.components as string[]) : [];
   const enabled = filingComponents(connector).some(name => components.includes(name));
   const status = connectorStatuses(config).find(item => item.connector === filingConnector);
-  let body;
-  if (!enabled) {
-    body = <><strong>{title} access is off.</strong> This sweep cannot file issues. Turn it on for the majordomo role in the <a href={teamsLink(systemTeam, "edit")}>kuke team's Edit team screen</a> (Credentials, Per-role access), or run <code>kuke team connector enable {systemTeam} {filingConnector} --role majordomo</code>.</>;
-  } else if (!status || status.state !== stateResolved) {
-    body = <><strong>Token missing.</strong> {title} access is on, but no identity fills it. <a href={identitiesLink(filingConnector)}>Add or choose a {title} identity</a>.</>;
-  } else {
-    body = <><strong>Issue filing has a token:</strong> <code>{status.identity?.name ?? "set"}</code>{status.origin ? ` (${status.origin})` : ""}.</>;
+  if (!enabled) return { key: "off", tone: "warning", body: <><strong>{title} access is off.</strong> This sweep cannot file issues. Turn it on for the majordomo role in the <a href={teamsLink(systemTeam, "edit")}>kuke team's Edit team screen</a> (Credentials, Per-role access), or run <code>kuke team connector enable {systemTeam} {filingConnector} --role majordomo</code>.</> };
+  if (!status || status.state !== stateResolved) return { key: "missing", tone: "warning", body: <><strong>Token missing.</strong> {title} access is on, but no identity fills it. <a href={identitiesLink(filingConnector)}>Add or choose a {title} identity</a>.</> };
+  const identity = status.identity?.name ?? "set";
+  return { key: `token:${identity}:${status.origin ?? ""}`, tone: "info", body: <><strong>Issue filing has a token:</strong> <code>{identity}</code>{status.origin ? ` (${status.origin})` : ""}.</> };
+}
+
+// FilingAccess shows each filing condition once (#1952): sweeps that share one are named in it, not repeated.
+function FilingAccess({ configs, connector }: { configs: ConfigDoc[]; connector: Connector | undefined }) {
+  const groups = new Map<string, { condition: FilingCondition; names: string[] }>();
+  for (const config of configs) {
+    const condition = filingCondition(config, connector);
+    const group = groups.get(condition.key) ?? { condition, names: [] };
+    group.names.push(config.metadata.name);
+    groups.set(condition.key, group);
   }
-  return <div className="health-filing" data-config={config.metadata.name}>
-    <p>{body}</p>
+  if (!groups.size) return null;
+  return <div className="health-filing">
+    {[...groups.values()].map(({ condition, names }) => <Notice key={condition.key} tone={condition.tone}>
+      <p>{groups.size > 1 || configs.length > 1 ? <><span className="mono-id">{names.join(", ")}</span>: </> : null}{condition.body}</p>
+    </Notice>)}
     <p className="description">A sweep files issues only when its task arguments name <code>--file-issues &lt;owner&gt;/&lt;repo&gt;</code>; set them in the Edit team screen's Tasks and schedules step.</p>
   </div>;
 }
 
-function SweepSchedule({ config, connector, onRun, running, inventory }: { config: ConfigDoc; connector: Connector | undefined; onRun: (config: ConfigDoc) => void; running: boolean; inventory: InventoryResource }) {
+function SweepSchedule({ config, onRun, running, inventory }: { config: ConfigDoc; onRun: (config: ConfigDoc) => void; running: boolean; inventory: InventoryResource }) {
   const schedule = config.spec?.schedule;
   const status = config.status?.schedule;
   const scope = [...configScope(config), config.metadata.name];
@@ -111,10 +123,9 @@ function SweepSchedule({ config, connector, onRun, running, inventory }: { confi
     <div className="health-sweep-heading">
       <a className="resource-name" href={configLink(scope)}>{config.metadata.name}</a>
       <span className={`state-badge tone-${!schedule ? "neutral" : schedule.suspend ? "stopped" : "ok"}`}><span className="state-dot" aria-hidden="true" />{!schedule ? "No schedule" : schedule.suspend ? "Suspended" : "Scheduled"}</span>
-      <button type="button" disabled={running} aria-busy={running || undefined} aria-label={`Run sweep now with ${config.metadata.name}`} onClick={() => onRun(config)}>{running ? "Starting sweep…" : "Run sweep now"}</button>
+      <Button size="sm" busy={running} disabled={running} aria-label={`Run sweep now with ${config.metadata.name}`} onClick={() => onRun(config)}>{running ? "Starting sweep…" : "Run sweep now"}</Button>
     </div>
     {schedule ? <ScheduleDetails schedule={schedule} status={status} state={false} cellLink={cellLinker(inventory.data, config)} /> : <p className="description">This Config has no schedule.</p>}
-    <FilingAccess config={config} connector={connector} />
   </li>;
 }
 
@@ -160,49 +171,51 @@ export function HealthPage({ revision, major, inventory, onChanged, onSeen }: { 
     onSeen(seen);
   }, [seen, onSeen]);
   const suspended = major.sweeps.filter(config => config.spec?.schedule?.suspend);
+  const cell = current?.cell;
   return <>
     <DaemonNav current="health" />
-    <section className="panel health-schedule" aria-label="Sweep schedule">
-      <div className="panel-heading"><h2>Sweep schedule</h2><span className="badge">From the task config</span></div>
-      <div className="panel-body">
-        {major.configs.loading && !major.configs.data && <p role="status">Loading sweep configs…</p>}
+    <div className="resource-sections">
+    <Section title="Sweep schedule" className="health-schedule" actions={<span className="source-note">From the task config</span>}>
+        {major.configs.loading && !major.configs.data && <CollectionState state="loading" noun="sweep configs" rows={1} />}
         {major.configs.error && <ErrorNotice error={major.configs.error} kind="Configs" />}
         {major.configs.data && !major.sweeps.length && <div className="initialize-empty"><p className="description" role="status">No health-sweep config found. Initialize applies majordomo and its sweep task.</p><InitializePrompt onChanged={onChanged} subject="majordomo and its sweep task" /></div>}
         {suspended.length > 0 && suspended.length === major.sweeps.length && <EnableSweep configs={suspended} />}
-        <ul className="health-sweeps">{major.sweeps.map(config => <SweepSchedule key={JSON.stringify([...configScope(config), config.metadata.name])} config={config} connector={filing} onRun={runSweep} running={running === config.metadata.name} inventory={inventory} />)}</ul>
-        {sweepResult && <div className={sweepResult.tone === "error" ? "error" : "health-sweep-started"} role={sweepResult.tone === "error" ? "alert" : "status"}>{sweepResult.tone === "error" && <strong>Sweep did not start</strong>}<p>{sweepResult.message}</p></div>}
-      </div>
-    </section>
+        {major.sweeps.length > 0 && <ul className="health-sweeps">{major.sweeps.map(config => <SweepSchedule key={JSON.stringify([...configScope(config), config.metadata.name])} config={config} onRun={runSweep} running={running === config.metadata.name} inventory={inventory} />)}</ul>}
+        <FilingAccess configs={major.sweeps} connector={filing} />
+        {sweepResult && (sweepResult.tone === "error" ? <Notice tone="danger" title="Sweep did not start"><p>{sweepResult.message}</p></Notice> : <Notice><p>{sweepResult.message}</p></Notice>)}
+    </Section>
 
-    <section className="panel health-report" aria-label="Health report" aria-busy={report.loading || list.loading}>
-      <div className="panel-heading"><h2>{selected === "latest" ? "Latest report" : "Report"}</h2><div className="health-report-actions">{current && <AskMajordomo question={reportQuestion(current)} subject={`health report ${current.id}`} />}<button type="button" onClick={() => setReads(n => n + 1)} disabled={list.loading}>{list.loading ? "Refreshing…" : "Refresh"}</button></div></div>
-      <div className="panel-body">
+    <Section title={selected === "latest" ? "Latest report" : "Report"} label="Health report" className="health-report" actions={<>{current && <AskMajordomo question={reportQuestion(current)} subject={`health report ${current.id}`} />}<Button size="sm" busy={list.loading} disabled={list.loading} onClick={() => setReads(n => n + 1)}>{list.loading ? "Refreshing…" : "Refresh"}</Button></>}>
+      <div aria-busy={report.loading || list.loading}>
         {list.error && <ErrorNotice error={list.error} kind="Health reports" />}
         {report.error && hasReports && <ErrorNotice error={report.error} kind="Health report" />}
-        {list.data && !hasReports && <p className="description" role="status">No health report is stored. A sweep submits one only when kukeond's health digest has findings.</p>}
+        {!list.data && list.loading && <CollectionState state="loading" noun="health reports" rows={2} />}
+        {list.data && !hasReports && <CollectionState state="empty" noun="health reports" detail="No health report is stored. A sweep submits one only when kukeond's health digest has findings." />}
         {current && <>
-          <dl className="details-grid">
-            <dt>Report</dt><dd className="mono-id">{current.id}</dd>
-            <dt>Created</dt><dd>{when(current.createdAt)}</dd>
-            <dt>Window</dt><dd>{when(current.since)} to {when(current.until)}</dd>
-            <dt>Submitted by</dt><dd className="mono-id">{current.cell ? `${current.cell.realm} / ${current.cell.space} / ${current.cell.stack} / ${current.cell.name}` : "—"}</dd>
-          </dl>
+          <FactList facts={[
+            { term: "Report", value: current.id, mono: true },
+            { term: "Created", value: when(current.createdAt) },
+            { term: "Window", value: <>{when(current.since)} to {when(current.until)}</> },
+            ...cell ? [{ term: "Submitted by", value: `${cell.realm} / ${cell.space} / ${cell.stack} / ${cell.name}`, mono: true }] : [],
+          ]} />
           <p className="health-summary">{current.summary}</p>
           {current.findings.length ? <ul className="health-findings" aria-label="Findings">{current.findings.map(finding => <FindingItem key={finding.signature} finding={finding} />)}</ul> : <p className="description">This report has no findings.</p>}
           {current.body && <details className="health-body"><summary>Report text</summary><pre tabIndex={0}>{current.body}</pre></details>}
         </>}
       </div>
-    </section>
+    </Section>
 
-    <section className="panel" aria-label="Report history">
-      <div className="panel-heading"><h2>History</h2><span className="badge">{list.data ? `${list.data.length} stored` : "…"}</span></div>
-      <div className="table-scroll"><table><thead><tr><th>Created</th><th>Findings</th><th>Recurring</th><th>Filed</th><th>Summary</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
-        {list.data?.map((item, index) => { const shown = selected === item.id || selected === "latest" && index === 0; return <tr key={item.id} aria-current={shown ? "true" : undefined}>
-          <td>{when(item.createdAt)}</td><td>{item.findings}</td><td>{item.recurring}</td><td>{item.filed}</td><td>{item.summary}</td>
-          <td className="row-actions"><button type="button" className="text-button" disabled={shown} aria-label={`Show report ${item.id}`} onClick={() => setSelected(item.id)}>{shown ? "Shown" : "Show"}</button></td>
-        </tr>; })}
-      </tbody></table></div>
-      {list.data && !hasReports && <div className="empty-state"><h3>No reports yet</h3></div>}
-    </section>
+    {/* History only when there is a report to list (#1952): the empty state is the report section's. */}
+    {hasReports && <Section title="History" label="Report history" actions={<span className="count tabular-nums">{list.data!.length} stored</span>}>
+      <DataTable label="Health reports" rows={list.data!} rowKey={item => item.id} className="health-history" columns={[
+        { key: "created", header: "Created", cell: item => when(item.createdAt) },
+        { key: "findings", header: "Findings", kind: "numeric", cell: item => item.findings },
+        { key: "recurring", header: "Recurring", kind: "numeric", cell: item => item.recurring },
+        { key: "filed", header: "Filed", kind: "numeric", cell: item => item.filed },
+        { key: "summary", header: "Summary", cell: item => item.summary },
+        { key: "show", header: "", label: "", cell: (item) => { const shown = selected === item.id || selected === "latest" && item.id === newest; return <Button size="sm" disabled={shown} aria-label={`Show report ${item.id}`} onClick={() => setSelected(item.id)}>{shown ? "Shown" : "Show"}</Button>; } },
+      ]} />
+    </Section>}
+    </div>
   </>;
 }

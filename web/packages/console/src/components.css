@@ -16,8 +16,8 @@
 .button-lg { min-height: max(var(--control-lg), var(--target-min)); padding: 0 var(--space-5); }
 .button-primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
 .button-primary:hover:not(:disabled) { background: var(--color-accent); filter: brightness(.92); }
-.button-danger { border-color: var(--color-danger-border); color: var(--color-danger); }
-.button-danger:hover:not(:disabled) { background: var(--color-danger-bg); }
+.button-danger { border-color: var(--color-danger); background: var(--color-danger); color: var(--color-text-on-accent); }
+.button-danger:hover:not(:disabled) { background: var(--color-danger); filter: brightness(.92); }
 .button-icon { width: max(var(--control-md), var(--target-min)); padding: 0; }
 .button-icon.button-sm { width: max(var(--control-sm), var(--target-min)); }
 .button-icon.button-lg { width: max(var(--control-lg), var(--target-min)); }
@@ -109,6 +109,12 @@
 .collection-state > p { margin: 0; max-width: var(--prose-max); }
 .collection-state-title { color: var(--color-text); font-size: var(--text-lg); font-weight: var(--weight-medium); }
 .collection-state.is-failed .collection-state-title { color: var(--color-danger); }
+/* A loading list draws skeleton rows the height of its rows, and no counter (#1952). */
+.collection-state.is-loading { display: block; padding: 0; }
+.skeleton-row { display: flex; align-items: center; height: var(--row-height); padding: 0 var(--space-5); border-bottom: 1px solid var(--color-border); }
+.skeleton-row::before { content: ""; width: 40%; height: var(--space-4); border-radius: var(--radius-sm); background: var(--color-fill-hover); }
+.skeleton-row:nth-child(2n)::before { width: 55%; }
+.skeleton-row:last-child { border-bottom: 0; }
 
 /* Badge never wraps; Tag is a quiet label; Count is a muted number. */
 .badge-state { white-space: nowrap; }
@@ -116,7 +122,8 @@
 .count { color: var(--color-text-muted); }
 
 /* Dialog: a modal over the scrim. */
-.ui-dialog { width: min(560px, calc(100vw - var(--space-7))); max-height: calc(100dvh - var(--space-7)); padding: 0; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-overlay); }
+/* A dialog opened from a row keeps its own text flow, not the nowrap, right-aligned actions cell's. */
+.ui-dialog { white-space: normal; text-align: left; width: min(560px, calc(100vw - var(--space-7))); max-height: calc(100dvh - var(--space-7)); padding: 0; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-overlay); }
 .ui-dialog::backdrop { background: var(--color-scrim); }
 .ui-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
 .ui-dialog-heading h2 { font-size: var(--text-lg); }
