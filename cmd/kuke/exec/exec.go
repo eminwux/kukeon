@@ -46,11 +46,6 @@ import (
 	"golang.org/x/term"
 )
 
-// MockControllerKey is the key every `kuke` command reads a test double
-// under; it stays here as an alias for the tests outside cmd/kuke that inject
-// one through this package.
-type MockControllerKey = kukeshared.MockControllerKey
-
 const usageLine = "usage: kuke exec <cell> [flags] -- <command> [args...]"
 
 // ExitError is returned when the executed process exited with a non-zero

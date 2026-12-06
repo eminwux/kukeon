@@ -32,6 +32,7 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke"
 	execcmd "github.com/eminwux/kukeon/cmd/kuke/exec"
 	healthcmd "github.com/eminwux/kukeon/cmd/kuke/health"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/execstream"
@@ -631,7 +632,7 @@ func TestExecRoot_KukeExecExitCode(t *testing.T) {
 			root.SetErr(&stderr)
 			root.SetArgs([]string{"exec", "c1", "-c", "work", "--", "sh", "-c", "exit 7"})
 			root.SetContext(context.WithValue(context.Background(),
-				execcmd.MockControllerKey{}, kukeonv1.Client(tc.client)))
+				kukeshared.MockControllerKey{}, kukeonv1.Client(tc.client)))
 
 			if got := execRoot(root); got != tc.wantReturn {
 				t.Errorf("execRoot() = %d, want %d", got, tc.wantReturn)
