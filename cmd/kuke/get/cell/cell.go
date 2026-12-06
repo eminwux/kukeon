@@ -80,7 +80,7 @@ table — surface it with ` + "`-o yaml` / `-o json`" + ` when needed.`,
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			wide, outputFormat, err := resolveOutput(cmd)
+			wide, outputFormat, err := shared.ResolveWideOutput(cmd)
 			if err != nil {
 				return err
 			}
@@ -169,7 +169,6 @@ table — surface it with ` + "`-o yaml` / `-o json`" + ` when needed.`,
 	cmd.Flags().
 		StringP("output", "o", "", "Output format (yaml, json, table, wide). Default: table for list, table for single resource")
 	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("output"))
-	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("o"))
 
 	shared.RegisterLabelSelectorFlag(cmd)
 
@@ -188,20 +187,6 @@ func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
 		return mockClient, nil
 	}
 	return kukeshared.ClientFromCmd(cmd)
-}
-
-// resolveOutput sits between the cobra flag and ParseOutputFormat so the
-// `wide` value is normalised to `table` plus a bool, leaving the shared
-// yaml/json/table parser untouched. Mirrors the helper in cmd/kuke/get/image.
-func resolveOutput(cmd *cobra.Command) (bool, shared.OutputFormat, error) {
-	raw := strings.TrimSpace(cmd.Flag("output").Value.String())
-	if strings.EqualFold(raw, "wide") {
-		_ = cmd.Flags().Set("output", "table")
-		format, err := shared.ParseOutputFormat(cmd)
-		return true, format, err
-	}
-	format, err := shared.ParseOutputFormat(cmd)
-	return false, format, err
 }
 
 // renderContainers returns the CONTAINERS column value (`ready/total`)

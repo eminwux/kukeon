@@ -17,6 +17,7 @@
 package shared
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/eminwux/kukeon/cmd/config"
@@ -85,7 +86,41 @@ func ClientFromCmd(cmd *cobra.Command) (kukeonv1.Client, error) {
 //
 // The caller owns the returned Client and must Close it.
 func DaemonClientFromCmd(cmd *cobra.Command) (kukeonv1.Client, error) {
+	warnIgnoredRunPath(cmd)
 	return dialDaemon(cmd)
+}
+
+// runPathWarnedAnnotation marks, on the root command, that the ignored
+// --run-path warning was printed, so a command that dials more than once
+// warns once.
+const runPathWarnedAnnotation = "kukeon.io/run-path-warned"
+
+// warnIgnoredRunPath prints a warning on stderr when --run-path was passed on
+// the command line to a daemon-only verb. The verb acts on the daemon at
+// --host whatever --run-path says (docs/site/cli/commands.md), so without the
+// warning `kuke delete cell x --run-path X` silently acts on the default
+// daemon's state while `kuke get cells --run-path X` reads X. A warning, not
+// a refusal, keeps the documented behaviour.
+func warnIgnoredRunPath(cmd *cobra.Command) {
+	flag := cmd.Flag("run-path")
+	if flag == nil || !flag.Changed {
+		return
+	}
+	root := cmd.Root()
+	if root.Annotations[runPathWarnedAnnotation] != "" {
+		return
+	}
+	if root.Annotations == nil {
+		root.Annotations = map[string]string{}
+	}
+	root.Annotations[runPathWarnedAnnotation] = "true"
+	host := viper.GetString(config.KUKEON_ROOT_HOST.ViperKey)
+	if host == "" {
+		host = config.KUKEON_ROOT_HOST.Default
+	}
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+		"warning: --run-path is ignored: %s always acts through kukeond at %s; use --host to pick the daemon\n",
+		cmd.CommandPath(), host)
 }
 
 // dialDaemon resolves the configured kukeond endpoint (KUKEON_HOST, with

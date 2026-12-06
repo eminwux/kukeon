@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eminwux/kukeon/cmd/config"
 	imagecmd "github.com/eminwux/kukeon/cmd/kuke/get/image"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -326,6 +327,38 @@ func TestImageCmd_WideOutputAddsCreatedAndDigest(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected %q in wide output, got:\n%s", want, out)
 		}
+	}
+}
+
+// TestImageCmd_WideOutputFromEnvironment pins that KUKE_GET_OUTPUT=wide gives
+// the wide table, not the YAML the list printer falls back to (issue #1979).
+func TestImageCmd_WideOutputFromEnvironment(t *testing.T) {
+	if err := config.KUKE_GET_OUTPUT.BindEnv(); err != nil {
+		t.Fatalf("bind KUKE_GET_OUTPUT: %v", err)
+	}
+	t.Setenv(config.KUKE_GET_OUTPUT.Key, "wide")
+	fake := &fakeImageClient{
+		listRealmsFn: func() ([]v1beta1.RealmDoc, error) {
+			return []v1beta1.RealmDoc{{Metadata: v1beta1.RealmMetadata{Name: "default"}}}, nil
+		},
+		listImagesFn: func(realm string) (kukeonv1.ListImagesResult, error) {
+			return kukeonv1.ListImagesResult{Realm: realm, Images: []kukeonv1.ImageInfo{
+				{Name: "alpine:3.20", Size: 2_000_000, Digest: "sha256:abcd1234"},
+			}}, nil
+		},
+	}
+
+	out, err := runImageGet(t, fake, nil)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	for _, want := range []string{"NAME", "CREATED", "DIGEST", "sha256:abcd1234"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in wide output, got:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "name: alpine") {
+		t.Errorf("KUKE_GET_OUTPUT=wide printed YAML:\n%s", out)
 	}
 }
 

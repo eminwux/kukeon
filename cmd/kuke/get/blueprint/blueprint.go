@@ -134,7 +134,6 @@ func NewBlueprintCmd() *cobra.Command {
 	cmd.Flags().
 		StringP("output", "o", "", "Output format (yaml, json, table, wide). Default: table for list, table for single resource")
 	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("output"))
-	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("o"))
 
 	cmd.ValidArgsFunction = config.CompleteBlueprintNames
 	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
