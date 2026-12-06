@@ -27,7 +27,10 @@ mkdirSync(outDir, { recursive: true });
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
 
 let server;
+// The demo world open() answers the API from, so shoot can check that every request had a mock.
+let world;
 test.beforeEach(async ({ page }) => {
+  world = undefined;
   server = await startServer();
   await page.clock.setFixedTime(now);
 });
@@ -41,7 +44,7 @@ const terminalState = page => page.locator(".cell-terminal-tools .terminal-conne
 // open signs in, answers the API from a demo world and opens hash.
 async function open(page, hash, options = {}) {
   await signIn(page);
-  const world = demoWorld(options);
+  world = demoWorld(options);
   await mockDemoAPI(page, world);
   await attachTerminals(page, world);
   if (options.settings) await page.addInitScript(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value); }, options.settings);
@@ -67,7 +70,8 @@ async function regionOf(page, locators, { pad = 16 } = {}) {
 }
 
 // shoot writes <name>.png once the fonts are loaded and nothing is still loading: the whole page when
-// no clip locators are given, else the region they cover.
+// no clip locators are given, else the region they cover. A request no mock answered fails the shot
+// before it is written, because its 503 can show as an error state in the picture.
 async function shoot(page, name, locators, options) {
   // The pointer rests on the sidebar's empty space, so no hover tooltip is in a shot.
   await page.mouse.move(8, 760);
@@ -75,6 +79,7 @@ async function shoot(page, name, locators, options) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /^Loading/ })).toHaveCount(0);
   const clip = locators ? await regionOf(page, locators, options) : undefined;
+  if (world) expect(world.unhandled, "API requests no mock in fixtures/demo-world.mjs answers").toEqual([]);
   await page.screenshot({ path: resolve(outDir, `${name}.png`), animations: "disabled", caret: "hide", ...(clip ? { clip } : {}) });
 }
 
