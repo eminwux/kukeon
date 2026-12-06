@@ -33,6 +33,7 @@ import (
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/naming"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/connector"
@@ -732,8 +733,11 @@ func (a connectorAPI) identitySecret(conn *connector.Connector, input identityRe
 	}
 	// Guarded inline so the check dominates the name for static
 	// path-injection analysis: see checkScope.
-	if !filepath.IsLocal(name) || !safePathSegment(name) || strings.HasPrefix(name, ".") {
+	if !filepath.IsLocal(name) || !safePathSegment(name) {
 		return empty, fmt.Errorf("%w: unsafe secret name", errdefs.ErrConfig)
+	}
+	if !naming.ValidSecretName(name) {
+		return empty, fmt.Errorf("%w: %s", errdefs.ErrConfig, naming.SecretNameRule)
 	}
 	method, _ := conn.Method("")
 	desc := conn.Descriptor(method)

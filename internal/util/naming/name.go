@@ -41,6 +41,18 @@ func IsValidName(value string) bool {
 	return nameRE.MatchString(value)
 }
 
+// ValidSecretName reports whether name, as given, is a name the daemon stores
+// a secret under: NamePattern, which the daemon enforces with
+// errdefs.ErrSecretCoordUnsafe. kuke serve and the connectors check a secret
+// name with it before any work, so they refuse up front what the daemon
+// would refuse later (issue #1979).
+func ValidSecretName(name string) bool {
+	return IsValidName(name)
+}
+
+// SecretNameRule describes ValidSecretName's rule for error messages.
+const SecretNameRule = "a secret name is lower-case letters and digits, with '.' and '-' only between them"
+
 // IsValidSegment is IsValidName for an optional name segment: an empty value
 // is legal (the segment is unset), anything else must be a valid name.
 func IsValidSegment(value string) bool {

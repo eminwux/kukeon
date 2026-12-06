@@ -795,6 +795,9 @@ func TestTeamErrorClassification(t *testing.T) {
 		{fmt.Errorf("x: %w", errdefs.ErrDaemonMethodUnsupported), http.StatusNotImplemented, "daemon_outdated"},
 		{&net.OpError{Op: "dial", Err: errors.New("refused")}, http.StatusServiceUnavailable, "unavailable"},
 		{context.DeadlineExceeded, http.StatusServiceUnavailable, "unavailable"},
+		// net/rpc's answer when kukeond drops the connection mid-call.
+		{fmt.Errorf("list teams: %w", io.ErrUnexpectedEOF), http.StatusServiceUnavailable, "unavailable"},
+		{io.EOF, http.StatusServiceUnavailable, "unavailable"},
 		// A team operation's own lookups report the class without the
 		// remote text (initialize.requestError), and keep it reachable.
 		{fmt.Errorf("teams lookup: %w", errdefs.ErrDaemonTransport), http.StatusServiceUnavailable, "unavailable"},

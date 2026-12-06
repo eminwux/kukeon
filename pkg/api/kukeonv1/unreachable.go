@@ -1,0 +1,47 @@
+// Copyright 2026 Emiliano Spinella (eminwux)
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// SPDX-License-Identifier: Apache-2.0
+
+package kukeonv1
+
+import (
+	"errors"
+	"io"
+	"net"
+	"net/rpc"
+	"syscall"
+)
+
+// DaemonUnreachable reports whether err means a call never reached kukeond
+// or lost the connection before kukeond answered: the dial failed (socket
+// missing, connection refused), the connection dropped (io.EOF, or
+// io.ErrUnexpectedEOF, which net/rpc returns when the daemon goes away
+// mid-call), the client was shut down, or any other network error. An error
+// kukeond answered with is not in this set.
+//
+// Callers add their own cases on top (a deadline, an unsupported scheme, an
+// outdated daemon) where those mean "unreachable" for them.
+func DaemonUnreachable(err error) bool {
+	if err == nil {
+		return false
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, rpc.ErrShutdown) ||
+		errors.Is(err, syscall.ENOENT) ||
+		errors.Is(err, syscall.ECONNREFUSED)
+}

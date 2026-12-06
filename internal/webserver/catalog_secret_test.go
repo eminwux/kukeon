@@ -239,12 +239,17 @@ func TestCatalogSecretRejections(t *testing.T) {
 		"reserved name":      {".types?realm=dev", `{"value":"` + material + `"}`},
 		"dot name":           {".hidden?realm=dev", `{"value":"` + material + `"}`},
 		"slash name":         {"a%2Fb?realm=dev", `{"value":"` + material + `"}`},
-		"no realm":           {"token", `{"value":"` + material + `"}`},
-		"scope gap":          {"token?realm=dev&stack=api", `{"value":"` + material + `"}`},
-		"create at cell":     {"token?realm=dev&space=web&stack=api&cell=c", `{"value":"` + material + `"}`},
-		"unknown field":      {"token?realm=dev", `{"secret":"` + material + `"}`},
-		"two documents":      {"token?realm=dev", `{"value":"` + material + `"}{}`},
-		"malformed":          {"token?realm=dev", `{"value":"` + material + `"`},
+		// Names the daemon refuses (naming.NamePattern), refused up front.
+		"underscore name": {"My_Token?realm=dev", `{"value":"` + material + `"}`},
+		"leading dash":    {"-x?realm=dev", `{"value":"` + material + `"}`},
+		"trailing dot":    {"x.?realm=dev", `{"value":"` + material + `"}`},
+		"upper case":      {"UPPER?realm=dev", `{"value":"` + material + `"}`},
+		"no realm":        {"token", `{"value":"` + material + `"}`},
+		"scope gap":       {"token?realm=dev&stack=api", `{"value":"` + material + `"}`},
+		"create at cell":  {"token?realm=dev&space=web&stack=api&cell=c", `{"value":"` + material + `"}`},
+		"unknown field":   {"token?realm=dev", `{"secret":"` + material + `"}`},
+		"two documents":   {"token?realm=dev", `{"value":"` + material + `"}{}`},
+		"malformed":       {"token?realm=dev", `{"value":"` + material + `"`},
 	} {
 		c := &secretClient{}
 		code, body := postSecret(t, c, tc.path, tc.body)

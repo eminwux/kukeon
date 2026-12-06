@@ -24,9 +24,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
-	"net/rpc"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/connector/hostlogin"
@@ -860,8 +858,7 @@ func teamError(err error) error {
 	if status, _ := apiErrorStatus(err); status != http.StatusServiceUnavailable {
 		return err
 	}
-	var network net.Error
-	if errors.Is(err, errdefs.ErrDaemonTransport) || errors.As(err, &network) || errors.Is(err, rpc.ErrShutdown) ||
+	if errors.Is(err, errdefs.ErrDaemonTransport) || kukeonv1.DaemonUnreachable(err) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}

@@ -531,6 +531,10 @@ func TestConnectorIdentityRejectionsNeverEchoMaterial(t *testing.T) {
 			"/api/connectors/" + connectortest.Name + "/identities",
 			`{"scope":{"realm":"dev"},"name":".meta","identity":{"` + field + `":"a"},"value":"` + material + `"}`,
 		},
+		"name the daemon refuses": {
+			"/api/connectors/" + connectortest.Name + "/identities",
+			`{"scope":{"realm":"dev"},"name":"My_Token","identity":{"` + field + `":"a"},"value":"` + material + `"}`,
+		},
 		"unknown field in body": {
 			"/api/connectors/" + connectortest.Name + "/identities",
 			`{"scope":{"realm":"dev"},"name":"x","secret":"` + material + `"}`,

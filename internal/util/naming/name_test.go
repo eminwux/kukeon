@@ -53,6 +53,22 @@ func TestIsValidName(t *testing.T) {
 	}
 }
 
+// TestValidSecretName pins that the early secret-name check is the daemon's
+// rule: the names the audit found passing kuke serve's old check and refused
+// by the daemon are refused here too (issue #1979).
+func TestValidSecretName(t *testing.T) {
+	for _, name := range []string{"github-token", "a", "git.author", "x1"} {
+		if !naming.ValidSecretName(name) {
+			t.Errorf("ValidSecretName(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"My_Token", "-x", "x.", "UPPER", ".meta", "", "a/b", ".."} {
+		if naming.ValidSecretName(name) {
+			t.Errorf("ValidSecretName(%q) = true, want false", name)
+		}
+	}
+}
+
 func TestIsValidSegment(t *testing.T) {
 	if !naming.IsValidSegment("") {
 		t.Error(`IsValidSegment("") = false, want true (unset coordinate)`)

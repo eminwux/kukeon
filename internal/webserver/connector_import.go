@@ -29,6 +29,7 @@ import (
 	"github.com/eminwux/kukeon/internal/connector/gitimport"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/naming"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -117,8 +118,11 @@ func (a connectorAPI) importGit(ctx context.Context, c kukeonv1.Client, r *http.
 		return nil, err
 	}
 	name := strings.TrimSpace(input.Name)
-	if name != "" && (!filepath.IsLocal(name) || !safePathSegment(name) || strings.HasPrefix(name, ".")) {
+	if name != "" && (!filepath.IsLocal(name) || !safePathSegment(name)) {
 		return nil, fmt.Errorf("%w: unsafe secret name", errdefs.ErrConfig)
+	}
+	if name != "" && !naming.ValidSecretName(name) {
+		return nil, fmt.Errorf("%w: %s", errdefs.ErrConfig, naming.SecretNameRule)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

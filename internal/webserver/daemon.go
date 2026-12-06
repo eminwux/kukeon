@@ -20,14 +20,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"net"
 	"net/http"
-	"net/rpc"
 	"os"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/config"
@@ -125,20 +121,15 @@ func pingDaemon(ctx context.Context, dial Dial) (string, error) {
 // classifyHealthError separates a socket the server may not open, a daemon
 // that cannot be reached, and a daemon that answered but failed the check.
 func classifyHealthError(err error) string {
-	var opErr *net.OpError
 	switch {
 	case errors.Is(err, fs.ErrPermission):
 		return healthPermissionDenied
 	case errors.Is(err, errdefs.ErrDaemonMethodUnsupported):
 		return healthOutdated
-	case errors.Is(err, context.DeadlineExceeded),
+	case kukeonv1.DaemonUnreachable(err),
+		errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, os.ErrNotExist),
-		errors.Is(err, syscall.ECONNREFUSED),
-		errors.Is(err, io.EOF),
-		errors.Is(err, io.ErrUnexpectedEOF),
-		errors.Is(err, rpc.ErrShutdown),
-		errors.Is(err, kukeonv1.ErrUnsupportedScheme),
-		errors.As(err, &opErr):
+		errors.Is(err, kukeonv1.ErrUnsupportedScheme):
 		return healthUnavailable
 	}
 	return healthFailed
