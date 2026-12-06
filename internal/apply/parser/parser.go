@@ -433,6 +433,25 @@ func ValidateDocument(doc *Document) *ValidationError {
 				Err:   errors.New("spec.containers is required and cannot be empty"),
 			}
 		}
+		// A container embedded in a Cell gets the checks a Container
+		// document gets: without them a relative secret mountPath fails only
+		// at container creation, after the cell is half provisioned, and the
+		// repo errors are never caught (issue #1979).
+		for i := range doc.CellDoc.Spec.Containers {
+			container := &doc.CellDoc.Spec.Containers[i]
+			containerErr := validateSecrets(container.Secrets)
+			if containerErr == nil {
+				containerErr = validateRepos(container.Repos)
+			}
+			if containerErr != nil {
+				return &ValidationError{
+					Index: doc.Index,
+					Kind:  doc.Kind,
+					Name:  doc.CellDoc.Metadata.Name,
+					Err:   fmt.Errorf("spec.containers[%d] %q: %w", i, container.ID, containerErr),
+				}
+			}
+		}
 
 	case v1beta1.KindContainer:
 		if doc.ContainerDoc == nil {

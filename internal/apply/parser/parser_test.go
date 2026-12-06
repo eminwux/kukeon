@@ -695,6 +695,79 @@ spec:
 	}
 }
 
+// TestValidateDocument_Cell_ContainerSecretsAndRepos pins that a container
+// embedded in a Cell document gets the secret and repo checks a Container
+// document gets (issue #1979).
+func TestValidateDocument_Cell_ContainerSecretsAndRepos(t *testing.T) {
+	base := `apiVersion: v1beta1
+kind: Cell
+metadata:
+  name: test-cell
+spec:
+  realmId: r
+  spaceId: s
+  stackId: k
+  containers:
+    - id: work
+      image: alpine:latest
+`
+	cases := []struct {
+		name    string
+		yaml    string
+		wantErr error // nil = expect pass
+	}{
+		{
+			name:    "relative secret mountPath",
+			yaml:    "      secrets:\n        - name: TOKEN\n          fromEnv: TOKEN\n          mountPath: rel/tok\n",
+			wantErr: errdefs.ErrSecretMountPathNotAbsolute,
+		},
+		{
+			name:    "secret without a source",
+			yaml:    "      secrets:\n        - name: TOKEN\n",
+			wantErr: errdefs.ErrSecretSourceRequired,
+		},
+		{
+			name:    "relative repo target",
+			yaml:    "      repos:\n        - name: p\n          target: rel/dir\n          url: https://example.com/p.git\n",
+			wantErr: errdefs.ErrRepoTargetNotAbsolute,
+		},
+		{
+			name: "repo branch and ref both set",
+			yaml: "      repos:\n        - name: p\n          target: /home/claude/p\n          branch: main\n" +
+				"          ref: v1\n          url: https://example.com/p.git\n",
+			wantErr: errdefs.ErrRepoBranchRefMutex,
+		},
+		{
+			name: "valid secret and repo",
+			yaml: "      secrets:\n        - name: TOKEN\n          fromEnv: TOKEN\n          mountPath: /run/tok\n" +
+				"      repos:\n        - name: p\n          target: /home/claude/p\n          branch: main\n" +
+				"          url: https://example.com/p.git\n",
+			wantErr: nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := parser.ParseDocument(0, []byte(base+tc.yaml))
+			if err != nil {
+				t.Fatalf("ParseDocument failed: %v", err)
+			}
+			validationErr := parser.ValidateDocument(doc)
+			if tc.wantErr == nil {
+				if validationErr != nil {
+					t.Fatalf("expected a valid cell to pass, got: %v", validationErr)
+				}
+				return
+			}
+			if validationErr == nil || !strings.Contains(validationErr.Error(), tc.wantErr.Error()) {
+				t.Fatalf("expected %v, got: %v", tc.wantErr, validationErr)
+			}
+			if !strings.Contains(validationErr.Error(), `spec.containers[0] "work"`) {
+				t.Errorf("error does not name the container: %v", validationErr)
+			}
+		})
+	}
+}
+
 func TestValidateDocument_UnsupportedAPIVersion(t *testing.T) {
 	yaml := `apiVersion: v1alpha1
 kind: Realm
