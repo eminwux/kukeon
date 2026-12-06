@@ -40,6 +40,7 @@ import (
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/sysuser"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -945,10 +946,10 @@ func TestApplyServerConfigurationEnvOverridesConfig(t *testing.T) {
 }
 
 func TestResolveKukeondImage(t *testing.T) {
-	origVersion := config.Version
+	origVersion := buildinfo.Version()
 	origRepo := config.KukeondImageRepo
 	t.Cleanup(func() {
-		config.Version = origVersion
+		buildinfo.SetVersion(origVersion)
 		config.KukeondImageRepo = origRepo
 		viper.Reset()
 	})
@@ -1009,7 +1010,7 @@ func TestResolveKukeondImage(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			viper.Reset()
-			config.Version = tc.version
+			buildinfo.SetVersion(tc.version)
 			config.KukeondImageRepo = tc.repo
 			if tc.override != "" {
 				viper.Set(config.KUKE_INIT_KUKEOND_IMAGE.ViperKey, tc.override)

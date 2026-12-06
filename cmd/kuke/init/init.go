@@ -36,6 +36,7 @@ import (
 	"github.com/eminwux/kukeon/internal/firewall"
 	"github.com/eminwux/kukeon/internal/instance"
 	"github.com/eminwux/kukeon/internal/sysuser"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
@@ -257,7 +258,7 @@ func envSet(v config.Var) bool {
 // resolveKukeondImage returns the kukeond container image to provision.
 // If the user passed --kukeond-image, that wins. Otherwise compose
 // config.KukeondImageRepo (e.g. ghcr.io/eminwux/kukeon, injected via ldflags
-// by the release pipeline) with the immutable tag of config.Version's channel:
+// by the release pipeline) with the immutable tag of buildinfo.Version()'s channel:
 // the release tag on stable, sha-<short> on edge (issue #1638). Versions with
 // no channel keep the historical fallbacks: a v-prefixed version is used as
 // the tag as-is, anything else falls back to :latest.
@@ -271,7 +272,7 @@ func resolveKukeondImage() string {
 		repo = "ghcr.io/eminwux/kukeon"
 	}
 
-	version := strings.TrimSpace(config.Version)
+	version := strings.TrimSpace(buildinfo.Version())
 	if tag := config.ParseVersion(version).ImageTag(version); tag != "" {
 		return fmt.Sprintf("%s:%s", repo, tag)
 	}

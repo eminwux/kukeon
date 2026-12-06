@@ -53,6 +53,7 @@ import (
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -103,7 +104,7 @@ type Exec func(ctx context.Context, out, errOut io.Writer, path string, args ...
 // Deps are kuke update's side effects. Tests inject them through MockDepsKey;
 // production fills every nil field with the real implementation.
 type Deps struct {
-	// Version is the installed version (default config.Version).
+	// Version is the installed version (default buildinfo.Version()).
 	Version string
 	// ImageRepo is the kukeond image repository (default
 	// config.KukeondImageRepo).
@@ -216,7 +217,7 @@ func resolveDeps(cmd *cobra.Command) Deps {
 		d = injected
 	}
 	if d.Version == "" {
-		d.Version = strings.TrimSpace(config.Version)
+		d.Version = strings.TrimSpace(buildinfo.Version())
 	}
 	if d.ImageRepo == "" {
 		d.ImageRepo = strings.TrimSpace(config.KukeondImageRepo)

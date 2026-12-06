@@ -29,10 +29,7 @@ type CreateRealmArgs struct {
 	Doc v1beta1.RealmDoc
 }
 
-type CreateRealmReply struct {
-	Result CreateRealmResult
-	Err    *APIError
-}
+type CreateRealmReply = Reply[CreateRealmResult]
 
 type CreateRealmResult struct {
 	Realm v1beta1.RealmDoc
@@ -54,10 +51,7 @@ type CreateSpaceArgs struct {
 	Doc v1beta1.SpaceDoc
 }
 
-type CreateSpaceReply struct {
-	Result CreateSpaceResult
-	Err    *APIError
-}
+type CreateSpaceReply = Reply[CreateSpaceResult]
 
 type CreateSpaceResult struct {
 	Space v1beta1.SpaceDoc
@@ -79,10 +73,7 @@ type CreateStackArgs struct {
 	Doc v1beta1.StackDoc
 }
 
-type CreateStackReply struct {
-	Result CreateStackResult
-	Err    *APIError
-}
+type CreateStackReply = Reply[CreateStackResult]
 
 type CreateStackResult struct {
 	Stack v1beta1.StackDoc
@@ -101,10 +92,7 @@ type GetRealmArgs struct {
 	Doc v1beta1.RealmDoc
 }
 
-type GetRealmReply struct {
-	Result GetRealmResult
-	Err    *APIError
-}
+type GetRealmReply = Reply[GetRealmResult]
 
 type GetRealmResult struct {
 	Realm                     v1beta1.RealmDoc
@@ -120,10 +108,7 @@ type GetSpaceArgs struct {
 	Doc v1beta1.SpaceDoc
 }
 
-type GetSpaceReply struct {
-	Result GetSpaceResult
-	Err    *APIError
-}
+type GetSpaceReply = Reply[GetSpaceResult]
 
 type GetSpaceResult struct {
 	Space            v1beta1.SpaceDoc
@@ -136,10 +121,7 @@ type GetStackArgs struct {
 	Doc v1beta1.StackDoc
 }
 
-type GetStackReply struct {
-	Result GetStackResult
-	Err    *APIError
-}
+type GetStackReply = Reply[GetStackResult]
 
 type GetStackResult struct {
 	Stack          v1beta1.StackDoc
@@ -151,10 +133,7 @@ type GetCellArgs struct {
 	Doc v1beta1.CellDoc
 }
 
-type GetCellReply struct {
-	Result GetCellResult
-	Err    *APIError
-}
+type GetCellReply = Reply[GetCellResult]
 
 type GetCellResult struct {
 	Cell                v1beta1.CellDoc
@@ -173,10 +152,7 @@ type GetContainerArgs struct {
 	Doc v1beta1.ContainerDoc
 }
 
-type GetContainerReply struct {
-	Result GetContainerResult
-	Err    *APIError
-}
+type GetContainerReply = Reply[GetContainerResult]
 
 type GetContainerResult struct {
 	Container          v1beta1.ContainerDoc
@@ -188,10 +164,7 @@ type GetSecretArgs struct {
 	Doc v1beta1.SecretDoc
 }
 
-type GetSecretReply struct {
-	Result GetSecretResult
-	Err    *APIError
-}
+type GetSecretReply = Reply[GetSecretResult]
 
 // GetSecretResult carries one Secret. From GetSecret it is the metadata-only
 // view: the material is never populated (issue #619/#622). From ReadSecret it
@@ -209,19 +182,13 @@ type ReadSecretArgs struct {
 
 // ReadSecretReply is the wire reply for ReadSecret. Result.Secret carries the
 // material.
-type ReadSecretReply struct {
-	Result GetSecretResult
-	Err    *APIError
-}
+type ReadSecretReply = Reply[GetSecretResult]
 
 type GetBlueprintArgs struct {
 	Doc v1beta1.CellBlueprintDoc
 }
 
-type GetBlueprintReply struct {
-	Result GetBlueprintResult
-	Err    *APIError
-}
+type GetBlueprintReply = Reply[GetBlueprintResult]
 
 // GetBlueprintResult carries the full CellBlueprintDoc read from daemon
 // storage (issue #620). Unlike GetSecretResult the whole document is
@@ -236,10 +203,7 @@ type GetConfigArgs struct {
 	Doc v1beta1.CellConfigDoc
 }
 
-type GetConfigReply struct {
-	Result GetConfigResult
-	Err    *APIError
-}
+type GetConfigReply = Reply[GetConfigResult]
 
 // GetConfigResult carries the full CellConfigDoc read from daemon storage
 // (issue #644). Unlike GetSecretResult the whole document is populated — a
@@ -259,10 +223,7 @@ type CreateConfigArgs struct {
 // CreateConfigReply is the wire response for CreateConfig. Err is non-nil on
 // failure so the errdefs.ErrConfigExists sentinel survives the wire
 // roundtrip — the CLI's gap-fill counter loop reads it to retry.
-type CreateConfigReply struct {
-	Result CreateConfigResult
-	Err    *APIError
-}
+type CreateConfigReply = Reply[CreateConfigResult]
 
 // CreateConfigResult reports the outcome of an atomic create-only CellConfig
 // write (issue #839). Created mirrors the daemon-side flag; Config is the
@@ -373,10 +334,7 @@ type StartCellArgs struct {
 	Doc v1beta1.CellDoc
 }
 
-type StartCellReply struct {
-	Result StartCellResult
-	Err    *APIError
-}
+type StartCellReply = Reply[StartCellResult]
 
 type StartCellResult struct {
 	Cell    v1beta1.CellDoc
@@ -390,10 +348,7 @@ type StopCellArgs struct {
 	Notice StopNotice `json:",omitempty"`
 }
 
-type StopCellReply struct {
-	Result StopCellResult
-	Err    *APIError
-}
+type StopCellReply = Reply[StopCellResult]
 
 type StopCellResult struct {
 	Cell    v1beta1.CellDoc
@@ -404,10 +359,7 @@ type KillCellArgs struct {
 	Doc v1beta1.CellDoc
 }
 
-type KillCellReply struct {
-	Result KillCellResult
-	Err    *APIError
-}
+type KillCellReply = Reply[KillCellResult]
 
 type KillCellResult struct {
 	Cell   v1beta1.CellDoc
@@ -422,10 +374,7 @@ type DeleteRealmArgs struct {
 	Cascade bool
 }
 
-type DeleteRealmReply struct {
-	Result DeleteRealmResult
-	Err    *APIError
-}
+type DeleteRealmReply = Reply[DeleteRealmResult]
 
 type DeleteRealmResult struct {
 	Realm                      v1beta1.RealmDoc
@@ -441,10 +390,7 @@ type DeleteSpaceArgs struct {
 	Cascade bool
 }
 
-type DeleteSpaceReply struct {
-	Result DeleteSpaceResult
-	Err    *APIError
-}
+type DeleteSpaceReply = Reply[DeleteSpaceResult]
 
 type DeleteSpaceResult struct {
 	Space             v1beta1.SpaceDoc
@@ -462,10 +408,7 @@ type DeleteStackArgs struct {
 	Cascade bool
 }
 
-type DeleteStackReply struct {
-	Result DeleteStackResult
-	Err    *APIError
-}
+type DeleteStackReply = Reply[DeleteStackResult]
 
 type DeleteStackResult struct {
 	Stack           v1beta1.StackDoc
@@ -481,10 +424,7 @@ type DeleteCellArgs struct {
 	Doc v1beta1.CellDoc
 }
 
-type DeleteCellReply struct {
-	Result DeleteCellResult
-	Err    *APIError
-}
+type DeleteCellReply = Reply[DeleteCellResult]
 
 type DeleteCellResult struct {
 	Cell              v1beta1.CellDoc
@@ -497,10 +437,7 @@ type DeleteSecretArgs struct {
 	Doc v1beta1.SecretDoc
 }
 
-type DeleteSecretReply struct {
-	Result DeleteSecretResult
-	Err    *APIError
-}
+type DeleteSecretReply = Reply[DeleteSecretResult]
 
 // DeleteSecretResult reports the removed Secret (metadata only) and whether the
 // file existed to delete.
@@ -515,10 +452,7 @@ type CreateSecretArgs struct {
 }
 
 // CreateSecretReply is the wire response for CreateSecret.
-type CreateSecretReply struct {
-	Result CreateSecretResult
-	Err    *APIError
-}
+type CreateSecretReply = Reply[CreateSecretResult]
 
 // CreateSecretResult reports the outcome of a Secret write.
 type CreateSecretResult struct {
@@ -532,10 +466,7 @@ type CreateVolumeArgs struct {
 }
 
 // CreateVolumeReply is the wire response for CreateVolume.
-type CreateVolumeReply struct {
-	Result CreateVolumeResult
-	Err    *APIError
-}
+type CreateVolumeReply = Reply[CreateVolumeResult]
 
 // CreateVolumeResult reports the outcome of provisioning a Volume's directory.
 type CreateVolumeResult struct {
@@ -547,10 +478,7 @@ type GetVolumeArgs struct {
 	Doc v1beta1.VolumeDoc
 }
 
-type GetVolumeReply struct {
-	Result GetVolumeResult
-	Err    *APIError
-}
+type GetVolumeReply = Reply[GetVolumeResult]
 
 // GetVolumeResult carries the metadata-only view of a Volume (issue #1236). A
 // Volume has no body, so this is its scope coordinates and name only.
@@ -576,10 +504,7 @@ type DeleteVolumeArgs struct {
 	Doc v1beta1.VolumeDoc
 }
 
-type DeleteVolumeReply struct {
-	Result DeleteVolumeResult
-	Err    *APIError
-}
+type DeleteVolumeReply = Reply[DeleteVolumeResult]
 
 // DeleteVolumeResult reports the removed Volume (metadata only) and whether the
 // directory existed to delete.
@@ -592,10 +517,7 @@ type DeleteBlueprintArgs struct {
 	Doc v1beta1.CellBlueprintDoc
 }
 
-type DeleteBlueprintReply struct {
-	Result DeleteBlueprintResult
-	Err    *APIError
-}
+type DeleteBlueprintReply = Reply[DeleteBlueprintResult]
 
 // DeleteBlueprintResult reports the removed Blueprint (metadata only) and
 // whether the file existed to delete.
@@ -608,10 +530,7 @@ type DeleteConfigArgs struct {
 	Doc v1beta1.CellConfigDoc
 }
 
-type DeleteConfigReply struct {
-	Result DeleteConfigResult
-	Err    *APIError
-}
+type DeleteConfigReply = Reply[DeleteConfigResult]
 
 // DeleteConfigResult reports the removed Config (metadata only), whether the
 // file existed to delete, and the scope paths of any live cells that still
@@ -632,10 +551,7 @@ type PurgeRealmArgs struct {
 	Cascade bool
 }
 
-type PurgeRealmReply struct {
-	Result PurgeRealmResult
-	Err    *APIError
-}
+type PurgeRealmReply = Reply[PurgeRealmResult]
 
 type PurgeRealmResult struct {
 	Realm          v1beta1.RealmDoc
@@ -653,10 +569,7 @@ type PurgeSpaceArgs struct {
 	Cascade bool
 }
 
-type PurgeSpaceReply struct {
-	Result PurgeSpaceResult
-	Err    *APIError
-}
+type PurgeSpaceReply = Reply[PurgeSpaceResult]
 
 type PurgeSpaceResult struct {
 	Space             v1beta1.SpaceDoc
@@ -676,10 +589,7 @@ type PurgeStackArgs struct {
 	Cascade bool
 }
 
-type PurgeStackReply struct {
-	Result PurgeStackResult
-	Err    *APIError
-}
+type PurgeStackReply = Reply[PurgeStackResult]
 
 type PurgeStackResult struct {
 	Stack   v1beta1.StackDoc
@@ -693,10 +603,7 @@ type PurgeCellArgs struct {
 	Cascade bool
 }
 
-type PurgeCellReply struct {
-	Result PurgeCellResult
-	Err    *APIError
-}
+type PurgeCellReply = Reply[PurgeCellResult]
 
 type PurgeCellResult struct {
 	Cell              v1beta1.CellDoc
@@ -717,10 +624,7 @@ type AttachContainerArgs struct {
 	Doc v1beta1.ContainerDoc
 }
 
-type AttachContainerReply struct {
-	Result AttachContainerResult
-	Err    *APIError
-}
+type AttachContainerReply = Reply[AttachContainerResult]
 
 // AttachContainerResult carries the host-side coordinates the `kuke attach`
 // client needs to drive the sbsh terminal. Bytes never traverse this RPC —
@@ -827,10 +731,7 @@ type LogContainerArgs struct {
 	Doc v1beta1.ContainerDoc
 }
 
-type LogContainerReply struct {
-	Result LogContainerResult
-	Err    *APIError
-}
+type LogContainerReply = Reply[LogContainerResult]
 
 // LogContainerResult carries the host-side coordinates of the per-container
 // output stream. Bytes never traverse this RPC — a caller with filesystem
@@ -945,10 +846,7 @@ type ReadContainerLogArgs struct {
 }
 
 // ReadContainerLogReply is the wire reply for ReadContainerLog.
-type ReadContainerLogReply struct {
-	Result ContainerLogResult
-	Err    *APIError
-}
+type ReadContainerLogReply = Reply[ContainerLogResult]
 
 // ---- Recording ----
 
@@ -1018,10 +916,7 @@ type ListContainerRecordingArgs struct {
 }
 
 // ListContainerRecordingReply is the wire reply for ListContainerRecording.
-type ListContainerRecordingReply struct {
-	Result ContainerRecording
-	Err    *APIError
-}
+type ListContainerRecordingReply = Reply[ContainerRecording]
 
 // ReadContainerRecordingSegmentArgs is the wire request for
 // ReadContainerRecordingSegment.
@@ -1032,19 +927,13 @@ type ReadContainerRecordingSegmentArgs struct {
 
 // ReadContainerRecordingSegmentReply is the wire reply for
 // ReadContainerRecordingSegment.
-type ReadContainerRecordingSegmentReply struct {
-	Result RecordingSegmentResult
-	Err    *APIError
-}
+type ReadContainerRecordingSegmentReply = Reply[RecordingSegmentResult]
 
 // ---- Refresh ----
 
 type RefreshAllArgs struct{}
 
-type RefreshAllReply struct {
-	Result RefreshAllResult
-	Err    *APIError
-}
+type RefreshAllReply = Reply[RefreshAllResult]
 
 type RefreshAllResult struct {
 	RealmsFound       []string
@@ -1118,10 +1007,7 @@ type ReadDaemonLogsArgs struct {
 }
 
 // ReadDaemonLogsReply is the wire reply for ReadDaemonLogs.
-type ReadDaemonLogsReply struct {
-	Result DaemonLogResult
-	Err    *APIError
-}
+type ReadDaemonLogsReply = Reply[DaemonLogResult]
 
 // PingArgs is the empty request payload for the Ping RPC.
 type PingArgs struct{}
@@ -1223,10 +1109,7 @@ type ApplyTeamRequest struct {
 	Harnesses []string
 }
 
-type ApplyDocumentsReply struct {
-	Result ApplyDocumentsResult
-	Err    *APIError
-}
+type ApplyDocumentsReply = Reply[ApplyDocumentsResult]
 
 type ApplyDocumentsResult struct {
 	Resources []ApplyResourceResult
@@ -1260,10 +1143,7 @@ type DeleteDocumentsArgs struct {
 	Force   bool
 }
 
-type DeleteDocumentsReply struct {
-	Result DeleteDocumentsResult
-	Err    *APIError
-}
+type DeleteDocumentsReply = Reply[DeleteDocumentsResult]
 
 type DeleteDocumentsResult struct {
 	Resources []DeleteResourceResult
@@ -1329,10 +1209,7 @@ type ListImagesArgs struct {
 }
 
 // ListImagesReply is the wire response for ListImages.
-type ListImagesReply struct {
-	Result ListImagesResult
-	Err    *APIError
-}
+type ListImagesReply = Reply[ListImagesResult]
 
 // GetImageArgs is the wire request for GetImage.
 type GetImageArgs struct {
@@ -1341,10 +1218,7 @@ type GetImageArgs struct {
 }
 
 // GetImageReply is the wire response for GetImage.
-type GetImageReply struct {
-	Result GetImageResult
-	Err    *APIError
-}
+type GetImageReply = Reply[GetImageResult]
 
 // GetImageResult carries the metadata of one named image in a realm.
 type GetImageResult struct {
@@ -1418,10 +1292,7 @@ type GetCgroupDetailArgs struct {
 	Scope CgroupScope
 }
 
-type GetCgroupDetailReply struct {
-	Result GetCgroupDetailResult
-	Err    *APIError
-}
+type GetCgroupDetailReply = Reply[GetCgroupDetailResult]
 
 // CgroupValue is one cgroup v2 interface value. Raw is the trimmed file (or
 // key) content; Value is set only when State is CgroupValueSet and Raw
@@ -1572,10 +1443,7 @@ type GetNetworkDetailArgs struct {
 	Scope NetworkScope
 }
 
-type GetNetworkDetailReply struct {
-	Result GetNetworkDetailResult
-	Err    *APIError
-}
+type GetNetworkDetailReply = Reply[GetNetworkDetailResult]
 
 // NetworkEgressRule is one space egress allow rule. Empty Ports means any
 // port on the destination.
@@ -1696,10 +1564,7 @@ type GetTeamArgs struct {
 	Ref TeamRef
 }
 
-type GetTeamReply struct {
-	Result GetTeamResult
-	Err    *APIError
-}
+type GetTeamReply = Reply[GetTeamResult]
 
 // GetTeamResult carries a stored Team's document and its summary. Exists is
 // false, with no error, when no Team of the name is stored.
@@ -1732,10 +1597,7 @@ type DeleteTeamArgs struct {
 	Ref TeamRef
 }
 
-type DeleteTeamReply struct {
-	Result DeleteTeamResult
-	Err    *APIError
-}
+type DeleteTeamReply = Reply[DeleteTeamResult]
 
 // DeleteTeamResult reports what deleting a team removed and what it left: the
 // team's Configs and the shared blueprints nothing else references go; cells
@@ -1758,10 +1620,7 @@ type GetTeamDefaultsArgs struct {
 	Realm string
 }
 
-type GetTeamDefaultsReply struct {
-	Result GetTeamDefaultsResult
-	Err    *APIError
-}
+type GetTeamDefaultsReply = Reply[GetTeamDefaultsResult]
 
 // GetTeamDefaultsResult carries a realm's stored TeamDefaults document.
 // Exists is false, with no error, when the realm stores none.
@@ -1799,10 +1658,7 @@ type GetSourceArgs struct {
 	Ref SourceRef
 }
 
-type GetSourceReply struct {
-	Result GetSourceResult
-	Err    *APIError
-}
+type GetSourceReply = Reply[GetSourceResult]
 
 // GetSourceResult carries a stored Source's document and its summary.
 // Exists is false, with no error, when no Source of the name is stored.
@@ -1826,10 +1682,7 @@ type DeleteSourceArgs struct {
 	Ref SourceRef
 }
 
-type DeleteSourceReply struct {
-	Result DeleteSourceResult
-	Err    *APIError
-}
+type DeleteSourceReply = Reply[DeleteSourceResult]
 
 // DeleteSourceResult reports a deleted Source. A Source something references
 // is refused with ErrSourceInUse, naming the references.
@@ -1861,10 +1714,7 @@ type StageGitFetchArgs struct {
 	PeerUID *int `json:"-"`
 }
 
-type StageGitFetchReply struct {
-	Result StageGitFetchResult
-	Err    *APIError
-}
+type StageGitFetchReply = Reply[StageGitFetchResult]
 
 // StageGitFetchResult says where the staged credential files are. The reply
 // never carries their content (#619). Staged is false, with no error, when
@@ -1930,7 +1780,4 @@ type SetDisplayNameArgs struct {
 }
 
 // SetDisplayNameReply is the wire response for SetDisplayName.
-type SetDisplayNameReply struct {
-	Result SetDisplayNameResult
-	Err    *APIError
-}
+type SetDisplayNameReply = Reply[SetDisplayNameResult]

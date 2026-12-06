@@ -25,7 +25,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/pkg/api/errdefs"
 	model "github.com/eminwux/kukeon/pkg/api/model/kuketeams"
 	"github.com/eminwux/kukeon/pkg/api/version"
 	"github.com/eminwux/kukeon/pkg/team/config"

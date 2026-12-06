@@ -351,7 +351,7 @@ type Client interface {
 	// PingVersion is the Ping sibling that surfaces the daemon's reported
 	// build version alongside the ack. `kuke status` uses it to render the
 	// daemon row; the in-process client returns the current process's
-	// version (config.Version), so the value is well-defined on both
+	// version (buildinfo.Version), so the value is well-defined on both
 	// transports. New callers preferring the existing ack-only contract
 	// stay on Ping.
 	PingVersion(ctx context.Context) (string, error)
@@ -370,10 +370,7 @@ type CreateCellArgs struct {
 
 // CreateCellReply is the wire response for CreateCell. Err is non-nil on
 // failure so structured errdefs.* sentinels survive the wire roundtrip.
-type CreateCellReply struct {
-	Result CreateCellResult
-	Err    *APIError
-}
+type CreateCellReply = Reply[CreateCellResult]
 
 // MaterializeCellArgs is the wire request for MaterializeCell. The same
 // CellDoc shape as CreateCellArgs — the difference is purely server-side
@@ -386,10 +383,7 @@ type MaterializeCellArgs struct {
 
 // MaterializeCellReply is the wire response for MaterializeCell. Mirrors
 // CreateCellReply so the same printer renders the outcome.
-type MaterializeCellReply struct {
-	Result CreateCellResult
-	Err    *APIError
-}
+type MaterializeCellReply = Reply[CreateCellResult]
 
 // CellFromConfigRequest names the stored CellConfig a daemon-side render
 // reads, plus the per-cell inputs the caller supplies (#1418).
@@ -473,10 +467,7 @@ type PreviewCellFromConfigResult struct {
 }
 
 // PreviewCellFromConfigReply is the wire response for PreviewCellFromConfig.
-type PreviewCellFromConfigReply struct {
-	Result PreviewCellFromConfigResult
-	Err    *APIError
-}
+type PreviewCellFromConfigReply = Reply[PreviewCellFromConfigResult]
 
 // CreateCellFromConfigArgs is the wire request for CreateCellFromConfig.
 type CreateCellFromConfigArgs struct {
@@ -497,10 +488,7 @@ type CreateCellFromConfigResult struct {
 }
 
 // CreateCellFromConfigReply is the wire response for CreateCellFromConfig.
-type CreateCellFromConfigReply struct {
-	Result CreateCellFromConfigResult
-	Err    *APIError
-}
+type CreateCellFromConfigReply = Reply[CreateCellFromConfigResult]
 
 // DiffCellFromConfigArgs is the wire request for DiffCellFromConfig. Doc
 // names the cell: metadata.name and spec.realmId/spaceId/stackId.
@@ -528,10 +516,7 @@ type DiffCellFromConfigResult struct {
 }
 
 // DiffCellFromConfigReply is the wire response for DiffCellFromConfig.
-type DiffCellFromConfigReply struct {
-	Result DiffCellFromConfigResult
-	Err    *APIError
-}
+type DiffCellFromConfigReply = Reply[DiffCellFromConfigResult]
 
 // CreateCellResult mirrors internal/controller.CreateCellResult using
 // external v1beta1 types, so it is safe to serialize and return to

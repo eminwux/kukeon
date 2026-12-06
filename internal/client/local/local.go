@@ -47,11 +47,14 @@ import (
 // Client is an in-process kukeonv1.Client.
 type Client struct {
 	ctrl *controller.Exec
+	// lifetime ends the work that outlives a call (an exec session): the
+	// context New was given — kukeond's, in the daemon. nil means never.
+	lifetime context.Context
 }
 
 // New returns a Client that owns its controller.Exec. Close releases it.
 func New(ctx context.Context, logger *slog.Logger, opts controller.Options) *Client {
-	return &Client{ctrl: controller.NewControllerExec(ctx, logger, opts)}
+	return &Client{ctrl: controller.NewControllerExec(ctx, logger, opts), lifetime: ctx}
 }
 
 // NewFromExec wraps an already-constructed controller.Exec. The caller
@@ -1316,7 +1319,10 @@ func formatValidationErrors(validationErrors []*parser.ValidationError) error {
 // LoadImage imports an OCI/docker image tarball into the realm's containerd
 // namespace. The byte slice is wrapped in a bytes.Reader so the controller
 // can stream it through to containerd's Import API.
-func (c *Client) LoadImage(_ context.Context, realm string, tarball []byte) (kukeonv1.LoadImageResult, error) {
+func (c *Client) LoadImage(ctx context.Context, realm string, tarball []byte) (kukeonv1.LoadImageResult, error) {
+	if err := ctx.Err(); err != nil {
+		return kukeonv1.LoadImageResult{}, err
+	}
 	if len(tarball) == 0 {
 		return kukeonv1.LoadImageResult{}, errdefs.ErrTarballRequired
 	}
@@ -1385,7 +1391,10 @@ func (c *Client) DeleteImage(_ context.Context, realm, ref string) (kukeonv1.Del
 // pulling it anonymously when absent. It is an in-process-only operation
 // (there is no daemon RPC): `kuke daemon recreate` and `kuke update` call it
 // while the daemon is about to be replaced.
-func (c *Client) PullImage(_ context.Context, realm, ref string) error {
+func (c *Client) PullImage(ctx context.Context, realm, ref string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	_, err := c.ctrl.PullImage(realm, ref)
 	return err
 }
@@ -1395,7 +1404,10 @@ func (c *Client) PullImage(_ context.Context, realm, ref string) error {
 // controller layer; this wrapper only re-encodes the controller result onto
 // the wire type. A build-cache removal failure returns the error together
 // with the populated result, because the leases were already released.
-func (c *Client) PruneImages(_ context.Context, realm string) (kukeonv1.PruneImagesResult, error) {
+func (c *Client) PruneImages(ctx context.Context, realm string) (kukeonv1.PruneImagesResult, error) {
+	if err := ctx.Err(); err != nil {
+		return kukeonv1.PruneImagesResult{}, err
+	}
 	res, err := c.ctrl.PruneImages(realm)
 	return kukeonv1.PruneImagesResult{
 		Realm:             res.Realm,
@@ -1569,13 +1581,27 @@ func (c *Client) Ping(_ context.Context) error {
 }
 
 // PingVersion returns the empty string for the in-process branch: there
-// is no separate daemon to interrogate, and pulling the running
-// binary's version here would force this package to import cmd/config,
-// reintroducing the autocomplete cycle (cmd/config → internal/client/local).
-// `kuke status` only calls PingVersion on the daemon-RPC client; the
+// is no separate daemon to interrogate. `kuke status` only calls PingVersion on the daemon-RPC client; the
 // in-process branch implements it just to satisfy the interface.
 func (c *Client) PingVersion(_ context.Context) (string, error) {
 	return "", nil
+}
+
+// outliveCall returns the context of work that outlives the call that
+// started it, such as an exec session: it keeps ctx's values (the peer uid
+// the audit log records) but ends with the client's lifetime rather than
+// with ctx, which kukeond cancels when the caller's connection closes. The
+// caller runs the returned cancel when the work ends.
+func (c *Client) outliveCall(ctx context.Context) (context.Context, context.CancelFunc) {
+	out, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	if c.lifetime == nil {
+		return out, cancel
+	}
+	stop := context.AfterFunc(c.lifetime, cancel)
+	return out, func() {
+		stop()
+		cancel()
+	}
 }
 
 // Verify interface compliance at compile time.

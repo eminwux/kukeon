@@ -663,8 +663,13 @@ func TestExecSession_AuditOmitsUnknownCaller(t *testing.T) {
 func TestExecSession_EndsWithDaemonContext(t *testing.T) {
 	r := &execRunner{state: intmodel.ContainerStateReady}
 	c, logs := newExecClient(t, r)
-	ctx, cancel := context.WithCancel(context.Background())
-	conn, err := c.ExecContainer(ctx, workDoc(), kukeonv1.ExecRequest{Command: []string{"sleep", "600"}})
+	lifetime, cancel := context.WithCancel(context.Background())
+	c.lifetime = lifetime
+	conn, err := c.ExecContainer(
+		context.Background(),
+		workDoc(),
+		kukeonv1.ExecRequest{Command: []string{"sleep", "600"}},
+	)
 	if err != nil {
 		t.Fatalf("ExecContainer: %v", err)
 	}
@@ -680,4 +685,47 @@ func TestExecSession_EndsWithDaemonContext(t *testing.T) {
 		t.Errorf("frames = %v, want none", frames)
 	}
 	waitFinished(t, logs)
+}
+
+// TestExecSession_OutlivesTheCallContext checks that the session does not end
+// with the context of the call that started it: kukeond cancels that context
+// when the connection carrying the call closes, and the session lives on the
+// returned socket, not on that connection.
+func TestExecSession_OutlivesTheCallContext(t *testing.T) {
+	r := &execRunner{state: intmodel.ContainerStateReady}
+	c, logs := newExecClient(t, r)
+	callCtx, cancel := context.WithCancel(context.Background())
+	conn, err := c.ExecContainer(callCtx, workDoc(), kukeonv1.ExecRequest{Command: []string{"sleep", "600"}})
+	if err != nil {
+		t.Fatalf("ExecContainer: %v", err)
+	}
+	cancel()
+
+	select {
+	case <-r.process.deleted:
+		t.Fatal("session ended with the call context")
+	case <-time.After(100 * time.Millisecond):
+	}
+	// Closing the caller's end still ends it.
+	_ = conn.Close()
+	r.process.waitDeleted(t)
+	waitFinished(t, logs)
+}
+
+// TestExecContainer_RefusesAGoneCaller checks that a call whose context is
+// already done starts no process.
+func TestExecContainer_RefusesAGoneCaller(t *testing.T) {
+	r := &execRunner{state: intmodel.ContainerStateReady}
+	c, _ := newExecClient(t, r)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.ExecContainer(ctx, workDoc(), kukeonv1.ExecRequest{Command: []string{"true"}}); !errors.Is(
+		err,
+		context.Canceled,
+	) {
+		t.Fatalf("ExecContainer err = %v, want context.Canceled", err)
+	}
+	if calls := r.process.recorded(); len(calls) != 0 {
+		t.Fatalf("process calls = %v, want none", calls)
+	}
 }

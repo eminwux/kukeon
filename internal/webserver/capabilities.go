@@ -19,7 +19,7 @@ package webserver
 import (
 	"net/http"
 
-	"github.com/eminwux/kukeon/cmd/config"
+	"github.com/eminwux/kukeon/internal/util/buildinfo"
 )
 
 // capabilityFeatures are the stable identifiers of the API areas this web
@@ -51,6 +51,6 @@ type capabilities struct {
 
 func registerCapabilitiesRoute(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/capabilities", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, capabilities{Version: config.Version, Features: capabilityFeatures()})
+		writeJSON(w, http.StatusOK, capabilities{Version: buildinfo.Version(), Features: capabilityFeatures()})
 	})
 }

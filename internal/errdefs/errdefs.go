@@ -18,13 +18,15 @@ package errdefs
 
 import (
 	"errors"
+
+	apierrdefs "github.com/eminwux/kukeon/pkg/api/errdefs"
 )
 
 var (
 	ErrWriteMetadata          = errors.New("failed to write metadata file")
 	ErrConfig                 = errors.New("config error")
 	ErrLoggerNotFound         = errors.New("logger not found in context")
-	ErrNetworkNotFound        = errors.New("network not found")
+	ErrNetworkNotFound        = apierrdefs.ErrNetworkNotFound
 	ErrCreateNetwork          = errors.New("failed to create network")
 	ErrSubnetExhausted        = errors.New("no free subnet available in parent CIDR")
 	ErrInvalidSubnetCIDR      = errors.New("invalid subnet CIDR")
@@ -33,10 +35,10 @@ var (
 	ErrCheckNamespaceExists   = errors.New("failed to check if namespace exists")
 	ErrNamespaceAlreadyExists = errors.New("namespace already exists")
 	ErrCreateNamespace        = errors.New("failed to create namespace")
-	ErrCreateRealm            = errors.New("failed to create realm")
+	ErrCreateRealm            = apierrdefs.ErrCreateRealm
 	ErrCreateRealmCgroup      = errors.New("failed to create realm cgroup")
 	ErrInitCniManager         = errors.New("failed to initiate cni manager")
-	ErrRealmNotFound          = errors.New("realm not found")
+	ErrRealmNotFound          = apierrdefs.ErrRealmNotFound
 	ErrGetRealm               = errors.New("failed to get realm")
 	ErrUpdateRealmMetadata    = errors.New("failed to update realm metadata")
 	ErrCreateRealmNamespace   = errors.New("failed to create realm namespace")
@@ -56,31 +58,31 @@ var (
 	ErrStaleResource          = errors.New("metadata resource changed since prior read")
 	ErrUnsupportedAPIVersion  = errors.New("unsupported apiVersion")
 	ErrUnknownKind            = errors.New("unknown kind")
-	ErrConversionFailed       = errors.New("conversion failed")
+	ErrConversionFailed       = apierrdefs.ErrConversionFailed
 	ErrCheckNetworkExists     = errors.New("failed to check if network exists")
 	ErrBridgePluginMissing    = errors.New("bridge plugin missing from conflist")
 	ErrGetSpace               = errors.New("failed to get space")
-	ErrSpaceNotFound          = errors.New("space not found")
-	ErrSpaceNameRequired      = errors.New("space name is required")
-	ErrRealmNameRequired      = errors.New("realm name is required")
+	ErrSpaceNotFound          = apierrdefs.ErrSpaceNotFound
+	ErrSpaceNameRequired      = apierrdefs.ErrSpaceNameRequired
+	ErrRealmNameRequired      = apierrdefs.ErrRealmNameRequired
 	ErrInvalidRealmName       = errors.New("realm name is invalid")
 	ErrUpdateSpaceMetadata    = errors.New("failed to update space metadata")
-	ErrCreateSpace            = errors.New("failed to create space")
+	ErrCreateSpace            = apierrdefs.ErrCreateSpace
 	ErrCreateSpaceCgroup      = errors.New("failed to create space cgroup")
 	ErrCreateStackCgroup      = errors.New("failed to create stack cgroup")
 	ErrCreateCellCgroup       = errors.New("failed to create cell cgroup")
-	ErrStackNotFound          = errors.New("stack not found")
+	ErrStackNotFound          = apierrdefs.ErrStackNotFound
 	ErrGetStack               = errors.New("failed to get stack")
-	ErrCreateStack            = errors.New("failed to create stack")
+	ErrCreateStack            = apierrdefs.ErrCreateStack
 	ErrNetworkAlreadyExists   = errors.New("network already exists")
 	ErrUpdateStackMetadata    = errors.New("failed to update stack metadata")
 	ErrUpdateCellMetadata     = errors.New("failed to update cell metadata")
-	ErrStackNameRequired      = errors.New("stack name is required")
-	ErrCellNotFound           = errors.New("cell not found")
-	ErrCellAlreadyExists      = errors.New("cell already exists")
+	ErrStackNameRequired      = apierrdefs.ErrStackNameRequired
+	ErrCellNotFound           = apierrdefs.ErrCellNotFound
+	ErrCellAlreadyExists      = apierrdefs.ErrCellAlreadyExists
 	ErrCellIDRequired         = errors.New("cell id is required")
 	ErrGetCell                = errors.New("failed to get cell")
-	ErrCreateCell             = errors.New("failed to create cell")
+	ErrCreateCell             = apierrdefs.ErrCreateCell
 	ErrStartNewCell           = errors.New("failed to start cell containers") // the cell was created
 	ErrDiskPressure           = errors.New("data volume is under disk pressure")
 	ErrCreateRootContainer    = errors.New("failed to create root container")
@@ -108,8 +110,8 @@ var (
 	ErrRootContainerMismatch = errors.New(
 		"rootContainerId disagrees with container marked root: true",
 	)
-	ErrCellNameRequired      = errors.New("cell name is required")
-	ErrContainerNameRequired = errors.New("container name is required")
+	ErrCellNameRequired      = apierrdefs.ErrCellNameRequired
+	ErrContainerNameRequired = apierrdefs.ErrContainerNameRequired
 	// ErrSelectorWithName fires from every `kuke get <kind>` verb when the
 	// caller supplies both a positional resource name and -l/--selector.
 	// The two paths are mutually exclusive (a name targets exactly one
@@ -128,7 +130,7 @@ var (
 	ErrDeleteSpace             = errors.New("failed to delete space")
 	ErrDeleteStack             = errors.New("failed to delete stack")
 	ErrDeleteCell              = errors.New("failed to delete cell")
-	ErrResourceHasDependencies = errors.New("resource has child resources")
+	ErrResourceHasDependencies = apierrdefs.ErrResourceHasDependencies
 
 	// Cgroup-related errors.
 
@@ -151,48 +153,46 @@ var (
 	// the kukeond container's runtime-shim log file — does not exist or the
 	// kukeond container is not provisioned (issue #1386, step 7). A kukeond
 	// launched outside its kuke-system cell has no shim log to read.
-	ErrDaemonLogUnavailable = errors.New("kukeond log source unavailable")
+	ErrDaemonLogUnavailable = apierrdefs.ErrDaemonLogUnavailable
 	// ErrContainerLogUnavailable marks a ReadContainerLog request whose
 	// container exists but whose output stream file does not (yet): the
 	// runtime shim or sbsh has not opened it (issue #1537).
-	ErrContainerLogUnavailable = errors.New("container log stream unavailable")
+	ErrContainerLogUnavailable = apierrdefs.ErrContainerLogUnavailable
 	// ErrRecordingUnavailable marks a recording request for a container that
 	// has no terminal recording: a non-Attachable container (issue #1783).
-	ErrRecordingUnavailable = errors.New("container has no terminal recording")
+	ErrRecordingUnavailable = apierrdefs.ErrRecordingUnavailable
 	// ErrRecordingSegmentGone marks a recording segment read for a sequence
 	// number that is no longer retained: sbsh pruned it after it was listed
 	// (issue #1783). The caller lists the recording again.
-	ErrRecordingSegmentGone = errors.New("recording segment is no longer retained")
+	ErrRecordingSegmentGone = apierrdefs.ErrRecordingSegmentGone
 
 	// ErrNoSupervisor marks a `kuke log --supervisor` request for a container
 	// that has no terminal supervisor (a non-Attachable container). Issue
 	// #1721.
-	ErrNoSupervisor = errors.New("container has no terminal supervisor")
+	ErrNoSupervisor = apierrdefs.ErrNoSupervisor
 
 	// ErrSupervisorLogUnreadable marks a `kuke log --supervisor` request for a
 	// container whose spec.containers[].tty.logFile points outside the
 	// per-container tty directory, which is the only part of the container
 	// kukeond can read. Issue #1721.
-	ErrSupervisorLogUnreadable = errors.New("supervisor log is outside the tty directory kukeond can read")
+	ErrSupervisorLogUnreadable = apierrdefs.ErrSupervisorLogUnreadable
 
 	// ErrContainerLogStreamInvalid marks a ReadContainerLog request naming a
 	// stream other than "terminal" or "supervisor". Issue #1721.
-	ErrContainerLogStreamInvalid = errors.New("unknown container log stream")
+	ErrContainerLogStreamInvalid = apierrdefs.ErrContainerLogStreamInvalid
 	// ErrHealthReportNotFound marks a ReadHealthReport for an id kukeond
 	// does not hold, or for the newest report when none is stored (#1509).
-	ErrHealthReportNotFound = errors.New("health report not found")
+	ErrHealthReportNotFound = apierrdefs.ErrHealthReportNotFound
 	// ErrHealthReportInvalid marks a SubmitHealthReport whose document fails
 	// schema validation (#1509). Nothing is stored.
-	ErrHealthReportInvalid = errors.New("invalid health report")
+	ErrHealthReportInvalid = apierrdefs.ErrHealthReportInvalid
 	// ErrHealthReportExists marks a HealthReport submitted or applied under a
 	// name kukeond already stores. A report is immutable (issue #1619).
-	ErrHealthReportExists = errors.New("health report already exists")
+	ErrHealthReportExists = apierrdefs.ErrHealthReportExists
 	// ErrDaemonMethodUnsupported marks an RPC the running kukeond does not
 	// implement — the client is newer than the daemon and kukeond must be
 	// rebuilt/redeployed (e.g. `kuke init --kukeond-image ...`).
-	ErrDaemonMethodUnsupported = errors.New(
-		"kukeond does not support this request; upgrade kukeond to match the client",
-	)
+	ErrDaemonMethodUnsupported = apierrdefs.ErrDaemonMethodUnsupported
 	// ErrUnauthenticated marks a `kuke serve` API request without a valid
 	// session cookie or bearer token (issue #1652).
 	ErrUnauthenticated = errors.New("sign in to use the kukeon web UI")
@@ -216,8 +216,8 @@ var (
 	ErrEmptySpaceID      = errors.New("space id is required")
 	ErrEmptyRealmID      = errors.New("realm id is required")
 	ErrEmptyStackID      = errors.New("stack id is required")
-	ErrContainerExists   = errors.New("container already exists")
-	ErrContainerNotFound = errors.New("container not found")
+	ErrContainerExists   = apierrdefs.ErrContainerExists
+	ErrContainerNotFound = apierrdefs.ErrContainerNotFound
 	ErrTaskNotFound      = errors.New("task not found")
 	ErrTaskNotRunning    = errors.New("task is not running")
 
@@ -294,7 +294,7 @@ var (
 	// referenced by a volume-kind mount on a running cell cannot be deleted out
 	// from under it. The wrapping message names the mounting cell. Step 4
 	// (#1016).
-	ErrVolumeInUse = errors.New("volume is in use by a running cell")
+	ErrVolumeInUse = apierrdefs.ErrVolumeInUse
 
 	// CNI-related errors.
 
@@ -343,7 +343,7 @@ var (
 	// ErrImageNotFound is returned when a named image ref does not exist
 	// in the target realm's containerd namespace. Surfaces to operators
 	// from `kuke get image <ref>`.
-	ErrImageNotFound = errors.New("image not found")
+	ErrImageNotFound = apierrdefs.ErrImageNotFound
 
 	// ErrInternalImageNotBuilt is returned when a cell references an image
 	// hosted under the local-only kukeon.internal registry (a locally-built
@@ -401,7 +401,7 @@ var (
 	// container that was not created with Attachable=true. The sbsh wrapper
 	// is only injected on opt-in; non-Attachable containers have no
 	// /run/kukeon/tty/terminals/main/control.sock to connect to.
-	ErrAttachNotSupported = errors.New("container is not attachable; recreate with attachable=true")
+	ErrAttachNotSupported = apierrdefs.ErrAttachNotSupported
 
 	// ErrInvalidWritePayload is returned by `kuke write` when its text
 	// argument holds a caret or backslash escape it cannot expand (a
@@ -431,7 +431,7 @@ var (
 	// in-process callers in alternative run-path branches) still gets a
 	// typed refusal instead of an unbacked socket path that would surface
 	// as `connection refused` at `connect(2)` time (#852).
-	ErrAttachTaskNotRunning = errors.New("container task is not running; cannot attach to a dead socket")
+	ErrAttachTaskNotRunning = apierrdefs.ErrAttachTaskNotRunning
 
 	// ErrAttachPingTimeout is returned by the post-StartCell attach loop
 	// in cmd/kuke/run when sbsh's 3 s control-socket ping deadline keeps
@@ -452,7 +452,7 @@ var (
 	// syscall.EACCES / syscall.ENOENT at the kukeon boundary so callers
 	// can errors.Is the readiness-race class without sniffing for raw
 	// errno values (#933).
-	ErrAttachStaleSocket = errors.New("attach stale socket: kuketty has not yet unlinked the pre-fix tty socket")
+	ErrAttachStaleSocket = apierrdefs.ErrAttachStaleSocket
 
 	// ErrAttachPermissionDenied is returned by the post-StartCell attach
 	// loop in cmd/kuke/run when dial(2) fails with EACCES against a tty
@@ -469,10 +469,7 @@ var (
 	// and operators get a message that names the socket mode and points
 	// at the heal (`kuke restart <cell>`) rather than a stale socket
 	// (#1170).
-	ErrAttachPermissionDenied = errors.New(
-		"attach permission denied: kuketty control socket is present but not accessible (wrong mode); " +
-			"retrying cannot fix this — heal the socket with `kuke restart <cell>`",
-	)
+	ErrAttachPermissionDenied = apierrdefs.ErrAttachPermissionDenied
 
 	// Exec-related errors (issue #1432).
 
@@ -488,12 +485,12 @@ var (
 	// ErrExecTaskNotRunning is returned by ExecContainer when the target
 	// container exists in the cell spec but its containerd task is not
 	// Running, so there is nothing to exec into.
-	ErrExecTaskNotRunning = errors.New("container task is not running; cannot exec into it")
+	ErrExecTaskNotRunning = apierrdefs.ErrExecTaskNotRunning
 
 	// ErrExecInvalidRequest is returned by ExecContainer for a request it
 	// refuses before touching containerd: no command, root together with an
 	// explicit user, a malformed env entry, or a terminal size without a TTY.
-	ErrExecInvalidRequest = errors.New("invalid exec request")
+	ErrExecInvalidRequest = apierrdefs.ErrExecInvalidRequest
 
 	// ErrExecFailed marks an exec whose process could not be started or
 	// waited on: the session's exit frame carried an error instead of the
@@ -584,7 +581,7 @@ var (
 		"secret secretRef scope is incomplete: a deeper scope coordinate requires all shallower ones",
 	)
 	ErrSecretRefNotFound = errors.New("referenced secret does not exist in the requested scope")
-	ErrSecretInUse       = errors.New("secret is referenced by a live container via secretRef")
+	ErrSecretInUse       = apierrdefs.ErrSecretInUse
 
 	// Secret kind (kind: Secret) storage-primitive errors (issue #619).
 
@@ -611,7 +608,7 @@ var (
 	// ErrSecretReservedName guards the sidecar directory typed secrets record
 	// their type in.
 	ErrSecretReservedName  = errors.New("secret name is reserved")
-	ErrSecretScopeNotFound = errors.New("secret scope does not exist")
+	ErrSecretScopeNotFound = apierrdefs.ErrSecretScopeNotFound
 	ErrWriteSecret         = errors.New("failed to write secret bytes")
 
 	// Secret kind read/delete-verb errors (issue #622). The bytes are never
@@ -658,24 +655,24 @@ var (
 	ErrBlueprintScopeNotFound = errors.New("blueprint scope does not exist")
 	ErrBlueprintCellRequired  = errors.New("blueprint spec.cell.containers is required and cannot be empty")
 	ErrWriteBlueprint         = errors.New("failed to write blueprint document")
-	ErrBlueprintNotFound      = errors.New("blueprint not found")
+	ErrBlueprintNotFound      = apierrdefs.ErrBlueprintNotFound
 	// ErrBlueprintAlreadyExists is a create that would overwrite a stored
 	// Blueprint: the web UI's New blueprint never replaces one (issue #1855).
 	ErrBlueprintAlreadyExists = errors.New("blueprint already exists")
 	// ErrHarnessNotInstalled is a team that selects a harness with no
 	// installed harness Blueprint (issue #1731).
-	ErrHarnessNotInstalled = errors.New("harness not installed")
+	ErrHarnessNotInstalled = apierrdefs.ErrHarnessNotInstalled
 	// ErrHarnessBlueprint refuses a write or a delete of a harness Blueprint
 	// that only kuke team init and kuke harness update may make, or that a
 	// Config still uses (issue #1731).
-	ErrHarnessBlueprint = errors.New("harness blueprint")
+	ErrHarnessBlueprint = apierrdefs.ErrHarnessBlueprint
 	// ErrHarnessStale is a team apply that selects a harness Blueprint
 	// another kuke version rendered (issue #1731).
-	ErrHarnessStale = errors.New("harness blueprint is stale")
+	ErrHarnessStale = apierrdefs.ErrHarnessStale
 	// ErrHarnessDefinition is a role whose harness definition names another
 	// repository or path than the installed harness of that name (issue
 	// #1733): a role cannot change an installed harness.
-	ErrHarnessDefinition = errors.New("harness definition conflict")
+	ErrHarnessDefinition = apierrdefs.ErrHarnessDefinition
 	ErrGetBlueprint      = errors.New("failed to get blueprint")
 	ErrListBlueprints    = errors.New("failed to list blueprints")
 	ErrDeleteBlueprint   = errors.New("failed to delete blueprint document")
@@ -717,18 +714,18 @@ var (
 	// the connector it is used for: it is tagged for another connector, its
 	// type is not one the connector accepts, or its readable identity fields
 	// do not fit the connector's schema.
-	ErrConnectorIdentity = errors.New("secret is not an identity of the connector")
+	ErrConnectorIdentity = apierrdefs.ErrConnectorIdentity
 	// ErrConnectorUnresolved is returned when a cell is previewed or created
 	// while a connector its CellConfig requires has no identity: no cell
 	// override, Config fill or Stack/Space/Realm default supplies one.
-	ErrConnectorUnresolved = errors.New("connector has no identity")
+	ErrConnectorUnresolved = apierrdefs.ErrConnectorUnresolved
 	// ErrConnectorUnknown is returned when a per-cell override names a
 	// connector the CellConfig does not require.
-	ErrConnectorUnknown = errors.New("config does not require the connector")
+	ErrConnectorUnknown = apierrdefs.ErrConnectorUnknown
 	// ErrConnectorMethod is returned when a per-cell method choice names a
 	// method the connector's blueprint components do not declare, or a
 	// connector whose method is not a choice (issue #1551).
-	ErrConnectorMethod = errors.New("connector has no such method")
+	ErrConnectorMethod = apierrdefs.ErrConnectorMethod
 	// ErrGitImport is returned when `kuke connector import git` (or the web
 	// UI's import) cannot build a git identity from the host: no usable key
 	// and no author, an unreadable or passphrase-protected key, a malformed
@@ -778,32 +775,32 @@ var (
 	// (mirrors the Secret-coordinate guard from #673). A Volume provisions a
 	// real directory, so an unguarded name is a path-traversal risk.
 	ErrVolumeCoordUnsafe   = errors.New("volume name or scope coordinate is unsafe")
-	ErrVolumeScopeNotFound = errors.New("volume scope does not exist")
+	ErrVolumeScopeNotFound = apierrdefs.ErrVolumeScopeNotFound
 	// ErrVolumeConnectorInvalid rejects a Volume whose login-identity tag is
 	// malformed: a method or login marker without a connector, or a marker
 	// that is not a clean path relative to the volume (issue #1685).
-	ErrVolumeConnectorInvalid = errors.New("volume connector tag is invalid")
+	ErrVolumeConnectorInvalid = apierrdefs.ErrVolumeConnectorInvalid
 	// ErrVolumeIdentity is returned when a Volume cannot be the login
 	// identity a cell asks for: it does not exist or it is tagged for another
 	// connector (issue #1685). One another role already uses is accepted
 	// with a warning, not this error (issue #1789).
-	ErrVolumeIdentity = errors.New("volume is not a login identity of the connector")
+	ErrVolumeIdentity = apierrdefs.ErrVolumeIdentity
 	// ErrVolumeHostInvalid rejects a host Volume (spec.hostPath, issue #1877)
 	// whose path is not absolute and clean, that lacks the owner's user ID,
 	// that is not a `manual` login identity, or whose reclaim policy is not
 	// Retain.
-	ErrVolumeHostInvalid = errors.New("host volume is invalid")
+	ErrVolumeHostInvalid = apierrdefs.ErrVolumeHostInvalid
 	// ErrVolumeHostImmutable is a create or apply that would change a stored
 	// Volume's spec.hostPath or spec.hostUID, or turn a host Volume into a
 	// standalone one or back (issue #1877).
-	ErrVolumeHostImmutable = errors.New("volume spec.hostPath and spec.hostUID cannot change")
+	ErrVolumeHostImmutable = apierrdefs.ErrVolumeHostImmutable
 	// ErrVolumeHostMissing is a cell that mounts a host Volume whose directory
 	// does not exist on the host. kukeon never creates it (issue #1877).
-	ErrVolumeHostMissing = errors.New("host volume directory does not exist")
+	ErrVolumeHostMissing = apierrdefs.ErrVolumeHostMissing
 	// ErrVolumeHostUID is a cell whose user ID cannot use a host Volume: it
 	// runs as root, or as a user other than the directory's owner. kukeon has
 	// no user ID mapping (issue #1877).
-	ErrVolumeHostUID = errors.New("cell user ID cannot use the host volume")
+	ErrVolumeHostUID = apierrdefs.ErrVolumeHostUID
 	// ErrHostLoginFolder is a host login folder that does not exist, is not
 	// a directory or cannot be resolved (issue #1877).
 	ErrHostLoginFolder = errors.New("host login folder is unusable")
@@ -820,10 +817,10 @@ var (
 	// ErrHostCheckUnavailable is a same-host check kukeond cannot run: it
 	// has no socket directory to write the challenge in, or too many
 	// challenges are outstanding (issue #1877).
-	ErrHostCheckUnavailable = errors.New("same-host check is not available")
+	ErrHostCheckUnavailable = apierrdefs.ErrHostCheckUnavailable
 	// ErrHostCheckInvalid is a same-host check answer whose challenge ID is
 	// malformed (issue #1877).
-	ErrHostCheckInvalid = errors.New("invalid same-host challenge ID")
+	ErrHostCheckInvalid = apierrdefs.ErrHostCheckInvalid
 	// ErrHostLinkNotAllowed is a link of a harness whose connector does not
 	// allow host login folders (issue #1877).
 	ErrHostLinkNotAllowed = errors.New("connector does not allow a host login folder")
@@ -832,7 +829,7 @@ var (
 	// ErrHostIdentityUnsupported is a host Volume selected for a cell whose
 	// role does not declare spec.hostIdentity, or for a Config without a role
 	// (issue #1877).
-	ErrHostIdentityUnsupported = errors.New("role does not support a host login identity")
+	ErrHostIdentityUnsupported = apierrdefs.ErrHostIdentityUnsupported
 	// ErrHostLoginChoice is a choice of host or standalone login for the
 	// default agent template and majordomo that was refused, or that did not
 	// reach every team; a rerun completes it (issue #1878).
@@ -853,12 +850,12 @@ var (
 
 	// ErrInvalidRealmNamespace is a realm create with a containerd namespace
 	// containerd does not accept. Nothing is written.
-	ErrInvalidRealmNamespace = errors.New("realm namespace is invalid")
+	ErrInvalidRealmNamespace = apierrdefs.ErrInvalidRealmNamespace
 
 	// ErrRealmNamespaceInUse is a realm create with another realm's containerd
 	// namespace: deleting or purging either realm would remove the containers
 	// and images of both. Nothing is written.
-	ErrRealmNamespaceInUse = errors.New("realm namespace is used by another realm")
+	ErrRealmNamespaceInUse = apierrdefs.ErrRealmNamespaceInUse
 	ErrGetVolume           = errors.New("failed to get volume")
 	ErrListVolumes         = errors.New("failed to list volumes")
 	ErrDeleteVolume        = errors.New("failed to delete volume")
@@ -934,21 +931,21 @@ var (
 	// blueprint owns that destination), it is not a valid environment variable
 	// name, or two fills, or a fill and spec.env, use the same name (issue
 	// #1911).
-	ErrConfigSecretFillEnvName = errors.New("config secret fill envName is invalid")
+	ErrConfigSecretFillEnvName = apierrdefs.ErrConfigSecretFillEnvName
 	// ErrConfigEnv fires when a CellConfig's spec.env entry is not a
 	// `KEY=VALUE` pair with a valid name, or names a key twice (issue #1911).
-	ErrConfigEnv = errors.New("config env entry is invalid")
+	ErrConfigEnv = apierrdefs.ErrConfigEnv
 	// ErrConfigTmpfs fires when a CellConfig's spec.tmpfs entry has a path
 	// that is not absolute and clean, a size that is not greater than 0, a
 	// path another entry also names, or a path the attachable container
 	// already mounts (issue #1717).
-	ErrConfigTmpfs = errors.New("config tmpfs mount is invalid")
+	ErrConfigTmpfs = apierrdefs.ErrConfigTmpfs
 	// ErrConfigRequiredSlotUnfilled fires when a required structural slot the
 	// blueprint declares is not filled by the config.
 	ErrConfigRequiredSlotUnfilled = errors.New("config leaves a required blueprint slot unfilled")
 	// ErrConfigScopeNotFound fires when the config's own scope (realm/space/
 	// stack) does not exist on the host at apply time.
-	ErrConfigScopeNotFound = errors.New("config scope does not exist")
+	ErrConfigScopeNotFound = apierrdefs.ErrConfigScopeNotFound
 	// ErrWriteConfig wraps a failure to persist a CellConfig document.
 	ErrWriteConfig = errors.New("failed to write config document")
 
@@ -957,7 +954,7 @@ var (
 	// removes the daemon-stored file (and emits a back-reference notice, never
 	// a refusal, when a live cell still carries the kukeon.io/config label).
 
-	ErrConfigNotFound = errors.New("config not found")
+	ErrConfigNotFound = apierrdefs.ErrConfigNotFound
 	ErrGetConfig      = errors.New("failed to get config")
 	ErrListConfigs    = errors.New("failed to list configs")
 	ErrDeleteConfig   = errors.New("failed to delete config document")
@@ -966,7 +963,7 @@ var (
 	// (controller.CreateConfig / runner.WriteConfigIfAbsent) when a Config
 	// of the same name already lives in the target scope — the caller
 	// (`kuke create config`) surfaces it as a hard collision.
-	ErrConfigExists = errors.New("config already exists")
+	ErrConfigExists = apierrdefs.ErrConfigExists
 	// ErrConfigTeamOwned refuses editing the document of a Config that carries
 	// the kukeon.io/team label: the team's next apply would replace the edit
 	// (issue #1855).
@@ -976,10 +973,10 @@ var (
 	// documents kukeond validates and stores; kuke composes them.
 
 	// ErrTeamNotFound is returned when no Team of the name is stored.
-	ErrTeamNotFound = errors.New("team not found")
+	ErrTeamNotFound = apierrdefs.ErrTeamNotFound
 	// ErrTeamDefaultsNotFound is returned when the realm stores no
 	// TeamDefaults.
-	ErrTeamDefaultsNotFound = errors.New("team defaults not found")
+	ErrTeamDefaultsNotFound = apierrdefs.ErrTeamDefaultsNotFound
 	// ErrWriteTeam wraps a failure to persist a Team or TeamDefaults document.
 	ErrWriteTeam = errors.New("failed to write team document")
 	// ErrGetTeam wraps a failure to read a stored Team or TeamDefaults.
@@ -991,38 +988,36 @@ var (
 	// ErrTeamApplyOnly is returned when a Team document reaches kukeond
 	// outside the team apply that carries the documents composed from it: a
 	// stored Team is never an empty promise.
-	ErrTeamApplyOnly = errors.New(
-		"a Team is stored only with the Configs composed from it; apply it with kuke apply -f or kuke team apply -f",
-	)
+	ErrTeamApplyOnly = apierrdefs.ErrTeamApplyOnly
 	// ErrTeamNameInUse is returned when a Team's name is already used by a
 	// team in another realm: team names are unique per host.
-	ErrTeamNameInUse = errors.New("team name is already used in another realm")
+	ErrTeamNameInUse = apierrdefs.ErrTeamNameInUse
 	// ErrTeamExists is returned by kuke create team when a team of the name
 	// is stored already: create creates, replacing needs --force.
 	ErrTeamExists = errors.New("team already exists")
 	// ErrTeamChanged is returned when a team apply's precondition fails: the
 	// stored Team, or anything else the result depends on, changed since it
 	// was read. Nothing was written (issue #1849).
-	ErrTeamChanged = errors.New("the team changed since the preview; nothing was written")
+	ErrTeamChanged = apierrdefs.ErrTeamChanged
 	// ErrTeamUpdateSystem is returned by an update of a system team (issue
 	// #1849).
 	ErrTeamUpdateSystem = errors.New("system team; it moves with kuke team init --upgrade")
 	// ErrCreateTeamSecret is returned when a team apply could not create one
 	// of its secrets. No document of the apply was written (issue #1849).
-	ErrCreateTeamSecret = errors.New("failed to create a secret of the team apply")
+	ErrCreateTeamSecret = apierrdefs.ErrCreateTeamSecret
 	// ErrLockTeams wraps a failure to take the lock team writes hold. Unlike
 	// the space lock, nothing is written without it (issue #1849).
-	ErrLockTeams = errors.New("failed to lock the stored teams")
+	ErrLockTeams = apierrdefs.ErrLockTeams
 	// ErrTeamReserved is returned by a delete of a system team (kuke, or
 	// the system default team). It is wrapped as "team <name> is a %w", so
 	// the error names the team.
-	ErrTeamReserved = errors.New("system team; reset it with kuke team init --force")
+	ErrTeamReserved = apierrdefs.ErrTeamReserved
 	// ErrInvalidDisplayName wraps a display name (kukeon.io/display-name)
 	// that is too long or has control characters (issue #1692).
-	ErrInvalidDisplayName = errors.New("invalid display name")
+	ErrInvalidDisplayName = apierrdefs.ErrInvalidDisplayName
 	// ErrAgentTemplateNotFound is returned by New agent when the agent
 	// template of the harness is not stored (issue #1692).
-	ErrAgentTemplateNotFound = errors.New("agent template not found")
+	ErrAgentTemplateNotFound = apierrdefs.ErrAgentTemplateNotFound
 	// ErrDefaultTeamInit is returned by kuke team init when the kuke team
 	// was applied and the system default team then failed (issue #1692).
 	ErrDefaultTeamInit = errors.New("team kuke applied; team default failed")
@@ -1035,10 +1030,10 @@ var (
 	ErrGitNotFound = errors.New("git is not installed on this host")
 	// ErrTeamScopeNotFound fires when a Team's or TeamDefaults' realm does
 	// not exist.
-	ErrTeamScopeNotFound = errors.New("team realm does not exist")
+	ErrTeamScopeNotFound = apierrdefs.ErrTeamScopeNotFound
 	// ErrInvalidTeam wraps a Team or TeamDefaults document that does not
 	// decode or validate.
-	ErrInvalidTeam = errors.New("invalid team document")
+	ErrInvalidTeam = apierrdefs.ErrInvalidTeam
 	// ErrTeamCells is returned after a team apply that stored the team but
 	// could not create or start one of the cells its roles declare (issue
 	// #1888). The team stays applied; the next apply creates the cells that
@@ -1048,20 +1043,20 @@ var (
 	// Source kind errors (issue #1643). A Source is realm-scoped like a Team.
 
 	// ErrSourceNotFound is returned when no Source of the name is stored.
-	ErrSourceNotFound = errors.New("source not found")
+	ErrSourceNotFound = apierrdefs.ErrSourceNotFound
 	// ErrSourceInUse is returned by a delete of a Source a default role or
 	// harness, or a stored team, references.
-	ErrSourceInUse = errors.New("source is in use")
+	ErrSourceInUse = apierrdefs.ErrSourceInUse
 	// ErrSourceExists is returned by kuke create source when a Source of the
 	// name is stored already: create creates, replacing needs --force.
-	ErrSourceExists = errors.New("source already exists")
+	ErrSourceExists = apierrdefs.ErrSourceExists
 	// ErrSourceCredentialHost is returned by an edit that keeps a Source's
 	// stored git credential but moves the Source to another host, which a
 	// clone would then offer the credential to.
 	ErrSourceCredentialHost = errors.New("source credential is for another host")
 	// ErrInvalidSource wraps a Source document that does not decode or
 	// validate.
-	ErrInvalidSource = errors.New("invalid source document")
+	ErrInvalidSource = apierrdefs.ErrInvalidSource
 	// ErrWriteSource, ErrGetSource, ErrListSources and ErrDeleteSource wrap a
 	// failure to persist, read, enumerate or remove a stored Source.
 	ErrWriteSource  = errors.New("failed to write source document")
@@ -1070,17 +1065,17 @@ var (
 	ErrDeleteSource = errors.New("failed to delete source")
 	// ErrGitFetchStaging wraps a failure to stage, or release, the git
 	// credentials of a fetch kuke makes on the host (issue #1643, D10).
-	ErrGitFetchStaging = errors.New("failed to stage git credentials for a fetch")
+	ErrGitFetchStaging = apierrdefs.ErrGitFetchStaging
 
 	// ErrRenderDigestMismatch is returned by CreateCellFromConfig when the
 	// caller pinned the digest of an earlier PreviewCellFromConfig and the
 	// daemon's fresh render differs (the Config, its Blueprint, a defaults
 	// level or a realm image changed in between). Issue #1418.
-	ErrRenderDigestMismatch = errors.New("rendered cell changed since preview; preview again")
+	ErrRenderDigestMismatch = apierrdefs.ErrRenderDigestMismatch
 	// ErrCellNotFromConfig is returned by DiffCellFromConfig for a cell that
 	// carries no `kukeon.io/config` lineage label: there is no Config to
 	// render it from, so there is nothing to compare it with. Issue #1768.
-	ErrCellNotFromConfig = errors.New("cell was not created from a config")
+	ErrCellNotFromConfig = apierrdefs.ErrCellNotFromConfig
 	// ErrCreateConfig wraps a failure on the controller-level atomic
 	// create-only CellConfig endpoint. Scope/blueprint/slot validation
 	// failures propagate their own sentinels (ErrConfigScopeNotFound,
@@ -1122,6 +1117,6 @@ var (
 )
 
 var (
-	ErrInvalidCellState        = errors.New("invalid cell lifecycle state")
+	ErrInvalidCellState        = apierrdefs.ErrInvalidCellState
 	ErrCellOperationInProgress = errors.New("cell lifecycle operation already in progress")
 )

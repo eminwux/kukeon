@@ -158,10 +158,7 @@ type ReadHealthDigestArgs struct {
 }
 
 // ReadHealthDigestReply is the wire reply for ReadHealthDigest.
-type ReadHealthDigestReply struct {
-	Result HealthDigest
-	Err    *APIError
-}
+type ReadHealthDigestReply = Reply[HealthDigest]
 
 // SubmitHealthReportArgs is the wire request for SubmitHealthReport.
 type SubmitHealthReportArgs struct {
@@ -170,19 +167,13 @@ type SubmitHealthReportArgs struct {
 
 // SubmitHealthReportReply is the wire reply for SubmitHealthReport. Result is
 // the report as stored, with the daemon-assigned fields filled in.
-type SubmitHealthReportReply struct {
-	Result HealthReport
-	Err    *APIError
-}
+type SubmitHealthReportReply = Reply[HealthReport]
 
 // ListHealthReportsArgs is the wire request for ListHealthReports.
 type ListHealthReportsArgs struct{}
 
 // ListHealthReportsReply is the wire reply for ListHealthReports, newest first.
-type ListHealthReportsReply struct {
-	Result []HealthReportSummary
-	Err    *APIError
-}
+type ListHealthReportsReply = Reply[[]HealthReportSummary]
 
 // ReadHealthReportArgs is the wire request for ReadHealthReport. ID is the
 // report's metadata.name, or HealthReportLatest.
@@ -191,10 +182,7 @@ type ReadHealthReportArgs struct {
 }
 
 // ReadHealthReportReply is the wire reply for ReadHealthReport.
-type ReadHealthReportReply struct {
-	Result HealthReport
-	Err    *APIError
-}
+type ReadHealthReportReply = Reply[HealthReport]
 
 // DeleteHealthReportArgs is the wire request for DeleteHealthReport. Name is
 // the report's metadata.name; HealthReportLatest is not resolved.

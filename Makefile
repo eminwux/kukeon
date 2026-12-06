@@ -39,7 +39,7 @@ KUKEON_IMAGE_REPO ?= ghcr.io/eminwux/kukeon
 INSTALL_PREFIX ?= /usr/local/bin
 
 LDFLAGS := -s -w \
-	-X $(MODULE)/cmd/config.Version=$(KUKEON_VERSION) \
+	-X $(MODULE)/internal/util/buildinfo.version=$(KUKEON_VERSION) \
 	-X $(MODULE)/cmd/config.KukeondImageRepo=$(KUKEON_IMAGE_REPO)
 
 # ----- Build matrix -----

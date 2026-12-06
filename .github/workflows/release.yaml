@@ -185,8 +185,8 @@ jobs:
         with:
           images: ${{ env.KUKEON_REGISTRY }}/${{ env.KUKEON_IMAGE_NAME }}
           # Publish a v-prefixed semver tag (e.g. v1.2.3) so the tag matches
-          # config.Version baked into the kuke binary; `kuke init` resolves
-          # ghcr.io/<owner>/kukeon:<config.Version> at runtime.
+          # buildinfo.version baked into the kuke binary; `kuke init` resolves
+          # ghcr.io/<owner>/kukeon:<buildinfo.version> at runtime.
           tags: |
             type=semver,pattern=v{{version}}
             type=raw,value=latest
