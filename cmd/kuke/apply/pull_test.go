@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/kuke/apply"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -112,7 +113,7 @@ spec:
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
 	ctx := context.WithValue(context.Background(), types.CtxLogger, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	cmd.SetContext(context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(client)))
+	cmd.SetContext(context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(client)))
 	cmd.SetArgs([]string{"-f", writeTempYAML(t, docs), "-o", "json"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("Execute: %v", err)

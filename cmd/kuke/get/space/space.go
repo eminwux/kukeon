@@ -26,14 +26,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 func NewSpaceCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -67,7 +63,7 @@ func NewSpaceCmd() *cobra.Command {
 				return errdefs.ErrSelectorWithName
 			}
 
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -94,7 +90,7 @@ func NewSpaceCmd() *cobra.Command {
 				if !result.MetadataExists {
 					return fmt.Errorf("space %q not found in realm %q", name, realm)
 				}
-				return printSpace(cmd, &result.Space, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Space, spaceColumns())
 			}
 
 			spaces, err := client.ListSpaces(cmd.Context(), realm)
@@ -102,7 +98,7 @@ func NewSpaceCmd() *cobra.Command {
 				return err
 			}
 			spaces = filterSpacesBySelector(spaces, selector)
-			return printSpaces(cmd, spaces, outputFormat)
+			return shared.Render(cmd, outputFormat, spaces, spaceColumns())
 		},
 	}
 
@@ -123,13 +119,6 @@ func NewSpaceCmd() *cobra.Command {
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
 // filterSpacesBySelector returns the subset of spaces whose
 // Metadata.Labels satisfy selector. A nil or empty selector returns the
 // input slice unmodified so the common no-flag path skips the allocation.
@@ -146,54 +135,31 @@ func filterSpacesBySelector(spaces []v1beta1.SpaceDoc, selector *shared.LabelSel
 	return out
 }
 
-func printSpace(cmd *cobra.Command, space *v1beta1.SpaceDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, space)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, space)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printSpaces(cmd, []v1beta1.SpaceDoc{*space}, format)
-	}
-}
-
-func printSpaces(
-	cmd *cobra.Command,
-	spaces []v1beta1.SpaceDoc,
-	format shared.OutputFormat,
-) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, spaces)
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, spaces)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(spaces) == 0 {
-			cmd.Println("No spaces found.")
-			return nil
-		}
-		wide := format == shared.OutputFormatWide
-		headers := []string{"NAME", "REALM", "STATE", "AGE"}
-		if wide {
-			headers = append(headers, "EGRESS", "NET-DEFAULTS")
-		}
-		now := time.Now()
-		rows := make([][]string, 0, len(spaces))
-		for i := range spaces {
-			s := &spaces[i]
-			state := (&s.Status.State).String()
-			row := []string{s.Metadata.Name, s.Spec.RealmID, state, shared.RenderAge(s.Status.CreatedAt, now)}
-			if wide {
-				row = append(row, egressDefault(s.Spec.Network), netDefaults(s.Spec.Defaults))
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, spaces)
+// spaceColumns are the columns of `kuke get spaces`; -o wide adds EGRESS and
+// NET-DEFAULTS.
+func spaceColumns() shared.Columns[v1beta1.SpaceDoc] {
+	now := time.Now()
+	return shared.Columns[v1beta1.SpaceDoc]{
+		Empty: "No spaces found.",
+		List: []shared.Column[v1beta1.SpaceDoc]{
+			{Header: "NAME", Value: func(s *v1beta1.SpaceDoc) string { return s.Metadata.Name }},
+			{Header: "REALM", Value: func(s *v1beta1.SpaceDoc) string { return s.Spec.RealmID }},
+			{Header: "STATE", Value: func(s *v1beta1.SpaceDoc) string { return (&s.Status.State).String() }},
+			{
+				Header: "AGE",
+				Value:  func(s *v1beta1.SpaceDoc) string { return shared.RenderAge(s.Status.CreatedAt, now) },
+			},
+			{
+				Header: "EGRESS",
+				Wide:   true,
+				Value:  func(s *v1beta1.SpaceDoc) string { return egressDefault(s.Spec.Network) },
+			},
+			{
+				Header: "NET-DEFAULTS",
+				Wide:   true,
+				Value:  func(s *v1beta1.SpaceDoc) string { return netDefaults(s.Spec.Defaults) },
+			},
+		},
 	}
 }
 

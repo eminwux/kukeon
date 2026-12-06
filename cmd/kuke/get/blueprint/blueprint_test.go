@@ -29,6 +29,7 @@ import (
 	"testing"
 
 	blueprint "github.com/eminwux/kukeon/cmd/kuke/get/blueprint"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -217,7 +218,7 @@ func TestNewBlueprintCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, blueprint.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -268,7 +269,7 @@ func TestNewBlueprintCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), blueprint.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"web"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -357,7 +358,7 @@ func TestNewBlueprintCmd_ListOutputShape(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		fake := &fakeClient{listBlueprintsFn: list}
-		ctx := context.WithValue(context.Background(), blueprint.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
@@ -428,7 +429,7 @@ func TestNewBlueprintCmd_HarnessOrigin(t *testing.T) {
 			{Metadata: v1beta1.CellBlueprintMetadata{Name: "web", Realm: "default"}},
 		}, nil
 	}}
-	cmd.SetContext(context.WithValue(context.Background(), blueprint.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs(nil)
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)

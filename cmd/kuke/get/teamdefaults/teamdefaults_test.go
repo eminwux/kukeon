@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/get/teamdefaults"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/viper"
 )
@@ -65,7 +66,7 @@ func run(t *testing.T, fake *fakeClient, args ...string) (string, error) {
 	buf := &bytes.Buffer{}
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
-	cmd.SetContext(context.WithValue(context.Background(), teamdefaults.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs(args)
 	err := cmd.Execute()
 	return buf.String(), err

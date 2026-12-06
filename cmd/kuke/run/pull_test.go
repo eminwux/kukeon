@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	runcmd "github.com/eminwux/kukeon/cmd/kuke/run"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -122,7 +122,7 @@ func TestRun_WarnsOfImagePull(t *testing.T) {
 			cmd, out := newCmd(t, nil)
 			var errOut bytes.Buffer
 			cmd.SetErr(&errOut)
-			cmd.SetContext(context.WithValue(cmd.Context(), runcmd.MockControllerKey{}, kukeonv1.Client(client)))
+			cmd.SetContext(context.WithValue(cmd.Context(), kukeshared.MockControllerKey{}, kukeonv1.Client(client)))
 			cmd.SetArgs(tc.args)
 			if err := cmd.Execute(); err != nil {
 				t.Fatalf("Execute: %v", err)

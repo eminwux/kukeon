@@ -21,12 +21,8 @@ import (
 	"strings"
 
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewHealthReportCmd builds `kuke delete healthreport <name>`. It removes one
 // stored report by metadata.name. latest is not resolved: a delete names the
@@ -41,7 +37,7 @@ func NewHealthReportCmd() *cobra.Command {
 		SilenceErrors: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := strings.TrimSpace(args[0])
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return err
 			}
@@ -53,11 +49,4 @@ func NewHealthReportCmd() *cobra.Command {
 			return nil
 		},
 	}
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }

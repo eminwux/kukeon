@@ -34,9 +34,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// MockControllerKey injects a kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // MockAttachKey injects the attach step via context in tests.
 type MockAttachKey struct{}
 
@@ -126,7 +123,7 @@ func runCreateAgent(cmd *cobra.Command, _ []string) error {
 	req.Project = flag("project")
 	attach, _ := cmd.Flags().GetBool("attach")
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -181,11 +178,4 @@ func attachFunc(cmd *cobra.Command) AttachFunc {
 		_, err = run.AttachCell(cmd, client, doc, container)
 		return err
 	}
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }

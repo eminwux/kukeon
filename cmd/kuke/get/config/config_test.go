@@ -30,6 +30,7 @@ import (
 	"time"
 
 	configcmd "github.com/eminwux/kukeon/cmd/kuke/get/config"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -219,7 +220,7 @@ func TestNewConfigCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, configcmd.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -270,7 +271,7 @@ func TestNewConfigCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"web"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -359,7 +360,7 @@ func TestNewConfigCmd_ListOutputShape(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		fake := &fakeClient{listConfigsFn: list}
-		ctx := context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
@@ -463,7 +464,7 @@ func TestNewConfigCmd_ScheduleColumns(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -583,7 +584,7 @@ func TestNewConfigCmd_ConnectorsColumn(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -656,7 +657,7 @@ func TestNewConfigCmd_DisplayNameColumn(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -706,7 +707,7 @@ func TestNewConfigCmd_YAMLShowsSources(t *testing.T) {
 	buf := &bytes.Buffer{}
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
-	cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs([]string{"agent", "-o", "yaml"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -747,7 +748,7 @@ func TestNewConfigCmd_YAMLShowsEnvAndComponents(t *testing.T) {
 	buf := &bytes.Buffer{}
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
-	cmd.SetContext(context.WithValue(context.Background(), configcmd.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs([]string{"dev", "-o", "yaml"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("unexpected error: %v", err)

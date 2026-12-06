@@ -30,14 +30,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/config"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/consts"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/eminwux/sbsh/pkg/attach"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // MockRunKey is used to inject a mock runFn via context in tests, so the
 // real pkg/attach.Run (which would open a TTY and connect to a real
@@ -93,7 +89,7 @@ func runAttach(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -151,13 +147,6 @@ func runAttach(cmd *cobra.Command, args []string) error {
 		return runErr
 	}
 	return nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func resolveRun(cmd *cobra.Command) runFn {

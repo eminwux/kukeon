@@ -17,20 +17,12 @@
 package volume
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/eminwux/kukeon/cmd/config"
-	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewVolumeCmd builds `kuke delete volume <name>` (issue #1236). It removes the
 // daemon-provisioned directory for a single named, scoped Volume. The volume is
@@ -40,72 +32,38 @@ type MockControllerKey struct{}
 // would reference a Volume lands in step 4 (#1016), where the delete gate
 // against a live mount is exercised.
 func NewVolumeCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:           "volume [name]",
-		Aliases:       []string{"vol"},
-		Short:         "Delete a kind: Volume",
-		Args:          cobra.ExactArgs(1),
-		SilenceUsage:  true,
-		SilenceErrors: false,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			name := strings.TrimSpace(args[0])
-
-			realm := strings.TrimSpace(config.KUKE_DELETE_VOLUME_REALM.ValueOrDefault())
-			space := config.KUKE_DELETE_VOLUME_SPACE.ValueOrDefault()
-			stack := config.KUKE_DELETE_VOLUME_STACK.ValueOrDefault()
-			if realm == "" {
-				return fmt.Errorf("%w (--realm)", errdefs.ErrRealmNameRequired)
-			}
-
+	return scopedverb.New(scopedverb.Kind{
+		Verb:    scopedverb.Delete,
+		Name:    "volume",
+		Aliases: []string{"vol"},
+		Short:   "Delete a kind: Volume",
+		Scope: []*config.Var{
+			&config.KUKE_DELETE_VOLUME_REALM, &config.KUKE_DELETE_VOLUME_SPACE, &config.KUKE_DELETE_VOLUME_STACK,
+		},
+		Bound:     true,
+		ValidArgs: config.CompleteVolumeNames,
+		Run: func(cmd *cobra.Command, client kukeonv1.Client, req scopedverb.Request) error {
 			doc := v1beta1.VolumeDoc{
 				APIVersion: v1beta1.APIVersionV1Beta1,
 				Kind:       v1beta1.KindVolume,
 				Metadata: v1beta1.VolumeMetadata{
-					Name:  name,
-					Realm: realm,
-					Space: strings.TrimSpace(space),
-					Stack: strings.TrimSpace(stack),
+					Name:  req.Name,
+					Realm: req.Realm,
+					Space: req.Space,
+					Stack: req.Stack,
 				},
 			}
-
-			client, err := resolveClient(cmd)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = client.Close() }()
-
 			result, err := client.DeleteVolume(cmd.Context(), doc)
 			if err != nil {
 				return err
 			}
 
-			volumeName := name
+			volumeName := req.Name
 			if result.Volume.Metadata.Name != "" {
 				volumeName = result.Volume.Metadata.Name
 			}
 			cmd.Printf("Deleted volume %q\n", volumeName)
 			return nil
 		},
-	}
-
-	cmd.Flags().String("realm", "", "Realm the volume is bound to")
-	_ = viper.BindPFlag(config.KUKE_DELETE_VOLUME_REALM.ViperKey, cmd.Flags().Lookup("realm"))
-	cmd.Flags().String("space", "", "Space the volume is bound to")
-	_ = viper.BindPFlag(config.KUKE_DELETE_VOLUME_SPACE.ViperKey, cmd.Flags().Lookup("space"))
-	cmd.Flags().String("stack", "", "Stack the volume is bound to")
-	_ = viper.BindPFlag(config.KUKE_DELETE_VOLUME_STACK.ViperKey, cmd.Flags().Lookup("stack"))
-
-	cmd.ValidArgsFunction = config.CompleteVolumeNames
-	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
-	_ = cmd.RegisterFlagCompletionFunc("space", config.CompleteSpaceNames)
-	_ = cmd.RegisterFlagCompletionFunc("stack", config.CompleteStackNames)
-
-	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
+	})
 }

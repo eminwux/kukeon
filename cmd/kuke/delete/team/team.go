@@ -29,9 +29,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewTeamCmd builds `kuke delete team NAME`: kukeond deletes the team's
 // Configs, the shared blueprints no other Config references, and the Team.
 // Cells and volumes stay: the command prints the cells still running from
@@ -52,7 +49,7 @@ func NewTeamCmd() *cobra.Command {
 			if realm = strings.TrimSpace(realm); realm == "" {
 				realm = teamconfig.DefaultRealm
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return err
 			}
@@ -82,11 +79,4 @@ func NewTeamCmd() *cobra.Command {
 	cmd.ValidArgsFunction = config.CompleteTeamNames
 	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }

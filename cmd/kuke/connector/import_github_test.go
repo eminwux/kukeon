@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/connector"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/connector/connectortest"
@@ -45,7 +46,7 @@ func runStdin(t *testing.T, daemon *fakeDaemon, stdin string, args ...string) (s
 	if daemon != nil {
 		client = daemon
 	}
-	cmd.SetContext(context.WithValue(context.Background(), connector.MockControllerKey{}, client))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, client))
 	cmd.SetArgs(args)
 	err := cmd.Execute()
 	if strings.Contains(out.String(), ghToken) || (err != nil && strings.Contains(err.Error(), ghToken)) {

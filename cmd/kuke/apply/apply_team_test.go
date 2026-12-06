@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	apply "github.com/eminwux/kukeon/cmd/kuke/apply"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
@@ -94,7 +95,7 @@ spec:
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
 	ctx := context.WithValue(context.Background(), types.CtxLogger, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	cmd.SetContext(context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs([]string{"-f", writeTempYAML(t, manifest)})
 
 	err := cmd.Execute()
@@ -122,7 +123,7 @@ func TestApplyFileOnlyTeamsSkipsPlainApply(t *testing.T) {
 	buf := &bytes.Buffer{}
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
-	cmd.SetContext(context.WithValue(context.Background(), apply.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs([]string{"-f", writeTempYAML(t, manifest)})
 	if err := cmd.Execute(); err == nil {
 		t.Fatal("an empty selection composed")
@@ -146,7 +147,7 @@ func TestApplyFileTeamDefaultsPrintsInheritingTeams(t *testing.T) {
 	buf := &bytes.Buffer{}
 	cmd.SetOut(buf)
 	cmd.SetErr(buf)
-	cmd.SetContext(context.WithValue(context.Background(), apply.MockControllerKey{}, kukeonv1.Client(fake)))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 	cmd.SetArgs([]string{"-f", writeTempYAML(t, manifest)})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
@@ -194,7 +195,9 @@ func TestApplyFileSkipsTeamsAfterAFailedDocument(t *testing.T) {
 			buf := &bytes.Buffer{}
 			cmd.SetOut(buf)
 			cmd.SetErr(buf)
-			cmd.SetContext(context.WithValue(context.Background(), apply.MockControllerKey{}, kukeonv1.Client(fake)))
+			cmd.SetContext(
+				context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)),
+			)
 			args := []string{"-f", writeTempYAML(t, manifest)}
 			if output != "" {
 				args = append(args, "-o", output)
@@ -240,7 +243,9 @@ func TestApplyFileReportsEveryTeamFailure(t *testing.T) {
 			buf := &bytes.Buffer{}
 			cmd.SetOut(buf)
 			cmd.SetErr(buf)
-			cmd.SetContext(context.WithValue(context.Background(), apply.MockControllerKey{}, kukeonv1.Client(fake)))
+			cmd.SetContext(
+				context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)),
+			)
 			args := []string{"-f", writeTempYAML(t, manifest)}
 			if output != "" {
 				args = append(args, "-o", output)

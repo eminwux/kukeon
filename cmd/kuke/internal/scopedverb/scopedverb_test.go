@@ -14,13 +14,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package shared_test
+package scopedverb_test
 
 import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/config"
-	sharedpkg "github.com/eminwux/kukeon/cmd/kuke/purge/shared"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -70,7 +70,7 @@ func TestParseCascadeFlag(t *testing.T) {
 				tt.setupFlag(cmd)
 			}
 
-			got := sharedpkg.ParseCascadeFlag(cmd)
+			got := scopedverb.ParseCascadeFlag(cmd)
 			if got != tt.wantValue {
 				t.Errorf("expected cascade flag %v, got %v", tt.wantValue, got)
 			}
@@ -123,7 +123,7 @@ func TestParseForceFlag(t *testing.T) {
 				tt.setupFlag(cmd)
 			}
 
-			got := sharedpkg.ParseForceFlag(cmd)
+			got := scopedverb.ParseForceFlag(cmd)
 			if got != tt.wantValue {
 				t.Errorf("expected force flag %v, got %v", tt.wantValue, got)
 			}
@@ -131,7 +131,7 @@ func TestParseForceFlag(t *testing.T) {
 	}
 }
 
-func TestGetCascadeFromViper(t *testing.T) {
+func TestCascadeFromViper(t *testing.T) {
 	t.Cleanup(viper.Reset)
 
 	tests := []struct {
@@ -161,22 +161,32 @@ func TestGetCascadeFromViper(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			viper.Reset()
-			if tt.viperValue != nil {
-				viper.Set(config.KUKE_PURGE_CASCADE.ViperKey, tt.viperValue)
-			}
+	verbs := []struct {
+		name string
+		verb scopedverb.Verb
+		key  string
+	}{
+		{name: "delete", verb: scopedverb.Delete, key: config.KUKE_DELETE_CASCADE.ViperKey},
+		{name: "purge", verb: scopedverb.Purge, key: config.KUKE_PURGE_CASCADE.ViperKey},
+	}
+	for _, v := range verbs {
+		for _, tt := range tests {
+			t.Run(v.name+"/"+tt.name, func(t *testing.T) {
+				viper.Reset()
+				if tt.viperValue != nil {
+					viper.Set(v.key, tt.viperValue)
+				}
 
-			got := sharedpkg.GetCascadeFromViper()
-			if got != tt.wantValue {
-				t.Errorf("expected cascade from viper %v, got %v", tt.wantValue, got)
-			}
-		})
+				got := v.verb.CascadeFromViper()
+				if got != tt.wantValue {
+					t.Errorf("expected cascade from viper %v, got %v", tt.wantValue, got)
+				}
+			})
+		}
 	}
 }
 
-func TestGetForceFromViper(t *testing.T) {
+func TestForceFromViper(t *testing.T) {
 	t.Cleanup(viper.Reset)
 
 	tests := []struct {
@@ -206,17 +216,27 @@ func TestGetForceFromViper(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			viper.Reset()
-			if tt.viperValue != nil {
-				viper.Set(config.KUKE_PURGE_FORCE.ViperKey, tt.viperValue)
-			}
+	verbs := []struct {
+		name string
+		verb scopedverb.Verb
+		key  string
+	}{
+		{name: "delete", verb: scopedverb.Delete, key: config.KUKE_DELETE_FORCE.ViperKey},
+		{name: "purge", verb: scopedverb.Purge, key: config.KUKE_PURGE_FORCE.ViperKey},
+	}
+	for _, v := range verbs {
+		for _, tt := range tests {
+			t.Run(v.name+"/"+tt.name, func(t *testing.T) {
+				viper.Reset()
+				if tt.viperValue != nil {
+					viper.Set(v.key, tt.viperValue)
+				}
 
-			got := sharedpkg.GetForceFromViper()
-			if got != tt.wantValue {
-				t.Errorf("expected force from viper %v, got %v", tt.wantValue, got)
-			}
-		})
+				got := v.verb.ForceFromViper()
+				if got != tt.wantValue {
+					t.Errorf("expected force from viper %v, got %v", tt.wantValue, got)
+				}
+			})
+		}
 	}
 }

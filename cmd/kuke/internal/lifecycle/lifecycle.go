@@ -24,11 +24,14 @@ package lifecycle
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/config"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -36,12 +39,19 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockClientKey injects a kukeonv1.Client (typically a fake) via the command
-// context so unit tests can drive the daemon-lifecycle verbs without a real
-// controller. The key lives in this package so every verb's resolveClient
-// agrees on a single context-value identity, and the type stays off each
-// verb's production surface.
-type MockClientKey struct{}
+// ResolveClient returns the kukeonv1.Client a `kuke daemon` verb drives the
+// kukeond cell with: a fake a test injected under kukeshared.MockControllerKey,
+// else an in-process client. `kuke daemon` is daemon-lifecycle (per the
+// umbrella in #217), so routing through the daemon is impossible by
+// definition. opts carries the controller options beyond --run-path and
+// --containerd-socket (the start verbs render kukeond's /etc/resolv.conf from
+// the server DNS, issue #1249).
+func ResolveClient(cmd *cobra.Command, logger *slog.Logger, opts controller.Options) kukeonv1.Client {
+	if mock, ok := kukeshared.MockClient[kukeonv1.Client](cmd); ok {
+		return mock
+	}
+	return kukeshared.LocalClient(cmd, logger, opts)
+}
 
 // DefaultTimeout is the SIGTERM grace period before SIGKILL escalation,
 // shared by `kuke daemon stop`/`restart`/`reset`. Centralised so the three
@@ -82,7 +92,7 @@ type ReachableProbe func(ctx context.Context, socketPath string, timeout time.Du
 
 // ReachableProbeKey injects a custom ReachableProbe via the command context
 // so unit tests can drive the verbs without a real listening socket. Same
-// pattern as MockClientKey; production verbs call ResolveReachableProbe to
+// pattern as kukeshared.MockControllerKey; production verbs call ResolveReachableProbe to
 // pick either the injected fake or the net.Dialer-backed default.
 type ReachableProbeKey struct{}
 

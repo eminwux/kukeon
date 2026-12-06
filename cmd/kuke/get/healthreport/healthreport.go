@@ -30,9 +30,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewHealthReportCmd builds `kuke get healthreport(s) [name|latest]`. Without
 // a name it lists the stored reports, newest first, exactly as `kuke health
 // reports` does. With a name — or latest, the newest report — it shows one:
@@ -51,7 +48,7 @@ func NewHealthReportCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -81,13 +78,6 @@ func NewHealthReportCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("o", config.CompleteOutputFormat)
 
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 func printReport(cmd *cobra.Command, report *kukeonv1.HealthReport, format shared.OutputFormat) error {

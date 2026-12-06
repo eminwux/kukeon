@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/config"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	startpkg "github.com/eminwux/kukeon/cmd/kuke/start"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -166,7 +167,7 @@ func TestStartCmd(t *testing.T) {
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
 			if tt.fake != nil {
-				ctx = context.WithValue(ctx, startpkg.MockControllerKey{}, kukeonv1.Client(tt.fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			}
 			cmd.SetContext(ctx)
 			cmd.SetArgs(tt.args)
@@ -268,7 +269,7 @@ func TestStartCmd_SelectorFanOutIndividual(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, startpkg.MockControllerKey{}, kukeonv1.Client(fake))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"-l", "env=prod"})
 

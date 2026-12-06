@@ -17,57 +17,32 @@
 package cell
 
 import (
-	"strings"
-
 	"github.com/eminwux/kukeon/cmd/config"
-	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewCellCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:           "cell [name]",
-		Aliases:       []string{"ce"},
-		Short:         "Delete a cell",
-		Args:          cobra.ExactArgs(1),
-		SilenceUsage:  true,
-		SilenceErrors: false,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			name := strings.TrimSpace(args[0])
-			realm := strings.TrimSpace(viper.GetString(config.KUKE_DELETE_CELL_REALM.ViperKey))
-			if realm == "" {
-				realm = strings.TrimSpace(config.KUKE_DELETE_CELL_REALM.ValueOrDefault())
-			}
-			space := strings.TrimSpace(viper.GetString(config.KUKE_DELETE_CELL_SPACE.ViperKey))
-			if space == "" {
-				space = strings.TrimSpace(config.KUKE_DELETE_CELL_SPACE.ValueOrDefault())
-			}
-			stack := strings.TrimSpace(viper.GetString(config.KUKE_DELETE_CELL_STACK.ViperKey))
-			if stack == "" {
-				stack = strings.TrimSpace(config.KUKE_DELETE_CELL_STACK.ValueOrDefault())
-			}
-
+	return scopedverb.New(scopedverb.Kind{
+		Verb:    scopedverb.Delete,
+		Name:    "cell",
+		Aliases: []string{"ce"},
+		Short:   "Delete a cell",
+		Scope: []*config.Var{
+			&config.KUKE_DELETE_CELL_REALM, &config.KUKE_DELETE_CELL_SPACE, &config.KUKE_DELETE_CELL_STACK,
+		},
+		ValidArgs: config.CompleteCellNames,
+		Run: func(cmd *cobra.Command, client kukeonv1.Client, req scopedverb.Request) error {
 			doc := v1beta1.CellDoc{
-				Metadata: v1beta1.CellMetadata{Name: name},
+				Metadata: v1beta1.CellMetadata{Name: req.Name},
 				Spec: v1beta1.CellSpec{
-					RealmID: realm,
-					SpaceID: space,
-					StackID: stack,
+					RealmID: req.Realm,
+					SpaceID: req.Space,
+					StackID: req.Stack,
 				},
 			}
-
-			client, err := resolveClient(cmd)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = client.Close() }()
-
 			result, err := client.DeleteCell(cmd.Context(), doc)
 			if err != nil {
 				return err
@@ -75,35 +50,14 @@ func NewCellCmd() *cobra.Command {
 
 			cellName := result.Cell.Metadata.Name
 			if cellName == "" {
-				cellName = name
+				cellName = req.Name
 			}
 			stackName := result.Cell.Spec.StackID
 			if stackName == "" {
-				stackName = stack
+				stackName = req.Stack
 			}
 			cmd.Printf("Deleted cell %q from stack %q\n", cellName, stackName)
 			return nil
 		},
-	}
-
-	cmd.Flags().String("realm", "", "Realm that owns the cell")
-	_ = viper.BindPFlag(config.KUKE_DELETE_CELL_REALM.ViperKey, cmd.Flags().Lookup("realm"))
-	cmd.Flags().String("space", "", "Space that owns the cell")
-	_ = viper.BindPFlag(config.KUKE_DELETE_CELL_SPACE.ViperKey, cmd.Flags().Lookup("space"))
-	cmd.Flags().String("stack", "", "Stack that owns the cell")
-	_ = viper.BindPFlag(config.KUKE_DELETE_CELL_STACK.ViperKey, cmd.Flags().Lookup("stack"))
-
-	cmd.ValidArgsFunction = config.CompleteCellNames
-	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
-	_ = cmd.RegisterFlagCompletionFunc("space", config.CompleteSpaceNames)
-	_ = cmd.RegisterFlagCompletionFunc("stack", config.CompleteStackNames)
-
-	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
+	})
 }

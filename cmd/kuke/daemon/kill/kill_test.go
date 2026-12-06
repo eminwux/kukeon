@@ -202,7 +202,7 @@ func TestDaemonKill(t *testing.T) {
 			cmd.SetErr(buf)
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, lifecycle.MockClientKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			if tt.probe != nil {
 				ctx = context.WithValue(ctx, lifecycle.ReachableProbeKey{}, tt.probe)
 			}

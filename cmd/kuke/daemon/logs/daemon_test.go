@@ -33,7 +33,6 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	logscmd "github.com/eminwux/kukeon/cmd/kuke/daemon/logs"
-	"github.com/eminwux/kukeon/cmd/kuke/internal/lifecycle"
 	logcmd "github.com/eminwux/kukeon/cmd/kuke/log"
 	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
@@ -410,7 +409,7 @@ func newHostCmd(t *testing.T, sock string, fc *fakeClient, tail *tailCapture) (*
 	viper.Set(config.KUKEON_ROOT_HOST.ViperKey, "unix://"+sock)
 	cmd := logscmd.NewLogsCmd()
 	ctx := context.WithValue(context.Background(), types.CtxLogger, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	ctx = context.WithValue(ctx, lifecycle.MockClientKey{}, kukeonv1.Client(fc))
+	ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, kukeonv1.Client(fc))
 	if tail != nil {
 		ctx = context.WithValue(ctx, logscmd.MockTailKey{}, logcmd.TailFn(tail.fn))
 	}

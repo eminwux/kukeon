@@ -33,9 +33,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewSecretCmd builds `kuke create secret` over the connector catalog embedded
 // in kuke.
 func NewSecretCmd() *cobra.Command {
@@ -130,7 +127,7 @@ func runCreateSecret(
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -417,13 +414,6 @@ func readLineFile(flag, path string) (string, error) {
 	}
 	defer func() { _ = f.Close() }()
 	return readLine(f, flag+" "+path)
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func printSecretResult(cmd *cobra.Command, result kukeonv1.CreateSecretResult) {

@@ -26,14 +26,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 func NewStackCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -68,7 +64,7 @@ func NewStackCmd() *cobra.Command {
 				return errdefs.ErrSelectorWithName
 			}
 
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -104,7 +100,7 @@ func NewStackCmd() *cobra.Command {
 				if !result.MetadataExists {
 					return fmt.Errorf("stack %q not found in realm %q, space %q", name, realm, space)
 				}
-				return printStack(cmd, &result.Stack, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Stack, stackColumns())
 			}
 
 			stacks, err := client.ListStacks(cmd.Context(), realm, space)
@@ -112,7 +108,7 @@ func NewStackCmd() *cobra.Command {
 				return err
 			}
 			stacks = filterStacksBySelector(stacks, selector)
-			return printStacks(cmd, stacks, outputFormat)
+			return shared.Render(cmd, outputFormat, stacks, stackColumns())
 		},
 	}
 
@@ -135,13 +131,6 @@ func NewStackCmd() *cobra.Command {
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
 // filterStacksBySelector returns the subset of stacks whose
 // Metadata.Labels satisfy selector. A nil or empty selector returns the
 // input slice unmodified so the common no-flag path skips the allocation.
@@ -158,53 +147,22 @@ func filterStacksBySelector(stacks []v1beta1.StackDoc, selector *shared.LabelSel
 	return out
 }
 
-func printStack(cmd *cobra.Command, stack *v1beta1.StackDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, stack)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, stack)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printStacks(cmd, []v1beta1.StackDoc{*stack}, format)
-	}
-}
-
-func printStacks(
-	cmd *cobra.Command,
-	stacks []v1beta1.StackDoc,
-	format shared.OutputFormat,
-) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, stacks)
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, stacks)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(stacks) == 0 {
-			cmd.Println("No stacks found.")
-			return nil
-		}
-		// Stack has no per-entity wide columns — `-o wide` renders the
-		// same shape as default (#603). Investigation drops to -o yaml.
-		headers := []string{"NAME", "REALM", "SPACE", "STATE", "AGE"}
-		now := time.Now()
-		rows := make([][]string, 0, len(stacks))
-		for i := range stacks {
-			s := &stacks[i]
-			state := (&s.Status.State).String()
-			rows = append(rows, []string{
-				s.Metadata.Name,
-				s.Spec.RealmID,
-				s.Spec.SpaceID,
-				state,
-				shared.RenderAge(s.Status.CreatedAt, now),
-			})
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, stacks)
+// stackColumns are the columns of `kuke get stacks`. Stack has no per-entity
+// wide columns — `-o wide` renders the same shape as default (#603).
+// Investigation drops to -o yaml.
+func stackColumns() shared.Columns[v1beta1.StackDoc] {
+	now := time.Now()
+	return shared.Columns[v1beta1.StackDoc]{
+		Empty: "No stacks found.",
+		List: []shared.Column[v1beta1.StackDoc]{
+			{Header: "NAME", Value: func(s *v1beta1.StackDoc) string { return s.Metadata.Name }},
+			{Header: "REALM", Value: func(s *v1beta1.StackDoc) string { return s.Spec.RealmID }},
+			{Header: "SPACE", Value: func(s *v1beta1.StackDoc) string { return s.Spec.SpaceID }},
+			{Header: "STATE", Value: func(s *v1beta1.StackDoc) string { return (&s.Status.State).String() }},
+			{
+				Header: "AGE",
+				Value:  func(s *v1beta1.StackDoc) string { return shared.RenderAge(s.Status.CreatedAt, now) },
+			},
+		},
 	}
 }

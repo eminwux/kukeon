@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/cmd/kuke/delete/healthreport"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
@@ -47,7 +48,7 @@ func runDelete(client kukeonv1.Client, args ...string) (string, error) {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs(args)
-	cmd.SetContext(context.WithValue(context.Background(), healthreport.MockControllerKey{}, client))
+	cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, client))
 	err := cmd.Execute()
 	return out.String(), err
 }

@@ -44,9 +44,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewRegistryCredentialCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "registry-credential <realm>",
@@ -92,7 +89,7 @@ func runCreateRegistryCredential(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 	if err != nil {
 		return err
 	}
@@ -230,13 +227,6 @@ func readToken(r io.Reader) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(string(data), "\r\n"), nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func printApplyResult(cmd *cobra.Command, flags registryCredentialFlags, result kukeonv1.ApplyDocumentsResult) error {

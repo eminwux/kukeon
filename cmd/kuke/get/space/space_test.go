@@ -27,6 +27,7 @@ import (
 
 	space "github.com/eminwux/kukeon/cmd/kuke/get/space"
 	"github.com/eminwux/kukeon/cmd/kuke/get/testutil"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -109,7 +110,7 @@ func TestNewSpaceCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, space.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -171,7 +172,7 @@ func TestNewSpaceCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), space.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"s1", "--realm", "r1"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -272,7 +273,7 @@ func TestNewSpaceCmd_Columns(t *testing.T) {
 		cmd.SetErr(buf)
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-		ctx = context.WithValue(ctx, space.MockControllerKey{},
+		ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listSpacesFn: listFn}))
 		cmd.SetContext(ctx)
 		if err := cmd.Execute(); err != nil {
@@ -301,7 +302,7 @@ func TestNewSpaceCmd_Columns(t *testing.T) {
 		cmd.SetErr(buf)
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-		ctx = context.WithValue(ctx, space.MockControllerKey{},
+		ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listSpacesFn: listFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-o", "wide"})
@@ -408,7 +409,7 @@ func TestNewSpaceCmd_NoCgroupOrControllers(t *testing.T) {
 		cmd.SetErr(buf)
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-		ctx = context.WithValue(ctx, space.MockControllerKey{},
+		ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listSpacesFn: listFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(args)
@@ -457,7 +458,7 @@ func TestNewSpaceCmd_Selector(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), space.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listSpacesFn: listFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-l", "tier=web"})
@@ -478,7 +479,7 @@ func TestNewSpaceCmd_Selector(t *testing.T) {
 		cmd := space.NewSpaceCmd()
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
-		ctx := context.WithValue(context.Background(), space.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"web", "-l", "tier=web"})

@@ -52,7 +52,7 @@ func NewDeleteCmd() *cobra.Command {
 				return errdefs.ErrImageNotFound
 			}
 
-			client := resolveClient(cmd)
+			client := newClient(cmd)
 			defer func() { _ = client.Close() }()
 
 			res, err := client.DeleteImage(cmd.Context(), realm, ref)

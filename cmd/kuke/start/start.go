@@ -31,9 +31,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewStartCmd builds the `kuke start [name]` leaf command. Cell is the only
 // resource this verb targets, so the noun is implied by the verb. A bare name
 // starts one cell; `-l <selector>` fans the start out across every cell whose
@@ -85,7 +82,7 @@ func runStart(cmd *cobra.Command, args []string) error {
 		return errdefs.ErrCellNameRequired
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -203,11 +200,4 @@ func filterCellsBySelector(cells []v1beta1.CellDoc, selector *getshared.LabelSel
 		}
 	}
 	return out
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }

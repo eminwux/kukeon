@@ -26,14 +26,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 // NewSecretCmd builds `kuke get secret(s)` (issue #622). With a name and
 // `-o yaml|json` it prints the whole document, material included, through
@@ -62,7 +58,7 @@ secret's material this way.`,
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -128,14 +124,19 @@ secret's material this way.`,
 				if !result.MetadataExists {
 					return fmt.Errorf("secret %q not found", name)
 				}
-				return printSecret(cmd, &result.Secret, outputFormat)
+				return shared.RenderOne(cmd, outputFormat, &result.Secret, secretColumns())
 			}
 
 			secrets, err := client.ListSecrets(cmd.Context(), realm, space, stack, cell)
 			if err != nil {
 				return err
 			}
-			return printSecrets(cmd, secrets, outputFormat)
+			// A nil slice encodes as JSON null; normalize so an empty list
+			// emits [] like cells/containers and the YAML path already do.
+			if secrets == nil {
+				secrets = []v1beta1.SecretDoc{}
+			}
+			return shared.Render(cmd, outputFormat, secrets, secretColumns())
 		},
 	}
 
@@ -162,75 +163,29 @@ secret's material this way.`,
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
-func printSecret(cmd *cobra.Command, secret *v1beta1.SecretDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, secret)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, secret)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity).
-		return printSecrets(cmd, []v1beta1.SecretDoc{*secret}, format)
-	}
-}
-
-func printSecrets(cmd *cobra.Command, secrets []v1beta1.SecretDoc, format shared.OutputFormat) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, secrets)
-	case shared.OutputFormatJSON:
-		// A nil slice encodes as JSON null; normalize so an empty list
-		// emits [] like cells/containers and the YAML path already do.
-		if secrets == nil {
-			secrets = []v1beta1.SecretDoc{}
-		}
-		return shared.PrintJSON(cmd, secrets)
-	case shared.OutputFormatTable, shared.OutputFormatWide:
-		if len(secrets) == 0 {
-			cmd.Println("No secrets found.")
-			return nil
-		}
-		// CONNECTOR is the connector the secret is an identity of; -o wide
-		// adds its readable identity fields (issue #1548). The material is
-		// never part of a get.
-		wide := format == shared.OutputFormatWide
-		headers := []string{"NAME", "TYPE", "CONNECTOR", "REALM", "SPACE", "STACK", "CELL"}
-		if wide {
-			headers = append(headers, "IDENTITY")
-		}
-		rows := make([][]string, 0, len(secrets))
-		for i := range secrets {
-			s := &secrets[i]
-			secretType := s.Spec.Type
-			if secretType == "" {
-				secretType = v1beta1.SecretTypeOpaque
-			}
-			row := []string{
-				s.Metadata.Name,
-				secretType,
-				dashIfEmpty(s.Spec.Connector),
-				dashIfEmpty(s.Metadata.Realm),
-				dashIfEmpty(s.Metadata.Space),
-				dashIfEmpty(s.Metadata.Stack),
-				dashIfEmpty(s.Metadata.Cell),
-			}
-			if wide {
-				row = append(row, dashIfEmpty(identitySummary(s.Spec.Identity)))
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, secrets)
+// secretColumns are the columns of `kuke get secrets`. CONNECTOR is the
+// connector the secret is an identity of; -o wide adds its readable identity
+// fields (issue #1548). The material is never part of a get.
+func secretColumns() shared.Columns[v1beta1.SecretDoc] {
+	return shared.Columns[v1beta1.SecretDoc]{
+		Empty: "No secrets found.",
+		List: []shared.Column[v1beta1.SecretDoc]{
+			{Header: "NAME", Value: func(s *v1beta1.SecretDoc) string { return s.Metadata.Name }},
+			{Header: "TYPE", Value: func(s *v1beta1.SecretDoc) string {
+				if s.Spec.Type == "" {
+					return v1beta1.SecretTypeOpaque
+				}
+				return s.Spec.Type
+			}},
+			{Header: "CONNECTOR", Value: func(s *v1beta1.SecretDoc) string { return dashIfEmpty(s.Spec.Connector) }},
+			{Header: "REALM", Value: func(s *v1beta1.SecretDoc) string { return dashIfEmpty(s.Metadata.Realm) }},
+			{Header: "SPACE", Value: func(s *v1beta1.SecretDoc) string { return dashIfEmpty(s.Metadata.Space) }},
+			{Header: "STACK", Value: func(s *v1beta1.SecretDoc) string { return dashIfEmpty(s.Metadata.Stack) }},
+			{Header: "CELL", Value: func(s *v1beta1.SecretDoc) string { return dashIfEmpty(s.Metadata.Cell) }},
+			{Header: "IDENTITY", Wide: true, Value: func(s *v1beta1.SecretDoc) string {
+				return dashIfEmpty(identitySummary(s.Spec.Identity))
+			}},
+		},
 	}
 }
 

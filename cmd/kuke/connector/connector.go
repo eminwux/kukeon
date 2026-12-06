@@ -26,7 +26,6 @@ import (
 	"io"
 	"strings"
 
-	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/connector/gitimport"
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
@@ -35,9 +34,6 @@ import (
 	"github.com/eminwux/kukeon/pkg/team/connector"
 	"github.com/spf13/cobra"
 )
-
-// MockControllerKey injects a Client via context for tests.
-type MockControllerKey struct{}
 
 // MockGitKey injects a gitimport.GitReader via context for tests.
 type MockGitKey struct{}
@@ -98,15 +94,6 @@ func NewConnectorCmdWithCatalog(catalog *connector.Catalog) *cobra.Command {
 	cmd.AddCommand(newLoginCmd(catalog))
 	cmd.AddCommand(newLinkCmd(catalog))
 	return cmd
-}
-
-// resolveClient returns the daemon client: an injected one in tests, else a
-// dial of --host / KUKEON_HOST.
-func resolveClient(cmd *cobra.Command) (Client, error) {
-	if mock, ok := cmd.Context().Value(MockControllerKey{}).(Client); ok {
-		return mock, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 // gitReader returns the global git configuration reader.

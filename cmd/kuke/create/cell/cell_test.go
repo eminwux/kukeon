@@ -27,6 +27,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	cell "github.com/eminwux/kukeon/cmd/kuke/create/cell"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -630,7 +631,7 @@ func newTestExecCmd(t *testing.T, fc *fakeClient) (*cobra.Command, *bytes.Buffer
 	cmd.SetErr(&bytes.Buffer{})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, cell.MockControllerKey{}, kukeonv1.Client(fc))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 	return cmd, out
 }

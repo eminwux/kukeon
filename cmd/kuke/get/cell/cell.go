@@ -27,7 +27,6 @@ import (
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -42,9 +41,6 @@ const (
 	syncStateOutOfSync = "OutOfSync"
 	syncStateNone      = "-"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 func NewCellCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -105,7 +101,7 @@ table — surface it with ` + "`-o yaml` / `-o json`" + ` when needed.`,
 				return errdefs.ErrSelectorWithName
 			}
 
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -148,7 +144,7 @@ table — surface it with ` + "`-o yaml` / `-o json`" + ` when needed.`,
 				if !result.MetadataExists {
 					return fmt.Errorf("cell %q not found in stack %q/%q/%q", name, realm, space, stack)
 				}
-				return printCell(cmd, &result.Cell, outputFormat, wide)
+				return shared.RenderOne(cmd, shared.WideFormat(outputFormat, wide), &result.Cell, cellColumns())
 			}
 
 			cells, err := client.ListCells(cmd.Context(), realm, space, stack)
@@ -156,7 +152,7 @@ table — surface it with ` + "`-o yaml` / `-o json`" + ` when needed.`,
 				return err
 			}
 			cells = filterCellsBySelector(cells, selector)
-			return printCells(cmd, cells, outputFormat, wide)
+			return shared.Render(cmd, shared.WideFormat(outputFormat, wide), cells, cellColumns())
 		},
 	}
 
@@ -180,13 +176,6 @@ table — surface it with ` + "`-o yaml` / `-o json`" + ` when needed.`,
 	_ = cmd.RegisterFlagCompletionFunc("o", config.CompleteOutputFormat)
 
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 // renderContainers returns the CONTAINERS column value (`ready/total`)
@@ -272,64 +261,29 @@ func filterCellsBySelector(cells []v1beta1.CellDoc, selector *shared.LabelSelect
 	return out
 }
 
-func printCell(cmd *cobra.Command, cell *v1beta1.CellDoc, format shared.OutputFormat, wide bool) error {
-	switch format {
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, cell)
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, cell)
-	default:
-		// table / wide: render the single found element as a one-row table
-		// with the same columns as the list view (kubectl parity). `wide`
-		// is carried separately because shared.ResolveWideOutput normalises
-		// `wide` to `table` plus a bool.
-		return printCells(cmd, []v1beta1.CellDoc{*cell}, format, wide)
-	}
-}
-
-func printCells(
-	cmd *cobra.Command,
-	cells []v1beta1.CellDoc,
-	format shared.OutputFormat,
-	wide bool,
-) error {
-	switch format {
-	case shared.OutputFormatYAML:
-		return shared.PrintYAML(cmd, cells)
-	case shared.OutputFormatJSON:
-		return shared.PrintJSON(cmd, cells)
-	case shared.OutputFormatTable:
-		if len(cells) == 0 {
-			cmd.Println("No cells found.")
-			return nil
-		}
-		headers := []string{"NAME", "REALM", "SPACE", "STACK", "STATE", "SYNC", "AGE"}
-		if wide {
-			headers = append(headers, "CONTAINERS", "BRIDGE", "DIVERGENCE", "DISPLAY NAME")
-		}
-		now := time.Now()
-		rows := make([][]string, 0, len(cells))
-		for i := range cells {
-			c := &cells[i]
-			state := (&c.Status.State).String()
-			row := []string{
-				c.Metadata.Name,
-				c.Spec.RealmID,
-				c.Spec.SpaceID,
-				c.Spec.StackID,
-				state,
-				renderSync(c),
-				shared.RenderAge(c.Status.CreatedAt, now),
-			}
-			if wide {
-				row = append(row, renderContainers(c), renderBridge(c), renderDivergence(c),
-					displayNameColumn(c.Metadata.Annotations))
-			}
-			rows = append(rows, row)
-		}
-		shared.PrintTable(cmd, headers, rows)
-		return nil
-	default:
-		return shared.PrintYAML(cmd, cells)
+// cellColumns are the columns of `kuke get cells`; -o wide adds CONTAINERS,
+// BRIDGE, DIVERGENCE and DISPLAY NAME.
+func cellColumns() shared.Columns[v1beta1.CellDoc] {
+	now := time.Now()
+	return shared.Columns[v1beta1.CellDoc]{
+		Empty: "No cells found.",
+		List: []shared.Column[v1beta1.CellDoc]{
+			{Header: "NAME", Value: func(c *v1beta1.CellDoc) string { return c.Metadata.Name }},
+			{Header: "REALM", Value: func(c *v1beta1.CellDoc) string { return c.Spec.RealmID }},
+			{Header: "SPACE", Value: func(c *v1beta1.CellDoc) string { return c.Spec.SpaceID }},
+			{Header: "STACK", Value: func(c *v1beta1.CellDoc) string { return c.Spec.StackID }},
+			{Header: "STATE", Value: func(c *v1beta1.CellDoc) string { return (&c.Status.State).String() }},
+			{Header: "SYNC", Value: renderSync},
+			{
+				Header: "AGE",
+				Value:  func(c *v1beta1.CellDoc) string { return shared.RenderAge(c.Status.CreatedAt, now) },
+			},
+			{Header: "CONTAINERS", Wide: true, Value: renderContainers},
+			{Header: "BRIDGE", Wide: true, Value: renderBridge},
+			{Header: "DIVERGENCE", Wide: true, Value: renderDivergence},
+			{Header: "DISPLAY NAME", Wide: true, Value: func(c *v1beta1.CellDoc) string {
+				return displayNameColumn(c.Metadata.Annotations)
+			}},
+		},
 	}
 }

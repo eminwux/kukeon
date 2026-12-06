@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	volume "github.com/eminwux/kukeon/cmd/kuke/get/volume"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -149,7 +150,7 @@ func TestNewVolumeCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, volume.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -200,7 +201,7 @@ func TestNewVolumeCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), volume.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"vol1", "--realm", "r1", "--space", "s1"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -287,7 +288,7 @@ func TestNewVolumeCmd_ListOutputShape(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		fake := &fakeClient{listVolumesFn: list}
-		ctx := context.WithValue(context.Background(), volume.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
@@ -359,7 +360,7 @@ func TestNewVolumeCmd_WideShowsConnector(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		cmd.SetContext(context.WithValue(context.Background(), volume.MockControllerKey{}, kukeonv1.Client(fake)))
+		cmd.SetContext(context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 		cmd.SetArgs(append([]string{"vol1", "--realm", "r1"}, args...))
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)

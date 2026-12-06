@@ -43,9 +43,6 @@ const enrollTimeout = time.Minute
 // statusTimeout bounds the credential read of `kuke cloud status`.
 const statusTimeout = 10 * time.Second
 
-// MockControllerKey injects a Client via context for tests.
-type MockControllerKey struct{}
-
 // MockStatusFileKey injects the link status file path for tests.
 type MockStatusFileKey struct{}
 
@@ -73,13 +70,6 @@ func NewCloudCmd() *cobra.Command {
 	cmd.AddCommand(newEnrollCmd())
 	cmd.AddCommand(newStatusCmd())
 	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (Client, error) {
-	if mock, ok := cmd.Context().Value(MockControllerKey{}).(Client); ok {
-		return mock, nil
-	}
-	return kukeshared.DaemonClientFromCmd(cmd)
 }
 
 func statusFile(cmd *cobra.Command) string {
@@ -115,7 +105,7 @@ func newEnrollCmd() *cobra.Command {
 			if hostname == "" {
 				hostname, _ = os.Hostname()
 			}
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return err
 			}
@@ -171,7 +161,7 @@ func newStatusCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.DaemonOnly)
 			if err != nil {
 				return err
 			}

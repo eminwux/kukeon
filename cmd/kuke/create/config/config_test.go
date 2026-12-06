@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	configcmd "github.com/eminwux/kukeon/cmd/kuke/create/config"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/apply/parser"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -467,7 +468,7 @@ func ctxWithFake(t *testing.T, fake *fakeClient) context.Context {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	return context.WithValue(ctx, configcmd.MockControllerKey{}, kukeonv1.Client(fake))
+	return context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 }
 
 func ptr(s string) *string { return &s }

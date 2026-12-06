@@ -225,7 +225,7 @@ func TestDaemonStop(t *testing.T) {
 			cmd.SetErr(buf)
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, lifecycle.MockClientKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			if tt.probe != nil {
 				ctx = context.WithValue(ctx, lifecycle.ReachableProbeKey{}, tt.probe)
 			}
@@ -293,7 +293,7 @@ func TestDaemonStop_GracefulTimeoutEscalatesToKill(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, lifecycle.MockClientKey{}, kukeonv1.Client(fake))
+	ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, kukeonv1.Client(fake))
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"--timeout", "50ms"})
 
@@ -360,7 +360,7 @@ func TestDaemonStop_KillCellErrorIsWrapped(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, lifecycle.MockClientKey{}, kukeonv1.Client(fake))
+	ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, kukeonv1.Client(fake))
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"--timeout", "20ms"})
 

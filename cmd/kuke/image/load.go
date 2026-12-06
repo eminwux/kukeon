@@ -73,7 +73,7 @@ func NewLoadCmd() *cobra.Command {
 				return err
 			}
 
-			client := resolveClient(cmd)
+			client := newClient(cmd)
 			defer func() { _ = client.Close() }()
 
 			result, err := client.LoadImage(cmd.Context(), realm, tarball)

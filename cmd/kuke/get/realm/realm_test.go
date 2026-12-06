@@ -27,6 +27,7 @@ import (
 
 	realm "github.com/eminwux/kukeon/cmd/kuke/get/realm"
 	"github.com/eminwux/kukeon/cmd/kuke/get/testutil"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -115,7 +116,7 @@ func TestNewRealmCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, realm.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			cmd.SetArgs(tt.args)
@@ -169,7 +170,7 @@ func TestNewRealmCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), realm.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(append([]string{"r1"}, args...))
 		if err := cmd.Execute(); err != nil {
@@ -260,7 +261,7 @@ func TestNewRealmCmd_PrintsRegistrySecretRef(t *testing.T) {
 			cmd.SetOut(buf)
 			cmd.SetErr(buf)
 			cmd.SetContext(context.WithValue(
-				context.Background(), realm.MockControllerKey{}, kukeonv1.Client(fake)))
+				context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake)))
 			cmd.SetArgs(args)
 			if err := cmd.Execute(); err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -330,7 +331,7 @@ func TestNewRealmCmd_Columns(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		ctx := context.WithValue(context.Background(),
-			realm.MockControllerKey{},
+			kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listRealmsFn: listFn}))
 		cmd.SetContext(ctx)
 		if err := cmd.Execute(); err != nil {
@@ -360,7 +361,7 @@ func TestNewRealmCmd_Columns(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		ctx := context.WithValue(context.Background(),
-			realm.MockControllerKey{},
+			kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listRealmsFn: listFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-o", "wide"})
@@ -392,7 +393,7 @@ func TestNewRealmCmd_Columns(t *testing.T) {
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
 		ctx := context.WithValue(context.Background(),
-			realm.MockControllerKey{},
+			kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listRealmsFn: listFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-o", "yaml"})
@@ -501,7 +502,7 @@ func TestNewRealmCmd_Selector(t *testing.T) {
 			cmd.SetOut(buf)
 			cmd.SetErr(buf)
 			ctx := context.WithValue(context.Background(),
-				realm.MockControllerKey{},
+				kukeshared.MockControllerKey{},
 				kukeonv1.Client(&fakeClient{listRealmsFn: listFn}))
 			cmd.SetContext(ctx)
 			cmd.SetArgs(s.args)

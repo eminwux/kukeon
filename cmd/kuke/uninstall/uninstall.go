@@ -40,9 +40,6 @@ import (
 // aborts with non-zero exit and no destructive side effect).
 var ErrAborted = errors.New("uninstall aborted")
 
-// MockControllerKey injects a mock controller via cmd.Context() for tests.
-type MockControllerKey struct{}
-
 func NewUninstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "uninstall",
@@ -241,7 +238,7 @@ func systemdOutcome(r SystemdRemovalReport) string {
 }
 
 func resolveController(cmd *cobra.Command, logger *slog.Logger, runPath string) controller.Controller {
-	if mock, ok := cmd.Context().Value(MockControllerKey{}).(controller.Controller); ok {
+	if mock, ok := kukshared.MockClient[controller.Controller](cmd); ok {
 		return mock
 	}
 	opts := controller.Options{

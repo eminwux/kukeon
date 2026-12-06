@@ -98,7 +98,7 @@ func runCmdWithClient(t *testing.T, client kukeonv1.Client, args ...string) (str
 	cmd.SetArgs(args)
 	ctx := context.Background()
 	if client != nil {
-		ctx = context.WithValue(ctx, cgroupscmd.MockControllerKey{}, client)
+		ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, client)
 	}
 	cmd.SetContext(ctx)
 	err := cmd.Execute()

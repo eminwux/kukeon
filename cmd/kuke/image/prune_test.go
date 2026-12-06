@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	image "github.com/eminwux/kukeon/cmd/kuke/image"
+	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
@@ -160,7 +161,7 @@ func runPrune(t *testing.T, fake *fakePruneClient, args []string) (string, error
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, image.MockControllerKey{}, image.Client(fake))
+	ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, image.Client(fake))
 	cmd.SetContext(ctx)
 	cmd.SetArgs(args)
 	err := cmd.Execute()

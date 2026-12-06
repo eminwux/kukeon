@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	apply "github.com/eminwux/kukeon/cmd/kuke/apply"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 )
@@ -67,7 +68,7 @@ func runApplyConfigs(t *testing.T, extra ...string) (string, string) {
 		}}, nil
 	}}
 	ctx := context.WithValue(context.Background(), types.CtxLogger, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	ctx = context.WithValue(ctx, apply.MockControllerKey{}, kukeonv1.Client(fc))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 	cmd.SetArgs(append([]string{"-f", writeTempYAML(t, teamConfigs)}, extra...))
 	if err := cmd.Execute(); err != nil {

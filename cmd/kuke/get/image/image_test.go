@@ -28,6 +28,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	imagecmd "github.com/eminwux/kukeon/cmd/kuke/get/image"
+	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -406,7 +407,7 @@ func runImageGet(t *testing.T, fake imagecmd.Client, args []string) (string, err
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, imagecmd.MockControllerKey{}, fake)
+	ctx = context.WithValue(ctx, kukshared.MockControllerKey{}, fake)
 	cmd.SetContext(ctx)
 	cmd.SetArgs(args)
 	err := cmd.Execute()

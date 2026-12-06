@@ -45,7 +45,6 @@ import (
 	logcmd "github.com/eminwux/kukeon/cmd/kuke/log"
 	kukshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
-	"github.com/eminwux/kukeon/internal/client/local"
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -247,7 +246,7 @@ func runInProcess(cmd *cobra.Command, logger *slog.Logger, follow bool) error {
 		return err
 	}
 
-	client := resolveClient(cmd, logger)
+	client := lifecycle.ResolveClient(cmd, logger, controller.Options{})
 	defer func() { _ = client.Close() }()
 
 	cellDoc := kukeondCellDoc()
@@ -348,21 +347,6 @@ func resolveDaemonClient(cmd *cobra.Command) (kukeonv1.Client, error) {
 		return mock, nil
 	}
 	return kukshared.DaemonClientFromCmd(cmd)
-}
-
-// resolveClient returns the in-process kukeonv1.Client used by the fallback
-// path. Tests inject a fake via lifecycle.MockClientKey; production builds an
-// in-process client so the verb works even when the daemon socket is not
-// reachable.
-func resolveClient(cmd *cobra.Command, logger *slog.Logger) kukeonv1.Client {
-	if mockClient, ok := cmd.Context().Value(lifecycle.MockClientKey{}).(kukeonv1.Client); ok {
-		return mockClient
-	}
-	opts := controller.Options{
-		RunPath:          viper.GetString(config.KUKEON_ROOT_RUN_PATH.ViperKey),
-		ContainerdSocket: viper.GetString(config.KUKEON_ROOT_CONTAINERD_SOCKET.ViperKey),
-	}
-	return local.New(cmd.Context(), logger, opts)
 }
 
 // resolveTail returns the file-tailing function used by runLogs. Tests inject

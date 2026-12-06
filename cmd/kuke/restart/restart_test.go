@@ -27,6 +27,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	restartpkg "github.com/eminwux/kukeon/cmd/kuke/restart"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -484,7 +485,7 @@ func TestRestartCmd(t *testing.T) {
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
 			if tt.fake != nil {
-				ctx = context.WithValue(ctx, restartpkg.MockControllerKey{}, kukeonv1.Client(tt.fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			}
 			cmd.SetContext(ctx)
 			cmd.SetArgs(tt.args)
@@ -560,7 +561,7 @@ func TestRestartCmd_SelectorFanOutIndividual(t *testing.T) {
 	cmd.SetErr(outBuf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, restartpkg.MockControllerKey{}, kukeonv1.Client(fake))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"-l", "env=prod"})
 

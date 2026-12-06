@@ -28,6 +28,7 @@ import (
 	"time"
 
 	container "github.com/eminwux/kukeon/cmd/kuke/get/container"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -277,7 +278,7 @@ func TestNewContainerCmd(t *testing.T) {
 
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, container.MockControllerKey{}, kukeonv1.Client(tt.fake))
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			cmd.SetContext(ctx)
 
 			if tt.setup != nil {
@@ -330,7 +331,7 @@ func TestGetContainer_NotFound_SurfacesSentinel(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, container.MockControllerKey{}, kukeonv1.Client(fc))
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 	_ = cmd.Flags().Set("realm", "r1")
 	_ = cmd.Flags().Set("space", "s1")
@@ -384,7 +385,7 @@ func TestNewContainerCmd_NamedSingleRow(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), container.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(
 			append([]string{"co1", "--realm", "r1", "--space", "s1", "--stack", "st1", "--cell", "ce1"}, args...),
@@ -483,7 +484,7 @@ func TestNewContainerCmd_ListPrintsDocuments(t *testing.T) {
 		out := &bytes.Buffer{}
 		cmd.SetOut(out)
 		cmd.SetErr(io.Discard)
-		ctx := context.WithValue(context.Background(), container.MockControllerKey{}, kukeonv1.Client(fake))
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
 		cmd.SetContext(ctx)
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != nil {
@@ -570,7 +571,7 @@ func TestNewContainerCmd_DefaultColumns(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, container.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 	cmd.SetContext(ctx)
 	if err := cmd.Execute(); err != nil {
@@ -626,7 +627,7 @@ func TestNewContainerCmd_WideColumns(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, container.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 	cmd.SetContext(ctx)
 	cmd.SetArgs([]string{"-o", "wide"})
@@ -700,7 +701,7 @@ func TestNewContainerCmd_ExitRendering(t *testing.T) {
 			cmd.SetErr(buf)
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-			ctx = context.WithValue(ctx, container.MockControllerKey{},
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 				kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 			cmd.SetContext(ctx)
 			cmd.SetArgs([]string{"-o", "wide"})
@@ -739,7 +740,7 @@ func TestNewContainerCmd_NameRendersRootForRootContainer(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, container.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 	cmd.SetContext(ctx)
 	if err := cmd.Execute(); err != nil {
@@ -781,7 +782,7 @@ func TestNewContainerCmd_AgeZeroRendersDash(t *testing.T) {
 	cmd.SetErr(buf)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
-	ctx = context.WithValue(ctx, container.MockControllerKey{},
+	ctx = context.WithValue(ctx, kukeshared.MockControllerKey{},
 		kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 	cmd.SetContext(ctx)
 	if err := cmd.Execute(); err != nil {
@@ -842,7 +843,7 @@ func TestNewContainerCmd_Selector(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), container.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-l", "app=web"})
@@ -866,7 +867,7 @@ func TestNewContainerCmd_Selector(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cmd.SetOut(buf)
 		cmd.SetErr(buf)
-		ctx := context.WithValue(context.Background(), container.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{listContainersFn: listFn, getContainerFn: getFn}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"-l", "app=web,edge"})
@@ -889,7 +890,7 @@ func TestNewContainerCmd_Selector(t *testing.T) {
 		cmd := container.NewContainerCmd()
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
-		ctx := context.WithValue(context.Background(), container.MockControllerKey{},
+		ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{},
 			kukeonv1.Client(&fakeClient{}))
 		cmd.SetContext(ctx)
 		cmd.SetArgs([]string{"alpha", "-l", "app=web"})

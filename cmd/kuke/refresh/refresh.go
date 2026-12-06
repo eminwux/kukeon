@@ -20,12 +20,8 @@ import (
 	"strings"
 
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
 )
-
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
 
 func NewRefreshCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -40,7 +36,7 @@ func NewRefreshCmd() *cobra.Command {
 }
 
 func runRefreshCmd(cmd *cobra.Command, _ []string) error {
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -96,13 +92,6 @@ func runRefreshCmd(cmd *cobra.Command, _ []string) error {
 	}
 
 	return nil
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 func printEntityList(cmd *cobra.Command, label string, entities []string) {

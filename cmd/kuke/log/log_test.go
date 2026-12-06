@@ -31,6 +31,7 @@ import (
 	"time"
 
 	logcmd "github.com/eminwux/kukeon/cmd/kuke/log"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -143,7 +144,7 @@ func newCmdWithCtx(t *testing.T, fc *fakeClient, tail *tailCapture) (*cobra.Comm
 	cmd := logcmd.NewLogCmd()
 	ctx := context.Background()
 	if fc != nil {
-		ctx = context.WithValue(ctx, logcmd.MockControllerKey{}, kukeonv1.Client(fc))
+		ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	}
 	if tail != nil {
 		ctx = context.WithValue(ctx, logcmd.MockTailKey{}, logcmd.TailFn(tail.fn))
@@ -554,7 +555,7 @@ func TestTailFile_DefaultDumpsAndReturns(t *testing.T) {
 			return kukeonv1.LogContainerResult{HostCapturePath: path}, nil
 		},
 	}
-	ctx := context.WithValue(context.Background(), logcmd.MockControllerKey{}, kukeonv1.Client(fc))
+	ctx := context.WithValue(context.Background(), kukeshared.MockControllerKey{}, kukeonv1.Client(fc))
 	cmd.SetContext(ctx)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true

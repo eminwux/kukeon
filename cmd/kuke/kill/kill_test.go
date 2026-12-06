@@ -27,6 +27,7 @@ import (
 
 	"github.com/eminwux/kukeon/cmd/config"
 	killpkg "github.com/eminwux/kukeon/cmd/kuke/kill"
+	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
 	"github.com/eminwux/kukeon/cmd/types"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -132,7 +133,7 @@ func TestKillCmd(t *testing.T) {
 			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
 			if tt.fake != nil {
-				ctx = context.WithValue(ctx, killpkg.MockControllerKey{}, kukeonv1.Client(tt.fake))
+				ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(tt.fake))
 			}
 			cmd.SetContext(ctx)
 			cmd.SetArgs(tt.args)

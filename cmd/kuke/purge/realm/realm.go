@@ -17,50 +17,32 @@
 package realm
 
 import (
-	"strings"
-
 	"github.com/eminwux/kukeon/cmd/config"
-	"github.com/eminwux/kukeon/cmd/kuke/purge/shared"
-	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
+	"github.com/eminwux/kukeon/cmd/kuke/internal/scopedverb"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 func NewRealmCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:           "realm [name]",
-		Aliases:       []string{"r"},
-		Short:         "Purge a realm with comprehensive cleanup",
-		Args:          cobra.ExactArgs(1),
-		SilenceUsage:  true,
-		SilenceErrors: false,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			name := strings.TrimSpace(args[0])
-			force := shared.ParseForceFlag(cmd)
-			cascade := shared.ParseCascadeFlag(cmd)
-
+	return scopedverb.New(scopedverb.Kind{
+		Verb:      scopedverb.Purge,
+		Name:      "realm",
+		Aliases:   []string{"r"},
+		Short:     "Purge a realm with comprehensive cleanup",
+		ValidArgs: config.CompleteRealmNames,
+		Run: func(cmd *cobra.Command, client kukeonv1.Client, req scopedverb.Request) error {
 			doc := v1beta1.RealmDoc{
-				Metadata: v1beta1.RealmMetadata{Name: name},
+				Metadata: v1beta1.RealmMetadata{Name: req.Name},
 			}
-
-			client, err := resolveClient(cmd)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = client.Close() }()
-
-			result, err := client.PurgeRealm(cmd.Context(), doc, force, cascade)
+			result, err := client.PurgeRealm(cmd.Context(), doc, req.Force, req.Cascade)
 			if err != nil {
 				return err
 			}
 
 			realmName := result.Realm.Metadata.Name
 			if realmName == "" {
-				realmName = name
+				realmName = req.Name
 			}
 
 			cmd.Printf("Purged realm %q\n", realmName)
@@ -69,16 +51,5 @@ func NewRealmCmd() *cobra.Command {
 			}
 			return nil
 		},
-	}
-
-	cmd.ValidArgsFunction = config.CompleteRealmNames
-
-	return cmd
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
+	})
 }

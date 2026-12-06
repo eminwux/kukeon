@@ -31,9 +31,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
-type MockControllerKey struct{}
-
 // NewTeamCmd builds `kuke get team [NAME]`. Without a name it lists the
 // stored teams with their realm, project, roles and number of Configs; with
 // one it shows the team's roles, harnesses, recorded source versions and
@@ -52,7 +49,7 @@ func NewTeamCmd() *cobra.Command {
 			}
 			realm, _ := cmd.Flags().GetString("realm")
 			realm = strings.TrimSpace(realm)
-			client, err := resolveClient(cmd)
+			client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 			if err != nil {
 				return err
 			}
@@ -86,13 +83,6 @@ func NewTeamCmd() *cobra.Command {
 	return cmd
 }
 
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
-}
-
 func printTeams(cmd *cobra.Command, teams []kukeonv1.GetTeamResult, format shared.OutputFormat) error {
 	switch format { //nolint:exhaustive // table and wide are the default
 	case shared.OutputFormatYAML:
@@ -104,21 +94,28 @@ func printTeams(cmd *cobra.Command, teams []kukeonv1.GetTeamResult, format share
 		}
 		return shared.PrintJSON(cmd, summaries)
 	default:
-		if len(teams) == 0 {
-			cmd.Println("No teams found.")
-			return nil
-		}
-		headers := []string{"NAME", "REALM", "PROJECT", "REF", "ROLES", "CONFIGS"}
-		rows := make([][]string, 0, len(teams))
-		for _, t := range teams {
-			s := t.Summary
-			rows = append(rows, []string{
-				s.Name, s.Realm, dash(s.ProjectURL), dash(s.ProjectRef),
-				selection(s.Roles, s.RolesInherited), strconv.Itoa(len(s.Configs)),
-			})
-		}
-		shared.PrintTable(cmd, headers, rows)
+		shared.RenderTable(cmd, teams, teamColumns(), false)
 		return nil
+	}
+}
+
+// teamColumns are the columns of `kuke get teams`; it has no wide ones.
+func teamColumns() shared.Columns[kukeonv1.GetTeamResult] {
+	return shared.Columns[kukeonv1.GetTeamResult]{
+		Empty: "No teams found.",
+		List: []shared.Column[kukeonv1.GetTeamResult]{
+			{Header: "NAME", Value: func(t *kukeonv1.GetTeamResult) string { return t.Summary.Name }},
+			{Header: "REALM", Value: func(t *kukeonv1.GetTeamResult) string { return t.Summary.Realm }},
+			{Header: "PROJECT", Value: func(t *kukeonv1.GetTeamResult) string { return dash(t.Summary.ProjectURL) }},
+			{Header: "REF", Value: func(t *kukeonv1.GetTeamResult) string { return dash(t.Summary.ProjectRef) }},
+			{Header: "ROLES", Value: func(t *kukeonv1.GetTeamResult) string {
+				return selection(t.Summary.Roles, t.Summary.RolesInherited)
+			}},
+			{
+				Header: "CONFIGS",
+				Value:  func(t *kukeonv1.GetTeamResult) string { return strconv.Itoa(len(t.Summary.Configs)) },
+			},
+		},
 	}
 }
 

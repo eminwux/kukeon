@@ -62,9 +62,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// MockControllerKey injects a kukeonv1.Client via context for tests.
-type MockControllerKey struct{}
-
 // MockTailKey injects a tailFn via context for tests, so the real follow
 // loop (which would block on a real file) can be bypassed.
 type MockTailKey struct{}
@@ -161,7 +158,7 @@ func runLog(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("%w (positional cell)", errdefs.ErrCellNameRequired)
 	}
 
-	client, err := resolveClient(cmd)
+	client, err := kukeshared.ResolveClient(cmd, kukeshared.Promotable)
 	if err != nil {
 		return err
 	}
@@ -465,13 +462,6 @@ func tailFile(ctx context.Context, path string, out io.Writer, follow bool) erro
 			}
 		}
 	}
-}
-
-func resolveClient(cmd *cobra.Command) (kukeonv1.Client, error) {
-	if mockClient, ok := cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client); ok {
-		return mockClient, nil
-	}
-	return kukeshared.ClientFromCmd(cmd)
 }
 
 func resolveTail(cmd *cobra.Command) tailFn {
