@@ -165,6 +165,11 @@ func (e *IptablesEnforcer) Remove(ctx context.Context, realmName, spaceName stri
 const (
 	absentChainMessage = "No chain/target/match by that name"
 	absentRuleMessage  = "does a matching rule exist in that chain"
+	// incompatibleChainMessage is what iptables-nft 1.8.9 (the kukeond image's)
+	// prints, with exit 1, when it lists (-L, -S) a chain that does not exist
+	// while the filter table holds rules it cannot parse, such as ones a newer
+	// iptables on the host wrote. -F, -X and -C still give the messages above.
+	incompatibleChainMessage = "is incompatible, use 'nft' tool"
 )
 
 // isAbsent reports whether err is iptables' answer that the chain or rule a
@@ -182,6 +187,21 @@ func isAbsent(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, absentChainMessage) || strings.Contains(msg, absentRuleMessage)
+}
+
+// isAbsentListing is isAbsent for a listing (-L, -S) of a chain: it also takes
+// iptables-nft 1.8.9's "incompatible" answer as absent. A chain that does
+// exist but cannot be parsed then fails the -N that follows ("Chain already
+// exists"), which is returned, so nothing is duplicated.
+func isAbsentListing(err error) bool {
+	if isAbsent(err) {
+		return true
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() != 1 {
+		return false
+	}
+	return err != nil && strings.Contains(err.Error(), incompatibleChainMessage)
 }
 
 func (e *IptablesEnforcer) ensureMasterChain(ctx context.Context) error {
@@ -206,7 +226,7 @@ func (e *IptablesEnforcer) ensureChain(ctx context.Context, chain string) error 
 	if err == nil {
 		return nil
 	}
-	if !isAbsent(err) {
+	if !isAbsentListing(err) {
 		return err
 	}
 	_, err = e.runner.Run(ctx, "-N", chain)
@@ -233,7 +253,7 @@ func (e *IptablesEnforcer) ensureRule(ctx context.Context, r Rule) error {
 // missing master chain (treats it as nothing to remove).
 func (e *IptablesEnforcer) deleteJumpsToChain(ctx context.Context, chain string) error {
 	out, err := e.runner.Run(ctx, "-S", MasterChainName)
-	if isAbsent(err) {
+	if isAbsentListing(err) {
 		// Master chain absent: nothing to remove.
 		return nil
 	}

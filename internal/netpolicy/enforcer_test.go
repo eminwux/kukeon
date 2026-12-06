@@ -223,6 +223,30 @@ func errAbsentRule() error {
 	return errors.New("iptables: Bad rule (does a matching rule exist in that chain?)")
 }
 
+// errIncompatibleChain is iptables-nft 1.8.9's answer to a listing of a chain
+// that does not exist, when the filter table holds rules it cannot parse.
+func errIncompatibleChain(chain string) error {
+	return errors.New("iptables v1.8.9 (nf_tables): chain `" + chain +
+		"' in table `filter' is incompatible, use 'nft' tool")
+}
+
+// TestEnforcer_ApplyCreatesChainListedAsIncompatible pins that a listing
+// iptables-nft 1.8.9 answers with "incompatible" is an absent chain: Apply
+// creates it instead of failing, as on a host whose newer iptables wrote rules
+// the kukeond image's iptables cannot parse.
+func TestEnforcer_ApplyCreatesChainListedAsIncompatible(t *testing.T) {
+	p, _ := netpolicy.FromInternal("main", "blog", "br0", &intmodel.EgressPolicy{Default: intmodel.EgressDefaultDeny})
+	runner := &fakeRunner{respond: map[string]fakeResp{
+		"-L " + p.ChainName() + " -n": {err: errIncompatibleChain(p.ChainName())},
+	}}
+	if err := newEnforcer(runner).Apply(context.Background(), p); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if !wasCalled(runner, []string{"-N", p.ChainName()}) {
+		t.Errorf("expected -N %s; calls = %v", p.ChainName(), runner.calls)
+	}
+}
+
 // failingRunner fails every call the way iptables-legacy does while another
 // process holds the xtables lock.
 type failingRunner struct{ calls [][]string }
