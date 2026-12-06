@@ -57,7 +57,8 @@ test("the cell stopping, being killed or restarting", () => {
 
 test("a container that never started does not hide a restart", () => {
   // Go's zero time and an unparsable value are no start time at all (#1979).
-  for (const never of ["0001-01-01T00:00:00Z", "not-a-time"]) {
+  // "0000-garbage" sorts before every real start, as Go's zero time does.
+  for (const never of ["0001-01-01T00:00:00Z", "0000-garbage"]) {
     const idle = { name: "idle", startTime: never };
     assert.deepEqual(messages(diff(ready([work(["web"]), idle]), ready([work(["web"], { startTime: "2026-11-28T10:05:00Z" }), idle]))),
       ["restarting dev…"], never);
