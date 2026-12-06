@@ -133,7 +133,7 @@ function IdentitiesTable({ label, rows, pinned, loaded, error, controls, onChang
       <p>A cell in the <code>{defaultScopeName}</code> realm that picks no identity gets none for these. Set a Realm default on Defaults; a login method's comes from the default team.</p>
     </Notice>}
     <BulkActions rows={selectedRows} actions={bulkDelete} noun={identityNoun} selection={selection} run={item => remove(item.row, true)} />
-    {listed.length > 0 && <DataTable label={label} className="bulk-table identities-table" columns={columns} rows={listed} rowKey={({ row, pinned: item }) => item ? `pinned:${row.key}` : row.key}
+    {listed.length > 0 && <DataTable label={label} className="bulk-table identities-table" columns={columns} rows={listed} rowKey={({ row, pinned: item }) => item ? item.key : row.key}
       rowLabel={({ pinned: item }) => item && `System default for ${item.title}${item.method ? ` ${item.method}` : ""}`} rowClass={({ pinned: item }) => item ? "system-default" : undefined} actions={actions} />}
     {!(state === "empty" && pinnedSet.length) && <ListState state={state} noun="identities" about="An identity is a stored credential: a tagged Secret or a login identity." create={<a className={buttonClass({})} href={newIdentityLink()}>New identity</a>} onClear={clear} onRetry={onChanged} />}
     <ListPagination page={currentPage} count={matching.length} label="Identity pages" onPage={setPage} />
