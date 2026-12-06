@@ -1,3 +1,7 @@
+---
+description: "kuke autocomplete: print a bash, zsh or fish completion script for the kuke CLI, then load it in the current shell or install it so completion persists."
+---
+
 # kuke autocomplete
 
 Emit a shell completion script.

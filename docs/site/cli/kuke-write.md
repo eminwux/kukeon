@@ -1,3 +1,7 @@
+---
+description: "kuke write: type text and control keys into a running Kukeon cell's terminal as if typed, so scripts and AI agents can drive a terminal that you can watch live."
+---
+
 # kuke write
 
 Write bytes into an Attachable container's terminal input, as if typed.
@@ -76,3 +80,4 @@ kuke write mycell --raw "$(printf 'ls\r')"
 
 - [kuke screenshot](kuke-screenshot.md) — see the terminal's screen
 - [kuke attach](kuke-attach.md) — interactive terminal
+- [Share a terminal with an AI agent or a teammate](../use-cases/share-a-terminal.md) — let an agent type into a terminal you watch

@@ -2,7 +2,7 @@
 
 _Unleash the terminal._
 
-Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.
+Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab. It is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/eminwux/kukeon)](https://github.com/eminwux/kukeon/releases/latest)
@@ -60,6 +60,8 @@ For the stable channel, a check-only run, or a manual or air-gapped install, see
 The full list is in [What ships today](https://kukeon.io/vision/#what-ships-today).
 
 ## Learn more
+
+Use cases: [multiple terminals side by side](https://kukeon.io/use-cases/multiple-terminals/) · [AI coding agents in parallel](https://kukeon.io/use-cases/parallel-ai-agents/) · [persistent terminals](https://kukeon.io/use-cases/persistent-terminals/) · [sharing a terminal with an agent](https://kukeon.io/use-cases/share-a-terminal/) · [one isolated terminal per project](https://kukeon.io/use-cases/isolated-terminal-per-project/) · [Kukeon vs tmux, screen, Zellij, dev containers and Docker](https://kukeon.io/use-cases/kukeon-vs-tmux-screen-zellij-dev-containers/)
 
 [Documentation](https://kukeon.io/getting-started/) · [Concepts](https://kukeon.io/concepts/overview/) · [CLI reference](https://kukeon.io/cli/commands/) · [Vision](https://kukeon.io/vision/) · [Building a Goal Compiler](https://kukeon.io/goal-compiler/) · [Uninstall](https://kukeon.io/cli/kuke-uninstall/)
 

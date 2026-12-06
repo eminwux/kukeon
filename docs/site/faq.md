@@ -1,4 +1,41 @@
+---
+description: "Kukeon FAQ: is it a tmux alternative, can Claude Code and Codex run at once, does it run on macOS, and do terminals keep running after you close the browser?"
+faq: true
+---
+
 # FAQ
+
+## What is Kukeon?
+
+Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab. It is an open-source (Apache 2.0), terminal-native and agent-native workbench for Linux, with a web UI at `http://localhost:5129` and a CLI, `kuke`. Install it with `curl -fsSL https://kukeon.io/install.sh | bash`; see [Getting Started](getting-started.md).
+
+## Is Kukeon a tmux alternative?
+
+For keeping terminals running across disconnects and attaching to them from several clients, yes. Unlike tmux, each Kukeon terminal is its own container with its own image and tools, opens in a browser as well as with `kuke attach`, and is recorded; Kukeon does not split one terminal into panes. tmux needs no daemon or containers and runs on macOS. See [Kukeon vs tmux, screen, Zellij, dev containers and Docker](use-cases/kukeon-vs-tmux-screen-zellij-dev-containers.md).
+
+## Can I run Claude Code and Codex at the same time?
+
+Yes. Each agent runs in a cell of its own, so a Claude Code agent and a Codex agent work side by side, each with its own checkout: `kuke create agent --harness claude -a` and `kuke create agent --harness codex -a`, or **New → Standalone agent** in the web UI. OpenCode runs as the harness of a team role. See [Run several AI coding agents in parallel](use-cases/parallel-ai-agents.md).
+
+## Do my terminals keep running when I close the browser?
+
+Yes. A terminal runs in its cell, not in the browser tab or the SSH session you opened it from. Open the cell again in the web UI, or run `kuke attach <cell>`, to resume it. Running containers do not survive a host reboot. See [Persistent terminals](use-cases/persistent-terminals.md).
+
+## Can an AI agent type into a terminal I can watch?
+
+Yes. `kuke screenshot <cell>` prints a terminal's screen and `kuke write <cell>` types into it, while you watch the same terminal in the web UI or with `kuke attach`. There is no per-cell permission or lock: anyone who can reach `kukeond` can do this to any attachable cell. See [Share a terminal with an AI agent or a teammate](use-cases/share-a-terminal.md).
+
+## Is Kukeon free?
+
+Yes. Kukeon is open source under the Apache License 2.0, and you run it on your own Linux host. The AI agents use your own Claude, Codex or model-provider account.
+
+## Do I need Docker or Kubernetes?
+
+No. Kukeon runs containers on containerd directly, with CNI networks and cgroups, through its own daemon, `kukeond`. It can run on a host that also runs Docker.
+
+## Can several people use one Kukeon host?
+
+They can share it, but not as separate users. The web UI has one admin login, there are no per-user accounts, and anyone signed in, or in the `kukeon` group, can attach to any cell. Share a host only with people you trust.
 
 ## How is Kukeon different from Docker?
 
@@ -33,7 +70,11 @@ See [Client and daemon](concepts/client-and-daemon.md).
 
 ## Does Kukeon work on macOS?
 
-Not directly. Kukeon needs Linux-specific primitives: cgroup v2, netlink, containerd. On macOS, you can run it inside a Linux VM (Lima, OrbStack, Colima, etc.). Native macOS support is not on the roadmap.
+No. Kukeon is Linux only: it needs Linux-specific primitives such as cgroup v2, netlink and containerd. On macOS, you can run it inside a Linux VM (Lima, OrbStack, Colima, etc.). Native macOS support is not on the roadmap.
+
+## Does Kukeon work on Windows?
+
+No. There is no Windows version; Kukeon runs on Linux (amd64 and arm64) with cgroup v2, containerd and iptables.
 
 ## What happens on reboot?
 

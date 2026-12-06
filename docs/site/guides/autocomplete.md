@@ -1,3 +1,7 @@
+---
+description: "How to enable kuke shell completion in bash, zsh and fish, and what it completes: subcommands, live resource names, and realm, space, stack and cell flags."
+---
+
 # Autocomplete
 
 `kuke` supports shell completion for bash, zsh, and fish. The completion script is generated on the fly by the binary.

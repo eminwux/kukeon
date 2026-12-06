@@ -1,3 +1,7 @@
+---
+description: How Kukeon maps each realm to its own containerd namespace, what that boundary scopes (images, containers, tasks), and how to inspect Kukeon state with ctr.
+---
+
 # containerd namespaces
 
 Kukeon doesn't run its own container runtime. It drives [containerd](https://containerd.io/), and every containerd operation it performs is scoped to a **containerd namespace**.

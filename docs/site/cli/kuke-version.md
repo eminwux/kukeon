@@ -1,3 +1,7 @@
+---
+description: "kuke version: print the kuke client and kukeond daemon versions, warn when they differ, exit non-zero on a mismatch with --strict, or skip the daemon query."
+---
+
 # kuke version
 
 Print client and daemon version strings; warn on mismatch.

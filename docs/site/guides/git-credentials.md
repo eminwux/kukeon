@@ -1,3 +1,7 @@
+---
+description: "How Kukeon cells clone, push and sign with stored git credentials: use a GitHub token, import your git identity, set defaults, per-source identities, signing."
+---
+
 # Git credentials and identity
 
 A cell clones, fetches, pushes and signs with **stored** git credentials. Nothing is mounted from the host: no `~/.ssh`, no key path, no token in an environment variable or a URL.

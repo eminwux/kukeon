@@ -1,3 +1,7 @@
+---
+description: "Kukeon CLI commands overview: every kuke subcommand and what it does, the kukeond daemon command, global flags, and the positional argument and flag convention."
+---
+
 # CLI commands overview
 
 Kukeon ships a single binary that behaves as one of two commands depending on the executable name.

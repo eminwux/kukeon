@@ -1,3 +1,7 @@
+---
+description: "What a Kukeon cell is: containers sharing one network namespace owned by a root container, what runs in cells, and the cell lifecycle, states and exits."
+---
+
 # Cell
 
 A **cell** is a group of containers that share one network namespace. Exactly one container in each cell is the **root container** — it owns the network namespace, and every other container in the cell joins it.

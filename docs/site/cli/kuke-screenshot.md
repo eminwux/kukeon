@@ -1,3 +1,7 @@
+---
+description: "kuke screenshot: print what a Kukeon cell's terminal shows now as text, ANSI or JSON, so scripts and AI agents can read a terminal's screen without attaching."
+---
+
 # kuke screenshot
 
 Print an Attachable container's current screen.
@@ -88,3 +92,4 @@ kuke screenshot web --container claude
 - [kuke write](kuke-write.md) — type into the same terminal
 - [kuke attach](kuke-attach.md) — interactive terminal
 - [kuke log](kuke-log.md) — the raw output stream
+- [Share a terminal with an AI agent or a teammate](../use-cases/share-a-terminal.md) — let an agent read a terminal you watch

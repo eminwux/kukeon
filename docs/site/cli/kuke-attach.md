@@ -1,3 +1,7 @@
+---
+description: "kuke attach: open a running Kukeon cell's terminal from your shell, detach with ^]^] while it keeps running, and see when others attach to the same terminal."
+---
+
 # kuke attach
 
 Attach to an Attachable container's `sbsh` terminal.
@@ -119,3 +123,5 @@ sudo kuke attach web --container debug
 - [kuke run](kuke-run.md) — create + start a cell and attach in one step
 - [kuke log](kuke-log.md) — one-way log stream instead of an interactive terminal
 - [kuke exec](kuke-exec.md) — start a new process in the container instead of joining its terminal
+- [Keep terminals running after you close the browser or SSH](../use-cases/persistent-terminals.md) — detach and reattach later
+- [Share a terminal with an AI agent or a teammate](../use-cases/share-a-terminal.md) — several clients on one terminal

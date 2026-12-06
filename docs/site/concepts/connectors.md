@@ -1,3 +1,7 @@
+---
+description: "What Kukeon connectors and identities are: how cells get harness logins, API tokens, git identities and registry credentials, with defaults and overrides."
+---
+
 # Connectors
 
 A **connector** is a kind of access a cell needs: the login of its harness, a

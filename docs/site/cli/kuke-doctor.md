@@ -1,3 +1,7 @@
+---
+description: "kuke doctor cgroups: Kukeon host pre-flight that checks cgroup v2 controller delegation before kuke init, with probe options, exit codes and remediation hints."
+---
+
 # kuke doctor
 
 Host pre-flight checks before `kuke init`. These checks read the host environment (cgroup hierarchy, controller delegation, …) and fail fast with an actionable remediation when the host would otherwise produce a cryptic mid-bootstrap error.

@@ -1,3 +1,7 @@
+---
+description: "kuke team init: apply the kuke and default system teams to kukeond, the majordomo and the agent templates, with git identity, secrets, reapply and upgrade."
+---
+
 # kuke team init
 
 ```

@@ -1,3 +1,7 @@
+---
+description: "What a Kukeon team is: agent cells composed from roles and harnesses, rendered as CellConfigs against shared CellBlueprints, with sources, tasks and connectors."
+---
+
 # Teams
 
 A **team** is a set of agent cells composed from **roles** (what an agent is

@@ -1,3 +1,7 @@
+---
+description: "kuke health: show the kukeond health digest of host checks, error logs and failed cells, and list, read and submit HealthReport documents from majordomo sweeps."
+---
+
 # kuke health
 
 ```

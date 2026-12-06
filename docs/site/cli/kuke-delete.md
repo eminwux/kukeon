@@ -1,3 +1,7 @@
+---
+description: "kuke delete: remove a Kukeon realm, space, stack, cell, blueprint, config, health report, team or source by name or from a manifest, with --cascade and --force."
+---
+
 # kuke delete
 
 Delete a resource. Can be called per-resource (`kuke delete realm foo`) or against a manifest (`kuke delete -f file.yaml`).

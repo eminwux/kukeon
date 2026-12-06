@@ -1,3 +1,7 @@
+---
+description: "kuke team: compose Kukeon agent teams from roles and harnesses and apply them to kukeond: apply, update, export, connector and task switches, and team defaults."
+---
+
 # kuke team
 
 ```

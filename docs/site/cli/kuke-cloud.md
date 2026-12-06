@@ -1,3 +1,7 @@
+---
+description: "kuke cloud: enroll a Kukeon host with a cloud relay using a one-time token and check the link, an outbound mutual-TLS link from kuke serve with no inbound port."
+---
+
 # kuke cloud
 
 Enroll this host with a cloud relay and show the state of its cloud link.

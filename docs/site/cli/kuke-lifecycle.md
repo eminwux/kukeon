@@ -1,3 +1,7 @@
+---
+description: "kuke start, kuke stop and kuke kill: start a Kukeon cell's containers, stop them with SIGTERM then SIGKILL, or kill them at once, by cell name or by label."
+---
+
 # kuke start / stop / kill
 
 Runtime lifecycle for cells. These commands don't touch metadata — they operate on the containerd task under the resource.

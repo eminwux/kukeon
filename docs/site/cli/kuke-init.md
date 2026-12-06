@@ -1,3 +1,7 @@
+---
+description: "kuke init: bootstrap or reconcile a Kukeon host, creating the cgroup root, the default and kuke-system realms and the kukeond cell, then start the daemon."
+---
+
 # kuke init
 
 Bootstrap or reconcile a host. Creates the kukeon cgroup root, the CNI config directory, both default realms (`default` and `kuke-system`) and their default space/stack, and the `kukeond` cell. Starts the daemon and waits for it to respond.

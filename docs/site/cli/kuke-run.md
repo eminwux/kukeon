@@ -1,3 +1,7 @@
+---
+description: "kuke run: create, start and attach a Kukeon cell from an image, a YAML file, a CellBlueprint or a CellConfig, like docker run, with detach and cleanup options."
+---
+
 # kuke run
 
 `kuke run` is the fused docker-model verb: `docker create` → `kuke create cell`, `docker start` → `kuke start`, `docker run` → `kuke run` (create? + start + attach).
@@ -146,3 +150,5 @@ sudo kuke run --from-blueprint batch --rm
 - [kuke exec](kuke-exec.md) — run a one-off command in a running cell
 - [kuke create cell](kuke-create.md#kuke-create-cell) — un-fused create-only primitive (Blueprint/Config/Clone sources)
 - [kuke restart](kuke-restart.md) — reconcile a live cell against its lineage Config/Blueprint
+- [Run multiple terminals side by side in the browser](../use-cases/multiple-terminals.md) — one cell per terminal with `kuke run --image`
+- [One isolated terminal per project](../use-cases/isolated-terminal-per-project.md) — a cell per project, defined as YAML

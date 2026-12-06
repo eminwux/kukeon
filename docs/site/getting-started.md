@@ -1,3 +1,7 @@
+---
+description: "Get started with Kukeon on Linux: install it with one command, open the web UI on localhost:5129, launch a Claude Code or Codex agent and open a Shell terminal."
+---
+
 # Getting Started
 
 This guide takes a Linux host from nothing to a running terminal and a running agent: install Kukeon, open the web UI, follow its **Get started** checklist to your first agent, and open a Shell. Each step shows what to do in the web UI, with the `kuke` command that does the same thing beside it in a **CLI** tab. The [Web UI tour](web-ui/index.md) shows every screen. The last section runs a plain cell from a manifest, without the web UI or a team.
@@ -329,6 +333,10 @@ EOF
 
 ## Where to go next
 
+- Run several agents at once: [Run several AI coding agents in parallel](use-cases/parallel-ai-agents.md)
+- Work with many terminals: [Run multiple terminals side by side in the browser](use-cases/multiple-terminals.md), [Keep terminals running after you close the browser or SSH](use-cases/persistent-terminals.md)
+- Work with others: [Share a terminal with an AI agent or a teammate](use-cases/share-a-terminal.md)
+- Compare: [Kukeon vs tmux, screen, Zellij, VS Code dev containers and Docker](use-cases/kukeon-vs-tmux-screen-zellij-dev-containers.md)
 - Work with agents: [Your first agent](guides/first-agent.md)
 - Understand what you just created: [Concepts → Overview](concepts/overview.md)
 - Teams, roles and harnesses: [Concepts → Team](concepts/team.md)

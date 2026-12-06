@@ -1,3 +1,7 @@
+---
+description: "kuke purge: remove a Kukeon realm, space, stack or cell plus leftover cgroups, CNI networks and containerd remnants that kuke delete can leave behind on error."
+---
+
 # kuke purge
 
 More aggressive variant of [`kuke delete`](kuke-delete.md). Removes metadata, releases runtime state, and cleans up residual artifacts (cgroups, CNI networks, containerd remnants) that `delete` would leave behind on error.

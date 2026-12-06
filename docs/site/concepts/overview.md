@@ -1,3 +1,7 @@
+---
+description: "The Kukeon resource hierarchy explained: realm, space, stack, cell and container, the Linux primitive each layer maps to, naming rules and default hierarchy."
+---
+
 # The Kukeon hierarchy
 
 Kukeon's resource model is a single, explicit hierarchy. Every container on a Kukeon host belongs to exactly one path through this tree:

@@ -1,3 +1,7 @@
+---
+description: "kuke update: move a Kukeon host to the newest build of its stable or edge channel, replace the binaries, recreate the kukeond daemon and re-pin the kuke team."
+---
+
 # kuke update
 
 Move this host to the newest build of its channel.

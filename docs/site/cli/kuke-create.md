@@ -1,3 +1,7 @@
+---
+description: "kuke create: create one Kukeon resource imperatively: a realm, space, stack, cell, blueprint, config, secret, volume, registry credential, team, source, agent."
+---
+
 # kuke create
 
 Imperative creation of a single resource. For anything more than a one-off, prefer [`kuke apply`](kuke-apply.md) against a manifest.

@@ -1,3 +1,7 @@
+---
+description: "How Kukeon runs a team of AI agents that builds and repairs software, itself included: agents as cell workloads, roles, label claims and bootstrapping loops."
+---
+
 # Building a Goal Compiler: The Design of Kukeon
 
 _How to run a self-improving software-building organization on a Raspberry Pi — and why every part of it is a diff you can read._

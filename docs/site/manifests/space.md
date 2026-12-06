@@ -1,3 +1,7 @@
+---
+description: "Kukeon Space manifest reference: the v1beta1 Space YAML schema with realmId, cniConfigPath, egress network policy, defaults, status and bridge naming."
+---
+
 # Space manifest
 
 ```yaml

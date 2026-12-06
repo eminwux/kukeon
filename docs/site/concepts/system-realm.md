@@ -1,3 +1,7 @@
+---
+description: "What the Kukeon kuke-system realm is: the system realm where the kukeond daemon runs as a cell, why it is kept apart from user realms, and how to operate it."
+---
+
 # System realm
 
 `kuke init` creates two realms, not one:

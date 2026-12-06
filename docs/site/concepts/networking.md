@@ -1,3 +1,7 @@
+---
+description: "How Kukeon networking works: one CNI network, Linux bridge and IP range per space, hashed bridge names, cell network namespaces, DNS in cells and inspection."
+---
+
 # Networking (CNI)
 
 Kukeon uses the reference [CNI](https://github.com/containernetworking/cni) plugins to give each space a network. There is nothing magic happening; Kukeon writes a conflist to disk and then invokes the CNI plugins the normal way when a cell's network namespace is set up.

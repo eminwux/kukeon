@@ -1,5 +1,7 @@
 ---
 template: home.html
+title: "Kukeon: run terminals and AI coding agents side by side in your browser"
+description: Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab.
 hide:
   - navigation
   - toc
@@ -61,6 +63,27 @@ hide:
 ![The Kukeon Workbench in the web UI: four cells side by side, a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal](assets/screenshots/workbench.png){ width="688" height="666" }
 
 </figure>
+
+</section>
+
+<section class="kk-section kk-what" markdown>
+
+<p class="kk-label">Overview</p>
+
+## What is Kukeon?
+
+<p class="kk-section__lead">Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab. It is open source (Apache 2.0) and runs on Linux.</p>
+
+<p class="kk-section__lead">Each terminal is a cell, a container with its own image, shell and tools. Claude Code, Codex and OpenCode agents run in cells of their own, next to your Shells. People and agents can attach to the same terminal, and environments are YAML you apply with <code>kuke apply -f</code>. Kukeon is pre-v1, Linux only (amd64 and arm64, with cgroup v2, containerd and iptables), and has one admin login with no per-user accounts.</p>
+
+<ul class="kk-facts" markdown>
+<li markdown>**[Run multiple terminals side by side in the browser](use-cases/multiple-terminals.md)** The Workbench tiles every terminal, each from its own image.</li>
+<li markdown>**[Run several AI coding agents in parallel](use-cases/parallel-ai-agents.md)** Claude Code and Codex, each in its own cell with its own checkout.</li>
+<li markdown>**[Keep terminals running after you close the browser or SSH](use-cases/persistent-terminals.md)** Reattach from the web UI or with `kuke attach`.</li>
+<li markdown>**[Share a terminal with an AI agent or a teammate](use-cases/share-a-terminal.md)** Attach together; agents read the screen and type.</li>
+<li markdown>**[One isolated terminal per project](use-cases/isolated-terminal-per-project.md)** Its own image, tools and checkout, defined as code.</li>
+<li markdown>**[Kukeon vs tmux, screen, Zellij, dev containers and Docker](use-cases/kukeon-vs-tmux-screen-zellij-dev-containers.md)** What each does, and when to use which.</li>
+</ul>
 
 </section>
 

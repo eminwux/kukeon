@@ -1,3 +1,7 @@
+---
+description: How Kukeon mirrors realms, spaces, stacks, cells and containers into the cgroup v2 tree under /sys/fs/cgroup/kukeon, how to inspect it and set limits by hand.
+---
+
 # cgroups
 
 Kukeon mirrors its resource hierarchy into the Linux unified cgroup v2 tree. Every realm, space, stack, cell, and container has a corresponding cgroup. Policies applied at one level are inherited by everything below it — standard cgroup semantics.

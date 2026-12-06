@@ -1,3 +1,7 @@
+---
+description: "Kukeon architecture overview: the kuke client and kukeond daemon in one binary, the controller that reconciles state, and how they drive containerd and CNI."
+---
+
 # Architecture overview
 
 Kukeon is three pieces of code running against three external systems.

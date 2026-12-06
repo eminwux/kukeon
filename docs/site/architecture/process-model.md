@@ -1,3 +1,7 @@
+---
+description: "Kukeon process model: how one binary dispatches to kuke or kukeond by argv[0], why not two binaries, the daemon and client processes, signals and exit codes."
+---
+
 # Process model
 
 Kukeon ships a single binary. Both `kuke` and `kukeond` are the same compiled file, dispatched by name at process start.

@@ -1,3 +1,7 @@
+---
+description: "Kukeon tutorial: build your first stack, with an nginx cell and a busybox client cell in one space, and watch them reach each other over the space bridge."
+---
+
 # Tutorial: build your first stack
 
 Goes one level up from the [Hello-world cell](hello-world.md) tutorial: you'll build a stack with two cells in the same space, and see that they can reach each other over the bridge.

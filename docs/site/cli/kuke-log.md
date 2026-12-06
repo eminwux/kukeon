@@ -1,3 +1,7 @@
+---
+description: "kuke log: print or follow the stdout and stderr of a container in a Kukeon cell, pick the container, realm, space and stack, and compare with kuke daemon logs."
+---
+
 # kuke log
 
 Print a container's stdout/stderr stream.

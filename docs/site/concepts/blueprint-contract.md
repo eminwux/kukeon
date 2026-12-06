@@ -1,3 +1,7 @@
+---
+description: "How a Kukeon CellBlueprint and CellConfig fit together: typed parameters, repo and secret slots, components, interactive and headless modes, image capabilities."
+---
+
 # Blueprint contract: components and modes
 
 **A blueprint is a form; a config is the answers.**

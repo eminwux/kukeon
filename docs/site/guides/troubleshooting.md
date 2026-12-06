@@ -1,3 +1,7 @@
+---
+description: "Troubleshooting Kukeon: kukeond socket permission denied, kuke doctor cgroups failures, kuke init errors, stale sockets, leftover state and 403 image pulls."
+---
+
 # Troubleshooting
 
 Common failure modes when bootstrapping or operating a Kukeon host, and what to do about them.

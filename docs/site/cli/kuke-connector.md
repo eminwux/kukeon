@@ -1,3 +1,7 @@
+---
+description: "kuke connector: list Kukeon connectors and identities, import a git identity or GitHub token, set a realm's default identity, log in or link a harness login."
+---
+
 # kuke connector
 
 List connectors and their identities, import your git identity from this host,

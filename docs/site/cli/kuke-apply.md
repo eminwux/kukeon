@@ -1,3 +1,7 @@
+---
+description: "kuke apply: reconcile a Kukeon host from a YAML manifest, one document, many or stdin, applied in dependency order with per-resource outcomes and exit codes."
+---
+
 # kuke apply
 
 Reconcile the host from a YAML manifest:

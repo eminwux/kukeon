@@ -1,3 +1,7 @@
+---
+description: "How to bootstrap, re-init and reset a Kukeon host with kuke init: the two default realms, reconcile, tearing down the daemon, wiping a realm or the whole host."
+---
+
 # Init and reset
 
 This guide covers the operations you'll run most often when bootstrapping, iterating on, or wiping a Kukeon host.

@@ -1,3 +1,7 @@
+---
+description: "kuke daemon: start, stop, kill, restart, reset, recreate and read the logs of the kukeond daemon cell in the kuke-system realm, run in-process and idempotent."
+---
+
 # kuke daemon
 
 Manage the `kukeond` daemon cell lifecycle.

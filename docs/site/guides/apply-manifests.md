@@ -1,3 +1,7 @@
+---
+description: "How to create and update Kukeon resources from YAML with kuke apply: multi-document manifests, dependency order, outcomes, idempotence and cell blueprints."
+---
+
 # Applying manifests
 
 `kuke apply` is the declarative interface: write a YAML file describing the resources you want, and Kukeon reconciles the host to match. It's the preferred way to create or update anything that isn't a one-off CLI operation.

@@ -1,3 +1,7 @@
+---
+description: "Kukeon Cell manifest reference: the v1beta1 Cell YAML schema with its containers and root container, nested cgroup runtimes, status fields and an example."
+---
+
 # Cell manifest
 
 ```yaml

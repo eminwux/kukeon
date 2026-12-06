@@ -1,3 +1,7 @@
+---
+description: "Local development loop for Kukeon contributors: make dev-init to rebuild and re-init, make targets, manual phases, no-daemon runs, IDE debugging, parity."
+---
+
 # Local development
 
 The full rebuild / reload / re-init loop for iterating on `kuke` and `kukeond` from source.

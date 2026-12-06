@@ -1,6 +1,10 @@
+---
+description: "Tour of the Kukeon web UI: terminals and AI agents side by side on the Workbench, New agent and New Shell, majordomo, Configs, teams, replay and shared attach."
+---
+
 # Web UI tour
 
-The web UI is Kukeon in a browser: your terminals and your agents side by side, and the screens that create and manage them. `kuke serve` serves it on `http://localhost:5129`; the installer sets it up as `kuke-serve.service` on systemd hosts. This tour shows each screen in the order you meet it, with the `kuke` command that does the same thing.
+The web UI is Kukeon in a browser: your terminals and your agents side by side, and the screens that create and manage them. `kuke serve` serves it on `http://localhost:5129`; the installer sets it up as `kuke-serve.service` on systemd hosts. This tour shows each screen in the order you meet it, with the `kuke` command that does the same thing. For what people use it for, see [run multiple terminals side by side](../use-cases/multiple-terminals.md) and [run several AI coding agents in parallel](../use-cases/parallel-ai-agents.md).
 
 The pictures of the Workbench, the cell terminals, New agent, Replay and Shared attach are real sessions on a kukeon host; the others are drawn from demo data.
 

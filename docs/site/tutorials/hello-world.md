@@ -1,3 +1,7 @@
+---
+description: "Kukeon tutorial: run a hello-world cell that serves a static HTML page with busybox httpd, apply it with kuke apply, curl the cell's IP and tear it down."
+---
+
 # Tutorial: hello-world cell
 
 Walks through running a minimal cell that serves a static HTML page over HTTP, using the `hello-world.yaml` example in the repo.
