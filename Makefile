@@ -451,20 +451,21 @@ docs_screenshots_grep = $(subst $(docs_screenshots_space),|,$(foreach shot,$(SHO
 .PHONY: docs-screenshots docs-screenshots-live
 docs-screenshots: kuke
 	@for shot in $(filter $(docs_screenshots_live),$(SHOTS)); do \
-		echo "$$shot is a live shot; retake it by hand (.claude/skills/docs-screenshots/SKILL.md, Live shots)" >&2; exit 1; \
+		echo "$$shot is a live shot; retake it with the live procedure (.claude/skills/docs-screenshots/SKILL.md)" >&2; exit 1; \
 	done
 	cd web/apps/local && npm run test:screenshots$(if $(strip $(SHOTS)), -- --grep '$(docs_screenshots_grep)')
 
 # The live shots (#1974): web/apps/local/tests/live-screenshots.spec.mjs opens
 # two cells of the running web UI and writes cell-terminal-claude.png and
 # cell-terminal-codex.png to KUKE_LIVE_OUT (default /tmp/kukeon-live-shots),
-# outside the repository. Manual only. It needs a running kukeond, `kuke serve`
-# at KUKE_LIVE_URL (default http://localhost:5129) and the two demo cells, named
-# in KUKE_LIVE_CLAUDE_CELL and KUKE_LIVE_CODEX_CELL as realm/space/stack/cell.
-# Follow the docs-screenshots skill's live procedure
-# (.claude/skills/docs-screenshots/SKILL.md): it sets up the demo cells, and
-# each image is checked against its privacy checklist before it is copied into
-# docs/site/assets/screenshots.
+# outside the repository. No other target and no CI job runs it. It needs a
+# running kukeond, the web UI of the daemon's host at KUKE_LIVE_URL (default
+# http://localhost:5129) and the two agent cells, named in KUKE_LIVE_CLAUDE_CELL
+# and KUKE_LIVE_CODEX_CELL as realm/space/stack/cell. Follow the
+# docs-screenshots skill's live procedure
+# (.claude/skills/docs-screenshots/SKILL.md): it sets up the agents and their
+# screens, and each image is checked against its privacy checklist before it is
+# copied into docs/site/assets/screenshots.
 docs-screenshots-live: kuke
 	cd web/apps/local && npm run test:live-screenshots
 

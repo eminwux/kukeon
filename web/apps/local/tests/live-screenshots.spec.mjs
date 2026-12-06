@@ -4,13 +4,13 @@
 // server is started: the page is the operator's own `kuke serve`, on a real kukeond.
 //
 // A live shot is a picture of a logged-in session, so this spec never writes inside the repository. The
-// PNGs go to KUKE_LIVE_OUT (default /tmp/kukeon-live-shots). A person checks each one against the privacy
-// checklist and copies it into docs/site/assets/screenshots by hand: see the docs-screenshots skill
-// (.claude/skills/docs-screenshots/SKILL.md, Live procedure).
+// PNGs go to KUKE_LIVE_OUT (default /tmp/kukeon-live-shots). Each one is checked against the privacy
+// checklist before it is copied into docs/site/assets/screenshots: see the docs-screenshots skill
+// (.claude/skills/docs-screenshots/SKILL.md, Live procedure), which also sets up the two agents.
 //
-// Manual only, and not part of `npm test` or `npm run test:screenshots`: run it with
-// `npm run test:live-screenshots`, or `make docs-screenshots-live`. It reads:
-//   KUKE_LIVE_URL          the web UI's address (default http://localhost:5129)
+// Not part of `npm test` or `npm run test:screenshots`: run it with `npm run test:live-screenshots`, or
+// `make docs-screenshots-live`. It reads:
+//   KUKE_LIVE_URL          the web UI of the daemon's host (default http://localhost:5129)
 //   KUKE_LIVE_PASSWORD     the web UI's password; unset, it is read from the web-ui-admin secret with `kuke`
 //   KUKE_LIVE_CLAUDE_CELL  the Claude demo cell, as realm/space/stack/cell
 //   KUKE_LIVE_CODEX_CELL   the Codex demo cell, as realm/space/stack/cell
