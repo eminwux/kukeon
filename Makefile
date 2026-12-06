@@ -438,12 +438,35 @@ web-ui-unit:
 # a kukeon dev role cell: the console ships no fonts, so another host renders
 # every image differently. Needs Playwright's Chromium
 # (cd web/apps/local && npx playwright install --with-deps chromium).
+#
+# Two images of that directory are live shots (#1974), pictures of real agent
+# sessions: this target never writes them, and refuses a SHOTS that names one.
+# The npm script names its spec with the directory, tests/screenshots.spec.mjs:
+# Playwright matches that argument anywhere in a path, so the bare file name
+# would also select live-screenshots.spec.mjs.
+docs_screenshots_live := cell-terminal-claude cell-terminal-codex
 docs_screenshots_empty :=
 docs_screenshots_space := $(docs_screenshots_empty) $(docs_screenshots_empty)
 docs_screenshots_grep = $(subst $(docs_screenshots_space),|,$(foreach shot,$(SHOTS),\[$(shot)\]))
-.PHONY: docs-screenshots
+.PHONY: docs-screenshots docs-screenshots-live
 docs-screenshots: kuke
+	@for shot in $(filter $(docs_screenshots_live),$(SHOTS)); do \
+		echo "$$shot is a live shot; retake it by hand (.claude/skills/docs-screenshots/SKILL.md, Live shots)" >&2; exit 1; \
+	done
 	cd web/apps/local && npm run test:screenshots$(if $(strip $(SHOTS)), -- --grep '$(docs_screenshots_grep)')
+
+# The live shots (#1974): web/apps/local/tests/live-screenshots.spec.mjs opens
+# two cells of the running web UI and writes cell-terminal-claude.png and
+# cell-terminal-codex.png to KUKE_LIVE_OUT (default /tmp/kukeon-live-shots),
+# outside the repository. Manual only. It needs a running kukeond, `kuke serve`
+# at KUKE_LIVE_URL (default http://localhost:5129) and the two demo cells, named
+# in KUKE_LIVE_CLAUDE_CELL and KUKE_LIVE_CODEX_CELL as realm/space/stack/cell.
+# Follow the docs-screenshots skill's live procedure
+# (.claude/skills/docs-screenshots/SKILL.md): it sets up the demo cells, and
+# each image is checked against its privacy checklist before it is copied into
+# docs/site/assets/screenshots.
+docs-screenshots-live: kuke
+	cd web/apps/local && npm run test:live-screenshots
 
 # Requires KUKE_WEB_SMOKE_HOST=unix:///path/to/a/running/kukeond.sock.
 web-ui-smoke: kuke

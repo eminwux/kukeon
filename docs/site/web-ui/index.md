@@ -32,8 +32,6 @@ The **Workbench** shows the terminals of your cells side by side: agents grouped
 
 ![A Shell cell's terminal: a Debian prompt showing the kernel version and the first installed packages](../assets/screenshots/cell-terminal-shell.png)
 
-![A Claude agent's terminal: the agent has read, edited and test-run a release script, and waits at its prompt](../assets/screenshots/cell-terminal-agent.png)
-
 Open a cell and its terminal fills the page, the same for a Shell and for an agent. The terminal lives in the cell, not in the browser: close the tab and it keeps running, and opening the cell again resumes it. The toolbar holds **Ask majordomo**, the cell's lifecycle actions and **More actions**.
 
 **CLI:** [`kuke attach <cell>`](../cli/kuke-attach.md) attaches to the same terminal, and `^]^]` detaches.

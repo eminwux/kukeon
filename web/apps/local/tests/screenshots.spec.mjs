@@ -7,6 +7,10 @@
 // SHOTS="<name> …" to rewrite only those images. Each title starts with its shot name in brackets, so
 // `--grep "\[new\]"` matches new.png and not new-shell.png. The fonts are the host's (the console ships
 // none), so a full run belongs in the fixed environment only: a kukeon dev role cell (#1965).
+//
+// Two images of that directory are never written by this spec: cell-terminal-claude.png and
+// cell-terminal-codex.png, the live shots (#1974). They show real Claude and Codex sessions, are taken by
+// live-screenshots.spec.mjs against a running kukeond, and are checked and copied in by hand.
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -109,14 +113,6 @@ test("[cell-terminal-shell] Cell terminal of the Debian (slim) Shell", async ({ 
   await expect(terminalState(page)).toHaveText("Attached");
   await expect(page.locator("#cell-terminal .xterm-rows")).toContainText("apt list --installed");
   await shoot(page, "cell-terminal-shell", [page.locator(".cell-page-title-row"), page.locator("#cell-terminal")], { height: 360 });
-});
-
-test("[cell-terminal-agent] Cell terminal of a Standalone agent cell", async ({ page }) => {
-  await open(page, cellPath("default-agent-claude-7f3a2c-1a2b3c"));
-  await expect(terminalState(page)).toHaveText("Attached");
-  await expect(page.locator(".cell-page-title-row h1")).toHaveText("Claude agent #1");
-  await expect(page.locator("#cell-terminal .xterm-rows")).toContainText("--dry-run");
-  await shoot(page, "cell-terminal-agent", [page.locator(".cell-page-title-row"), page.locator("#cell-terminal")], { height: 360 });
 });
 
 test("[majordomo] Majordomo panel open beside a cell", async ({ page }) => {

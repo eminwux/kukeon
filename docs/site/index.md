@@ -53,14 +53,6 @@ hide:
 
 </figure>
 
-<figure class="kk-shot" markdown>
-
-![A Claude agent's terminal in the web UI: the agent has read, edited and test-run a release script, and waits at its prompt](assets/screenshots/cell-terminal-agent.png){ width="1144" height="360" loading="lazy" }
-
-<figcaption markdown>**An agent.** Claude Code, Codex and OpenCode, each in a cell of its own, beside your terminals.</figcaption>
-
-</figure>
-
 </div>
 
 </section>
