@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide takes a Linux host from nothing to a running agent: install Kukeon, open the web UI, and follow its **Get started** checklist. Every step has a CLI equivalent, listed [below](#5-cli-equivalents). The last section runs a plain cell from a manifest, without the web UI or a team.
+This guide takes a Linux host from nothing to a running terminal and a running agent: install Kukeon, open the web UI, open a Shell, and follow its **Get started** checklist to your first agent. Every step has a CLI equivalent, listed [below](#5-cli-equivalents). The last section runs a plain cell from a manifest, without the web UI or a team.
 
 ## 1. Check prerequisites
 
@@ -85,6 +85,12 @@ Agents that use the host login can read and change the folder, including its his
 The recommended and optional steps never keep the card open. **Dismiss** hides it; **Get started** in the user menu (top right) shows it again.
 
 An agent has no project checkout: clone one in its terminal. See [Your first agent](guides/first-agent.md) for what an agent is and how to work with it, and [Git credentials](guides/git-credentials.md) for git identities.
+
+### Open a terminal
+
+A terminal needs only the checklist's first step, **Initialize**, which the installer has normally done; it needs no login. **New → Shell** creates a plain interactive cell from any image — a Debian or Alpine userland, or an image that carries your own CLI and TUI tools — runs the image's own command or one you type, clones the Sources you pick, and opens its terminal. See [The shell harness](concepts/team.md#the-shell-harness).
+
+The terminal lives in the cell, not in the browser: close the tab and it keeps running, and opening the cell again resumes it. From the CLI, [`kuke attach <cell>`](cli/kuke-attach.md) attaches to the same terminal, and `^]^]` detaches. Several clients, people or agents, can attach at once; each is told when another attaches or detaches. Anyone signed in to the web UI, or in the `kukeon` group, can attach to any attachable cell: there are no per-user accounts.
 
 ## 5. CLI equivalents
 
