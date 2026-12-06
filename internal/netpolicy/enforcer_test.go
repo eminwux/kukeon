@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -321,6 +322,76 @@ func TestIptablesEnforcerPassesWait(t *testing.T) {
 		if !strings.HasPrefix(line, "-w ") {
 			t.Errorf("iptables called without -w: %q", line)
 		}
+	}
+}
+
+// fakeIptables puts an iptables on PATH that prints message on stderr and
+// exits with code, for a listing (-L, -S) only or for every call, so the real
+// runner returns an *exec.ExitError with that exit status.
+func fakeIptables(t *testing.T, message string, code int, listingsOnly bool) {
+	t.Helper()
+	dir := t.TempDir()
+	msgPath := filepath.Join(dir, "message")
+	if err := os.WriteFile(msgPath, []byte(message+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fail := "cat " + msgPath + " >&2; exit " + strconv.Itoa(code)
+	script := "#!/bin/sh\n" + fail + "\n"
+	if listingsOnly {
+		// $1 is -w.
+		script = "#!/bin/sh\ncase \"$2\" in -L|-S) " + fail + ";; esac\nexit 0\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, "iptables"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// TestEnforcer_AbsentNeedsExitStatusOne pins the exit-status half of the
+// "absent" check through the real runner: iptables' "No chain" or
+// "incompatible" answer is absent only with exit status 1. With any other
+// status (4: the xtables lock, a resource problem) it is a failure to return.
+func TestEnforcer_AbsentNeedsExitStatusOne(t *testing.T) {
+	p, _ := netpolicy.FromInternal("main", "blog", "br0", &intmodel.EgressPolicy{Default: intmodel.EgressDefaultDeny})
+	for _, tc := range []struct {
+		name         string
+		message      string
+		code         int
+		listingsOnly bool
+		run          func(e *netpolicy.IptablesEnforcer) error
+		want         error
+	}{
+		{
+			name: "remove, no chain, exit 1", message: errAbsentChain().Error(), code: 1,
+			run: func(e *netpolicy.IptablesEnforcer) error { return e.Remove(context.Background(), "main", "blog") },
+		},
+		{
+			name: "remove, no chain, exit 4", message: errAbsentChain().Error(), code: 4,
+			run:  func(e *netpolicy.IptablesEnforcer) error { return e.Remove(context.Background(), "main", "blog") },
+			want: errdefs.ErrEgressRemove,
+		},
+		{
+			name: "apply, incompatible listing, exit 1", message: errIncompatibleChain(p.ChainName()).Error(),
+			code: 1, listingsOnly: true,
+			run: func(e *netpolicy.IptablesEnforcer) error { return e.Apply(context.Background(), p) },
+		},
+		{
+			name: "apply, incompatible listing, exit 4", message: errIncompatibleChain(p.ChainName()).Error(),
+			code: 4, listingsOnly: true,
+			run:  func(e *netpolicy.IptablesEnforcer) error { return e.Apply(context.Background(), p) },
+			want: errdefs.ErrEgressApply,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeIptables(t, tc.message, tc.code, tc.listingsOnly)
+			err := tc.run(netpolicy.NewIptablesEnforcer(slog.New(slog.NewTextHandler(io.Discard, nil))))
+			if tc.want == nil && err != nil {
+				t.Fatalf("got %v, want the absent answer tolerated", err)
+			}
+			if tc.want != nil && !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 
