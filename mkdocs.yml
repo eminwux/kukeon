@@ -12,6 +12,7 @@ site_dir: build
 
 theme:
   name: material
+  custom_dir: overrides
   palette:
     - scheme: default
       primary: blue
@@ -167,6 +168,9 @@ extra:
       link: https://discord.gg/MHrq9wZqj3
   version:
     provider: mike
+
+extra_css:
+  - assets/stylesheets/landing.css
 
 plugins:
   - search
