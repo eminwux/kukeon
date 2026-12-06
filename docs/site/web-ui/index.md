@@ -1,0 +1,103 @@
+# Web UI tour
+
+The web UI is Kukeon in a browser: your terminals and your agents side by side, and the screens that create and manage them. `kuke serve` serves it on `http://localhost:5129`; the installer sets it up as `kuke-serve.service` on systemd hosts. This tour shows each screen in the order you meet it, with the `kuke` command that does the same thing.
+
+The web UI and the `kuke` CLI are two front ends to the same daemon, `kukeond`, so anything you start in one shows up in the other. Each CLI command below assumes you are in the `kukeon` group; otherwise prefix it with `sudo` (see [Daily use without sudo](../getting-started.md#6-daily-use-without-sudo)).
+
+## Sign in
+
+![The Sign in card: the user is root, the password field is empty, and below it the command that prints the password on the host](../assets/screenshots/sign-in.png)
+
+Sign in as `root` with the password the installer printed. The card shows the command that prints the password again on the host. The web UI has one admin login: there are no per-user accounts, roles or isolation.
+
+**CLI:** `kuke get secret web-ui-admin --realm kuke-system -o yaml` prints the login.
+
+## Get started
+
+![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](../assets/screenshots/get-started.png)
+
+On a new host the **Workbench** opens with **Get started**, a checklist that takes you to a running agent: **Initialize**, **Log in to Claude or Codex**, **Set up Git and GitHub** (recommended), **Enable majordomo** (optional) and **Launch your first agent**. Only the next step is open, and each turns to **Done** by itself. **Dismiss** hides the card.
+
+**CLI:** every step has a `kuke` command, shown beside it in [Getting Started](../getting-started.md#4-follow-get-started).
+
+## Workbench
+
+![The Workbench: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](../assets/screenshots/workbench.png)
+
+The **Workbench** shows the terminals of your cells side by side: agents grouped by team, then **Other cells**, such as your Shells. The sidebar lists the same cells, and **Search grid** filters them by name or scope. **New**, at the top right, starts something. **Manage** switches to the lists of everything kukeond stores.
+
+**CLI:** `kuke get cells` lists the cells.
+
+## Cell terminal
+
+![A Shell cell's terminal: a Debian prompt showing the kernel version and the first installed packages](../assets/screenshots/cell-terminal-shell.png)
+
+![A Claude agent's terminal: the agent has read, edited and test-run a release script, and waits at its prompt](../assets/screenshots/cell-terminal-agent.png)
+
+Open a cell and its terminal fills the page, the same for a Shell and for an agent. The terminal lives in the cell, not in the browser: close the tab and it keeps running, and opening the cell again resumes it. The toolbar holds **Ask majordomo**, the cell's lifecycle actions and **More actions**.
+
+**CLI:** [`kuke attach <cell>`](../cli/kuke-attach.md) attaches to the same terminal, and `^]^]` detaches.
+
+## New
+
+![New: three choices, Standalone agent, Team agent and Shell, each with a line on what it creates](../assets/screenshots/new.png)
+
+**New** offers three things to start: a **Standalone agent**, a **Team agent** in a role of one of your teams, and a **Shell**.
+
+![New agent at its Harness step: Claude is selected and Codex is the other choice, both marked Template ready; Sources and Name come next](../assets/screenshots/new-agent.png)
+
+A **Standalone agent** takes three steps, **Harness**, **Sources** and **Name**, and copies the harness's agent template into a Config of its own. Its terminal opens when the cell has started. A harness with no login offers to log in first.
+
+**CLI:** `kuke create agent --harness claude -a` (or `--harness codex`); see [Your first agent](../guides/first-agent.md). A **Team agent** is `kuke run <config>` with the role's Config.
+
+![New Shell at its Image step: Debian (slim) is picked; Command, Sources and Name come next](../assets/screenshots/new-shell.png)
+
+A **Shell** is a plain interactive cell from any image: pick the **Image**, an optional **Command**, the **Sources** to clone and a **Name**. It needs no login. See [The shell harness](../concepts/team.md#the-shell-harness).
+
+**CLI:** the nearest command is `kuke run --image docker.io/library/debian:stable-slim`, which runs a one-container cell without a Config of its own.
+
+## Majordomo
+
+![The majordomo panel open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](../assets/screenshots/majordomo.png)
+
+Majordomo is Kukeon's own assistant. Its panel opens beside the page you are on; **Enable majordomo** creates and starts its cell from the Config you pick, and **Ask majordomo** on a cell or a Config pastes a question about it into the panel without sending it. In the web UI's words, it changes things only when you ask.
+
+Its limits come from its instructions, not from a permission model. Its connection to kukeond can change runtime resources, and which target and operation are authorized comes from your request. `kuke screenshot` and `kuke write` reach any attachable cell with no per-cell check; majordomo shows the exact `kuke write` command and runs it only after you approve it. See [Agents as operators](../vision.md#agents-as-operators).
+
+**CLI:** `kuke run --from-config kuke-majordomo-claude` (or `kuke-majordomo-codex`).
+
+## Configs and schedules
+
+![The Configs list under Manage: nine Configs with their scope, and one of them, docs-writer-claude-link-check, runs on the schedule 0 6 * * * with its next fire time](../assets/screenshots/configs.png)
+
+A Config is an environment as code: a Blueprint filled in with values, the sources to clone and the secrets to bind. **Configs**, under **Manage**, lists them; a Config with a cron schedule shows it with its **Next fire**, and kukeond starts a fresh cell from it at each fire time.
+
+![A Config's page showing its API document: the CellConfig's labels, its blueprint, its values and its cron schedule, and the schedule's status](../assets/screenshots/config-document.png)
+
+A Config's page shows its overview, and **View document** shows the stored document itself. **Ask majordomo** asks about it.
+
+**CLI:** `kuke get configs`, and `kuke apply -f <file>` for a YAML Config. See [`kind: CellConfig`](../manifests/config.md) and its [`spec.schedule`](../manifests/config.md#specschedule-object-optional).
+
+## Teams
+
+![A team's page: two roles, writer and reviewer, each with its harness and Config, and a task, writer / link-check, Scheduled at 0 6 * * * with its next and last fire times](../assets/screenshots/team.png)
+
+A team organizes agent roles and their tasks. **Teams**, under **Manage**, lists them; a team's page shows its **Roles**, with the harness and Config of each, and its **Tasks**, with their state and schedule. Nothing starts until you launch it.
+
+**CLI:** `kuke get team <name>`, and [`kuke team`](../cli/kuke-team.md) to apply or export one. See [Teams](../concepts/team.md).
+
+## Replay
+
+![Replay of a Shell's session inside its cell page: a play button, a timeline at 0:11 of 0:11, Download, Live and Close, a speed menu and Skip idle](../assets/screenshots/replay.png)
+
+Terminals are recorded. **Replay**, in a cell's terminal tools, plays the recording back with a timeline, a speed menu and **Skip idle**; **Download** saves it as an asciicast file and **Live** goes back to the terminal.
+
+**CLI:** [`kuke log <cell>`](../cli/kuke-log.md) prints the recorded output.
+
+## Shared attach
+
+![A Shell's terminal with the notice "another client attached · 2 attached" in the corner](../assets/screenshots/shared-attach.png)
+
+Several clients, people or agents, can attach to the same terminal at once, and each is told when another attaches or detaches. Agents and scripts can also read a terminal's screen and type into it. There is no formal hand-over or lock between them, and no per-cell permission: anyone signed in, or in the `kukeon` group, can attach to any cell.
+
+**CLI:** `kuke attach <cell>` from a second terminal; [`kuke screenshot`](../cli/kuke-screenshot.md) reads the screen and [`kuke write`](../cli/kuke-write.md) types into it.

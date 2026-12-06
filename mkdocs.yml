@@ -64,6 +64,7 @@ nav:
       - vision.md
       - goal-compiler.md
   - Getting Started: getting-started.md
+  - Web UI: web-ui/index.md
   - Installation:
       - install/prerequisites.md
       - install/install-linux.md

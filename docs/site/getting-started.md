@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide takes a Linux host from nothing to a running terminal and a running agent: install Kukeon, open the web UI, open a Shell, and follow its **Get started** checklist to your first agent. Every step has a CLI equivalent, listed [below](#5-cli-equivalents). The last section runs a plain cell from a manifest, without the web UI or a team.
+This guide takes a Linux host from nothing to a running terminal and a running agent: install Kukeon, open the web UI, follow its **Get started** checklist to your first agent, and open a Shell. Each step shows what to do in the web UI, with the `kuke` command that does the same thing beside it in a **CLI** tab. The [Web UI tour](web-ui/index.md) shows every screen. The last section runs a plain cell from a manifest, without the web UI or a team.
 
 ## 1. Check prerequisites
 
@@ -28,7 +28,7 @@ The installer checks the prerequisites, downloads and verifies the binaries, and
 It ends with the web UI's address and login:
 
 ```text
-✓ kukeon v0.10.0-77-gabc1234 (edge) installed and initialized
+✓ kukeon <version> (edge) installed and initialized
 
 Open the web UI:
   http://localhost:5129
@@ -48,66 +48,161 @@ Pass `--check` to run the prerequisite checks only. [Install on Linux](install/i
 
 ## 3. Open the web UI
 
-Open `http://localhost:5129` on the host and sign in as `root` with the password the installer printed. The web UI listens on localhost only; from another machine, forward the port first:
+![The Sign in card: the user is root, the password field is empty, and below it the command that prints the password on the host](assets/screenshots/sign-in.png)
 
-```bash
-ssh -L 5129:localhost:5129 <host>
-```
+=== "Web UI"
+
+    Open `http://localhost:5129` on the host and sign in as `root` with the password the installer printed. The web UI listens on localhost only; from another machine, forward the port first:
+
+    ```bash
+    ssh -L 5129:localhost:5129 <host>
+    ```
+
+=== "CLI"
+
+    Print the login again:
+
+    ```bash
+    kuke get secret web-ui-admin --realm kuke-system -o yaml
+    ```
+
+    Without `kuke-serve.service`, serve the web UI yourself with `kuke serve`, and leave it running.
 
 See [Local web server](https://github.com/eminwux/kukeon/blob/main/docs/web-server.md) for the listen address and the other `kuke serve` options.
 
 ## 4. Follow Get started
 
+![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](assets/screenshots/get-started.png)
+
 The first page, the **Workbench**, shows a **Get started** card until you dismiss it. It lists one row per step with its state. Only the step to do next is open, with a button that does it or takes you to where it is done; click any other row to open it. A step turns to **Done** by itself, folds to one line, and the next step opens.
 
 Until the host is initialized, the Workbench shows the card alone: the sidebar and majordomo appear once the host is initialized, before any harness is logged in. A Shell needs no login, and a new agent offers **Log in first** while its harness has none.
 
-| Step                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Done when                                                                                                          |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Initialize**                | Runs `kuke team init` from the browser: the server fetches the kukeon source and stores the `kuke` and `default` teams. The installer has normally done this already.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | The `kuke` and `default` teams are stored.                                                                         |
-| **Log in to Claude or Codex** | When the web UI finds a Claude or Codex login in your home on this host (`~/.claude`, `~/.codex`), it offers **Use this host's login** and **Log in separately**, with neither chosen. **Use this host's login** asks you to accept the access warning, then points the default agent template and majordomo of that harness at your own login; see [Using this host's login](#using-this-hosts-login). **Log in** opens the terminal of a short-lived cell that runs the harness's own login, straight away while the cell is still starting; follow its prompts. When the login ends the cell is removed and you are back on Get started. **Use a token** opens the connector's page, where you store a subscription token or an API key instead. | An agent template can use a login that is logged in, or a token. A login or token no template uses does not count. |
-| **Set up Git and GitHub**     | Recommended. Opens **New identity** on the Git connector: import the SSH key and git author of the account running the web UI, use a GitHub token for both `gh` and git, or enter an identity by hand.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A git identity or a GitHub token is stored.                                                                        |
-| **Enable majordomo**          | Optional. Opens the majordomo panel, where **Enable majordomo** creates and starts kukeon's own assistant. The panel says whether its harness is logged in; majordomo keeps a login of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | A majordomo cell exists.                                                                                           |
-| **Launch your first agent**   | **New agent** opens **Standalone agent**: pick Claude or Codex, keep or change the name, **Create**. Its terminal opens when the cell has started.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | A cell of an agent exists.                                                                                         |
+<a id="5-cli-equivalents"></a>
 
-### Using this host's login
+Everything the checklist does is also a `kuke` command, in each step's **CLI** tab. Add yourself to the `kukeon` group first ([step 6](#6-daily-use-without-sudo)), or prefix each command with `sudo`. `kuke connector list` shows every connector, its identities and its login identities with their state.
 
-If you already use Claude Code or Codex on this host, its login is in your home: `~/.claude` (a Claude subscription login) or `~/.codex` (a Codex ChatGPT login). `sudo kuke team init`, which the installer runs, looks there and prints the command that uses it; it never chooses for you. **Use this host's login** in Get started, or that command, does the same thing:
+### Initialize
+
+=== "Web UI"
+
+    **Initialize** runs `kuke team init` from the browser: the server fetches the kukeon source and stores the `kuke` and `default` teams. The installer has normally done this already. Done when the `kuke` and `default` teams are stored.
+
+=== "CLI"
+
+    ```bash
+    sudo kuke team init
+    ```
+
+### Log in to Claude or Codex
+
+=== "Web UI"
+
+    **Log in** opens the terminal of a short-lived cell that runs the harness's own login, straight away while the cell is still starting; follow its prompts. When the login ends the cell is removed and you are back on Get started. **Use a token** opens the connector's page, where you store a subscription token or an API key instead.
+
+    When the web UI finds a Claude or Codex login in your home on this host (`~/.claude`, `~/.codex`), it also offers **Use this host's login** and **Log in separately**, with neither chosen; see [Using this host's login](#using-this-hosts-login).
+
+    Done when an agent template can use a login that is logged in, or a token. A login or token no template uses does not count.
+
+=== "CLI"
+
+    Log in to the agent template's state volume:
+
+    ```bash
+    kuke connector login claude default-agent-claude-state --space default --stack default
+    ```
+
+    For Codex, use `codex` and `default-agent-codex-state`.
+
+#### Using this host's login
+
+If you already use Claude Code or Codex on this host, its login is in your home: `~/.claude` (a Claude subscription login) or `~/.codex` (a Codex ChatGPT login). `sudo kuke team init`, which the installer runs, looks there and prints the command that uses it; it never chooses for you. **Use this host's login** in Get started asks you to accept the access warning first. It and that command, `sudo kuke team init --identity claude=host --yes` (or `codex=host`), do the same thing:
 
 1. links the folder as the host login identity `host-claude` (or `host-codex`), when it is not linked yet;
 2. makes it the login of the default agent template (`default-agent-claude`, role `agent` of team `default`) and of majordomo (`kuke-majordomo-claude`, role `majordomo` of team `kuke`);
 3. re-applies both teams.
 
-New agents then start without another login. Agents created before keep their own login, because each agent's Config is a copy of the template; to move one, pick the host login identity for its Config (**Pick for this Config** on the Config's page). **Log in separately** keeps the teams' own logins, or, once host is chosen, points them back at them.
+New agents then start without another login. Agents created before keep their own login, because each agent's Config is a copy of the template; to move one, pick the host login identity for its Config (**Pick for this Config** on the Config's page). **Log in separately** keeps the teams' own logins, or, once host is chosen, points them back at them; `--identity claude=standalone` does the same from the CLI.
 
 Agents that use the host login can read and change the folder, including its history, settings and hooks, and hooks they add may run on this host as you. A partly applied choice says which team changed; run it again to finish. See [Host login identities](concepts/connectors.md#host-login-identities).
 
+### Set up Git and GitHub
+
+=== "Web UI"
+
+    Recommended. Opens **New identity** on the Git connector: import the SSH key and git author of the account running the web UI, use a GitHub token for both `gh` and git, or enter an identity by hand. Done when a git identity or a GitHub token is stored.
+
+=== "CLI"
+
+    Import the SSH key and git author of this host:
+
+    ```bash
+    kuke connector import git --default
+    ```
+
+    Or use a GitHub token for both `gh` and git:
+
+    ```bash
+    kuke connector import github --token-stdin --git --default < token.txt
+    ```
+
+See [Git credentials](guides/git-credentials.md) for git identities.
+
+### Enable majordomo
+
+=== "Web UI"
+
+    Optional. Opens the majordomo panel, where **Enable majordomo** creates and starts kukeon's own assistant. The panel says whether its harness is logged in; majordomo keeps a login of its own. Done when a majordomo cell exists.
+
+=== "CLI"
+
+    ```bash
+    kuke run --from-config kuke-majordomo-claude
+    ```
+
+    Or `kuke-majordomo-codex`.
+
+### Launch your first agent
+
+![New agent at its Harness step: Claude is selected and Codex is the other choice, both marked Template ready; Sources and Name come next](assets/screenshots/new-agent.png)
+
+=== "Web UI"
+
+    **New agent** opens **Standalone agent**: pick Claude or Codex, keep or change the name, **Create**. Its terminal opens when the cell has started. Done when a cell of an agent exists.
+
+=== "CLI"
+
+    ```bash
+    kuke create agent --harness claude --name "My agent" -a
+    ```
+
+    Or `--harness codex`.
+
+An agent has no project checkout: clone one in its terminal. See [Your first agent](guides/first-agent.md) for what an agent is and how to work with it.
+
 The recommended and optional steps never keep the card open. **Dismiss** hides it; **Get started** in the user menu (top right) shows it again.
 
-An agent has no project checkout: clone one in its terminal. See [Your first agent](guides/first-agent.md) for what an agent is and how to work with it, and [Git credentials](guides/git-credentials.md) for git identities.
+## 5. Open a terminal
 
-### Open a terminal
+![New Shell at its Image step: Debian (slim) is picked; Command, Sources and Name come next](assets/screenshots/new-shell.png)
 
-A terminal needs only the checklist's first step, **Initialize**, which the installer has normally done; it needs no login. **New → Shell** creates a plain interactive cell from any image — a Debian or Alpine userland, or an image that carries your own CLI and TUI tools — runs the image's own command or one you type, clones the Sources you pick, and opens its terminal. See [The shell harness](concepts/team.md#the-shell-harness).
+A terminal needs only the checklist's first step, **Initialize**, which the installer has normally done; it needs no login.
 
-The terminal lives in the cell, not in the browser: close the tab and it keeps running, and opening the cell again resumes it. From the CLI, [`kuke attach <cell>`](cli/kuke-attach.md) attaches to the same terminal, and `^]^]` detaches. Several clients, people or agents, can attach at once; each is told when another attaches or detaches. Anyone signed in to the web UI, or in the `kukeon` group, can attach to any attachable cell: there are no per-user accounts.
+=== "Web UI"
 
-## 5. CLI equivalents
+    **New → Shell** creates a plain interactive cell from any image — a Debian or Alpine userland, or an image that carries your own CLI and TUI tools — runs the image's own command or one you type, clones the Sources you pick, and opens its terminal. See [The shell harness](concepts/team.md#the-shell-harness).
 
-Everything the checklist does is a `kuke` command. Add yourself to the `kukeon` group first (step 6), or prefix each command with `sudo`.
+=== "CLI"
 
-| Step                  | Command                                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Initialize            | `sudo kuke team init`                                                                                                                                                    |
-| Log in                | `kuke connector login claude default-agent-claude-state --space default --stack default` (or `codex` and `default-agent-codex-state`): the agent template's state volume |
-| Use this host's login | `sudo kuke team init --identity claude=host --yes` (or `codex=host`); `--identity claude=standalone` goes back                                                           |
-| Git from this host    | `kuke connector import git --default`                                                                                                                                    |
-| GitHub token and git  | `kuke connector import github --token-stdin --git --default < token.txt`                                                                                                 |
-| Majordomo             | `kuke run --from-config kuke-majordomo-claude` (or `kuke-majordomo-codex`)                                                                                               |
-| First agent           | `kuke create agent --harness claude --name "My agent" -a` (or `--harness codex`)                                                                                         |
-| Web UI by hand        | `kuke serve`                                                                                                                                                             |
+    The nearest command runs a one-container cell from an image, without a Config of its own, and attaches to it:
 
-`kuke connector list` shows every connector, its identities and its login identities with their state.
+    ```bash
+    kuke run --image docker.io/library/debian:stable-slim
+    ```
+
+    [`kuke attach <cell>`](cli/kuke-attach.md) attaches to any cell's terminal, including a Shell's, and `^]^]` detaches.
+
+The terminal lives in the cell, not in the browser: close the tab and it keeps running, and opening the cell again resumes it. Several clients, people or agents, can attach at once; each is told when another attaches or detaches. Anyone signed in to the web UI, or in the `kukeon` group, can attach to any attachable cell: there are no per-user accounts.
 
 ## 6. Daily use without sudo
 
