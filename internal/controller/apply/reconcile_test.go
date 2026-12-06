@@ -20,17 +20,17 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller/apply"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
 // reconcileFakeRunner is a focused fake satisfying runner.Runner for
-// ReconcileCell's root-container branch tests. The embedded interface is
-// nil, so any method not overridden here nil-derefs — that is intentional:
+// ReconcileCell's root-container branch tests. Any method not
+// overridden here returns runnertest.ErrUnexpectedCall — that is intentional:
 // the test asserts which methods ReconcileCell calls *and* which it does
-// not, and an unexpected call surfaces as a panic the test catches.
+// not, and an unexpected call surfaces as an error the test catches.
 type reconcileFakeRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	cellState intmodel.Cell
 

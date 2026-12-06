@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -83,7 +82,7 @@ func buildDeleteStackRequest(realm, space, stack string) intmodel.Stack {
 // intact so a re-run after manual cleanup can complete normally.
 func TestDeleteStack_RefusesOnCellSubdirResidue(t *testing.T) {
 	realm, space, stack := "default", "default", "web"
-	fake := &deleteCellFakeClient{}
+	fake := noTaskHost(ctrtest.FakeClient{})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	stackMetadataPath := seedDeleteStackStack(t, r, realm, space, stack)
@@ -129,7 +128,7 @@ func TestDeleteStack_RefusesOnCellSubdirResidue(t *testing.T) {
 // that the residue check does not block the call and the dir is reclaimed.
 func TestDeleteStack_AllowsKnownScopeSubdirs(t *testing.T) {
 	realm, space, stack := "default", "default", "web"
-	fake := &deleteCellFakeClient{}
+	fake := noTaskHost(ctrtest.FakeClient{})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	stackMetadataPath := seedDeleteStackStack(t, r, realm, space, stack)
@@ -165,7 +164,7 @@ func TestDeleteStack_AllowsKnownScopeSubdirs(t *testing.T) {
 // the happy-path leaves the dir gone.
 func TestDeleteStack_RemovesStackDirOnSuccess(t *testing.T) {
 	realm, space, stack := "default", "default", "web"
-	fake := &deleteCellFakeClient{}
+	fake := noTaskHost(ctrtest.FakeClient{})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	stackMetadataPath := seedDeleteStackStack(t, r, realm, space, stack)
@@ -188,7 +187,7 @@ func TestDeleteStack_RemovesStackDirOnSuccess(t *testing.T) {
 // be reported as cell residue, and the stack dir must be fully reclaimed.
 func TestDeleteStack_SucceedsAfterVolumeCreateDelete(t *testing.T) {
 	realm, space, stack := "default", "default", "web"
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedDeleteCellRealm(t, r, realm)
 	stackDir := filepath.Dir(seedDeleteStackStack(t, r, realm, space, stack))
 
@@ -214,7 +213,7 @@ func TestDeleteStack_SucceedsAfterVolumeCreateDelete(t *testing.T) {
 // stack itself reports gone.
 func TestDeleteStack_ReclaimsVolumesPerPolicy(t *testing.T) {
 	realm, space, stack := "default", "default", "web"
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedDeleteCellRealm(t, r, realm)
 	stackMetadataPath := seedDeleteStackStack(t, r, realm, space, stack)
 
@@ -247,7 +246,7 @@ func TestDeleteStack_ReclaimsVolumesPerPolicy(t *testing.T) {
 // leaves both the cell dir and the volume on disk.
 func TestDeleteStack_RefusesOnCellResidueAlongsideVolumes(t *testing.T) {
 	realm, space, stack := "default", "default", "web"
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedDeleteCellRealm(t, r, realm)
 	stackMetadataPath := seedDeleteStackStack(t, r, realm, space, stack)
 

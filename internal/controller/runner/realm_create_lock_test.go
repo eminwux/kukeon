@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -50,14 +51,14 @@ func TestCreateRealm_ConcurrentCreatesShareNoNamespace(t *testing.T) {
 	for name, secondRunner := range map[string]func(t *testing.T, first *Exec) *Exec{
 		"one runner": func(_ *testing.T, first *Exec) *Exec { return first },
 		"two runners on one RunPath": func(t *testing.T, first *Exec) *Exec {
-			second := newHealthTestExec(t, &deleteCellFakeClient{})
+			second := newHealthTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 			second.opts.RunPath = first.opts.RunPath
 			return second
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for round := range realmLockTestRounds {
-				first := newHealthTestExec(t, &deleteCellFakeClient{})
+				first := newHealthTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 				runners := []*Exec{first, secondRunner(t, first)}
 
 				start := make(chan struct{})
@@ -98,7 +99,7 @@ func TestCreateRealm_ConcurrentCreatesShareNoNamespace(t *testing.T) {
 // realm keeps the stored namespace. Replacing it would free a namespace the
 // other create is still provisioning for a third realm to take.
 func TestCreateRealm_KeepsNamespaceStoredWhileWaiting(t *testing.T) {
-	r := newHealthTestExec(t, &deleteCellFakeClient{})
+	r := newHealthTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	release, err := r.lockRealmCreate()
 	if err != nil {
 		t.Fatalf("lockRealmCreate() error = %v", err)
@@ -148,7 +149,7 @@ func TestCreateRealm_KeepsNamespaceStoredWhileWaiting(t *testing.T) {
 // Without the file lock the namespace check proves nothing, so the create is
 // refused rather than degraded to the in-process lock.
 func TestCreateRealm_RefusedWithoutFileLock(t *testing.T) {
-	r := newHealthTestExec(t, &deleteCellFakeClient{})
+	r := newHealthTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	// A file where the lock directory belongs.
 	if err := os.WriteFile(filepath.Join(r.opts.RunPath, consts.KukeonLockSubdir), nil, 0o600); err != nil {
 		t.Fatal(err)

@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +33,7 @@ func TestGetRealm_SuccessfulRetrieval(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.GetRealmResult)
 		wantErr     bool
 	}{
@@ -42,7 +41,7 @@ func TestGetRealm_SuccessfulRetrieval(t *testing.T) {
 			name:      "realm exists with all resources",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				realm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -77,7 +76,7 @@ func TestGetRealm_SuccessfulRetrieval(t *testing.T) {
 			name:      "realm exists with no resources",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				realm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -106,7 +105,7 @@ func TestGetRealm_SuccessfulRetrieval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -162,7 +161,7 @@ func TestGetRealm_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 			realm := intmodel.Realm{
 				Metadata: intmodel.RealmMetadata{
@@ -189,14 +188,14 @@ func TestGetRealm_DefaultNamespace(t *testing.T) {
 		realmName         string
 		namespace         string
 		expectedNamespace string
-		setupRunner       func(*fakeRunner, string)
+		setupRunner       func(*runnertest.Fake, string)
 	}{
 		{
 			name:              "empty namespace defaults to <realm>.kukeon.io",
 			realmName:         "test-realm",
 			namespace:         "",
 			expectedNamespace: consts.RealmNamespace("test-realm"),
-			setupRunner: func(f *fakeRunner, expectedNs string) {
+			setupRunner: func(f *runnertest.Fake, expectedNs string) {
 				realm := buildTestRealm("test-realm", expectedNs)
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -217,7 +216,7 @@ func TestGetRealm_DefaultNamespace(t *testing.T) {
 			realmName:         "test-realm",
 			namespace:         "   ",
 			expectedNamespace: consts.RealmNamespace("test-realm"),
-			setupRunner: func(f *fakeRunner, expectedNs string) {
+			setupRunner: func(f *runnertest.Fake, expectedNs string) {
 				realm := buildTestRealm("test-realm", expectedNs)
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -238,7 +237,7 @@ func TestGetRealm_DefaultNamespace(t *testing.T) {
 			realmName:         "test-realm",
 			namespace:         "custom-namespace",
 			expectedNamespace: "custom-namespace",
-			setupRunner: func(f *fakeRunner, expectedNs string) {
+			setupRunner: func(f *runnertest.Fake, expectedNs string) {
 				realm := buildTestRealm("test-realm", "custom-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -258,7 +257,7 @@ func TestGetRealm_DefaultNamespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner, tt.expectedNamespace)
 			}
@@ -290,7 +289,7 @@ func TestGetRealm_NotFound(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.GetRealmResult)
 		wantErr     bool
 	}{
@@ -298,7 +297,7 @@ func TestGetRealm_NotFound(t *testing.T) {
 			name:      "realm not found - ErrRealmNotFound",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -317,7 +316,7 @@ func TestGetRealm_NotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -358,7 +357,7 @@ func TestGetRealm_RunnerErrors(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     error
 		errContains string
 	}{
@@ -366,7 +365,7 @@ func TestGetRealm_RunnerErrors(t *testing.T) {
 			name:      "GetRealm error (non-NotFound) wrapped with ErrGetRealm",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errors.New("runner error")
 				}
@@ -377,7 +376,7 @@ func TestGetRealm_RunnerErrors(t *testing.T) {
 			name:      "ExistsCgroup error wrapped with descriptive message",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				realm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -393,7 +392,7 @@ func TestGetRealm_RunnerErrors(t *testing.T) {
 			name:      "ExistsRealmContainerdNamespace error wrapped with ErrCheckNamespaceExists",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -407,7 +406,7 @@ func TestGetRealm_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -449,7 +448,7 @@ func TestGetRealm_NameTrimming(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner, string, string)
+		setupRunner func(*runnertest.Fake, string, string)
 		wantResult  func(t *testing.T, result controller.GetRealmResult)
 		wantErr     bool
 	}{
@@ -457,7 +456,7 @@ func TestGetRealm_NameTrimming(t *testing.T) {
 			name:      "realm name with leading/trailing whitespace is trimmed",
 			realmName: "  test-realm  ",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner, expectedName, expectedNs string) {
+			setupRunner: func(f *runnertest.Fake, expectedName, expectedNs string) {
 				realm := buildTestRealm(expectedName, expectedNs)
 				f.GetRealmFn = func(received intmodel.Realm) (intmodel.Realm, error) {
 					if received.Metadata.Name != expectedName {
@@ -486,7 +485,7 @@ func TestGetRealm_NameTrimming(t *testing.T) {
 			name:      "namespace with leading/trailing whitespace is trimmed",
 			realmName: "test-realm",
 			namespace: "  test-namespace  ",
-			setupRunner: func(f *fakeRunner, expectedName, expectedNs string) {
+			setupRunner: func(f *runnertest.Fake, expectedName, expectedNs string) {
 				realm := buildTestRealm(expectedName, expectedNs)
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return realm, nil
@@ -512,7 +511,7 @@ func TestGetRealm_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner, "test-realm", "test-namespace")
 			}
@@ -551,13 +550,13 @@ func TestGetRealm_NameTrimming(t *testing.T) {
 func TestListRealms_SuccessfulRetrieval(t *testing.T) {
 	tests := []struct {
 		name        string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantRealms  []string
 		wantErr     bool
 	}{
 		{
 			name: "returns list of realms from runner",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.ListRealmsFn = func() ([]intmodel.Realm, error) {
 					return []intmodel.Realm{
 						buildTestRealm("realm1", "ns1"),
@@ -570,7 +569,7 @@ func TestListRealms_SuccessfulRetrieval(t *testing.T) {
 		},
 		{
 			name: "empty list handled correctly",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.ListRealmsFn = func() ([]intmodel.Realm, error) {
 					return []intmodel.Realm{}, nil
 				}
@@ -582,7 +581,7 @@ func TestListRealms_SuccessfulRetrieval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -616,7 +615,7 @@ func TestListRealms_SuccessfulRetrieval(t *testing.T) {
 
 // TestListRealms_RunnerError tests error propagation from runner.
 func TestListRealms_RunnerError(t *testing.T) {
-	mockRunner := &fakeRunner{}
+	mockRunner := newFakeRunner(runnertest.Fake{})
 	mockRunner.ListRealmsFn = func() ([]intmodel.Realm, error) {
 		return nil, errors.New("runner error")
 	}

@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -31,11 +30,11 @@ import (
 // TestGetConfig_ReportsNotFoundWithoutError pins the GetBlueprint-shaped
 // contract: an absent config yields MetadataExists=false and a nil error.
 func TestGetConfig_ReportsNotFoundWithoutError(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
 			return intmodel.CellConfig{}, errdefs.ErrConfigNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.GetConfig(intmodel.CellConfig{
@@ -52,11 +51,11 @@ func TestGetConfig_ReportsNotFoundWithoutError(t *testing.T) {
 // TestGetConfig_ReturnsFullDocument confirms a present config surfaces its full
 // document (a Config carries no credential bytes, so the body is safe to read).
 func TestGetConfig_ReturnsFullDocument(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
 			return intmodel.CellConfig{Metadata: c.Metadata, Document: []byte("body")}, nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.GetConfig(intmodel.CellConfig{
@@ -74,7 +73,7 @@ func TestGetConfig_ReturnsFullDocument(t *testing.T) {
 }
 
 func TestGetConfig_ValidatesScope(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	tests := []struct {
 		name string
@@ -103,14 +102,14 @@ func TestGetConfig_ValidatesScope(t *testing.T) {
 // to the runner (issue #644).
 func TestListConfigs_DelegatesAfterFilterValidation(t *testing.T) {
 	var gotRealm, gotSpace, gotStack string
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ListConfigsFn: func(realm, space, stack string) ([]intmodel.CellConfig, error) {
 			gotRealm, gotSpace, gotStack = realm, space, stack
 			return []intmodel.CellConfig{
 				{Metadata: intmodel.CellConfigMetadata{Name: "web", Realm: realm, Space: space}},
 			}, nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	got, err := ctrl.ListConfigs("  default ", "team-a", "")
@@ -126,7 +125,7 @@ func TestListConfigs_DelegatesAfterFilterValidation(t *testing.T) {
 }
 
 func TestListConfigs_RejectsIncompleteFilter(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	tests := []struct {
 		name                string
@@ -147,12 +146,12 @@ func TestListConfigs_RejectsIncompleteFilter(t *testing.T) {
 }
 
 func TestDeleteConfig_NotFoundFriendlyError(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) { return nil, nil },
 		DeleteConfigFn: func(intmodel.CellConfig) error {
 			return errdefs.ErrConfigNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	_, err := ctrl.DeleteConfig(intmodel.CellConfig{
@@ -165,13 +164,13 @@ func TestDeleteConfig_NotFoundFriendlyError(t *testing.T) {
 
 func TestDeleteConfig_SuccessReportsDeleted(t *testing.T) {
 	var gotMeta intmodel.CellConfigMetadata
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) { return nil, nil },
 		DeleteConfigFn: func(c intmodel.CellConfig) error {
 			gotMeta = c.Metadata
 			return nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.DeleteConfig(intmodel.CellConfig{
@@ -196,7 +195,7 @@ func TestDeleteConfig_SuccessReportsDeleted(t *testing.T) {
 // is surfaced in BackRefCells — informational, never a refusal, so the delete
 // still succeeds.
 func TestDeleteConfig_ReportsBackRefCells(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) {
 			return []intmodel.Cell{
 				{
@@ -225,7 +224,7 @@ func TestDeleteConfig_ReportsBackRefCells(t *testing.T) {
 			}, nil
 		},
 		DeleteConfigFn: func(intmodel.CellConfig) error { return nil },
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.DeleteConfig(intmodel.CellConfig{
@@ -243,7 +242,7 @@ func TestDeleteConfig_ReportsBackRefCells(t *testing.T) {
 }
 
 func TestDeleteConfig_ValidatesScope(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	if _, err := ctrl.DeleteConfig(intmodel.CellConfig{
 		Metadata: intmodel.CellConfigMetadata{Realm: "default"},
@@ -270,10 +269,10 @@ func TestDeleteConfig_BackRefMatchesProvenanceScope(t *testing.T) {
 			},
 		},
 	}
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ListCellsFn:    func(string, string, string) ([]intmodel.Cell, error) { return []intmodel.Cell{bound}, nil },
 		DeleteConfigFn: func(intmodel.CellConfig) error { return nil },
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	stackScoped, err := ctrl.DeleteConfig(intmodel.CellConfig{

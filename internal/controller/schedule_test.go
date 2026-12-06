@@ -29,6 +29,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -43,7 +44,7 @@ const scheduleConfigName = "disk-watch"
 type scheduleHarness struct {
 	t    *testing.T
 	ctrl *controller.Exec
-	mock *fakeRunner
+	mock *runnertest.Fake
 
 	configs  map[string]ext.CellConfigDoc
 	statuses map[string]intmodel.CellConfigScheduleStatus
@@ -71,7 +72,7 @@ func newScheduleHarness(t *testing.T) *scheduleHarness {
 // state the way a daemon restart does. Stored configs, status and cells stay.
 func (h *scheduleHarness) restartDaemon() {
 	h.t.Helper()
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListConfigsFn: func(string, string, string) ([]intmodel.CellConfig, error) {
 			names := make([]string, 0, len(h.configs))
 			for name := range h.configs {
@@ -113,7 +114,7 @@ func (h *scheduleHarness) restartDaemon() {
 		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
 			return c, runner.ReconcileOutcome{}, nil
 		},
-	}
+	})
 	h.mock = mock
 	h.ctrl = setupTestController(h.t, mock)
 	h.ctrl.SetScheduleFireForTest(func(req controller.CellFromConfigRequest) error {
@@ -129,7 +130,7 @@ func (h *scheduleHarness) restartDaemon() {
 
 // runner returns the fake runner behind the current controller, for a test
 // that needs to change one of its answers.
-func (h *scheduleHarness) runner() *fakeRunner { return h.mock }
+func (h *scheduleHarness) runner() *runnertest.Fake { return h.mock }
 
 // scheduleCell builds a cell in the default scope; schedule, when set, is the
 // name of the stack-scoped default/default/default Config whose schedule fired
@@ -960,11 +961,11 @@ func TestRunSchedules_OneBadConfigDoesNotStopTheRest(t *testing.T) {
 // TestRunSchedules_ListErrorIsReported: a pass that cannot list Configs
 // reports it without failing, so the loop keeps ticking.
 func TestRunSchedules_ListErrorIsReported(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListConfigsFn: func(string, string, string) ([]intmodel.CellConfig, error) {
 			return nil, errors.New("disk on fire")
 		},
-	}
+	})
 	res, err := setupTestController(t, mock).RunSchedules(time.Time{}, time.Now())
 	if err != nil {
 		t.Fatalf("RunSchedules() error = %v, want nil", err)
@@ -1124,7 +1125,7 @@ func TestRunSchedules_MisreadListingDoesNotDropState(t *testing.T) {
 type crossScopeHarness struct {
 	t        *testing.T
 	ctrl     *controller.Exec
-	mock     *fakeRunner
+	mock     *runnertest.Fake
 	configs  map[string]ext.CellConfigDoc
 	statuses map[string]intmodel.CellConfigScheduleStatus
 	cells    []intmodel.Cell
@@ -1171,7 +1172,7 @@ func newCrossScopeHarness(t *testing.T, realmCron, stackCron string) *crossScope
 		}
 		return intmodel.Cell{}, false
 	}
-	h.mock = &fakeRunner{
+	h.mock = newFakeRunner(runnertest.Fake{
 		ListConfigsFn: func(string, string, string) ([]intmodel.CellConfig, error) {
 			var out []intmodel.CellConfig
 			for _, key := range []string{crossScopeRealm, crossScopeStack} {
@@ -1206,7 +1207,7 @@ func newCrossScopeHarness(t *testing.T, realmCron, stackCron string) *crossScope
 		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
 			return c, runner.ReconcileOutcome{}, nil
 		},
-	}
+	})
 	h.ctrl = setupTestController(t, h.mock)
 	h.ctrl.SetScheduleFireForTest(func(req controller.CellFromConfigRequest) error {
 		h.fires = append(h.fires, req)

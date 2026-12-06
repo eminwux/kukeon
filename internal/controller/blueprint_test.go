@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -22,6 +20,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -29,11 +28,11 @@ import (
 // TestGetBlueprint_ReportsNotFoundWithoutError pins the GetSecret-shaped
 // contract: an absent blueprint yields MetadataExists=false and a nil error.
 func TestGetBlueprint_ReportsNotFoundWithoutError(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.GetBlueprint(intmodel.CellBlueprint{
@@ -50,11 +49,11 @@ func TestGetBlueprint_ReportsNotFoundWithoutError(t *testing.T) {
 // TestGetBlueprint_ReturnsFullDocument confirms a present blueprint surfaces its
 // full document (unlike GetSecret, which is metadata-only).
 func TestGetBlueprint_ReturnsFullDocument(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetBlueprintFn: func(bp intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return intmodel.CellBlueprint{Metadata: bp.Metadata, Document: []byte("body")}, nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.GetBlueprint(intmodel.CellBlueprint{
@@ -72,7 +71,7 @@ func TestGetBlueprint_ReturnsFullDocument(t *testing.T) {
 }
 
 func TestGetBlueprint_ValidatesScope(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	tests := []struct {
 		name string
@@ -101,14 +100,14 @@ func TestGetBlueprint_ValidatesScope(t *testing.T) {
 // to the runner (issue #643).
 func TestListBlueprints_DelegatesAfterFilterValidation(t *testing.T) {
 	var gotRealm, gotSpace, gotStack string
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ListBlueprintsFn: func(realm, space, stack string) ([]intmodel.CellBlueprint, error) {
 			gotRealm, gotSpace, gotStack = realm, space, stack
 			return []intmodel.CellBlueprint{
 				{Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: realm, Space: space}},
 			}, nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	got, err := ctrl.ListBlueprints("  default ", "team-a", "")
@@ -124,7 +123,7 @@ func TestListBlueprints_DelegatesAfterFilterValidation(t *testing.T) {
 }
 
 func TestListBlueprints_RejectsIncompleteFilter(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	tests := []struct {
 		name                string
@@ -145,11 +144,11 @@ func TestListBlueprints_RejectsIncompleteFilter(t *testing.T) {
 }
 
 func TestDeleteBlueprint_NotFoundFriendlyError(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		DeleteBlueprintFn: func(intmodel.CellBlueprint) error {
 			return errdefs.ErrBlueprintNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	_, err := ctrl.DeleteBlueprint(intmodel.CellBlueprint{
@@ -162,12 +161,12 @@ func TestDeleteBlueprint_NotFoundFriendlyError(t *testing.T) {
 
 func TestDeleteBlueprint_SuccessReportsDeleted(t *testing.T) {
 	var gotMeta intmodel.CellBlueprintMetadata
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		DeleteBlueprintFn: func(bp intmodel.CellBlueprint) error {
 			gotMeta = bp.Metadata
 			return nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.DeleteBlueprint(intmodel.CellBlueprint{
@@ -185,7 +184,7 @@ func TestDeleteBlueprint_SuccessReportsDeleted(t *testing.T) {
 }
 
 func TestDeleteBlueprint_ValidatesScope(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	if _, err := ctrl.DeleteBlueprint(intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{Realm: "default"},

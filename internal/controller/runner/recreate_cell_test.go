@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,6 +30,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -50,38 +49,7 @@ type recreateCellTask struct {
 
 func (t recreateCellTask) Pid() uint32 { return t.pid }
 
-// recreateCellFakeClient reuses deleteCellFakeClient for the bulk of the
-// ctr.Client surface and adds the StartContainer hook RecreateCell -> StartCell
-// needs (the embedded fake returns a nil task, which would panic at Pid()), plus
-// a CreateContainerFromSpec hook so a non-root container creation can be made to
-// fail mid-recreate.
-type recreateCellFakeClient struct {
-	*deleteCellFakeClient
-	startContainerFn          func(namespace string, spec ctr.ContainerSpec, taskSpec ctr.TaskSpec) (containerd.Task, error)
-	createContainerFromSpecFn func(namespace string, spec intmodel.ContainerSpec, creds []ctr.RegistryCredentials, opts ...ctr.BuildOption) (containerd.Container, error)
-}
-
-func (c *recreateCellFakeClient) StartContainer(
-	namespace string, spec ctr.ContainerSpec, taskSpec ctr.TaskSpec,
-) (containerd.Task, error) {
-	if c.startContainerFn != nil {
-		return c.startContainerFn(namespace, spec, taskSpec)
-	}
-	return c.deleteCellFakeClient.StartContainer(namespace, spec, taskSpec)
-}
-
-func (c *recreateCellFakeClient) CreateContainerFromSpec(
-	namespace string, spec intmodel.ContainerSpec, creds []ctr.RegistryCredentials, opts ...ctr.BuildOption,
-) (containerd.Container, error) {
-	if c.createContainerFromSpecFn != nil {
-		return c.createContainerFromSpecFn(namespace, spec, creds, opts...)
-	}
-	return c.deleteCellFakeClient.CreateContainerFromSpec(namespace, spec, creds, opts...)
-}
-
-var _ ctr.Client = (*recreateCellFakeClient)(nil)
-
-func newRecreateCellTestExec(t *testing.T, fake *recreateCellFakeClient) *Exec {
+func newRecreateCellTestExec(t *testing.T, fake *ctrtest.FakeClient) *Exec {
 	t.Helper()
 	runPath := t.TempDir()
 	cniCacheDir := t.TempDir()
@@ -152,30 +120,19 @@ func TestRecreateCell_StartsTasksBeforeReady(t *testing.T) {
 
 	var startContainerCalls int
 	started := map[string]bool{}
-	fake := &recreateCellFakeClient{
-		deleteCellFakeClient: &deleteCellFakeClient{
-			// Track per-container task liveness across two StartCell guards:
-			// (1) cellTasksAllRunningFn's idempotency skip (issue #149) — must
-			// NOT short-circuit here, because the existing cell's root has
-			// never been "started" in this fake, so its TaskStatus returns
-			// zero-value (not Running); the test then exercises the
-			// destructive teardown-and-recreate path the AC pins.
-			// (2) verifyCellTasksLiveAfterStart's post-start liveness probe
-			// (issue #851) — once startContainerFn runs, the new root task
-			// should observe as Running so the probe lets markCellReady stamp.
-			taskStatusFn: func(_, id string) (containerd.Status, error) {
-				if started[id] {
-					return containerd.Status{Status: containerd.Running}, nil
-				}
-				return containerd.Status{}, nil
-			},
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
+			if started[id] {
+				return containerd.Status{Status: containerd.Running}, nil
+			}
+			return containerd.Status{}, nil
 		},
-		startContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
+		StartContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
 			startContainerCalls++
 			started[spec.ID] = true
 			return recreateCellTask{pid: 4242}, nil
 		},
-	}
+	})
 	r := newRecreateCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedRecreateCellSpace(t, r, realm, space)
@@ -226,12 +183,11 @@ func TestRecreateCell_DoesNotStampReadyWhenStartFails(t *testing.T) {
 	)
 
 	startBoom := errors.New("task start refused")
-	fake := &recreateCellFakeClient{
-		deleteCellFakeClient: &deleteCellFakeClient{},
-		startContainerFn: func(_ string, _ ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		StartContainerFn: func(_ string, _ ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
 			return nil, startBoom
 		},
-	}
+	})
 	r := newRecreateCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedRecreateCellSpace(t, r, realm, space)
@@ -311,17 +267,13 @@ func TestRecreateCell_RollsBackWhenContainerCreateFails(t *testing.T) {
 	)
 
 	createBoom := errors.New("workload container create refused")
-	fake := &recreateCellFakeClient{
-		deleteCellFakeClient: &deleteCellFakeClient{},
-		// Fail the non-root container creation inside createCellContainers so
-		// RecreateCell never reaches the start phase — the genuinely-unhandled
-		// rollback path the issue targets.
-		createContainerFromSpecFn: func(
+	fake := noTaskHost(ctrtest.FakeClient{
+		CreateContainerFromSpecFn: func(
 			_ string, _ intmodel.ContainerSpec, _ []ctr.RegistryCredentials, _ ...ctr.BuildOption,
 		) (containerd.Container, error) {
 			return nil, createBoom
 		},
-	}
+	})
 	existing, desired, _, _ := recreateCellMultiContainerCell(
 		t, realm, space, stack, cell, "alpine:3.18", "alpine:3.19",
 	)
@@ -371,20 +323,18 @@ func TestRecreateCell_PreservesLogicalCellIdentity(t *testing.T) {
 	)
 
 	started := map[string]bool{}
-	fake := &recreateCellFakeClient{
-		deleteCellFakeClient: &deleteCellFakeClient{
-			taskStatusFn: func(_, id string) (containerd.Status, error) {
-				if started[id] {
-					return containerd.Status{Status: containerd.Running}, nil
-				}
-				return containerd.Status{}, nil
-			},
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
+			if started[id] {
+				return containerd.Status{Status: containerd.Running}, nil
+			}
+			return containerd.Status{}, nil
 		},
-		startContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
+		StartContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
 			started[spec.ID] = true
 			return recreateCellTask{pid: 4242}, nil
 		},
-	}
+	})
 	r := newRecreateCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedRecreateCellSpace(t, r, realm, space)
@@ -475,20 +425,18 @@ func TestRecreateCell_BackfillsMissingBridgeName(t *testing.T) {
 	)
 
 	started := map[string]bool{}
-	fake := &recreateCellFakeClient{
-		deleteCellFakeClient: &deleteCellFakeClient{
-			taskStatusFn: func(_, id string) (containerd.Status, error) {
-				if started[id] {
-					return containerd.Status{Status: containerd.Running}, nil
-				}
-				return containerd.Status{}, nil
-			},
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
+			if started[id] {
+				return containerd.Status{Status: containerd.Running}, nil
+			}
+			return containerd.Status{}, nil
 		},
-		startContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
+		StartContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
 			started[spec.ID] = true
 			return recreateCellTask{pid: 4242}, nil
 		},
-	}
+	})
 	r := newRecreateCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedRecreateCellSpace(t, r, realm, space)

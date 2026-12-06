@@ -61,7 +61,7 @@ func (g *gitTeams) update() UpdateOptions { return UpdateOptions{Options: g.opts
 func (g *gitTeams) preview(opts UpdateOptions) *UpdatePreview {
 	g.t.Helper()
 	teams, status, writes := slices.Clone(g.f.teams["acme"]), slices.Clone(g.f.statuses["acme"]), len(g.f.writes)
-	out, err := PreviewUpdate(g.t.Context(), opts)
+	out, err := PreviewUpdate(g.ctx, opts)
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func (g *gitTeams) preview(opts UpdateOptions) *UpdatePreview {
 
 func (g *gitTeams) apply(p *UpdatePreview) UpdateOutcome {
 	g.t.Helper()
-	out, err := ApplyUpdate(g.t.Context(), g.update(), p.Token)
+	out, err := ApplyUpdate(g.ctx, g.update(), p.Token)
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func (g *gitTeams) apply(p *UpdatePreview) UpdateOutcome {
 func (g *gitTeams) dropNeeds() {
 	g.t.Helper()
 	editTeam(g.t, g.f, "acme", func(team *config.Team) { team.Spec.Roles[0].Needs = nil })
-	if _, err := ApplyStored(g.t.Context(), g.opts, "acme", ""); err != nil {
+	if _, err := ApplyStored(g.ctx, g.opts, "acme", ""); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -116,6 +116,7 @@ func documentNames(p *UpdatePreview) []string {
 // the root image and enabling the root component; the one codex blueprint
 // stays as it is (#1911).
 func TestUpdateComparesWithTheStoredTeam(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	g.dropNeeds()
@@ -159,6 +160,7 @@ func TestUpdateComparesWithTheStoredTeam(t *testing.T) {
 // Blueprint: the installed harness changes through kuke harness update
 // (issue #1731), and the team's Configs keep fitting the installed one.
 func TestUpdateLeavesHarnessBlueprintsAlone(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	old := g.commit("kukeon")
@@ -182,6 +184,7 @@ func TestUpdateLeavesHarnessBlueprintsAlone(t *testing.T) {
 // TestUpdateUpToDateAndCommitsOnly: nothing changed is up to date; a commit
 // that changes no document can still be applied, which records it.
 func TestUpdateUpToDateAndCommitsOnly(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	if p := g.preview(g.update()); !p.UpToDate || p.CommitsChanged || len(p.Documents) != 0 {
@@ -202,6 +205,7 @@ func TestUpdateUpToDateAndCommitsOnly(t *testing.T) {
 // resolves to are no difference; the stored ref, clone path and bindings are
 // kept in place, and another ref or repository in the file is reported.
 func TestUpdateEquivalentReferences(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	fixtureGit(t, g.project, "branch", "release")
@@ -216,7 +220,7 @@ func TestUpdateEquivalentReferences(t *testing.T) {
 		team.Spec.ProjectSource.Branch = "release"
 		team.Spec.ProjectSource.ClonePath = ""
 	})
-	if _, err := ApplyStored(t.Context(), g.opts, "acme", ""); err != nil {
+	if _, err := ApplyStored(g.ctx, g.opts, "acme", ""); err != nil {
 		t.Fatal(err)
 	}
 	p := g.preview(g.update())
@@ -248,13 +252,14 @@ func TestUpdateEquivalentReferences(t *testing.T) {
 // TestUpdateKeepsRecordedBindings: a binding recorded on this host survives
 // an update from a file that does not mention it.
 func TestUpdateKeepsRecordedBindings(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	file := strings.Replace(rootFile, "harness: codex, needs: {image: [go, root]}", "harness: opencode", 1) +
 		"  harnesses:\n    - opencode\n"
 	g.write(g.project, map[string]string{teamFileName: file})
 	g.add()
 	editTeam(t, g.f, "acme", func(team *config.Team) { team.Spec.Secrets = []config.SecretBinding{binding(nil)} })
-	if _, err := ApplyStored(t.Context(), g.opts, "acme", ""); err != nil {
+	if _, err := ApplyStored(g.ctx, g.opts, "acme", ""); err != nil {
 		t.Fatal(err)
 	}
 	before := storedTeam(t, g.f, "acme").Spec.Secrets
@@ -271,6 +276,7 @@ func TestUpdateKeepsRecordedBindings(t *testing.T) {
 // TestUpdateNeverImportsAnUnusedFile: a team recorded as not using the file never
 // imports it, whatever it says.
 func TestUpdateNeverImportsAnUnusedFile(t *testing.T) {
+	t.Parallel()
 	yes := true
 	g := setupGitTeams(t)
 	g.add()
@@ -286,7 +292,7 @@ func TestUpdateNeverImportsAnUnusedFile(t *testing.T) {
 	}
 	opts := g.update()
 	opts.RepositoryFile = &yes
-	if _, err := PreviewUpdate(t.Context(), opts); !errors.Is(err, errdefs.ErrInvalidTeam) ||
+	if _, err := PreviewUpdate(g.ctx, opts); !errors.Is(err, errdefs.ErrInvalidTeam) ||
 		!strings.Contains(err.Error(), "--source ADDRESS --force") {
 		t.Fatalf("err = %v", err)
 	}
@@ -295,6 +301,7 @@ func TestUpdateNeverImportsAnUnusedFile(t *testing.T) {
 // TestUpdateImportsTheFileOnlyWhenChosen: a team that does not record whether it
 // uses the file imports it only when the operator says so, which is recorded.
 func TestUpdateImportsTheFileOnlyWhenChosen(t *testing.T) {
+	t.Parallel()
 	yes := true
 	g := setupGitTeams(t)
 	g.addFile()
@@ -332,6 +339,7 @@ func TestUpdateImportsTheFileOnlyWhenChosen(t *testing.T) {
 // TestUpdateRecordsADeclinedFile: choosing not to use the file is recorded, even
 // when nothing else changes.
 func TestUpdateRecordsADeclinedFile(t *testing.T) {
+	t.Parallel()
 	no := false
 	g := setupGitTeams(t)
 	g.addFile()
@@ -352,13 +360,14 @@ func TestUpdateRecordsADeclinedFile(t *testing.T) {
 
 // TestUpdateNeedsTheFileItUses: a team that uses the file fails when it is gone.
 func TestUpdateNeedsTheFileItUses(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	if err := os.Remove(filepath.Join(g.project, teamFileName)); err != nil {
 		t.Fatal(err)
 	}
 	g.write(g.project, nil)
-	if _, err := PreviewUpdate(t.Context(), g.update()); !errors.Is(err, errdefs.ErrInvalidTeam) ||
+	if _, err := PreviewUpdate(g.ctx, g.update()); !errors.Is(err, errdefs.ErrInvalidTeam) ||
 		!strings.Contains(err.Error(), "there is none at branch main") {
 		t.Fatalf("err = %v", err)
 	}
@@ -367,6 +376,7 @@ func TestUpdateNeedsTheFileItUses(t *testing.T) {
 // TestUpdateAppliesThePreviewedCommits: branches that move after the preview
 // change nothing: its commits are applied and recorded.
 func TestUpdateAppliesThePreviewedCommits(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	previewed := g.moveRole("PREVIEWED")
@@ -392,7 +402,7 @@ func (g *gitTeams) refusesAfter(opts UpdateOptions, change func(*gitTeams)) {
 	p := g.preview(opts)
 	change(g)
 	writes := len(g.f.writes)
-	out, err := ApplyUpdate(g.t.Context(), g.update(), p.Token)
+	out, err := ApplyUpdate(g.ctx, g.update(), p.Token)
 	if !errors.Is(err, errdefs.ErrTeamChanged) || out.Result != nil {
 		g.t.Fatalf("err = %v, want ErrTeamChanged", err)
 	}
@@ -424,8 +434,10 @@ func otherOwners() map[string]map[string]string {
 // TestUpdateShowsAnOverwrittenConfig: kukeond overwrites a Config by scope and
 // name, whoever owns it, so the preview shows what the update replaces.
 func TestUpdateShowsAnOverwrittenConfig(t *testing.T) {
+	t.Parallel()
 	for owner, labels := range otherOwners() {
 		t.Run(owner, func(t *testing.T) {
+			t.Parallel()
 			g := setupGitTeams(t)
 			g.addFile()
 			cfg := g.config("acme-dev-codex")
@@ -443,6 +455,7 @@ func TestUpdateShowsAnOverwrittenConfig(t *testing.T) {
 // TestUpdateOutOfDatePreview: anything that changes the stored Team, the
 // result, or what it was compared with refuses the apply and writes nothing.
 func TestUpdateOutOfDatePreview(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*gitTeams){
 		"stored team": func(g *gitTeams) {
 			editTeam(g.t, g.f, "acme", func(team *config.Team) { team.Spec.Roles[0].Name = "ops" })
@@ -473,6 +486,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			g := setupGitTeams(t)
 			g.addFile()
 			g.refusesAfter(g.update(), change)
@@ -481,6 +495,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 	// These leave a team that can't be composed, or none. That must not hide
 	// that the preview is out of date.
 	t.Run("a role path missing at the previewed commits", func(t *testing.T) {
+		t.Parallel()
 		g := setupGitTeams(t)
 		g.add()
 		g.refusesAfter(g.update(), func(g *gitTeams) {
@@ -490,6 +505,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 		})
 	})
 	t.Run("a file choice recorded elsewhere", func(t *testing.T) {
+		t.Parallel()
 		g := setupGitTeams(t)
 		g.addFile()
 		sources, _, _ := strings.Cut(string(g.f.statuses["acme"]), "repositoryFile:")
@@ -502,6 +518,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 		})
 	})
 	t.Run("a deleted team", func(t *testing.T) {
+		t.Parallel()
 		g := setupGitTeams(t)
 		g.addFile()
 		g.refusesAfter(g.update(), func(g *gitTeams) {
@@ -511,6 +528,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 	})
 	for owner, labels := range otherOwners() {
 		t.Run("a same-named config "+owner, func(t *testing.T) {
+			t.Parallel()
 			g := setupGitTeams(t)
 			g.addFile()
 			cfg := g.config("acme-dev-codex")
@@ -519,6 +537,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 		})
 	}
 	t.Run("defaults the team inherits", func(t *testing.T) {
+		t.Parallel()
 		g := setupGitTeams(t)
 		g.add()
 		g.moveRole("MOVED")
@@ -527,7 +546,7 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 		defaults.Spec.Defaults.Harnesses = append(defaults.Spec.Defaults.Harnesses,
 			config.Harness{Name: "claude"})
 		storeRawDefaults(t, g.f, defaults)
-		if _, err := ApplyUpdate(t.Context(), g.update(), p.Token); !errors.Is(err, errdefs.ErrTeamChanged) {
+		if _, err := ApplyUpdate(g.ctx, g.update(), p.Token); !errors.Is(err, errdefs.ErrTeamChanged) {
 			t.Fatalf("err = %v, want ErrTeamChanged", err)
 		}
 	})
@@ -536,17 +555,18 @@ func TestUpdateOutOfDatePreview(t *testing.T) {
 // TestUpdateRefusals: no system team, no unknown team, no forged token, and
 // no kukeond that cannot check what it would replace.
 func TestUpdateRefusals(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.addFile()
 	storeRawTeam(t, g.f, config.Majordomo())
 	storeRawTeam(t, g.f, config.DefaultTeam())
 	for _, name := range []string{"kuke", "default"} {
-		_, err := PreviewUpdate(t.Context(), UpdateOptions{Options: g.opts, Name: name})
+		_, err := PreviewUpdate(g.ctx, UpdateOptions{Options: g.opts, Name: name})
 		if !errors.Is(err, errdefs.ErrTeamUpdateSystem) || !strings.Contains(err.Error(), upgradeCommand) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	if _, err := PreviewUpdate(t.Context(), UpdateOptions{Options: g.opts, Name: "nobody"}); !errors.Is(
+	if _, err := PreviewUpdate(g.ctx, UpdateOptions{Options: g.opts, Name: "nobody"}); !errors.Is(
 		err, errdefs.ErrTeamNotFound) {
 		t.Errorf("unknown team: %v", err)
 	}
@@ -560,13 +580,13 @@ func TestUpdateRefusals(t *testing.T) {
 	} {
 		token := good
 		forge(&token)
-		if _, err := ApplyUpdate(t.Context(), g.update(), token); !errors.Is(err, errdefs.ErrInvalidTeam) {
+		if _, err := ApplyUpdate(g.ctx, g.update(), token); !errors.Is(err, errdefs.ErrInvalidTeam) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 	token := good
 	token.Result = strings.Repeat("0", len(token.Result))
-	if _, err := ApplyUpdate(t.Context(), g.update(), token); !errors.Is(err, errdefs.ErrTeamChanged) {
+	if _, err := ApplyUpdate(g.ctx, g.update(), token); !errors.Is(err, errdefs.ErrTeamChanged) {
 		t.Errorf("forged result: %v", err)
 	}
 }
@@ -574,6 +594,7 @@ func TestUpdateRefusals(t *testing.T) {
 // TestUpdateMasksTheWholePreview: no credential of either side is anywhere in
 // what a preview returns, its token included.
 func TestUpdateMasksTheWholePreview(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	raw, err := os.ReadFile(filepath.Join(g.kukeon, teamtest.MajordomoRole))
 	if err != nil {
@@ -613,6 +634,7 @@ func TestUpdateMasksTheWholePreview(t *testing.T) {
 // does not fail the update. Another team's cells are not listed: the update
 // writes only this team's Configs, never a harness Blueprint (issue #1731).
 func TestUpdateListsCells(t *testing.T) {
+	t.Parallel()
 	cell := func(name, cfg string, state api.CellState) api.CellDoc {
 		return api.CellDoc{
 			Metadata: api.CellMetadata{Name: name, Labels: map[string]string{cellconfig.LabelConfig: cfg}},
@@ -672,8 +694,9 @@ func TestUpdateListsCells(t *testing.T) {
 
 // TestUpdateWithoutAProject: a team with no project only moves its versions.
 func TestUpdateWithoutAProject(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
-	if _, err := ApplyFile(t.Context(), g.opts,
+	if _, err := ApplyFile(g.ctx, g.opts,
 		[]byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: acme}\nspec: {}\n"), "acme.yaml"); err != nil {
 		t.Fatal(err)
 	}

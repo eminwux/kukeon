@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -44,13 +43,15 @@ func newReapplyTestExec(r runner.Runner) *Exec {
 	}
 }
 
-// ensureStubRunner satisfies runner.Runner (via the embedded interface) but
-// implements only the scope-lookup + WriteVolume methods ReconcileVolume
-// touches, recording every provisioned Volume. Any other method panics, which
+// ensureStubRunner satisfies runner.Runner (via the embedded runnertest.Fake)
+// but implements only the scope-lookup + WriteVolume methods ReconcileVolume
+// touches, recording every provisioned Volume. Any other method returns
+// runnertest.ErrUnexpectedCall, which
 // is the assertion that ensurePerCellVolumes provisions through the canonical
 // reconcile path and nothing else.
 type ensureStubRunner struct {
-	runner.Runner
+	runnertest.Fake
+
 	writes   []intmodel.Volume
 	writeErr error
 	created  bool
@@ -223,9 +224,11 @@ func TestEnsurePerCellVolumes_PropagatesError(t *testing.T) {
 // make — WriteVolume (via ReconcileVolume), RecreateCell, StartCell, UpdateCell —
 // so the per-cell-volume tests can assert provisioning precedes the container
 // rebuild. Scope getters return their input (the scope exists); the embedded
-// runner.Runner panics on any other method, asserting nothing else is touched.
+// runnertest.Fake returns runnertest.ErrUnexpectedCall for any other method,
+// asserting nothing else is touched.
 type reapplyStubRunner struct {
-	runner.Runner
+	runnertest.Fake
+
 	order *[]string
 	out   intmodel.Cell
 }

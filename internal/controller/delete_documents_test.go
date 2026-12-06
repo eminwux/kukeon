@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,6 +24,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/apply/parser"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -67,7 +66,7 @@ func TestDeleteDocuments_ReverseDependencyOrder(t *testing.T) {
 		},
 	}
 
-	fake := &fakeRunner{
+	fake := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) {
 			return realm, nil
 		},
@@ -93,7 +92,7 @@ func TestDeleteDocuments_ReverseDependencyOrder(t *testing.T) {
 		DeleteCellFn: func(_ intmodel.Cell) error {
 			return nil
 		},
-	}
+	})
 
 	exec := setupTestController(t, fake)
 	result, err := exec.DeleteDocuments(docs, false, false)
@@ -141,11 +140,11 @@ func TestDeleteDocuments_NotFound_Idempotent(t *testing.T) {
 		},
 	}
 
-	fake := &fakeRunner{
+	fake := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 
 	exec := setupTestController(t, fake)
 	result, err := exec.DeleteDocuments(docs, false, false)
@@ -184,7 +183,7 @@ func TestDeleteDocuments_Cascade(t *testing.T) {
 		},
 	}
 
-	fake := &fakeRunner{
+	fake := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) {
 			return realm, nil
 		},
@@ -205,7 +204,7 @@ func TestDeleteDocuments_Cascade(t *testing.T) {
 		DeleteRealmFn: func(_ intmodel.Realm) error {
 			return nil
 		},
-	}
+	})
 
 	exec := setupTestController(t, fake)
 	result, err := exec.DeleteDocuments(docs, true, false) // cascade=true
@@ -248,7 +247,7 @@ func TestDeleteDocuments_Force(t *testing.T) {
 		},
 	}
 
-	fake := &fakeRunner{
+	fake := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) {
 			return realm, nil
 		},
@@ -260,7 +259,7 @@ func TestDeleteDocuments_Force(t *testing.T) {
 		DeleteRealmFn: func(_ intmodel.Realm) error {
 			return nil
 		},
-	}
+	})
 
 	exec := setupTestController(t, fake)
 	result, err := exec.DeleteDocuments(docs, false, true) // force=true
@@ -309,7 +308,7 @@ func TestDeleteDocuments_ContinueOnFailure(t *testing.T) {
 		},
 	}
 
-	fake := &fakeRunner{
+	fake := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errors.New("delete failed")
 		},
@@ -322,7 +321,7 @@ func TestDeleteDocuments_ContinueOnFailure(t *testing.T) {
 		DeleteSpaceFn: func(_ intmodel.Space) error {
 			return nil
 		},
-	}
+	})
 
 	exec := setupTestController(t, fake)
 	result, err := exec.DeleteDocuments(docs, false, false)
@@ -389,7 +388,7 @@ func TestDeleteDocuments_Cell_ContainersDeleted(t *testing.T) {
 		},
 	}
 
-	fake := &fakeRunner{
+	fake := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return existingCell, nil
 		},
@@ -402,7 +401,7 @@ func TestDeleteDocuments_Cell_ContainersDeleted(t *testing.T) {
 		DeleteCellFn: func(_ intmodel.Cell) error {
 			return nil
 		},
-	}
+	})
 
 	exec := setupTestController(t, fake)
 	result, err := exec.DeleteDocuments(docs, false, false)

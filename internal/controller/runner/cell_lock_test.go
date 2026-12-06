@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -25,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -179,7 +178,7 @@ func TestCellLifecycleLock_StartCellWaitsForReconcile(t *testing.T) {
 
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
-	fake := &deleteCellFakeClient{existsContainerFn: gateExistsContainer(entered, release)}
+	fake := noTaskHost(ctrtest.FakeClient{ExistsContainerFn: gateExistsContainer(entered, release)})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	// The cell metadata IS seeded but the space metadata is deliberately not:
@@ -245,7 +244,7 @@ func TestCellLifecycleLock_DifferentCellsRunConcurrently(t *testing.T) {
 
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
-	fake := &deleteCellFakeClient{existsContainerFn: gateExistsContainer(entered, release)}
+	fake := noTaskHost(ctrtest.FakeClient{ExistsContainerFn: gateExistsContainer(entered, release)})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedDeleteCellCell(t, r, realm, space, stack, "web-a")
@@ -301,7 +300,7 @@ func assertReconcileWaitsFor(t *testing.T, op func(r *Exec, cell intmodel.Cell))
 
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
-	fake := &deleteCellFakeClient{existsContainerFn: gateExistsContainer(entered, release)}
+	fake := noTaskHost(ctrtest.FakeClient{ExistsContainerFn: gateExistsContainer(entered, release)})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedDeleteCellCell(t, r, realm, space, stack, cellName)

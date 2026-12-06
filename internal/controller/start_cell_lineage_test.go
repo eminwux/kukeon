@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -42,7 +43,7 @@ type lineageCalls struct {
 	patched   *intmodel.Cell
 }
 
-// newLineageStartRunner wires a fakeRunner for StartCell on live: GetCell
+// newLineageStartRunner wires a runner fake for StartCell on live: GetCell
 // returns live, RecreateCell / StartCell / UpdateCell record their argument
 // and report Ready, and PatchCellMetadata applies the patch to a copy of live
 // (the persisted document).
@@ -52,13 +53,13 @@ func newLineageStartRunner(
 	calls *lineageCalls,
 	getConfig func(intmodel.CellConfig) (intmodel.CellConfig, error),
 	getBlueprint func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error),
-) *fakeRunner {
+) *runnertest.Fake {
 	t.Helper()
 	ready := func(c intmodel.Cell) intmodel.Cell {
 		c.Status.State = intmodel.CellStateReady
 		return c
 	}
-	return &fakeRunner{
+	return newFakeRunner(runnertest.Fake{
 		GetCellFn:                   func(intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:              func(any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn:   func(intmodel.Cell) (bool, error) { return true, nil },
@@ -94,7 +95,7 @@ func newLineageStartRunner(
 			}
 			return nil
 		},
-	}
+	})
 }
 
 func sampleConfigLookup(intmodel.CellConfig) (intmodel.CellConfig, error) {

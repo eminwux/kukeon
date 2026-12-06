@@ -38,12 +38,40 @@ import (
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
+// fixtureQuietGit is the configuration of every fixture repository and fixture
+// git command: no automatic maintenance or garbage collection. A test run
+// otherwise starts hundreds of background `git maintenance` processes.
+func fixtureQuietGit() []string {
+	return []string{"-c", "maintenance.auto=false", "-c", "gc.auto=0"}
+}
+
+// fixtureQuietGitConfig is fixtureQuietGit as a gitconfig file, for the global
+// configuration a test points GIT_CONFIG_GLOBAL at, so the git commands of the
+// code under test skip maintenance too.
+const fixtureQuietGitConfig = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
+
 func fixtureGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+	argv := append(append([]string{"-C", dir}, fixtureQuietGit()...), args...)
+	cmd := exec.CommandContext(t.Context(), "git", argv...)
+	if _, set := os.LookupEnv("GIT_CONFIG_GLOBAL"); !set {
+		// A parallel test sets no git environment: keep the host's own
+		// configuration (signing, hooks, …) out of the fixture.
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	}
 	raw, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("fixture Git failed: %v", err)
+	}
+	if len(args) > 0 && args[0] == "init" {
+		// The repository keeps the setting for the commands the code under
+		// test runs in it.
+		for _, kv := range [][2]string{{"maintenance.auto", "false"}, {"gc.auto", "0"}} {
+			if out, cfgErr := exec.CommandContext(t.Context(), "git", "-C", dir, "config", "--local", kv[0], kv[1]).
+				CombinedOutput(); cfgErr != nil {
+				t.Fatalf("fixture Git config %s: %v %s", kv[0], cfgErr, out)
+			}
+		}
 	}
 	return strings.TrimSpace(string(raw))
 }
@@ -71,25 +99,27 @@ func setupAddRun(t *testing.T) Options {
 	return Options{Client: f, Sources: sourceFS()}
 }
 
-func setupAdd(t *testing.T) (AddOptions, string) {
+// setupAdd is setupAddObjectFormat for sha1.
+func setupAdd(t *testing.T) (AddOptions, string, *testGit) {
 	t.Helper()
 	return setupAddObjectFormat(t, "sha1")
 }
 
-func setupAddObjectFormat(t *testing.T, objectFormat string) (AddOptions, string) {
+// setupAddObjectFormat makes a project repository of objectFormat that the
+// add fetches over the ssh shim, and the git environment that reaches it: run
+// the code under test with git.ctx().
+func setupAddObjectFormat(t *testing.T, objectFormat string) (AddOptions, string, *testGit) {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_SSH", "")
-	t.Setenv("GIT_SSH_VARIANT", "ssh")
+	git := newTestGit(t)
+	git.set("GIT_SSH", "")
+	git.set("GIT_SSH_VARIANT", "ssh")
 	repo := t.TempDir()
-	fixtureGit(t, repo, "init", "--initial-branch=trunk", "--object-format="+objectFormat)
+	git.run(repo, "init", "--initial-branch=trunk", "--object-format="+objectFormat)
 	if err := os.WriteFile(filepath.Join(repo, "README"), []byte("project fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	fixtureGit(t, repo, "add", "README")
-	fixtureGit(
-		t,
+	git.run(repo, "add", "README")
+	git.run(
 		repo,
 		"-c",
 		"commit.gpgsign=false",
@@ -101,8 +131,8 @@ func setupAddObjectFormat(t *testing.T, objectFormat string) (AddOptions, string
 		"-m",
 		"fixture",
 	)
-	fixtureGit(t, repo, "-c", "tag.gpgsign=false", "tag", "v1")
-	commit := fixtureGit(t, repo, "rev-parse", "HEAD")
+	git.run(repo, "-c", "tag.gpgsign=false", "tag", "v1")
+	commit := git.run(repo, "rev-parse", "HEAD")
 	shim := filepath.Join(t.TempDir(), "ssh")
 	writeFixture(t, shim, `#!/bin/sh
 case " $* " in *" -oBatchMode=yes "*) ;; *) exit 1;; esac
@@ -115,11 +145,11 @@ fi
 # Git's final argument is the upload-pack command; map its remote to the fixture.
 exec git-upload-pack "$ADD_FIXTURE_REPO"
 `)
-	t.Setenv("ADD_FIXTURE_REPO", repo)
-	t.Setenv("SSH_AUTH_SOCK", "/fixture/agent")
-	t.Setenv("GIT_SSH_COMMAND", "'"+strings.ReplaceAll(shim, "'", "'\\''")+"'")
+	git.set("ADD_FIXTURE_REPO", repo)
+	git.set("SSH_AUTH_SOCK", "/fixture/agent")
+	git.set("GIT_SSH_COMMAND", "'"+strings.ReplaceAll(shim, "'", "'\\''")+"'")
 	opts := AddOptions{Options: setupAddRun(t), Name: "acme", Source: "git@work-alias:owner/project.git"}
-	return opts, commit
+	return opts, commit, git
 }
 
 func writeFixture(t *testing.T, path, text string) {
@@ -140,9 +170,11 @@ func readAdded(t *testing.T, opts AddOptions) ([]byte, *config.Team) {
 // SSH shim at each kind of revision. A repeated add of a stored team is
 // refused (AC8a); with --force it replaces the declaration and converges.
 func TestAddNativeSSHRevisionsAndRepeat(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"default", "branch", "tag", "commit", "ssh-url", "ssh-alias", "example", "core-ssh-command"} {
 		t.Run(mode, func(t *testing.T) {
-			opts, commit := setupAdd(t)
+			t.Parallel()
+			opts, commit, git := setupAdd(t)
 			switch mode {
 			case "branch":
 				opts.Branch = "trunk"
@@ -156,18 +188,18 @@ func TestAddNativeSSHRevisionsAndRepeat(t *testing.T) {
 				opts.Source = "work-alias:owner/project.git"
 			case "ssh-url":
 				opts.Source = "ssh://git@work-alias:2222/owner/project.git"
-				t.Setenv("ADD_EXPECT_PORT", "2222")
+				git.set("ADD_EXPECT_PORT", "2222")
 			case "core-ssh-command":
 				path := filepath.Join(t.TempDir(), "gitconfig")
-				t.Setenv("GIT_CONFIG_GLOBAL", path)
-				fixtureGit(t, ".", "config", "--global", "core.sshCommand", os.Getenv("GIT_SSH_COMMAND"))
-				t.Setenv("GIT_SSH_COMMAND", "")
+				git.set("GIT_CONFIG_GLOBAL", path)
+				git.run(".", "config", "--global", "core.sshCommand", git.get("GIT_SSH_COMMAND"))
+				git.set("GIT_SSH_COMMAND", "")
 			}
 			fake := opts.Client.(*fakeClient)
 			defaults := slices.Clone(fake.defaults)
 			for attempt := range 2 {
 				opts.Force = attempt == 1
-				out, err := Add(t.Context(), opts)
+				out, err := Add(git.ctx(), opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -192,10 +224,12 @@ func TestAddNativeSSHRevisionsAndRepeat(t *testing.T) {
 }
 
 func TestAddNativeSSHRevisionObjectFormats(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"sha1", sha256ObjectFormat} {
 		for _, mode := range []string{"default", "branch", "tag", "annotated-tag", "commit"} {
 			t.Run(format+"/"+mode, func(t *testing.T) {
-				opts, commit := setupAddObjectFormat(t, format)
+				t.Parallel()
+				opts, commit, git := setupAddObjectFormat(t, format)
 				source := config.Source{Name: "project", URL: opts.Source}
 				switch mode {
 				case "branch":
@@ -203,7 +237,7 @@ func TestAddNativeSSHRevisionObjectFormats(t *testing.T) {
 				case "tag":
 					opts.Tag, source.Tag = "v1", "v1"
 				case "annotated-tag":
-					fixtureGit(t, os.Getenv("ADD_FIXTURE_REPO"), "-c", "user.name=Fixture",
+					git.run(git.get("ADD_FIXTURE_REPO"), "-c", "user.name=Fixture",
 						"-c", "user.email=fixture@example.test", "tag", "-f", "-a", "v1",
 						"-m", "fixture", "--no-sign")
 					opts.Tag, source.Tag = "v1", "v1"
@@ -215,9 +249,9 @@ func TestAddNativeSSHRevisionObjectFormats(t *testing.T) {
 				if format == sha256ObjectFormat {
 					otherFormat = "sha1"
 				}
-				t.Setenv("GIT_DEFAULT_HASH", otherFormat)
+				git.set("GIT_DEFAULT_HASH", otherFormat)
 				if mode != "default" {
-					sources, cleanup, err := materializeSources(t.Context(), config.Defaults{
+					sources, cleanup, err := materializeSources(git.ctx(), config.Defaults{
 						Sources: []config.Source{source},
 					}, true)
 					if err != nil {
@@ -229,7 +263,7 @@ func TestAddNativeSSHRevisionObjectFormats(t *testing.T) {
 						t.Fatalf("revision checkout content = %q, error = %v", raw, err)
 					}
 				}
-				out, err := Add(t.Context(), opts)
+				out, err := Add(git.ctx(), opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -262,10 +296,12 @@ func changeAddConfig(t *testing.T, opts AddOptions, change func(*config.TeamDefa
 // that fails anywhere before or during the apply leaves the stored Team as it
 // was, and nothing is applied before the preflight passes.
 func TestAddFailuresPreserveAcceptedTeam(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"missing-branch", "missing-tag", "missing-commit", "rpc", "partial", "scope", "secret-lookup", "image", "definition", "collision", "credentials"} {
 		t.Run(mode, func(t *testing.T) {
-			opts, _ := setupAdd(t)
-			if _, err := Add(t.Context(), opts); err != nil {
+			t.Parallel()
+			opts, _, git := setupAdd(t)
+			if _, err := Add(git.ctx(), opts); err != nil {
 				t.Fatal(err)
 			}
 			fake := opts.Client.(*fakeClient)
@@ -274,7 +310,7 @@ func TestAddFailuresPreserveAcceptedTeam(t *testing.T) {
 			applies, creates := fake.applies, fake.creates
 			opts.Force = true
 			configureAddFailure(t, &opts, fake, mode)
-			out, err := Add(t.Context(), opts)
+			out, err := Add(git.ctx(), opts)
 			if err == nil || out.Result != nil || strings.Contains(err.Error(), "unsafe-canary") {
 				t.Fatalf("failure not safe: %v", err)
 			}
@@ -294,13 +330,14 @@ func TestAddFailuresPreserveAcceptedTeam(t *testing.T) {
 // HTTPS is served by Git's actual smart HTTP backend. A local credential helper
 // supplies fixture-only authentication when challenged; no embedded URL secret.
 func TestAddHTTPSCredentialHelperAndPublic(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"public", "private-global", "private-local", "private-conditional", "private-relative-ca", "private-scoped-relative-ca"} {
 		t.Run(mode, func(t *testing.T) {
 			private := mode != "public"
-			opts, _ := setupAdd(t)
-			repo := os.Getenv("ADD_FIXTURE_REPO")
-			fixtureGit(t, repo, "config", "http.receivepack", "false")
-			execPath := fixtureGit(t, repo, "--exec-path")
+			opts, _, git := setupAdd(t)
+			repo := git.get("ADD_FIXTURE_REPO")
+			git.run(repo, "config", "http.receivepack", "false")
+			execPath := git.run(repo, "--exec-path")
 			backend := &cgi.Handler{
 				Path: filepath.Join(execPath, "git-http-backend"),
 				Env:  []string{"GIT_PROJECT_ROOT=" + filepath.Dir(repo), "GIT_HTTP_EXPORT_ALL=1"},
@@ -321,9 +358,9 @@ func TestAddHTTPSCredentialHelperAndPublic(t *testing.T) {
 			if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("GIT_SSL_CAINFO", ca)
+			git.set("GIT_SSL_CAINFO", ca)
 			global := filepath.Join(t.TempDir(), "gitconfig")
-			t.Setenv("GIT_CONFIG_GLOBAL", global)
+			git.set("GIT_CONFIG_GLOBAL", global)
 			helper := filepath.Join(t.TempDir(), "helper")
 			writeFixture(
 				t,
@@ -337,22 +374,19 @@ func TestAddHTTPSCredentialHelperAndPublic(t *testing.T) {
 				}
 				if mode == "private-conditional" {
 					include := filepath.Join(t.TempDir(), "auth.config")
-					fixtureGit(t, repo, "config", "--file", include, "credential.helper", helper)
-					fixtureGit(t, repo, "config", "--global", "includeIf.gitdir:"+repo+"/.git.path", include)
+					git.run(repo, "config", "--file", include, "credential.helper", helper)
+					git.run(repo, "config", "--global", "includeIf.gitdir:"+repo+"/.git.path", include)
 				} else {
-					fixtureGit(t, repo, "config", scope, "credential.helper", helper)
+					git.run(repo, "config", scope, "credential.helper", helper)
 				}
 			} else {
-				fixtureGit(t, repo, "config", "--global", "credential.helper", "")
+				git.run(repo, "config", "--global", "credential.helper", "")
 			}
 			opts.Source = server.URL + "/" + filepath.Base(repo)
 			relativeCA := mode == "private-relative-ca" || mode == "private-scoped-relative-ca"
 			if relativeCA {
 				// A native fetch resolves the CA relative to the input checkout.
-				t.Setenv("GIT_SSL_CAINFO", "")
-				if err := os.Unsetenv("GIT_SSL_CAINFO"); err != nil {
-					t.Fatal(err)
-				}
+				git.unset("GIT_SSL_CAINFO")
 				cert, err := os.ReadFile(ca)
 				if err != nil {
 					t.Fatal(err)
@@ -364,15 +398,15 @@ func TestAddHTTPSCredentialHelperAndPublic(t *testing.T) {
 				if mode == "private-scoped-relative-ca" {
 					key = "http." + server.URL + ".sslCAInfo"
 				}
-				fixtureGit(t, repo, "config", "--local", key, "ca.pem")
+				git.run(repo, "config", "--local", key, "ca.pem")
 			}
 			if mode == "private-local" || mode == "private-conditional" || relativeCA {
-				fixtureGit(t, repo, "remote", "add", "origin", opts.Source)
+				git.run(repo, "remote", "add", "origin", opts.Source)
 				// Native Git succeeds in the very same shell/configuration context.
-				fixtureGit(t, repo, "ls-remote", "--exit-code", "origin", "refs/heads/trunk")
+				git.run(repo, "ls-remote", "--exit-code", "origin", "refs/heads/trunk")
 				opts.Directory, opts.Name, opts.Source = repo, "private-project", ""
 			}
-			if _, err := Add(t.Context(), opts); err != nil {
+			if _, err := Add(git.ctx(), opts); err != nil {
 				t.Fatal(err)
 			}
 			raw, _ := readAdded(t, opts)
@@ -384,16 +418,16 @@ func TestAddHTTPSCredentialHelperAndPublic(t *testing.T) {
 				before := append([]byte(nil), raw...)
 				switch mode {
 				case "private-local":
-					fixtureGit(t, repo, "config", "--local", "credential.helper", "")
+					git.run(repo, "config", "--local", "credential.helper", "")
 				case "private-conditional":
-					fixtureGit(t, repo, "config", "--global", "--unset-all", "includeIf.gitdir:"+repo+"/.git.path")
+					git.run(repo, "config", "--global", "--unset-all", "includeIf.gitdir:"+repo+"/.git.path")
 				default:
-					fixtureGit(t, repo, "config", "--global", "credential.helper", "")
+					git.run(repo, "config", "--global", "credential.helper", "")
 				}
 				fake := opts.Client.(*fakeClient)
 				applies := fake.applies
 				opts.Force = true
-				if _, err := Add(t.Context(), opts); err == nil || strings.Contains(err.Error(), "fixture-only") {
+				if _, err := Add(git.ctx(), opts); err == nil || strings.Contains(err.Error(), "fixture-only") {
 					t.Fatal("missing HTTPS credentials did not fail safely")
 				}
 				after, _ := readAdded(t, opts)
@@ -406,10 +440,12 @@ func TestAddHTTPSCredentialHelperAndPublic(t *testing.T) {
 }
 
 func TestAddTransportFailuresAreNoninteractiveAndSafe(t *testing.T) {
+	t.Parallel()
 	for _, diagnostic := range []string{"Permission denied (publickey)", "Host key verification failed", "REMOTE HOST IDENTIFICATION HAS CHANGED", "Connection timed out", "Enter passphrase for key"} {
 		t.Run(diagnostic, func(t *testing.T) {
-			opts, _ := setupAdd(t)
-			if _, err := Add(t.Context(), opts); err != nil {
+			t.Parallel()
+			opts, _, git := setupAdd(t)
+			if _, err := Add(git.ctx(), opts); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := readAdded(t, opts)
@@ -422,11 +458,11 @@ func TestAddTransportFailuresAreNoninteractiveAndSafe(t *testing.T) {
 				shim,
 				"#!/bin/sh\ncase \" $* \" in *\" -oBatchMode=yes \"*) ;; *) exit 9;; esac\nprintf '%s\\n' \"$FIXTURE_SSH_FAILURE unsafe-canary\" >&2\nexit 255\n",
 			)
-			t.Setenv("FIXTURE_SSH_FAILURE", diagnostic)
-			t.Setenv("GIT_SSH_COMMAND", "'"+strings.ReplaceAll(shim, "'", "'\\''")+"'")
+			git.set("FIXTURE_SSH_FAILURE", diagnostic)
+			git.set("GIT_SSH_COMMAND", "'"+strings.ReplaceAll(shim, "'", "'\\''")+"'")
 			for _, branch := range []string{"", "trunk"} {
 				opts.Branch = branch
-				_, err := Add(t.Context(), opts)
+				_, err := Add(git.ctx(), opts)
 				if err == nil || strings.Contains(err.Error(), "unsafe-canary") ||
 					!strings.Contains(err.Error(), "known_hosts") ||
 					!strings.Contains(err.Error(), "credential helper") {
@@ -442,8 +478,9 @@ func TestAddTransportFailuresAreNoninteractiveAndSafe(t *testing.T) {
 }
 
 func TestAddReusesScopedSecretsAndNewDefaults(t *testing.T) {
-	opts, _ := setupAdd(t)
-	if _, err := Add(t.Context(), opts); err != nil {
+	t.Parallel()
+	opts, _, git := setupAdd(t)
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
@@ -457,7 +494,7 @@ func TestAddReusesScopedSecretsAndNewDefaults(t *testing.T) {
 	fake.secrets[metadata(binding(nil).SecretRef)] = "unsafe-canary"
 	lookups := fake.lookups
 	opts.Force = true
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	raw, team := readAdded(t, opts)
@@ -473,7 +510,8 @@ func TestAddReusesScopedSecretsAndNewDefaults(t *testing.T) {
 // secret bindings it was composed with; an operator edit to a recorded
 // binding outlives the TeamDefaults' bindings, also through add --force.
 func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
-	opts, _ := setupAdd(t)
+	t.Parallel()
+	opts, _, git := setupAdd(t)
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Harnesses = []config.Harness{
 			{Name: "opencode"},
@@ -481,7 +519,7 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 		cfg.Spec.Secrets = nil
 	})
 	fake := opts.Client.(*fakeClient)
-	out, err := Add(t.Context(), opts)
+	out, err := Add(git.ctx(), opts)
 	want := "openrouter-api-key  →  kuke create secret openrouter-api-key --realm default --from-file /path/to/token"
 	if err != nil || fake.applies != 1 || fake.creates != 0 ||
 		!slices.Equal(out.Result.MissingSecrets, []string{want}) {
@@ -497,7 +535,7 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) { cfg.Spec.Secrets = []config.SecretBinding{binding(nil)} })
 	fake.secrets[api.SecretMetadata{Name: "edited-router-key", Realm: "default"}] = "present"
 	opts.Force = true
-	if out, err = Add(t.Context(), opts); err != nil || len(out.Result.MissingSecrets) != 0 {
+	if out, err = Add(git.ctx(), opts); err != nil || len(out.Result.MissingSecrets) != 0 {
 		t.Fatalf("missing=%q err=%v", out.Result.MissingSecrets, err)
 	}
 	if _, team = readAdded(t, opts); team.Spec.Secrets[0].SecretRef.Name != "edited-router-key" ||
@@ -510,7 +548,7 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 	applies := fake.applies
 	editTeam(t, fake, opts.Name, func(team *config.Team) { team.Spec.Secrets[0].EnvName = "ROUTER_KEY" })
 	edited := slices.Clone(fake.teams[opts.Name])
-	if _, err = Add(t.Context(), opts); err == nil || fake.applies != applies ||
+	if _, err = Add(git.ctx(), opts); err == nil || fake.applies != applies ||
 		!strings.Contains(err.Error(), "differs from the harness destination") {
 		t.Fatalf("moved destination: err=%v applies=%d", err, fake.applies)
 	}
@@ -522,7 +560,7 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) {
 		cfg.Spec.Defaults.Harnesses = []config.Harness{{Name: "codex"}}
 	})
-	if _, err = Add(t.Context(), opts); err != nil {
+	if _, err = Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	if _, team = readAdded(t, opts); team.Spec.Secrets != nil {
@@ -531,8 +569,9 @@ func TestAddRecordsSecretBindingsAndWarnsOnMissing(t *testing.T) {
 }
 
 func TestAddFetchesDefinitionsAndProjectWithoutLocalSources(t *testing.T) {
-	opts, _ := setupAdd(t)
-	repo := os.Getenv("ADD_FIXTURE_REPO")
+	t.Parallel()
+	opts, _, git := setupAdd(t)
+	repo := git.get("ADD_FIXTURE_REPO")
 	for _, dir := range []string{"team/roles", "team/harnesses"} {
 		sourceRoot := filepath.Join("../../..", dir)
 		err := fs.WalkDir(os.DirFS(sourceRoot), ".", func(path string, entry fs.DirEntry, walkErr error) error {
@@ -561,10 +600,8 @@ func TestAddFetchesDefinitionsAndProjectWithoutLocalSources(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fixtureGit(t, repo, "add", "team")
-	fixtureGit(
-		t,
-		repo,
+	git.run(repo, "add", "team")
+	git.run(repo,
 		"-c",
 		"commit.gpgsign=false",
 		"-c",
@@ -580,7 +617,7 @@ func TestAddFetchesDefinitionsAndProjectWithoutLocalSources(t *testing.T) {
 		URL: "git@work-alias:owner/definitions.git", Branch: "trunk",
 	})
 	opts.Sources = nil
-	out, err := Add(t.Context(), opts)
+	out, err := Add(git.ctx(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,13 +631,15 @@ func TestAddFetchesDefinitionsAndProjectWithoutLocalSources(t *testing.T) {
 }
 
 func TestAddRejectsCredentialURLBeforeAnyGitInvocation(t *testing.T) {
-	opts, _ := setupAdd(t)
+	opts, _, git := setupAdd(t)
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "invoked")
 	writeFixture(t, filepath.Join(dir, "git"), "#!/bin/sh\n: > '"+marker+"'\nexit 1\n")
+	// exec resolves git through the process PATH, so this test sets it and
+	// stays serial.
 	t.Setenv("PATH", dir)
 	opts.Source = "https://user:unsafe-canary@example.test/repo"
-	if _, err := Add(t.Context(), opts); err == nil || strings.Contains(err.Error(), "unsafe-canary") {
+	if _, err := Add(git.ctx(), opts); err == nil || strings.Contains(err.Error(), "unsafe-canary") {
 		t.Fatal("credential URL not safely rejected")
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -691,16 +730,17 @@ func configureAddFailure(t *testing.T, opts *AddOptions, fake *fakeClient, mode 
 }
 
 func TestAddDetachedRemoteHEADRequiresSelector(t *testing.T) {
-	opts, commit := setupAdd(t)
-	fixtureGit(t, os.Getenv("ADD_FIXTURE_REPO"), "checkout", "--detach", commit)
-	if _, err := Add(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "no default branch") {
+	t.Parallel()
+	opts, commit, git := setupAdd(t)
+	git.run(git.get("ADD_FIXTURE_REPO"), "checkout", "--detach", commit)
+	if _, err := Add(git.ctx(), opts); err == nil || !strings.Contains(err.Error(), "no default branch") {
 		t.Fatalf("error=%v", err)
 	}
 	if opts.Client.(*fakeClient).applies != 0 {
 		t.Fatal("mutated daemon without a selector")
 	}
 	opts.Commit = commit
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 }

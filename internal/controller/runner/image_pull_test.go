@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -53,9 +54,9 @@ func TestPopulateCellContainerStatuses_ImagePull(t *testing.T) {
 		BytesPerSecond: 12, StartedAt: started, LastProgress: started.Add(time.Minute),
 	}
 	pulling := true
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return false, nil },
-		imagePullStatusFn: func(namespace, id string) (ctr.PullProgress, bool) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return false, nil },
+		ImagePullStatusFn: func(namespace, id string) (ctr.PullProgress, bool) {
 			if !pulling || namespace != "default.kukeon.io" {
 				return ctr.PullProgress{}, false
 			}
@@ -67,7 +68,7 @@ func TestPopulateCellContainerStatuses_ImagePull(t *testing.T) {
 			}
 			return ctr.PullProgress{}, false
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 

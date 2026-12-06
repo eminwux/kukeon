@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -30,14 +28,15 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
 // uninstallNoopRunner accepts the realm-purge plumbing PurgeRealm calls into
 // without actually doing anything — the goal is to verify Uninstall's flow
 // and reporting, not the runner's purge internals (covered elsewhere).
-func uninstallNoopRunner(extraRealms []intmodel.Realm) *fakeRunner {
-	f := &fakeRunner{}
+func uninstallNoopRunner(extraRealms []intmodel.Realm) *runnertest.Fake {
+	f := newFakeRunner(runnertest.Fake{})
 	f.ListRealmsFn = func() ([]intmodel.Realm, error) {
 		return extraRealms, nil
 	}
@@ -490,7 +489,7 @@ func TestUninstall_BuildCacheBaseDefaultsToConst(t *testing.T) {
 	tmpRunPath := t.TempDir()
 	tmpSocketDir := t.TempDir()
 
-	// Stand in a fakeRunner that always returns NamespaceRemoved=false so
+	// Stand in a runner fake that always returns NamespaceRemoved=false so
 	// no per-namespace cache reclaim fires — the test is about the base-dir
 	// default surfacing only, not about touching /var/lib/kukebuild.
 	f := uninstallNoopRunner(nil)
@@ -510,7 +509,7 @@ func TestUninstall_BuildCacheBaseDefaultsToConst(t *testing.T) {
 
 // setupTestControllerWithRunPath mirrors setupTestController but lets the
 // caller pin a temporary run path so filesystem assertions can target it.
-func setupTestControllerWithRunPath(t *testing.T, mockRunner *fakeRunner, runPath string) *controller.Exec {
+func setupTestControllerWithRunPath(t *testing.T, mockRunner *runnertest.Fake, runPath string) *controller.Exec {
 	t.Helper()
 	ctx := setupTestContext(t)
 	logger := setupTestLogger(t)

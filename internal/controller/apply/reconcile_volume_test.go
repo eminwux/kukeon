@@ -21,18 +21,18 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller/apply"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
-// volumeFakeRunner satisfies runner.Runner via the embedded interface and
+// volumeFakeRunner satisfies runner.Runner via the embedded runnertest.Fake and
 // overrides only the methods ReconcileVolume exercises: the scope Gets and
 // WriteVolume. realmExists/spaceExists/stackExists gate the scope lookups so a
 // test can simulate a missing scope; writeCreated drives the create-vs-update
 // branch.
 type volumeFakeRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	realmErr error
 	spaceErr error

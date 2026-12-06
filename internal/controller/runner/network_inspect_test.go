@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 	"testing"
 
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -118,12 +117,12 @@ func seedNetInspectCNICache(t *testing.T, cacheDir, ipCIDR string) {
 // and every running cell read back as not running.
 func TestInspectCellNetwork_RunningBridgedCellReportsCachedIPv4(t *testing.T) {
 	var gotNamespace, gotID string
-	fake := &deleteCellFakeClient{
-		taskStatusFn: func(namespace, id string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(namespace, id string) (containerd.Status, error) {
 			gotNamespace, gotID = namespace, id
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, netInspectRealm)
 	seedNetInspectSpace(t, r, filepath.Join(t.TempDir(), "web.conflist"))
@@ -146,11 +145,11 @@ func TestInspectCellNetwork_RunningBridgedCellReportsCachedIPv4(t *testing.T) {
 }
 
 func TestInspectCellNetwork_RunningHostNetworkCellHasNoIPv4(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, netInspectRealm)
 
@@ -179,7 +178,7 @@ func TestInspectCellNetwork_StoppedOrMissingTaskIsNotRunning(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			fn := func(_, _ string) (containerd.Status, error) { return tc.status, tc.err }
-			r := newDeleteCellTestExec(t, &deleteCellFakeClient{taskStatusFn: fn})
+			r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{TaskStatusFn: fn}))
 			seedDeleteCellRealm(t, r, netInspectRealm)
 
 			running, ipv4, err := r.InspectCellNetwork(netInspectCellModel(), false)
@@ -196,11 +195,11 @@ func TestInspectCellNetwork_StoppedOrMissingTaskIsNotRunning(t *testing.T) {
 // TestInspectCellNetwork_TaskStatusErrorIsReturned pins that a containerd
 // failure other than not-found is surfaced instead of reading as not running.
 func TestInspectCellNetwork_TaskStatusErrorIsReturned(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, errors.New("containerd: rpc transport closed")
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, netInspectRealm)
 

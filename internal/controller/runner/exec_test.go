@@ -25,6 +25,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -59,21 +60,21 @@ func TestExecContainer_ResolvesLikeGetContainerObservation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var observed [2]string
 			var got execTaskCall
-			fake := &deleteCellFakeClient{
-				existsContainerFn: func(namespace, id string) (bool, error) {
+			fake := noTaskHost(ctrtest.FakeClient{
+				ExistsContainerFn: func(namespace, id string) (bool, error) {
 					observed = [2]string{namespace, id}
 					return true, nil
 				},
-				taskStatusFn: func(_, _ string) (containerd.Status, error) {
+				TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 					return containerd.Status{Status: containerd.Running}, nil
 				},
-				execTaskFn: func(
+				ExecTaskFn: func(
 					namespace, id string, spec ctr.ExecSpec, stdin io.Reader, stdout, stderr io.Writer,
 				) (ctr.ExecProcess, error) {
 					got = execTaskCall{namespace, id, spec, ctr.ExecStdio{Stdin: stdin, Stdout: stdout, Stderr: stderr}}
 					return nil, nil //nolint:nilnil // the test only inspects the call
 				},
-			}
+			})
 			r := newDeleteCellTestExec(t, fake)
 			seedDeleteCellRealm(t, r, "default")
 
@@ -104,12 +105,12 @@ func TestExecContainer_ResolvesLikeGetContainerObservation(t *testing.T) {
 }
 
 func TestExecContainer_UnknownContainer(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		execTaskFn: func(string, string, ctr.ExecSpec, io.Reader, io.Writer, io.Writer) (ctr.ExecProcess, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExecTaskFn: func(string, string, ctr.ExecSpec, io.Reader, io.Writer, io.Writer) (ctr.ExecProcess, error) {
 			t.Error("ExecTask called for a container the cell does not have")
 			return nil, nil //nolint:nilnil // unreachable in a passing test
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 

@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller/apply"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -29,7 +29,7 @@ import (
 
 // hostVolumeRunner returns one stored Volume for every GetVolume.
 type hostVolumeRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	vol *intmodel.Volume
 	err error

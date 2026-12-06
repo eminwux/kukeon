@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -69,12 +68,12 @@ func TestGetContainerState_TaskNotFound_ReturnsStopped(t *testing.T) {
 	realm, space, stack, cellName := "default", "kukeon", "kukeon", "web"
 	containerID, containerdID := "root", "kukeon_kukeon_web_root"
 
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -104,9 +103,9 @@ func TestGetContainerState_ContainerAbsentReturnsNotCreated(t *testing.T) {
 	realm, space, stack, cellName := "default", "kukeon", "kukeon", "web"
 	containerID, containerdID := "root", "kukeon_kukeon_web_root"
 
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return false, nil },
-	}
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return false, nil },
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -133,12 +132,12 @@ func TestGetContainerState_TransientErrorStaysUnknown(t *testing.T) {
 	realm, space, stack, cellName := "default", "kukeon", "kukeon", "web"
 	containerID, containerdID := "root", "kukeon_kukeon_web_root"
 
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, errors.New("containerd: rpc transport closed")
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -177,22 +176,22 @@ func TestReconcileCell_PostReboot_TransitionsToExited(t *testing.T) {
 	rootContainerdID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workloadContainerdID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup absent: the tmpfs-backed /sys/fs/cgroup/kukeon/... tree
 		// is wiped on reboot and not recreated until the daemon
 		// rebuilds it.
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return nil, errors.New("cgroup path does not exist")
 		},
 		// Containerd container records survive the reboot — both root and
 		// non-root.
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
 		// Tasks are gone — the kernel side wiped them with the cgroup,
 		// but the boltdb-side container entries persist.
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)
@@ -315,18 +314,18 @@ func TestReconcileCell_PostReboot_FalsifiesCgroupReady(t *testing.T) {
 	rootContainerdID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workloadContainerdID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup absent: the tmpfs-backed /sys/fs/cgroup/kukeon/... tree
 		// is wiped on reboot. ExistsCgroup translates this to (false, nil).
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return nil, errors.New("cgroup path does not exist")
 		},
 		// Containerd container records survive the reboot.
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)

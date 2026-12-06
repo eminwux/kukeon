@@ -25,6 +25,7 @@ import (
 
 	applypkg "github.com/eminwux/kukeon/internal/controller/apply"
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -49,14 +50,14 @@ func applyContractConfig(
 		"CreateConfig":    applypkg.CreateConfig,
 	} {
 		wrote := false
-		f := &fakeRunner{
+		f := newFakeRunner(runnertest.Fake{
 			GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 			GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 				return blueprintCarrier(t, bp), nil
 			},
 			WriteConfigFn:         func(intmodel.CellConfig) (bool, error) { wrote = true; return true, nil },
 			WriteConfigIfAbsentFn: func(intmodel.CellConfig) error { wrote = true; return nil },
-		}
+		})
 		_, err := call(f, configCarrier(t, cfg))
 		out[name] = struct {
 			err   error

@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +35,7 @@ const alphaTeamDoc = "apiVersion: v1beta1\nkind: Team\nmetadata:\n  name: alpha\
 
 // deleteTeamFixture is alpha and beta, each with one Config; alpha's
 // blueprint is its own, and a shared blueprint is referenced by both.
-func deleteTeamFixture(t *testing.T) (*teamStore, *teamStoreFake, *fakeRunner) {
+func deleteTeamFixture(t *testing.T) (*teamStore, *teamStoreFake, *runnertest.Fake) {
 	t.Helper()
 	configs := newTeamStore(t)
 	configs.storeBlueprint(sharedBlueprint("shared-bp"))
@@ -127,7 +128,7 @@ func TestDeleteTeam(t *testing.T) {
 }
 
 func TestDeleteTeam_RefusesSystemTeam(t *testing.T) {
-	exec := setupTestController(t, &fakeRunner{})
+	exec := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 	_, err := exec.DeleteTeam("kuke", "default")
 	if !errors.Is(err, errdefs.ErrTeamReserved) || !strings.Contains(err.Error(), "team kuke is a system team") {
 		t.Fatalf("err = %v, want ErrTeamReserved naming kuke", err)
@@ -174,7 +175,7 @@ func TestDeleteTeam_NotFound(t *testing.T) {
 }
 
 func TestDeleteTeam_InvalidName(t *testing.T) {
-	exec := setupTestController(t, &fakeRunner{})
+	exec := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 	if _, err := exec.DeleteTeam("Bad_Name", "default"); !errors.Is(err, errdefs.ErrInvalidTeam) {
 		t.Fatalf("err = %v, want ErrInvalidTeam", err)
 	}
@@ -224,7 +225,7 @@ func TestGetAndListTeams(t *testing.T) {
 
 func TestGetTeamDefaults(t *testing.T) {
 	teams := newTeamStoreFake()
-	f := &fakeRunner{}
+	f := newFakeRunner(runnertest.Fake{})
 	teams.install(f)
 	exec := setupTestController(t, f)
 	if _, found, err := exec.GetTeamDefaults(""); err != nil || found {

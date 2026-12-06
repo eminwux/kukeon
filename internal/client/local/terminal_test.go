@@ -30,7 +30,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	kfs "github.com/eminwux/kukeon/internal/util/fs"
@@ -39,10 +39,10 @@ import (
 )
 
 // gateRunner stubs the two runner calls the attach gates make. Every other
-// runner method is left to the nil embedded interface, so a stray call
-// panics instead of passing silently.
+// runner method is left to the embedded runnertest.Fake, so a stray call
+// returns runnertest.ErrUnexpectedCall instead of passing silently.
 type gateRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	attachable bool
 	state      intmodel.ContainerState

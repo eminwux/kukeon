@@ -24,6 +24,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/controller/apply"
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +35,7 @@ import (
 // CreateCell fails with createErr when set, the way a still-missing Secret
 // makes it fail.
 type failedRetryFakeRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	stored    intmodel.Cell
 	createErr error

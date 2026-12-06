@@ -167,7 +167,7 @@ spec:
 		waitForSocket(t, fs.ContainerSocketSymlinkPath(runPath, realm, space, stack, cell, "work"), 10*time.Second)
 		session := startPTY(t, nil, kuke, append(append(buildKukeDaemonArgs(host), "attach", cell), scope...)...)
 		t.Cleanup(session.Close)
-		time.Sleep(attachConnectGrace)
+		waitAttached(t, session)
 		command := "printf 'ENV_RESULT:%s:%s\\n' \"$VALUE\" \"${RUNTIME_ONLY-unset}\"; "
 		if i == 0 {
 			command += "printf kept > /tmp/runtime-env-overlay; "

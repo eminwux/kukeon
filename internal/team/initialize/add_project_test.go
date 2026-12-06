@@ -28,11 +28,12 @@ import (
 // TestAddProjectFromAStoredSource is #1643 Step 5: --source NAME names a
 // stored Source, which the team refers to; nothing new is stored.
 func TestAddProjectFromAStoredSource(t *testing.T) {
-	opts, _ := setupAdd(t)
+	t.Parallel()
+	opts, _, git := setupAdd(t)
 	f := opts.Client.(*fakeClient)
 	f.storeSource("app-repo", config.SourceSpec{URL: opts.Source, Branch: "trunk"})
 	opts.Source = "app-repo"
-	out, err := Add(t.Context(), opts)
+	out, err := Add(git.ctx(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestAddProjectFromAStoredSource(t *testing.T) {
 	}
 
 	opts.Source, opts.Force = "absent", true
-	if _, err = Add(t.Context(), opts); !errors.Is(err, errdefs.ErrSourceNotFound) ||
+	if _, err = Add(git.ctx(), opts); !errors.Is(err, errdefs.ErrSourceNotFound) ||
 		!strings.Contains(err.Error(), "kuke create source absent") {
 		t.Fatalf("err = %v", err)
 	}
@@ -62,14 +63,15 @@ func TestAddProjectFromAStoredSource(t *testing.T) {
 // needs neither --source nor a checkout, and a --source naming another
 // repository wins with a note naming both.
 func TestAddProjectFromTheFile(t *testing.T) {
-	opts, _ := setupAdd(t)
+	t.Parallel()
+	opts, _, git := setupAdd(t)
 	f := opts.Client.(*fakeClient)
 	address := opts.Source
 	opts.Source = ""
 	opts.File = []byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: acme}\nspec:\n" +
 		"  projectSource: {url: '" + address + "', branch: trunk}\n")
 	opts.FileName = "acme.yaml"
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	if got := storedSource(t, f, "acme"); got.URL != address || got.Branch != "trunk" {
@@ -79,7 +81,7 @@ func TestAddProjectFromTheFile(t *testing.T) {
 	opts.File = []byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: acme}\nspec:\n" +
 		"  projectSource: {url: 'github.com/acme/other', branch: trunk}\n")
 	opts.Source, opts.Force, opts.DryRun = address, true, true
-	out, err := Add(t.Context(), opts)
+	out, err := Add(git.ctx(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +90,7 @@ func TestAddProjectFromTheFile(t *testing.T) {
 	}
 
 	opts.Source, opts.File = "", []byte("apiVersion: v1beta1\nkind: Team\nmetadata: {name: acme}\n")
-	if _, err = Add(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "spec.projectSource.url") {
+	if _, err = Add(git.ctx(), opts); err == nil || !strings.Contains(err.Error(), "spec.projectSource.url") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -96,10 +98,11 @@ func TestAddProjectFromTheFile(t *testing.T) {
 // TestAddIdentity: --identity sets the git identity of the project's Source
 // the add creates; a stored Source keeps its own.
 func TestAddIdentity(t *testing.T) {
-	opts, _ := setupAdd(t)
+	t.Parallel()
+	opts, _, git := setupAdd(t)
 	f := opts.Client.(*fakeClient)
 	opts.Identity = &config.SecretRef{Name: "git-ssh"}
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	got := storedSource(t, f, opts.Name)
@@ -113,7 +116,7 @@ func TestAddIdentity(t *testing.T) {
 		t.Fatalf("the Team carries the identity: %+v", project)
 	}
 	opts.Force = true
-	if _, err := Add(t.Context(), opts); err == nil ||
+	if _, err := Add(git.ctx(), opts); err == nil ||
 		!strings.Contains(err.Error(), "kuke create source acme --url ADDRESS --identity ID --force") {
 		t.Fatalf("err = %v", err)
 	}

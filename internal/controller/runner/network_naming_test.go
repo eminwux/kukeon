@@ -33,6 +33,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/internal/util/naming"
@@ -212,7 +213,7 @@ func TestRealmTeardown_SweepsOnlyOwnNetworks(t *testing.T) {
 }
 
 func TestPurgeCNIForNetwork_MatchesCacheFilesByNetworkName(t *testing.T) {
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	redirectCNINetworksDir(t)
 	cacheDir := r.cniConf.CniCacheDir
 
@@ -432,7 +433,7 @@ func TestScopeTeardown_TargetsOnlyOwnContainers(t *testing.T) {
 			r, bridge := newTeardownRetryTestExec(t)
 			bridge.fail = false
 			redirectCNINetworksDir(t)
-			r.ctrClient = &deleteCellFakeClient{listContainersFn: listing(ownCell, tt.sibling)}
+			r.ctrClient = noTaskHost(ctrtest.FakeClient{ListContainersFn: listing(ownCell, tt.sibling)})
 			netB := mustNetworkName(t, realm, "b")
 			rec := newCNIDelRecorder(t, r, cniMasqChainName(netB, ownCell), cniMasqChainName(netB, tt.sibling))
 

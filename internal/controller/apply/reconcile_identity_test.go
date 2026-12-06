@@ -21,16 +21,17 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller/apply"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
 // absentParentsRunner reports every parent as missing and records any
-// parent-create call. The embedded nil runner.Runner panics on any other
-// method, so a rejected cell that reaches GetCell/CreateCell fails loudly.
+// parent-create call. The embedded runnertest.Fake returns
+// runnertest.ErrUnexpectedCall for any other method, so a rejected cell that
+// reaches GetCell/CreateCell fails loudly.
 type absentParentsRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	createRealmCalls int
 	createSpaceCalls int

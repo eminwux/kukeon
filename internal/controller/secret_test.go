@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -30,11 +29,11 @@ import (
 // TestGetSecret_ReportsNotFoundWithoutError pins the GetRealm-shaped contract:
 // an absent secret yields MetadataExists=false and a nil error, never an error.
 func TestGetSecret_ReportsNotFoundWithoutError(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetSecretFn: func(_ intmodel.Secret) (intmodel.Secret, error) {
 			return intmodel.Secret{}, errdefs.ErrSecretNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.GetSecret(intmodel.Secret{
@@ -51,11 +50,11 @@ func TestGetSecret_ReportsNotFoundWithoutError(t *testing.T) {
 // TestGetSecret_MetadataOnly confirms a present secret surfaces its metadata
 // and never carries the bytes back through the controller.
 func TestGetSecret_MetadataOnly(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetSecretFn: func(secret intmodel.Secret) (intmodel.Secret, error) {
 			return intmodel.Secret{Metadata: secret.Metadata}, nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.GetSecret(intmodel.Secret{
@@ -76,7 +75,7 @@ func TestGetSecret_MetadataOnly(t *testing.T) {
 }
 
 func TestGetSecret_ValidatesScope(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	tests := []struct {
 		name string
@@ -106,11 +105,11 @@ func TestGetSecret_ValidatesScope(t *testing.T) {
 }
 
 func TestListSecrets_ValidatesFilter(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		ListSecretsFn: func(_, _, _, _ string) ([]intmodel.Secret, error) {
 			return nil, nil
 		},
-	})
+	}))
 
 	// A set space with an empty realm is an incomplete filter.
 	if _, err := ctrl.ListSecrets("", "team-a", "", ""); !errors.Is(err, errdefs.ErrSecretScopeIncomplete) {
@@ -125,12 +124,12 @@ func TestListSecrets_ValidatesFilter(t *testing.T) {
 
 func TestListSecrets_PassesScopeThrough(t *testing.T) {
 	var gotR, gotS, gotSt, gotC string
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		ListSecretsFn: func(r, s, st, c string) ([]intmodel.Secret, error) {
 			gotR, gotS, gotSt, gotC = r, s, st, c
 			return []intmodel.Secret{{Metadata: intmodel.SecretMetadata{Name: "tok", Realm: r}}}, nil
 		},
-	})
+	}))
 
 	out, err := ctrl.ListSecrets("default", "team-a", "web", "api")
 	if err != nil {
@@ -145,12 +144,12 @@ func TestListSecrets_PassesScopeThrough(t *testing.T) {
 }
 
 func TestDeleteSecret_ReportsNotFound(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) { return nil, nil },
 		DeleteSecretFn: func(_ intmodel.Secret) error {
 			return errdefs.ErrSecretNotFound
 		},
-	})
+	}))
 
 	res, err := ctrl.DeleteSecret(intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{Name: "ghost", Realm: "default"},
@@ -165,13 +164,13 @@ func TestDeleteSecret_ReportsNotFound(t *testing.T) {
 
 func TestDeleteSecret_Succeeds(t *testing.T) {
 	var deleted intmodel.Secret
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) { return nil, nil },
 		DeleteSecretFn: func(s intmodel.Secret) error {
 			deleted = s
 			return nil
 		},
-	})
+	}))
 
 	res, err := ctrl.DeleteSecret(intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "default"},
@@ -206,7 +205,7 @@ func cellWithSecretRef(cellName string, ref intmodel.ContainerSecretRef) intmode
 // error names the referencing cell, and the runner delete never fires.
 func TestDeleteSecret_RefusesWhenReferenced(t *testing.T) {
 	var deleteCalled bool
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) {
 			return []intmodel.Cell{
 				cellWithSecretRef("api", intmodel.ContainerSecretRef{Name: "tok", Realm: "default"}),
@@ -216,7 +215,7 @@ func TestDeleteSecret_RefusesWhenReferenced(t *testing.T) {
 			deleteCalled = true
 			return nil
 		},
-	})
+	}))
 
 	res, err := ctrl.DeleteSecret(intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "default"},
@@ -240,7 +239,7 @@ func TestDeleteSecret_RefusesWhenReferenced(t *testing.T) {
 // storage path, not by name alone.
 func TestDeleteSecret_IgnoresNonMatchingRef(t *testing.T) {
 	var deleteCalled bool
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) {
 			return []intmodel.Cell{
 				// Same name, different realm scope → different on-disk path.
@@ -251,7 +250,7 @@ func TestDeleteSecret_IgnoresNonMatchingRef(t *testing.T) {
 			deleteCalled = true
 			return nil
 		},
-	})
+	}))
 
 	res, err := ctrl.DeleteSecret(intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "default"},
@@ -264,16 +263,16 @@ func TestDeleteSecret_IgnoresNonMatchingRef(t *testing.T) {
 	}
 }
 
-// reachableSecretRunner is a fakeRunner whose realm lookups succeed and whose
+// reachableSecretRunner is a runner fake whose realm lookups succeed and whose
 // WriteSecret records what it was handed.
-func reachableSecretRunner(wrote *[]intmodel.Secret) *fakeRunner {
-	return &fakeRunner{
+func reachableSecretRunner(wrote *[]intmodel.Secret) *runnertest.Fake {
+	return newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		WriteSecretFn: func(secret intmodel.Secret) (bool, error) {
 			*wrote = append(*wrote, secret)
 			return true, nil
 		},
-	}
+	})
 }
 
 // TestCreateSecret_TypedSecretsReachRunner confirms a valid typed secret is
@@ -428,7 +427,7 @@ func TestDeleteSecret_RefusesWhenReferencedByGit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var deleteCalled bool
-			ctrl := setupTestController(t, &fakeRunner{
+			ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 				ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) {
 					return []intmodel.Cell{{
 						Metadata: intmodel.CellMetadata{Name: "api"},
@@ -442,7 +441,7 @@ func TestDeleteSecret_RefusesWhenReferencedByGit(t *testing.T) {
 					deleteCalled = true
 					return nil
 				},
-			})
+			}))
 
 			_, err := ctrl.DeleteSecret(intmodel.Secret{
 				Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "default"},
@@ -472,14 +471,14 @@ func TestDeleteSecret_RefusesWhenReferencedByGit(t *testing.T) {
 // reports an absent secret as MetadataExists=false without an error, and
 // validates the lookup before reaching the runner.
 func TestReadSecret(t *testing.T) {
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		ReadSecretFn: func(secret intmodel.Secret) (intmodel.Secret, error) {
 			if secret.Metadata.Name == "ghost" {
 				return intmodel.Secret{}, errdefs.ErrSecretNotFound
 			}
 			return intmodel.Secret{Metadata: secret.Metadata, Spec: intmodel.SecretSpec{Data: "bytes"}}, nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mockRunner)
 
 	res, err := ctrl.ReadSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "default"}})

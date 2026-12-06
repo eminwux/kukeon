@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -22,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -32,7 +31,7 @@ func TestPurgeSpace_SuccessfulPurge(t *testing.T) {
 		realmName   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeSpaceResult)
 		wantErr     bool
 	}{
@@ -42,7 +41,7 @@ func TestPurgeSpace_SuccessfulPurge(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingSpace := buildTestSpace("test-space", "test-realm")
 				// Mock GetSpace (via controller.GetSpace which calls runner methods)
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
@@ -116,7 +115,7 @@ func TestPurgeSpace_SuccessfulPurge(t *testing.T) {
 			realmName: "test-realm",
 			force:     true,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingSpace := buildTestSpace("test-space", "test-realm")
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return existingSpace, nil
@@ -155,7 +154,7 @@ func TestPurgeSpace_SuccessfulPurge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}

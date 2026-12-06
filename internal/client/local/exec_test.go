@@ -31,7 +31,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/internal/controller"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/execstream"
@@ -121,9 +121,9 @@ func (p *fakeExecProcess) waitDeleted(t *testing.T) {
 }
 
 // execRunner stubs the runner calls ExecContainer makes. A stray call to any
-// other method panics on the nil embedded interface.
+// other method returns runnertest.ErrUnexpectedCall.
 type execRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	state   intmodel.ContainerState
 	process *fakeExecProcess

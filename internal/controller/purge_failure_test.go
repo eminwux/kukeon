@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -46,18 +47,18 @@ func TestPurgeStack_FailurePropagatesError(t *testing.T) {
 	tests := []struct {
 		name    string
 		cascade bool
-		setup   func(f *fakeRunner)
+		setup   func(f *runnertest.Fake)
 	}{
 		{
 			name: "comprehensive runner purge fails",
-			setup: func(f *fakeRunner) {
+			setup: func(f *runnertest.Fake) {
 				f.PurgeStackFn = func(_ intmodel.Stack) error { return errInjectedPurge }
 			},
 		},
 		{
 			name:    "standard delete fails during cascade",
 			cascade: true,
-			setup: func(f *fakeRunner) {
+			setup: func(f *runnertest.Fake) {
 				f.DeleteStackFn = func(_ intmodel.Stack) error { return errInjectedPurge }
 			},
 		},
@@ -66,12 +67,12 @@ func TestPurgeStack_FailurePropagatesError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			existing := buildTestStack("test-stack", "test-realm", "test-space")
-			f := &fakeRunner{
+			f := newFakeRunner(runnertest.Fake{
 				GetStackFn:    func(_ intmodel.Stack) (intmodel.Stack, error) { return existing, nil },
 				ListCellsFn:   func(_, _, _ string) ([]intmodel.Cell, error) { return nil, nil },
 				DeleteStackFn: func(_ intmodel.Stack) error { return nil },
 				PurgeStackFn:  func(_ intmodel.Stack) error { return nil },
-			}
+			})
 			tt.setup(f)
 
 			ctrl := setupTestController(t, f)
@@ -103,18 +104,18 @@ func TestPurgeSpace_FailurePropagatesError(t *testing.T) {
 	tests := []struct {
 		name    string
 		cascade bool
-		setup   func(f *fakeRunner)
+		setup   func(f *runnertest.Fake)
 	}{
 		{
 			name: "comprehensive runner purge fails",
-			setup: func(f *fakeRunner) {
+			setup: func(f *runnertest.Fake) {
 				f.PurgeSpaceFn = func(_ intmodel.Space) error { return errInjectedPurge }
 			},
 		},
 		{
 			name:    "child stack purge fails during cascade",
 			cascade: true,
-			setup: func(f *fakeRunner) {
+			setup: func(f *runnertest.Fake) {
 				stack := buildTestStack("child", "test-realm", "test-space")
 				f.ListStacksFn = func(_, _ string) ([]intmodel.Stack, error) {
 					return []intmodel.Stack{stack}, nil
@@ -128,7 +129,7 @@ func TestPurgeSpace_FailurePropagatesError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			existing := buildTestSpace("test-space", "test-realm")
 			deleteSpaceCalled := false
-			f := &fakeRunner{
+			f := newFakeRunner(runnertest.Fake{
 				GetSpaceFn:    func(_ intmodel.Space) (intmodel.Space, error) { return existing, nil },
 				ListStacksFn:  func(_, _ string) ([]intmodel.Stack, error) { return nil, nil },
 				ListCellsFn:   func(_, _, _ string) ([]intmodel.Cell, error) { return nil, nil },
@@ -139,7 +140,7 @@ func TestPurgeSpace_FailurePropagatesError(t *testing.T) {
 					return nil
 				},
 				PurgeSpaceFn: func(_ intmodel.Space) error { return nil },
-			}
+			})
 			tt.setup(f)
 
 			ctrl := setupTestController(t, f)

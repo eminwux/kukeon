@@ -184,16 +184,17 @@ func TestMissingGitSecretsAreReported(t *testing.T) {
 // project clones over SSH and nothing names a git identity, so the result says
 // once how to store one; with a Realm default it says nothing.
 func TestAddHintsAtAMissingGitIdentity(t *testing.T) {
+	t.Parallel()
 	const hint = "no git identity is set; run kuke connector import git --default"
 	for _, withDefault := range []bool{false, true} {
-		opts, _ := setupAdd(t)
+		opts, _, git := setupAdd(t)
 		fake := opts.Client.(*fakeClient)
 		if withDefault {
 			fake.realmDefaults = &api.ScopeDefaults{Git: &api.ContainerGit{
 				IdentityRef: &api.ContainerSecretRef{Name: "git-ssh", Realm: "default"},
 			}}
 		}
-		out, err := Add(t.Context(), opts)
+		out, err := Add(git.ctx(), opts)
 		if err != nil {
 			t.Fatal(err)
 		}

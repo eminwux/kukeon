@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -47,7 +46,7 @@ var errCgroupAbsent = errors.New("cgroup path does not exist")
 // newHealthTestExec returns an Exec over fake whose ContainerdSocket points
 // at a real file, so ExistsRealmContainerdNamespace consults the fake
 // instead of short-circuiting to "absent" on a missing socket.
-func newHealthTestExec(t *testing.T, fake *deleteCellFakeClient) *Exec {
+func newHealthTestExec(t *testing.T, fake *ctrtest.FakeClient) *Exec {
 	t.Helper()
 	r := newDeleteCellTestExec(t, fake)
 	socket := filepath.Join(t.TempDir(), "containerd.sock")
@@ -158,7 +157,7 @@ func getHealthStack(t *testing.T, r *Exec) intmodel.Stack {
 }
 
 func TestProvisionNewRealm_PersistsHealthObservations(t *testing.T) {
-	fake := &deleteCellFakeClient{}
+	fake := noTaskHost(ctrtest.FakeClient{})
 	r := newHealthTestExec(t, fake)
 
 	realm := healthRealm()
@@ -180,9 +179,9 @@ func TestProvisionNewRealm_PersistsHealthObservations(t *testing.T) {
 }
 
 func TestProvisionNewRealm_PreSeededNamespaceIsReady(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsNamespaceFn: func(string) (bool, error) { return true, nil },
-	}
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+	})
 	r := newHealthTestExec(t, fake)
 
 	if _, err := r.provisionNewRealm(healthRealm()); err != nil {
@@ -194,11 +193,11 @@ func TestProvisionNewRealm_PreSeededNamespaceIsReady(t *testing.T) {
 }
 
 func TestProvisionNewRealm_FailedCgroupDoesNotMarkHealthy(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 			return nil, errors.New("boom")
 		},
-	}
+	})
 	r := newHealthTestExec(t, fake)
 
 	if _, err := r.provisionNewRealm(healthRealm()); err == nil {
@@ -214,7 +213,7 @@ func TestProvisionNewRealm_FailedCgroupDoesNotMarkHealthy(t *testing.T) {
 }
 
 func TestProvisionNewStack_PersistsCgroupReady(t *testing.T) {
-	fake := &deleteCellFakeClient{}
+	fake := noTaskHost(ctrtest.FakeClient{})
 	r := newHealthTestExec(t, fake)
 	if err := os.MkdirAll(filepath.Dir(
 		fs.StackMetadataPath(r.opts.RunPath, healthTestRealm, healthTestSpace, healthTestStack)), 0o755); err != nil {
@@ -233,9 +232,9 @@ func TestProvisionNewStack_PersistsCgroupReady(t *testing.T) {
 // healthy existing realm/space/stack whose document predates the fix (fields
 // false) gets them filled by the idempotent ensure pass.
 func TestEnsure_FillsMissingHealthObservations(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsNamespaceFn: func(string) (bool, error) { return true, nil },
-	}
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+	})
 	r := newHealthTestExec(t, fake)
 	seedHealthDocs(t, r, false)
 
@@ -263,9 +262,9 @@ func TestEnsure_FillsMissingHealthObservations(t *testing.T) {
 }
 
 func TestEnsureRealm_FailedNamespaceProbeDoesNotMarkHealthy(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsNamespaceFn: func(string) (bool, error) { return false, errors.New("containerd down") },
-	}
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsNamespaceFn: func(string) (bool, error) { return false, errors.New("containerd down") },
+	})
 	r := newHealthTestExec(t, fake)
 	seedHealthDocs(t, r, false)
 
@@ -283,15 +282,15 @@ func TestEnsureRealm_FailedNamespaceProbeDoesNotMarkHealthy(t *testing.T) {
 // return flips them false→true, with every other status field preserved.
 func TestReconcileHealth_FlipsBothDirections(t *testing.T) {
 	present := false
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			if present {
 				return &cgroup2.Manager{}, nil
 			}
 			return nil, errCgroupAbsent
 		},
-		existsNamespaceFn: func(string) (bool, error) { return present, nil },
-	}
+		ExistsNamespaceFn: func(string) (bool, error) { return present, nil },
+	})
 	r := newHealthTestExec(t, fake)
 	seedHealthDocs(t, r, true)
 	seededRealm := getHealthRealm(t, r)
@@ -362,12 +361,12 @@ func TestReconcileHealth_FlipsBothDirections(t *testing.T) {
 // probe is not an observation: nothing is written either way.
 func TestReconcileHealth_ProbeErrorKeepsLastObservation(t *testing.T) {
 	for _, seeded := range []bool{true, false} {
-		fake := &deleteCellFakeClient{
-			loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		fake := noTaskHost(ctrtest.FakeClient{
+			LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 				return nil, errors.New("permission denied")
 			},
-			existsNamespaceFn: func(string) (bool, error) { return false, errors.New("containerd down") },
-		}
+			ExistsNamespaceFn: func(string) (bool, error) { return false, errors.New("containerd down") },
+		})
 		r := newHealthTestExec(t, fake)
 		seedHealthDocs(t, r, seeded)
 
@@ -394,7 +393,7 @@ func TestReconcileHealth_ProbeErrorKeepsLastObservation(t *testing.T) {
 // deleted after the walk listed it surfaces as NotFound and its metadata is
 // not rewritten.
 func TestReconcileHealth_VanishedResourceIsNotResurrected(t *testing.T) {
-	fake := &deleteCellFakeClient{}
+	fake := noTaskHost(ctrtest.FakeClient{})
 	r := newHealthTestExec(t, fake)
 
 	if _, err := r.ReconcileRealmHealth(healthRealm()); !errors.Is(err, errdefs.ErrRealmNotFound) {
@@ -455,17 +454,17 @@ func TestReconcileHealth_DeleteBetweenProbeAndPersistIsNotResurrected(t *testing
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var r *Exec
-			fake := &deleteCellFakeClient{
+			fake := noTaskHost(ctrtest.FakeClient{
 				// The probe runs after the tick's re-read: deleting the
 				// document here lands the delete in the probe→persist window.
-				loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+				LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 					if err := os.Remove(tc.path(r)); err != nil && !os.IsNotExist(err) {
 						t.Fatalf("remove metadata: %v", err)
 					}
 					return nil, errCgroupAbsent
 				},
-				existsNamespaceFn: func(string) (bool, error) { return true, nil },
-			}
+				ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+			})
 			r = newHealthTestExec(t, fake)
 			seedHealthDocs(t, r, true)
 
@@ -583,17 +582,17 @@ func TestReconcileHealth_StatusWriteBetweenReadAndPersistIsNotClobbered(t *testi
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var r *Exec
-			fake := &deleteCellFakeClient{
+			fake := noTaskHost(ctrtest.FakeClient{
 				// The probe runs after the tick's re-read: the provision's
 				// Ready write lands in the read→persist window.
-				loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+				LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 					if err := tc.provision(r); err != nil {
 						t.Fatalf("provision Ready write: %v", err)
 					}
 					return &cgroup2.Manager{}, nil
 				},
-				existsNamespaceFn: func(string) (bool, error) { return true, nil },
-			}
+				ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+			})
 			r = newHealthTestExec(t, fake)
 			seedHealthDocs(t, r, false)
 			if err := tc.seed(r); err != nil {
@@ -613,12 +612,12 @@ func TestReconcileHealth_StatusWriteBetweenReadAndPersistIsNotClobbered(t *testi
 // missing containerd socket (containerd restarting) is a probe error on the
 // tick path, not a clean "absent": containerdNamespaceReady must not flap.
 func TestReconcileRealmHealth_MissingSocketKeepsNamespaceObservation(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return nil, errors.New("permission denied")
 		},
-		existsNamespaceFn: func(string) (bool, error) { return true, nil },
-	}
+		ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+	})
 	r := newHealthTestExec(t, fake)
 	seedHealthDocs(t, r, true)
 	if err := os.Remove(r.opts.ContainerdSocket); err != nil {

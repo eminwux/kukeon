@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 	"testing"
 
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 )
 
 // RefreshRealm/Space/Stack rebuild status from what they observe and persist
@@ -37,12 +36,12 @@ const refreshTestObservedGeneration int64 = 7
 
 func newRefreshTestExec(t *testing.T) *Exec {
 	t.Helper()
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsNamespaceFn: func(string) (bool, error) { return true, nil },
-	}
+		ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+	})
 	r := newHealthTestExec(t, fake)
 	seedHealthDocs(t, r, false)
 	return r

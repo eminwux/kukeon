@@ -214,7 +214,7 @@ spec:
 		"--realm", realm, "--space", space, "--stack", stack)
 	standaloneSession := startPTY(t, nil, kuke, standaloneAttachArgs...)
 	t.Cleanup(standaloneSession.Close)
-	time.Sleep(attachConnectGrace)
+	waitAttached(t, standaloneSession)
 	if err := standaloneSession.Write([]byte("printf 'ISSUE1368_ENV:%s:%s\\n' \"$MSG\" \"${EXTRA-unset}\"\n")); err != nil {
 		t.Fatalf("write standalone container environment probe: %v", err)
 	}
@@ -256,7 +256,7 @@ func assertAttachedEnvironment(
 		"--realm", realm, "--space", space, "--stack", stack)
 	session := startPTY(t, nil, kuke, args...)
 	t.Cleanup(session.Close)
-	time.Sleep(attachConnectGrace)
+	waitAttached(t, session)
 	if err := session.Write([]byte("printf 'ISSUE1368_ENV:%s:%s\\n' \"$MSG\" \"${EXTRA-unset}\"\n")); err != nil {
 		t.Fatalf("write attached environment probe: %v", err)
 	}

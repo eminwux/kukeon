@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
@@ -57,7 +58,7 @@ func cellFormerEntryNames() []string {
 
 func newScopeEntryTestExec(t *testing.T) *Exec {
 	t.Helper()
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	r.cniConf = &cni.Conf{
 		CniConfigDir: t.TempDir(),
 		CniCacheDir:  t.TempDir(),

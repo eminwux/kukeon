@@ -20,6 +20,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -32,10 +33,10 @@ func invalidStoredNames() []string {
 
 // touchedRunner fails the test if a lookup reaches the runner: a rejected name
 // must never be joined into a path.
-func touchedRunner(t *testing.T) *fakeRunner {
+func touchedRunner(t *testing.T) *runnertest.Fake {
 	t.Helper()
 	fail := func(kind string) { t.Errorf("runner %s reached with an invalid name", kind) }
-	return &fakeRunner{
+	return newFakeRunner(runnertest.Fake{
 		GetBlueprintFn: func(bp intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			fail("GetBlueprint")
 			return bp, nil
@@ -67,7 +68,7 @@ func touchedRunner(t *testing.T) *fakeRunner {
 			return s, nil
 		},
 		DeleteSourceFn: func(intmodel.Source) error { fail("DeleteSource"); return nil },
-	}
+	})
 }
 
 // TestStoredKinds_RejectInvalidNames is #1719's AC that CellBlueprint and
@@ -202,12 +203,12 @@ func TestStoredKinds_DottedScopeCoordinates(t *testing.T) {
 	}
 
 	reached := false
-	ctrl := setupTestController(t, &fakeRunner{
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 		GetConfigFn: func(c intmodel.CellConfig) (intmodel.CellConfig, error) {
 			reached = true
 			return c, nil
 		},
-	})
+	}))
 	_, err := ctrl.GetConfig(intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{Name: "my.app", Realm: "alpha"}})
 	if errors.Is(err, errdefs.ErrConfigCoordUnsafe) || !reached {
 		t.Errorf("GetConfig(name my.app) = %v (runner reached %v), want the dotted name accepted", err, reached)

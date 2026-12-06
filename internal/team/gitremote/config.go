@@ -120,7 +120,7 @@ func transportKey(key string) bool {
 }
 
 func transportEnv(ctx context.Context) []string {
-	env := os.Environ()
+	env := environ(ctx)
 	entries, ok := ctx.Value(transportConfigKey{}).([]configEntry)
 	if !ok {
 		return env

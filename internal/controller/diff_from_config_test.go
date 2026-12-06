@@ -29,6 +29,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -42,7 +43,7 @@ func driftRunner(
 	live *intmodel.Cell,
 	getConfig func(intmodel.CellConfig) (intmodel.CellConfig, error),
 	getBlueprint func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error),
-) *fakeRunner {
+) *runnertest.Fake {
 	t.Helper()
 	mock := stubLineageRunner(getConfig, getBlueprint, func(intmodel.Cell) error {
 		t.Error("DiffCellFromConfig wrote cell metadata")
@@ -93,7 +94,7 @@ func blueprintLookupFn(
 // previewInScope renders the sample Config into kuke-system/a/b through the
 // daemon render, as `kuke create cell --from-config` does, so the cell
 // carries the render provenance annotations.
-func previewInScope(t *testing.T, mock *fakeRunner) intmodel.Cell {
+func previewInScope(t *testing.T, mock *runnertest.Fake) intmodel.Cell {
 	t.Helper()
 	preview, err := setupTestController(t, mock).PreviewCellFromConfig(controller.CellFromConfigRequest{
 		Config:      intmodel.CellConfigMetadata{Name: "kukeon-dev", Realm: "kuke-system"},
@@ -125,12 +126,12 @@ func TestDiffCellFromConfig_InSyncDocumentsIdentical(t *testing.T) {
 	const cniPath = "/opt/kukeon/data/default/default/network.conflist"
 	cases := []struct {
 		name  string
-		build func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*fakeRunner))
+		build func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*runnertest.Fake))
 	}{
-		{"matching cell", func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*fakeRunner)) {
+		{"matching cell", func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*runnertest.Fake)) {
 			return inScope(materializeSampleCell(t)), sampleReferencedBlueprint(), nil
 		}},
-		{"env override", func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*fakeRunner)) {
+		{"env override", func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*runnertest.Fake)) {
 			doc, err := cellconfig.MaterializeWithName(
 				sampleConfig(),
 				sampleAttachableBlueprint(),
@@ -153,7 +154,7 @@ func TestDiffCellFromConfig_InSyncDocumentsIdentical(t *testing.T) {
 		}},
 		{
 			"runner-injected container fields",
-			func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*fakeRunner)) {
+			func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*runnertest.Fake)) {
 				live := inScope(materializeSampleCell(t))
 				for i := range live.Spec.Containers {
 					live.Spec.Containers[i].CNIConfigPath = cniPath
@@ -161,7 +162,7 @@ func TestDiffCellFromConfig_InSyncDocumentsIdentical(t *testing.T) {
 					live.Spec.Containers[i].ContainerdID = "kuke-system_" + live.Spec.Containers[i].ID
 				}
 				live.Metadata.Labels["cell.kukeon.io"] = live.Metadata.Name
-				return live, sampleReferencedBlueprint(), func(mock *fakeRunner) {
+				return live, sampleReferencedBlueprint(), func(mock *runnertest.Fake) {
 					mock.ResolveSpaceCNIConfigPathFn = func(string, string) (string, error) { return cniPath, nil }
 					mock.GetSpaceFn = func(s intmodel.Space) (intmodel.Space, error) {
 						s.Spec.Defaults = &intmodel.SpaceDefaults{
@@ -172,12 +173,15 @@ func TestDiffCellFromConfig_InSyncDocumentsIdentical(t *testing.T) {
 				}
 			},
 		},
-		{"daemon render with provenance", func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*fakeRunner)) {
-			mock := driftRunner(t, nil, sampleConfigLookupFn(t), blueprintLookupFn(t, sampleReferencedBlueprint()))
-			live := previewInScope(t, mock)
-			live.Status = intmodel.CellStatus{State: intmodel.CellStateReady, OutOfSync: false}
-			return live, sampleReferencedBlueprint(), nil
-		}},
+		{
+			"daemon render with provenance",
+			func(t *testing.T) (intmodel.Cell, ext.CellBlueprintDoc, func(*runnertest.Fake)) {
+				mock := driftRunner(t, nil, sampleConfigLookupFn(t), blueprintLookupFn(t, sampleReferencedBlueprint()))
+				live := previewInScope(t, mock)
+				live.Status = intmodel.CellStatus{State: intmodel.CellStateReady, OutOfSync: false}
+				return live, sampleReferencedBlueprint(), nil
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

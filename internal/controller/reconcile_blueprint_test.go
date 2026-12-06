@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	applypkg "github.com/eminwux/kukeon/internal/controller/apply"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -32,13 +31,13 @@ import (
 // created.
 func TestReconcileBlueprint_WritesWhenScopeExists(t *testing.T) {
 	var wrote []byte
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		WriteBlueprintFn: func(bp intmodel.CellBlueprint) (bool, error) {
 			wrote = bp.Document
 			return true, nil
 		},
-	}
+	})
 
 	desired := intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: "default"},
@@ -61,7 +60,7 @@ func TestReconcileBlueprint_WritesWhenScopeExists(t *testing.T) {
 // is never reached.
 func TestReconcileBlueprint_RejectsMissingScope(t *testing.T) {
 	var wrote bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
@@ -69,7 +68,7 @@ func TestReconcileBlueprint_RejectsMissingScope(t *testing.T) {
 			wrote = true
 			return false, nil
 		},
-	}
+	})
 
 	desired := intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: "ghost"},
@@ -88,13 +87,13 @@ func TestReconcileBlueprint_RejectsMissingScope(t *testing.T) {
 // verifies the space coordinate and rejects when it is missing. (Blueprints
 // are never cell-scoped, so the walk stops at the stack.)
 func TestReconcileBlueprint_ChecksSpaceScope(t *testing.T) {
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(intmodel.Space) (intmodel.Space, error) {
 			return intmodel.Space{}, errdefs.ErrSpaceNotFound
 		},
 		WriteBlueprintFn: func(intmodel.CellBlueprint) (bool, error) { return false, nil },
-	}
+	})
 
 	desired := intmodel.CellBlueprint{
 		Metadata: intmodel.CellBlueprintMetadata{Name: "web", Realm: "default", Space: "ghost"},

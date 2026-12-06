@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -30,6 +28,7 @@ import (
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -53,34 +52,34 @@ func TestReconcileCell_HealsWipedCgroupWhenReadyObserved(t *testing.T) {
 
 	var newCgroupCalls int32
 	var enableSubtreeCalls int32
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup absent on every Load — exists.go's probe sees absent
 		// and the heal path's ensureCgroupInternal Load also sees absent
 		// and triggers the create branch.
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return nil, errors.New("cgroup path does not exist")
 		},
 		// NewCgroup must be called exactly once on the heal pass.
 		// Returns a non-nil zero-valued sentinel so ensureCgroupInternal's
 		// nil-manager check does not abort the heal pre-subtree-toggle.
-		newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+		NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 			atomic.AddInt32(&newCgroupCalls, 1)
 			return &cgroup2.Manager{}, nil
 		},
 		// EnableCellSubtreeControllers is the second half of the post-
 		// #314/#328 contract — the heal must re-assert subtree
 		// controllers in the same pass.
-		enableCellSubtreeFn: func(string, string, []string) ([]string, error) {
+		EnableCellSubtreeControllersFn: func(string, string, []string) ([]string, error) {
 			atomic.AddInt32(&enableSubtreeCalls, 1)
 			return nil, nil
 		},
 		// Containerd records survive the reboot — both root and non-root.
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
 		// Tasks are gone — the kernel side wiped them with the cgroup.
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)
@@ -151,22 +150,22 @@ func TestReconcileCell_HealsWipedCgroupWhenReadyObserved(t *testing.T) {
 func TestReconcileCell_DoesNotHealHalfCreateCell(t *testing.T) {
 	realm, space, stack, cellName := "default", "kukeon", "kukeon", "halfcreate"
 
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup absent: the half-CreateCell crashed before
 		// ensureCellCgroup could complete.
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return nil, errors.New("cgroup path does not exist")
 		},
 		// Any NewCgroup call here is the regression — fail loudly so
 		// the gate change reads as a behavior change in the test
 		// surface, not a silent log-only divergence.
-		newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+		NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 			t.Errorf(
 				"NewCgroup called on a never-Ready cell — heal must be gated on the ReadyObserved latch (#855 AC#4)",
 			)
 			return nil, errors.New("must not be called")
 		},
-		enableCellSubtreeFn: func(string, string, []string) ([]string, error) {
+		EnableCellSubtreeControllersFn: func(string, string, []string) ([]string, error) {
 			t.Errorf("EnableCellSubtreeControllers called on a never-Ready cell — same gate as NewCgroup")
 			return nil, errors.New("must not be called")
 		},
@@ -175,8 +174,8 @@ func TestReconcileCell_DoesNotHealHalfCreateCell(t *testing.T) {
 		// NotCreated for the (missing) root, which the cell-state
 		// derivation maps to Stopped; the ReadyObserved=false on disk
 		// is the AutoDelete gate that prevents reaping.
-		existsContainerFn: func(_, _ string) (bool, error) { return false, nil },
-	}
+		ExistsContainerFn: func(_, _ string) (bool, error) { return false, nil },
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedNeverReadyCell(t, r, realm, space, stack, cellName)
@@ -276,28 +275,28 @@ func TestReconcileCell_DoesNotResurrectDeletedCell(t *testing.T) {
 	rootContainerdID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workloadContainerdID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup absent: DeleteCell removed it as part of the teardown
 		// the reconcile tick was blocked behind. This is the same probe
 		// result the post-reboot heal keys off — the bug is that the
 		// heal can't tell "metadata survives" from "metadata just deleted".
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return nil, errors.New("cgroup path does not exist")
 		},
 		// Any NewCgroup / subtree-controller call is the resurrection
 		// regression — fail loudly so the recheck reads as a behavior
 		// change in the test surface, not a silent log-only divergence.
-		newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+		NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 			t.Errorf(
 				"NewCgroup called on a deleted cell — the post-lock recheck must short-circuit before the #855 heal (#1251)",
 			)
 			return nil, errors.New("must not be called")
 		},
-		enableCellSubtreeFn: func(string, string, []string) ([]string, error) {
+		EnableCellSubtreeControllersFn: func(string, string, []string) ([]string, error) {
 			t.Errorf("EnableCellSubtreeControllers called on a deleted cell — same recheck gate as NewCgroup (#1251)")
 			return nil, errors.New("must not be called")
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	// Seed the cell, then remove its metadata to model the just-completed
@@ -391,20 +390,20 @@ func TestReconcileCell_HealVsDeletedMetadata(t *testing.T) {
 	t.Run("metadata survives -> heals", func(t *testing.T) {
 		cellName := "survivor"
 		var newCgroupCalls int32
-		fake := &deleteCellFakeClient{
-			loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		fake := noTaskHost(ctrtest.FakeClient{
+			LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 				return nil, errors.New("cgroup path does not exist")
 			},
-			newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+			NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 				atomic.AddInt32(&newCgroupCalls, 1)
 				return &cgroup2.Manager{}, nil
 			},
-			enableCellSubtreeFn: func(string, string, []string) ([]string, error) { return nil, nil },
-			existsContainerFn:   func(_, _ string) (bool, error) { return true, nil },
-			taskStatusFn: func(_, _ string) (containerd.Status, error) {
+			EnableCellSubtreeControllersFn: func(string, string, []string) ([]string, error) { return nil, nil },
+			ExistsContainerFn:              func(_, _ string) (bool, error) { return true, nil },
+			TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 				return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 			},
-		}
+		})
 		r := newDeleteCellTestExec(t, fake)
 		seedDeleteCellRealm(t, r, realm)
 		seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID,
@@ -420,16 +419,16 @@ func TestReconcileCell_HealVsDeletedMetadata(t *testing.T) {
 
 	t.Run("metadata deleted -> no heal", func(t *testing.T) {
 		cellName := "deleted"
-		fake := &deleteCellFakeClient{
-			loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		fake := noTaskHost(ctrtest.FakeClient{
+			LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 				return nil, errors.New("cgroup path does not exist")
 			},
-			newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+			NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 				t.Errorf("NewCgroup called on a cell whose metadata is gone — the recheck must skip the heal (#1251)")
 				return nil, errors.New("must not be called")
 			},
-			enableCellSubtreeFn: func(string, string, []string) ([]string, error) { return nil, nil },
-		}
+			EnableCellSubtreeControllersFn: func(string, string, []string) ([]string, error) { return nil, nil },
+		})
 		r := newDeleteCellTestExec(t, fake)
 		seedDeleteCellRealm(t, r, realm)
 		// Intentionally do NOT seed the cell metadata — GetCell returns

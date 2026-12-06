@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	applypkg "github.com/eminwux/kukeon/internal/controller/apply"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -31,13 +30,13 @@ import (
 // the realm reachable, ReconcileSecret writes the bytes and reports created.
 func TestReconcileSecret_WritesWhenScopeExists(t *testing.T) {
 	var wroteData string
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		WriteSecretFn: func(secret intmodel.Secret) (bool, error) {
 			wroteData = secret.Spec.Data
 			return true, nil
 		},
-	}
+	})
 
 	desired := intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "kuke-system"},
@@ -60,7 +59,7 @@ func TestReconcileSecret_WritesWhenScopeExists(t *testing.T) {
 // never reached (no auto-create of the scope, unlike the hierarchy reconcilers).
 func TestReconcileSecret_RejectsMissingScope(t *testing.T) {
 	var wrote bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
@@ -68,7 +67,7 @@ func TestReconcileSecret_RejectsMissingScope(t *testing.T) {
 			wrote = true
 			return false, nil
 		},
-	}
+	})
 
 	desired := intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "ghost"},
@@ -86,7 +85,7 @@ func TestReconcileSecret_RejectsMissingScope(t *testing.T) {
 // TestReconcileSecret_ChecksDeepestScope confirms a cell-scoped secret verifies
 // every coordinate down to the cell, and a missing cell rejects.
 func TestReconcileSecret_ChecksDeepestScope(t *testing.T) {
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(space intmodel.Space) (intmodel.Space, error) { return space, nil },
 		GetStackFn: func(stack intmodel.Stack) (intmodel.Stack, error) { return stack, nil },
@@ -94,7 +93,7 @@ func TestReconcileSecret_ChecksDeepestScope(t *testing.T) {
 			return intmodel.Cell{}, errdefs.ErrCellNotFound
 		},
 		WriteSecretFn: func(intmodel.Secret) (bool, error) { return false, nil },
-	}
+	})
 
 	desired := intmodel.Secret{
 		Metadata: intmodel.SecretMetadata{

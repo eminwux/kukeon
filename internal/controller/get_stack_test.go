@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +33,7 @@ func TestGetStack_SuccessfulRetrieval(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.GetStackResult)
 		wantErr     bool
 	}{
@@ -43,7 +42,7 @@ func TestGetStack_SuccessfulRetrieval(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				stack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return stack, nil
@@ -70,7 +69,7 @@ func TestGetStack_SuccessfulRetrieval(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				stack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return stack, nil
@@ -93,7 +92,7 @@ func TestGetStack_SuccessfulRetrieval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -184,7 +183,7 @@ func TestGetStack_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 			stack := intmodel.Stack{
 				Metadata: intmodel.StackMetadata{
@@ -215,7 +214,7 @@ func TestGetStack_NotFound(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.GetStackResult)
 		wantErr     bool
 	}{
@@ -224,7 +223,7 @@ func TestGetStack_NotFound(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -240,7 +239,7 @@ func TestGetStack_NotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -283,7 +282,7 @@ func TestGetStack_RunnerErrors(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     error
 		errContains string
 	}{
@@ -292,7 +291,7 @@ func TestGetStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errors.New("runner error")
 				}
@@ -304,7 +303,7 @@ func TestGetStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				stack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return stack, nil
@@ -320,7 +319,7 @@ func TestGetStack_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -364,7 +363,7 @@ func TestGetStack_NameTrimming(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner, string, string, string)
+		setupRunner func(*runnertest.Fake, string, string, string)
 		wantResult  func(t *testing.T, result controller.GetStackResult)
 		wantErr     bool
 	}{
@@ -373,7 +372,7 @@ func TestGetStack_NameTrimming(t *testing.T) {
 			stackName: "  test-stack  ",
 			realmName: "  test-realm  ",
 			spaceName: "  test-space  ",
-			setupRunner: func(f *fakeRunner, expectedStackName, expectedRealmName, expectedSpaceName string) {
+			setupRunner: func(f *runnertest.Fake, expectedStackName, expectedRealmName, expectedSpaceName string) {
 				stack := buildTestStack(expectedStackName, expectedRealmName, expectedSpaceName)
 				f.GetStackFn = func(received intmodel.Stack) (intmodel.Stack, error) {
 					if received.Metadata.Name != expectedStackName {
@@ -402,7 +401,7 @@ func TestGetStack_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner, "test-stack", "test-realm", "test-space")
 			}
@@ -444,7 +443,7 @@ func TestListStacks_SuccessfulRetrieval(t *testing.T) {
 		name        string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner, string, string)
+		setupRunner func(*runnertest.Fake, string, string)
 		wantStacks  []string
 		wantErr     bool
 	}{
@@ -452,7 +451,7 @@ func TestListStacks_SuccessfulRetrieval(t *testing.T) {
 			name:      "returns list of stacks from runner",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner, realmName, spaceName string) {
+			setupRunner: func(f *runnertest.Fake, realmName, spaceName string) {
 				f.ListStacksFn = func(filterRealmName, filterSpaceName string) ([]intmodel.Stack, error) {
 					if filterRealmName != realmName {
 						t.Errorf("expected realm filter %q, got %q", realmName, filterRealmName)
@@ -473,7 +472,7 @@ func TestListStacks_SuccessfulRetrieval(t *testing.T) {
 			name:      "empty list handled correctly",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner, _ string, _ string) {
+			setupRunner: func(f *runnertest.Fake, _ string, _ string) {
 				f.ListStacksFn = func(_ string, _ string) ([]intmodel.Stack, error) {
 					return []intmodel.Stack{}, nil
 				}
@@ -485,7 +484,7 @@ func TestListStacks_SuccessfulRetrieval(t *testing.T) {
 			name:      "works with empty filters",
 			realmName: "",
 			spaceName: "",
-			setupRunner: func(f *fakeRunner, _ string, _ string) {
+			setupRunner: func(f *runnertest.Fake, _ string, _ string) {
 				f.ListStacksFn = func(_ string, _ string) ([]intmodel.Stack, error) {
 					return []intmodel.Stack{
 						buildTestStack("stack1", "realm1", "space1"),
@@ -500,7 +499,7 @@ func TestListStacks_SuccessfulRetrieval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner, tt.realmName, tt.spaceName)
 			}
@@ -534,7 +533,7 @@ func TestListStacks_SuccessfulRetrieval(t *testing.T) {
 
 // TestListStacks_RunnerError tests error propagation from runner.
 func TestListStacks_RunnerError(t *testing.T) {
-	mockRunner := &fakeRunner{}
+	mockRunner := newFakeRunner(runnertest.Fake{})
 	mockRunner.ListStacksFn = func(_ string, _ string) ([]intmodel.Stack, error) {
 		return nil, errors.New("runner error")
 	}

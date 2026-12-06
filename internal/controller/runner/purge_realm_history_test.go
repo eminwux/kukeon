@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -25,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -36,16 +35,16 @@ import (
 // path) leaves no `*.kukeon.io*` namespaces behind.
 func TestPurgeRealm_DrainsAndDeletesBuildKitHistoryCompanion(t *testing.T) {
 	var deleted, drained []string
-	fake := &deleteCellFakeClient{
-		deleteNamespaceFn: func(ns string) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteNamespaceFn: func(ns string) error {
 			deleted = append(deleted, ns)
 			return nil
 		},
-		cleanupNamespaceFn: func(ns, _ string) error {
+		CleanupNamespaceResourcesFn: func(ns, _ string) error {
 			drained = append(drained, ns)
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 
 	const namespace = "kuke-system.kukeon.io"
@@ -85,14 +84,14 @@ func TestPurgeRealm_HistoryCompanionFailureFoldsIntoNamespaceRemoved(t *testing.
 	historyNS := consts.BuildKitHistoryNamespace(namespace)
 	wantErr := errors.New("namespace not empty")
 
-	fake := &deleteCellFakeClient{
-		deleteNamespaceFn: func(ns string) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteNamespaceFn: func(ns string) error {
 			if ns == historyNS {
 				return wantErr
 			}
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 
 	removed, err := r.PurgeRealm(intmodel.Realm{
@@ -117,16 +116,16 @@ func TestPurgeRealm_HistoryCompanionFailureFoldsIntoNamespaceRemoved(t *testing.
 // the residue `kuke status`'s #1183 check now WARNs on.
 func TestDeleteRealm_DrainsAndDeletesBuildKitHistoryCompanion(t *testing.T) {
 	var deleted, drained []string
-	fake := &deleteCellFakeClient{
-		deleteNamespaceFn: func(ns string) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteNamespaceFn: func(ns string) error {
 			deleted = append(deleted, ns)
 			return nil
 		},
-		cleanupNamespaceFn: func(ns, _ string) error {
+		CleanupNamespaceResourcesFn: func(ns, _ string) error {
 			drained = append(drained, ns)
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 
 	const realmName = "kuke-system"
@@ -162,14 +161,14 @@ func TestDeleteRealm_HistoryCompanionFailureSurfacesError(t *testing.T) {
 	historyNS := consts.BuildKitHistoryNamespace(namespace)
 	wantErr := errors.New("namespace not empty")
 
-	fake := &deleteCellFakeClient{
-		deleteNamespaceFn: func(ns string) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteNamespaceFn: func(ns string) error {
 			if ns == historyNS {
 				return wantErr
 			}
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realmName)
 

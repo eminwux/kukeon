@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,6 +24,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
@@ -36,7 +35,7 @@ func TestCreateRealm_NewRealmCreation(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateRealmResult)
 		wantErr     bool
 	}{
@@ -44,7 +43,7 @@ func TestCreateRealm_NewRealmCreation(t *testing.T) {
 			name:      "successful creation of new realm",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -84,7 +83,7 @@ func TestCreateRealm_NewRealmCreation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -117,7 +116,7 @@ func TestCreateRealm_ExistingRealmReconciliation(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateRealmResult)
 		wantErr     bool
 	}{
@@ -125,7 +124,7 @@ func TestCreateRealm_ExistingRealmReconciliation(t *testing.T) {
 			name:      "existing realm - no resources exist, all created",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -169,7 +168,7 @@ func TestCreateRealm_ExistingRealmReconciliation(t *testing.T) {
 			name:      "existing realm - all resources exist, none created",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -210,7 +209,7 @@ func TestCreateRealm_ExistingRealmReconciliation(t *testing.T) {
 			name:      "existing realm - mixed state (cgroup exists, namespace doesn't)",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -251,7 +250,7 @@ func TestCreateRealm_ExistingRealmReconciliation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -309,7 +308,7 @@ func TestCreateRealm_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 
 			realm := intmodel.Realm{
@@ -333,7 +332,7 @@ func TestCreateRealm_ValidationErrors(t *testing.T) {
 
 // TestCreateRealm_RejectsInvalidCharacters covers the AC for #168: realm
 // names containing "_" or "/" must be rejected at the controller boundary
-// before any runner state mutation. The fakeRunner deliberately fails the
+// before any runner state mutation. The runner fake deliberately fails the
 // test if the create path was reached.
 func TestCreateRealm_RejectsInvalidCharacters(t *testing.T) {
 	tests := []struct {
@@ -348,7 +347,7 @@ func TestCreateRealm_RejectsInvalidCharacters(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{
+			mockRunner := newFakeRunner(runnertest.Fake{
 				GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 					t.Fatal("GetRealm called despite invalid name — validation should run first")
 					return intmodel.Realm{}, nil
@@ -357,7 +356,7 @@ func TestCreateRealm_RejectsInvalidCharacters(t *testing.T) {
 					t.Fatal("CreateRealm called despite invalid name — validation should run first")
 					return intmodel.Realm{}, nil
 				},
-			}
+			})
 
 			ctrl := setupTestController(t, mockRunner)
 			realm := intmodel.Realm{
@@ -380,14 +379,14 @@ func TestCreateRealm_DefaultNamespace(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateRealmResult)
 	}{
 		{
 			name:      "empty namespace defaults to <realm>.kukeon.io",
 			realmName: "test-realm",
 			namespace: "",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -413,7 +412,7 @@ func TestCreateRealm_DefaultNamespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -444,7 +443,7 @@ func TestCreateRealm_DefaultLabels(t *testing.T) {
 	tests := []struct {
 		name        string
 		realm       intmodel.Realm
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateRealmResult)
 	}{
 		{
@@ -458,7 +457,7 @@ func TestCreateRealm_DefaultLabels(t *testing.T) {
 					Namespace: "test-namespace",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -495,7 +494,7 @@ func TestCreateRealm_DefaultLabels(t *testing.T) {
 					Namespace: "test-namespace",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -537,7 +536,7 @@ func TestCreateRealm_DefaultLabels(t *testing.T) {
 					Namespace: "test-namespace",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -565,7 +564,7 @@ func TestCreateRealm_DefaultLabels(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -589,7 +588,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     error
 		errContains string
 	}{
@@ -597,7 +596,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 			name:      "GetRealm error (non-NotFound) is wrapped with ErrGetRealm",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errors.New("unexpected error")
 				}
@@ -609,7 +608,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 			name:      "CreateRealm error (non-NamespaceAlreadyExists) is wrapped with ErrCreateRealm",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -624,7 +623,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 			name:      "EnsureRealm error is wrapped with ErrCreateRealm",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -646,7 +645,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 			name:      "ExistsCgroup error is wrapped with descriptive message",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -662,7 +661,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 			name:      "ExistsRealmContainerdNamespace error is wrapped with ErrCheckNamespaceExists",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -681,7 +680,7 @@ func TestCreateRealm_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -715,7 +714,7 @@ func TestCreateRealm_NamespaceAlreadyExists(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateRealmResult)
 		wantErr     bool
 	}{
@@ -723,7 +722,7 @@ func TestCreateRealm_NamespaceAlreadyExists(t *testing.T) {
 			name:      "namespace already exists error is ignored",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -747,7 +746,7 @@ func TestCreateRealm_NamespaceAlreadyExists(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -780,7 +779,7 @@ func TestCreateRealm_NameTrimming(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateRealmResult)
 		wantErr     bool
 	}{
@@ -788,7 +787,7 @@ func TestCreateRealm_NameTrimming(t *testing.T) {
 			name:      "name with leading/trailing whitespace is trimmed",
 			realmName: "  test-realm  ",
 			namespace: "  test-namespace  ",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					// Note: realm.Metadata.Name is not updated by trimming (only local variable is)
 					// But namespace is updated (line 61 in create_realm.go)
@@ -819,7 +818,7 @@ func TestCreateRealm_NameTrimming(t *testing.T) {
 			name:      "name that becomes empty after trimming triggers validation error",
 			realmName: "   ",
 			namespace: "test-namespace",
-			setupRunner: func(_ *fakeRunner) {
+			setupRunner: func(_ *runnertest.Fake) {
 				// Should not be called due to validation error
 			},
 			wantResult: nil,
@@ -829,7 +828,7 @@ func TestCreateRealm_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -875,14 +874,14 @@ func TestCreateRealm_NamespaceRefusalKeepsItsKind(t *testing.T) {
 		"InvalidRealmNamespace": errdefs.ErrInvalidRealmNamespace,
 	} {
 		t.Run(want, func(t *testing.T) {
-			ctrl := setupTestController(t, &fakeRunner{
+			ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
 				GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				},
 				CreateRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, fmt.Errorf("%w: detail", refusal)
 				},
-			})
+			}))
 			_, err := ctrl.CreateRealm(buildTestRealm("new", "shared.example"))
 			if !errors.Is(err, refusal) || errors.Is(err, errdefs.ErrCreateRealm) {
 				t.Fatalf("error = %v", err)

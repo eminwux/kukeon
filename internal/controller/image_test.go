@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -38,7 +37,7 @@ func TestListImages_Success(t *testing.T) {
 	created := time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)
 
 	var gotNS string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", wantNS), nil
 		},
@@ -48,7 +47,7 @@ func TestListImages_Success(t *testing.T) {
 				{Name: "docker.io/library/alpine:3.20", Size: 4_500_000, CreatedAt: created, Digest: "sha256:abc"},
 			}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ListImages("default")
@@ -70,11 +69,11 @@ func TestListImages_Success(t *testing.T) {
 }
 
 func TestListImages_RealmNotFound(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.ListImages("ghost")
 	if !errors.Is(err, errdefs.ErrRealmNotFound) {
@@ -86,7 +85,7 @@ func TestListImages_RealmNotFound(t *testing.T) {
 }
 
 func TestListImages_EmptyRealm(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.ListImages("   ")
 	if !errors.Is(err, errdefs.ErrRealmNameRequired) {
@@ -95,14 +94,14 @@ func TestListImages_EmptyRealm(t *testing.T) {
 }
 
 func TestListImages_RunnerErrorIsWrapped(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		ListImagesFn: func(string) ([]ctr.ImageInfo, error) {
 			return nil, errors.New("containerd unreachable")
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.ListImages("default")
 	if !errors.Is(err, errdefs.ErrListImages) {
@@ -117,7 +116,7 @@ func TestGetImage_Success(t *testing.T) {
 	wantNS := consts.RealmNamespace("default")
 
 	var gotNS, gotRef string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", wantNS), nil
 		},
@@ -126,7 +125,7 @@ func TestGetImage_Success(t *testing.T) {
 			gotRef = ref
 			return ctr.ImageInfo{Name: ref, Size: 1234, Digest: "sha256:abc"}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.GetImage("default", "docker.io/library/alpine:3.20")
@@ -145,14 +144,14 @@ func TestGetImage_Success(t *testing.T) {
 }
 
 func TestGetImage_NotFoundIsPassedThrough(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		GetImageFn: func(string, string) (ctr.ImageInfo, error) {
 			return ctr.ImageInfo{}, errdefs.ErrImageNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.GetImage("default", "docker.io/library/missing:1")
 	if !errors.Is(err, errdefs.ErrImageNotFound) {
@@ -161,11 +160,11 @@ func TestGetImage_NotFoundIsPassedThrough(t *testing.T) {
 }
 
 func TestGetImage_RealmNotFound(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.GetImage("ghost", "alpine")
 	if !errors.Is(err, errdefs.ErrRealmNotFound) {
@@ -174,7 +173,7 @@ func TestGetImage_RealmNotFound(t *testing.T) {
 }
 
 func TestGetImage_EmptyRealm(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.GetImage("   ", "alpine")
 	if !errors.Is(err, errdefs.ErrRealmNameRequired) {
@@ -183,7 +182,7 @@ func TestGetImage_EmptyRealm(t *testing.T) {
 }
 
 func TestGetImage_EmptyRefIsNotFound(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.GetImage("default", "  ")
 	if !errors.Is(err, errdefs.ErrImageNotFound) {
@@ -192,14 +191,14 @@ func TestGetImage_EmptyRefIsNotFound(t *testing.T) {
 }
 
 func TestGetImage_RunnerErrorIsWrapped(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		GetImageFn: func(string, string) (ctr.ImageInfo, error) {
 			return ctr.ImageInfo{}, errors.New("containerd unreachable")
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.GetImage("default", "alpine")
 	if !errors.Is(err, errdefs.ErrGetImage) {
@@ -214,7 +213,7 @@ func TestDeleteImage_Success(t *testing.T) {
 	wantNS := consts.RealmNamespace("default")
 
 	var gotNS, gotRef string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", wantNS), nil
 		},
@@ -223,7 +222,7 @@ func TestDeleteImage_Success(t *testing.T) {
 			gotRef = ref
 			return nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.DeleteImage("default", "docker.io/library/alpine:3.20")
@@ -248,14 +247,14 @@ func TestDeleteImage_Success(t *testing.T) {
 }
 
 func TestDeleteImage_NotFoundIsPassedThrough(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		DeleteImageFn: func(string, string) error {
 			return errdefs.ErrImageNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.DeleteImage("default", "docker.io/library/missing:1")
 	if !errors.Is(err, errdefs.ErrImageNotFound) {
@@ -264,11 +263,11 @@ func TestDeleteImage_NotFoundIsPassedThrough(t *testing.T) {
 }
 
 func TestDeleteImage_RealmNotFound(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.DeleteImage("ghost", "alpine")
 	if !errors.Is(err, errdefs.ErrRealmNotFound) {
@@ -280,7 +279,7 @@ func TestDeleteImage_RealmNotFound(t *testing.T) {
 }
 
 func TestDeleteImage_EmptyRealm(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.DeleteImage("   ", "alpine")
 	if !errors.Is(err, errdefs.ErrRealmNameRequired) {
@@ -289,7 +288,7 @@ func TestDeleteImage_EmptyRealm(t *testing.T) {
 }
 
 func TestDeleteImage_EmptyRefIsNotFound(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.DeleteImage("default", "  ")
 	if !errors.Is(err, errdefs.ErrImageNotFound) {
@@ -298,14 +297,14 @@ func TestDeleteImage_EmptyRefIsNotFound(t *testing.T) {
 }
 
 func TestDeleteImage_RunnerErrorIsWrapped(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		DeleteImageFn: func(string, string) error {
 			return errors.New("containerd unreachable")
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.DeleteImage("default", "alpine")
 	if !errors.Is(err, errdefs.ErrDeleteImage) {
@@ -320,7 +319,7 @@ func TestPruneImages_Success(t *testing.T) {
 	wantNS := consts.RealmNamespace("kuke-system")
 
 	var gotNS string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("kuke-system", wantNS), nil
 		},
@@ -328,7 +327,7 @@ func TestPruneImages_Success(t *testing.T) {
 			gotNS = ns
 			return ctr.PruneResult{LeasesDeleted: 264, LeasesRetained: 2}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.PruneImages("kuke-system")
@@ -369,14 +368,14 @@ func TestPruneImages_DropsBuildCache(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("kuke-system", ns), nil
 		},
 		PruneImagesFn: func(string) (ctr.PruneResult, error) {
 			return ctr.PruneResult{LeasesDeleted: 47}, nil
 		},
-	}
+	})
 	ctrl := controller.NewControllerExecForTesting(
 		t.Context(), setupTestLogger(t),
 		controller.Options{RunPath: "/test/run/path", BuildCacheBaseDir: base},
@@ -419,14 +418,14 @@ func TestPruneImages_BuildCacheRemoveErrorKeepsCounts(t *testing.T) {
 	if err := os.WriteFile(base, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ns), nil
 		},
 		PruneImagesFn: func(string) (ctr.PruneResult, error) {
 			return ctr.PruneResult{LeasesDeleted: 3, LeasesRetained: 1}, nil
 		},
-	}
+	})
 	ctrl := controller.NewControllerExecForTesting(
 		t.Context(), setupTestLogger(t),
 		controller.Options{RunPath: "/test/run/path", BuildCacheBaseDir: base},
@@ -445,11 +444,11 @@ func TestPruneImages_BuildCacheRemoveErrorKeepsCounts(t *testing.T) {
 }
 
 func TestPruneImages_RealmNotFound(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.PruneImages("ghost")
 	if !errors.Is(err, errdefs.ErrRealmNotFound) {
@@ -461,7 +460,7 @@ func TestPruneImages_RealmNotFound(t *testing.T) {
 }
 
 func TestPruneImages_EmptyRealm(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.PruneImages("   ")
 	if !errors.Is(err, errdefs.ErrRealmNameRequired) {
@@ -470,14 +469,14 @@ func TestPruneImages_EmptyRealm(t *testing.T) {
 }
 
 func TestPruneImages_RunnerErrorIsWrapped(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		PruneImagesFn: func(string) (ctr.PruneResult, error) {
 			return ctr.PruneResult{}, errors.New("containerd unreachable")
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.PruneImages("default")
 	if !errors.Is(err, errdefs.ErrPruneImages) {
@@ -491,7 +490,7 @@ func TestPruneImages_RunnerErrorIsWrapped(t *testing.T) {
 func TestPullImage_UsesRealmNamespace(t *testing.T) {
 	wantNS := consts.RealmNamespace(consts.KukeSystemRealmName)
 	var gotNS, gotRef string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm(consts.KukeSystemRealmName, wantNS), nil
 		},
@@ -499,7 +498,7 @@ func TestPullImage_UsesRealmNamespace(t *testing.T) {
 			gotNS, gotRef = ns, ref
 			return nil
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.PullImage(consts.KukeSystemRealmName, "ghcr.io/eminwux/kukeon:sha-abc1234")
 	if err != nil {
@@ -524,12 +523,12 @@ func TestPullImage_ErrorsAreClassified(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			mock := &fakeRunner{
+			mock := newFakeRunner(runnertest.Fake{
 				GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return buildTestRealm("default", ""), nil
 				},
 				PullImageFn: func(string, string) error { return tc.runErr },
-			}
+			})
 			ctrl := setupTestController(t, mock)
 			if _, err := ctrl.PullImage("default", "x:1"); !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
@@ -539,11 +538,11 @@ func TestPullImage_ErrorsAreClassified(t *testing.T) {
 }
 
 func TestPullImage_RealmNotFound(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	if _, err := ctrl.PullImage("ghost", "alpine"); !errors.Is(err, errdefs.ErrRealmNotFound) {
 		t.Fatalf("expected ErrRealmNotFound, got %v", err)

@@ -40,9 +40,29 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
-// setupTestRunner creates a test runner with a temporary run path.
+// containerdSocket is the standalone containerd the integration tests drive.
+const containerdSocket = "/run/containerd/containerd.sock"
+
+// requireContainerdHost skips the test unless it runs as root with a
+// containerd socket at containerdSocket: CreateRealm creates a containerd
+// namespace and a cgroup under /sys/fs/cgroup, which need both. `make
+// test-integration` on a laptop or in CI's unit job then skips cleanly
+// instead of failing.
+func requireContainerdHost(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() != 0 {
+		t.Skip("integration test needs root (it creates cgroups and containerd namespaces)")
+	}
+	if _, err := os.Stat(containerdSocket); err != nil {
+		t.Skipf("integration test needs containerd at %s: %v", containerdSocket, err)
+	}
+}
+
+// setupTestRunner creates a test runner with a temporary run path. It skips
+// the test on a host without root or containerd.
 func setupTestRunner(t *testing.T) (runner.Runner, string) {
 	t.Helper()
+	requireContainerdHost(t)
 	runPath := t.TempDir()
 
 	ctx := context.Background()
@@ -50,7 +70,7 @@ func setupTestRunner(t *testing.T) (runner.Runner, string) {
 
 	opts := runner.Options{
 		RunPath:          runPath,
-		ContainerdSocket: "/run/containerd/containerd.sock", // Default containerd socket
+		ContainerdSocket: containerdSocket,
 		CniConf: cni.Conf{
 			CniConfigDir: filepath.Join(runPath, "cni", "config"),
 			CniCacheDir:  filepath.Join(runPath, "cni", "cache"),
@@ -334,9 +354,7 @@ func TestCreateRealm_LifecycleStateManagement(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Skip if containerd is required but not available
 			if tt.skipIfContainerdMissing {
-				if _, err := os.Stat("/run/containerd/containerd.sock"); os.IsNotExist(err) {
-					t.Skip("containerd socket not available, skipping test")
-				}
+				requireContainerdHost(t)
 			}
 
 			r, runPath := setupTestRunner(t)
@@ -523,9 +541,7 @@ func TestProvisionNewRealm_ErrorHandling(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.skipIfContainerdMissing {
-				if _, err := os.Stat("/run/containerd/containerd.sock"); os.IsNotExist(err) {
-					t.Skip("containerd socket not available, skipping test")
-				}
+				requireContainerdHost(t)
 			}
 
 			r, _ := setupTestRunner(t)
@@ -682,9 +698,7 @@ func TestCreateRealm_StateReconciliation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.skipIfContainerdMissing {
-				if _, err := os.Stat("/run/containerd/containerd.sock"); os.IsNotExist(err) {
-					t.Skip("containerd socket not available, skipping test")
-				}
+				requireContainerdHost(t)
 			}
 
 			r, runPath := setupTestRunner(t)
@@ -777,9 +791,7 @@ func TestCreateRealm_StateReconciliation(t *testing.T) {
 // an empty cgroupPath, which is what users see as `kuke get realms` reporting
 // the daemon's own home realm as Failed.
 func TestCreateRealm_NamespacePreSeeded_PersistsReady(t *testing.T) {
-	if _, err := os.Stat("/run/containerd/containerd.sock"); os.IsNotExist(err) {
-		t.Skip("containerd socket not available, skipping test")
-	}
+	requireContainerdHost(t)
 
 	r, _ := setupTestRunner(t)
 
@@ -794,7 +806,7 @@ func TestCreateRealm_NamespacePreSeeded_PersistsReady(t *testing.T) {
 	// runs.
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	preSeedClient := ctr.NewClient(ctx, logger, "/run/containerd/containerd.sock")
+	preSeedClient := ctr.NewClient(ctx, logger, containerdSocket)
 	if err := preSeedClient.Connect(); err != nil {
 		t.Skipf("cannot connect to containerd: %v", err)
 	}

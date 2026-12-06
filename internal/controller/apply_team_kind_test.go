@@ -22,12 +22,13 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/apply/parser"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
 // teamStoreFake is kukeond's Team and TeamDefaults store in memory, wired
-// into a fakeRunner, recording the order of every write and delete.
+// into a runner fake, recording the order of every write and delete.
 type teamStoreFake struct {
 	teams    map[string]intmodel.Team // "realm/name"
 	defaults map[string]intmodel.TeamDefaults
@@ -44,7 +45,7 @@ func newTeamStoreFake() *teamStoreFake {
 
 func teamKey(md intmodel.TeamMetadata) string { return md.Realm + "/" + md.Name }
 
-func (s *teamStoreFake) install(f *fakeRunner) {
+func (s *teamStoreFake) install(f *runnertest.Fake) {
 	if f.GetRealmFn == nil {
 		f.GetRealmFn = func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil }
 	}
@@ -123,10 +124,10 @@ func (s *teamStoreFake) install(f *fakeRunner) {
 	}
 }
 
-// teamApplyRunner is a fakeRunner for a team apply of one blueprint: the
+// teamApplyRunner is a runner fake for a team apply of one blueprint: the
 // store above plus empty Blueprint/Config listings.
-func teamApplyRunner(store *teamStoreFake, writeBlueprintErr error) *fakeRunner {
-	f := &fakeRunner{
+func teamApplyRunner(store *teamStoreFake, writeBlueprintErr error) *runnertest.Fake {
+	f := newFakeRunner(runnertest.Fake{
 		ListBlueprintsFn: func(_, _, _ string) ([]intmodel.CellBlueprint, error) { return nil, nil },
 		ListConfigsFn:    func(_, _, _ string) ([]intmodel.CellConfig, error) { return nil, nil },
 		WriteBlueprintFn: func(bp intmodel.CellBlueprint) (bool, error) {
@@ -136,7 +137,7 @@ func teamApplyRunner(store *teamStoreFake, writeBlueprintErr error) *fakeRunner 
 			store.events = append(store.events, "write CellBlueprint/"+bp.Metadata.Name)
 			return true, nil
 		},
-	}
+	})
 	store.install(f)
 	return f
 }

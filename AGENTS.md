@@ -11,6 +11,7 @@ GOWORK=off go test ./internal/<pkg>/   # one package: the inner loop
 make test-root        # root module unit tests, without e2e/
 make test-kukebuild   # the cmd/kukebuild module
 make test-race        # internal/daemon under the race detector
+make test-integration # tests behind the integration tag: real containerd and cgroups (root); they skip without
 make fmt-check        # the formatter gate of CI's lint job
 make lint             # golangci-lint on the lines you changed since origin/main
 make web-ui-unit      # web/ type checks and unit tests (needs node_modules)

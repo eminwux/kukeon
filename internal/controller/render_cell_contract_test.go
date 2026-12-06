@@ -30,6 +30,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/cellblueprint"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -90,7 +91,7 @@ func contractSecretRef(name string) *ext.ContainerSecretRef {
 	return &ext.ContainerSecretRef{Name: name, Realm: "kuke-system"}
 }
 
-func newContractRunner(t *testing.T, cfg ext.CellConfigDoc) *fakeRunner {
+func newContractRunner(t *testing.T, cfg ext.CellConfigDoc) *runnertest.Fake {
 	t.Helper()
 	mock := newRenderRunner(t, &renderScope{}, cfg)
 	mock.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {

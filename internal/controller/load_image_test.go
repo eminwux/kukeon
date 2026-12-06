@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -36,7 +35,7 @@ func TestLoadImage_Success(t *testing.T) {
 
 	var gotNS string
 	var gotBytes []byte
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("kuke-system", wantNS), nil
 		},
@@ -49,7 +48,7 @@ func TestLoadImage_Success(t *testing.T) {
 			gotBytes = b
 			return []string{"docker.io/library/kukeon-local:dev"}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.LoadImage("kuke-system", bytes.NewReader(tarball))
@@ -78,7 +77,7 @@ func TestLoadImage_DefaultRealmMappedToDefaultNamespace(t *testing.T) {
 	wantNS := consts.RealmNamespace(consts.KukeonDefaultRealmName)
 
 	var gotNS string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm(consts.KukeonDefaultRealmName, wantNS), nil
 		},
@@ -86,7 +85,7 @@ func TestLoadImage_DefaultRealmMappedToDefaultNamespace(t *testing.T) {
 			gotNS = ns
 			return []string{"foo"}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	if _, err := ctrl.LoadImage(consts.KukeonDefaultRealmName, bytes.NewReader([]byte("x"))); err != nil {
@@ -98,11 +97,11 @@ func TestLoadImage_DefaultRealmMappedToDefaultNamespace(t *testing.T) {
 }
 
 func TestLoadImage_RealmNotFound(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.LoadImage("ghost", bytes.NewReader([]byte("x")))
@@ -115,7 +114,7 @@ func TestLoadImage_RealmNotFound(t *testing.T) {
 }
 
 func TestLoadImage_EmptyRealm(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.LoadImage("   ", bytes.NewReader([]byte("x")))
 	if !errors.Is(err, errdefs.ErrRealmNameRequired) {
@@ -124,7 +123,7 @@ func TestLoadImage_EmptyRealm(t *testing.T) {
 }
 
 func TestLoadImage_NilReader(t *testing.T) {
-	mock := &fakeRunner{}
+	mock := newFakeRunner(runnertest.Fake{})
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.LoadImage("default", nil)
 	if !errors.Is(err, errdefs.ErrTarballRequired) {
@@ -133,14 +132,14 @@ func TestLoadImage_NilReader(t *testing.T) {
 }
 
 func TestLoadImage_RunnerErrorIsWrapped(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(_ intmodel.Realm) (intmodel.Realm, error) {
 			return buildTestRealm("default", ""), nil
 		},
 		LoadImageFn: func(_ string, _ io.Reader) ([]string, error) {
 			return nil, errors.New("containerd unreachable")
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	_, err := ctrl.LoadImage("default", bytes.NewReader([]byte("x")))

@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -30,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -185,7 +184,7 @@ func TestStartCell_OutOfSyncReapply_CompatibleAppliesInPlace(t *testing.T) {
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var recreateCalled, startCellCalled, updateCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return live, nil
 		},
@@ -247,7 +246,7 @@ func TestStartCell_OutOfSyncReapply_CompatibleAppliesInPlace(t *testing.T) {
 			return cell, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	res, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack"))
@@ -279,7 +278,7 @@ func TestStartCell_OutOfSyncReapply_BreakingRecreates(t *testing.T) {
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var recreateCalled, startCellCalled, updateCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -327,7 +326,7 @@ func TestStartCell_OutOfSyncReapply_BreakingRecreates(t *testing.T) {
 			return intmodel.Cell{}, errors.New("runner.UpdateCell must not run for a Breaking diff")
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	res, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack"))
@@ -372,7 +371,7 @@ func TestStartCell_OutOfSyncReapply_EnvOverridePreserved(t *testing.T) {
 	}
 
 	var updateCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -428,7 +427,7 @@ func TestStartCell_OutOfSyncReapply_EnvOverridePreserved(t *testing.T) {
 			return cell, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	if _, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack")); err != nil {
@@ -448,7 +447,7 @@ func TestStartCell_OutOfSyncReapply_CompatibleUpdateErrorStillReady(t *testing.T
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var startCellCalled, updateCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -477,7 +476,7 @@ func TestStartCell_OutOfSyncReapply_CompatibleUpdateErrorStillReady(t *testing.T
 			return intmodel.Cell{}, errors.New("image pull failed")
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	res, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack"))
@@ -504,7 +503,7 @@ func TestStartCell_OutOfSyncReapply_NoLineageLabelSkipsReapply(t *testing.T) {
 
 	var recreateCalled bool
 	var startCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -527,7 +526,7 @@ func TestStartCell_OutOfSyncReapply_NoLineageLabelSkipsReapply(t *testing.T) {
 			return c, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	if _, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack")); err != nil {
@@ -556,7 +555,7 @@ func TestStartCell_OutOfSyncReapply_LineageConfigDeletedFallsThrough(t *testing.
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var recreateCalled, startCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -584,7 +583,7 @@ func TestStartCell_OutOfSyncReapply_LineageConfigDeletedFallsThrough(t *testing.
 			return c, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	if _, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack")); err != nil {
@@ -608,7 +607,7 @@ func TestStartCell_OutOfSyncReapply_RecreateErrorFallsThrough(t *testing.T) {
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
 
 	var startCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetCellFn:                 func(_ intmodel.Cell) (intmodel.Cell, error) { return live, nil },
 		ExistsCgroupFn:            func(_ any) (bool, error) { return true, nil },
 		ExistsCellRootContainerFn: func(_ intmodel.Cell) (bool, error) { return true, nil },
@@ -636,7 +635,7 @@ func TestStartCell_OutOfSyncReapply_RecreateErrorFallsThrough(t *testing.T) {
 			return c, nil
 		},
 		UpdateCellMetadataFn: func(intmodel.Cell) error { return nil },
-	}
+	})
 
 	ctrl := setupTestController(t, f)
 	if _, err := ctrl.StartCell(buildTestCell("prod", "test-realm", "test-space", "test-stack")); err != nil {

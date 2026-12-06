@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/apply/parser"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -50,7 +49,7 @@ func TestApplyDocuments_TeamPruneScopedToLabel(t *testing.T) {
 		writtenBP             []intmodel.CellBlueprint
 	)
 
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		// Scope existence — Blueprint reconcile checks GetRealm.
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(s intmodel.Space) (intmodel.Space, error) { return s, nil },
@@ -85,7 +84,7 @@ func TestApplyDocuments_TeamPruneScopedToLabel(t *testing.T) {
 			deletedCfg = append(deletedCfg, cfg.Metadata.Name)
 			return nil
 		},
-	}
+	})
 
 	exec := setupTestController(t, mock)
 
@@ -145,7 +144,7 @@ func TestApplyDocuments_TeamPruneEmptySet(t *testing.T) {
 	}
 
 	var deleted []string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		ListBlueprintsFn: func(_, _, _ string) ([]intmodel.CellBlueprint, error) {
 			return storedBP, nil
@@ -157,7 +156,7 @@ func TestApplyDocuments_TeamPruneEmptySet(t *testing.T) {
 			deleted = append(deleted, bp.Metadata.Name)
 			return nil
 		},
-	}
+	})
 	exec := setupTestController(t, mock)
 
 	// An empty applied set requires at least one document to satisfy
@@ -187,7 +186,7 @@ func TestApplyDocuments_NoTeamSkipsPrune(t *testing.T) {
 		listCalled   bool
 		deleteCalled bool
 	)
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		WriteBlueprintFn: func(intmodel.CellBlueprint) (bool, error) {
 			return false, nil
@@ -204,7 +203,7 @@ func TestApplyDocuments_NoTeamSkipsPrune(t *testing.T) {
 			deleteCalled = true
 			return nil
 		},
-	}
+	})
 	exec := setupTestController(t, mock)
 
 	docs := []parser.Document{blueprintDoc(0, "any", "default")}

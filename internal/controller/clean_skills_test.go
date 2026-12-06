@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/apischeme"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -44,7 +45,7 @@ func cleanSkillsBlueprint() ext.CellBlueprintDoc {
 
 func cleanSkillsPreview(
 	t *testing.T, cfg ext.CellConfigDoc, bp ext.CellBlueprintDoc, params map[string]string,
-) (*fakeRunner, func() ext.CellDoc, error) {
+) (*runnertest.Fake, func() ext.CellDoc, error) {
 	t.Helper()
 	mock := newRenderRunner(t, &renderScope{}, cfg)
 	mock.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
@@ -140,7 +141,7 @@ func TestCleanSkills_ParamNeedsTheDeclaration(t *testing.T) {
 // cleanSkillsLiveCell renders a cell created with --param CLEAN_SKILLS=false
 // and marks it Stopped and OutOfSync, so StartCell re-renders it from its
 // Config with the binding its provenance recorded.
-func cleanSkillsLiveCell(t *testing.T, mock *fakeRunner) intmodel.Cell {
+func cleanSkillsLiveCell(t *testing.T, mock *runnertest.Fake) intmodel.Cell {
 	t.Helper()
 	req := previewRequest()
 	req.Params = map[string]string{"CLEAN_SKILLS": "false"}
@@ -173,7 +174,7 @@ func cleanSkillsEnv(t *testing.T, cell intmodel.Cell) string {
 	return ""
 }
 
-func startCellFixture(t *testing.T, bp ext.CellBlueprintDoc) *fakeRunner {
+func startCellFixture(t *testing.T, bp ext.CellBlueprintDoc) *runnertest.Fake {
 	t.Helper()
 	mock := newRenderRunner(t, &renderScope{}, renderConfig())
 	mock.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {

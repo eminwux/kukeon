@@ -120,8 +120,9 @@ func (g *gitTeams) installedUnchanged(ctx context.Context, client *local.Client)
 // the documents it said would go are the ones kukeond pruned. A display name
 // is neither lost nor shown as a difference.
 func TestUpdateAgainstKukeond(t *testing.T) {
-	ctx := context.Background()
+	t.Parallel()
 	g := setupGitTeams(t)
+	ctx := g.ctx
 	client := g.realKukeond()
 	g.write(g.project, map[string]string{teamFileName: rootFile})
 	g.add()
@@ -199,8 +200,9 @@ func TestUpdateAgainstKukeond(t *testing.T) {
 // stored as another team's. The preview shows it as replaced; the shared
 // blueprint stays, since a posture change is the Configs' alone (#1911).
 func TestUpdateOverwritesAgainstKukeond(t *testing.T) {
-	ctx := context.Background()
+	t.Parallel()
 	g := setupGitTeams(t)
+	ctx := g.ctx
 	client := g.realKukeond()
 	plain := strings.Replace(rootFile, ", needs: {image: [go, root]}", "", 1)
 	g.write(g.project, map[string]string{teamFileName: plain})

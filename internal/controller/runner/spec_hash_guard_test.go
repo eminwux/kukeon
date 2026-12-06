@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,12 +26,10 @@ import (
 	"sort"
 	"testing"
 
-	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
-	apitypes "github.com/containerd/containerd/api/types"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	containerderrdefs "github.com/containerd/errdefs"
-	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -77,139 +73,8 @@ func (c stubLabeledContainer) Task(context.Context, cio.Attach) (containerd.Task
 	return nil, containerderrdefs.ErrNotFound
 }
 
-// specHashFakeClient is a near-empty ctr.Client whose GetContainer returns a
-// configurable stubLabeledContainer or a NotFound error. Everything else
-// returns the zero value to satisfy the ctr.Client interface.
-type specHashFakeClient struct {
-	getContainerFn func(namespace, id string) (containerd.Container, error)
-}
-
-func (c *specHashFakeClient) Connect() error { return nil }
-func (c *specHashFakeClient) Close() error   { return nil }
-
-func (c *specHashFakeClient) CreateNamespace(string) error         { return nil }
-func (c *specHashFakeClient) DeleteNamespace(string) error         { return nil }
-func (c *specHashFakeClient) ListNamespaces() ([]string, error)    { return nil, nil }
-func (c *specHashFakeClient) GetNamespace(string) (string, error)  { return "", nil }
-func (c *specHashFakeClient) ExistsNamespace(string) (bool, error) { return false, nil }
-func (c *specHashFakeClient) CleanupNamespaceResources(string, string) error {
-	return nil
-}
-
-func (c *specHashFakeClient) GetCgroupMountpoint() string               { return "" }
-func (c *specHashFakeClient) GetCurrentCgroupPath() (string, error)     { return "", nil }
-func (c *specHashFakeClient) CgroupPath(string, string) (string, error) { return "", nil }
-
-// NewCgroup / LoadCgroup return nil, nil — cgroup2.Manager has unexported
-// fields so a zero value satisfies *Exec call sites the spec-hash guard
-// path never exercises. The //nolint:nilnil mute is required because
-// nolintlint is configured with require-explanation in .golangci.yml.
-func (c *specHashFakeClient) NewCgroup(
-	ctr.CgroupSpec,
-) (*cgroup2.Manager, error) {
-	return nil, nil //nolint:nilnil // unused stub satisfying ctr.Client
-}
-
-func (c *specHashFakeClient) LoadCgroup(
-	string,
-	string,
-) (*cgroup2.Manager, error) {
-	return nil, nil //nolint:nilnil // unused stub satisfying ctr.Client
-}
-func (c *specHashFakeClient) DeleteCgroup(string, string) error { return nil }
-
-func (c *specHashFakeClient) EnsureSubtreeControllers(string, string, []string) ([]string, error) {
-	return nil, nil
-}
-
-func (c *specHashFakeClient) EnableCellSubtreeControllers(string, string, []string) ([]string, error) {
-	return nil, nil
-}
-
-func (c *specHashFakeClient) EnableCellAllSubtreeControllers(string, string) ([]string, error) {
-	return nil, nil
-}
-func (c *specHashFakeClient) RelocateProcessesToLeaf(string, string, string) error { return nil }
-
-func (c *specHashFakeClient) CreateContainerFromSpec(
-	string, intmodel.ContainerSpec, []ctr.RegistryCredentials, ...ctr.BuildOption,
-) (containerd.Container, error) {
-	return nil, nil //nolint:nilnil
-}
-
-func (c *specHashFakeClient) CreateContainer(
-	string, ctr.ContainerSpec, []ctr.RegistryCredentials,
-) (containerd.Container, error) {
-	return nil, nil //nolint:nilnil
-}
-
-func (c *specHashFakeClient) GetContainer(namespace, id string) (containerd.Container, error) {
-	if c.getContainerFn != nil {
-		return c.getContainerFn(namespace, id)
-	}
-	return nil, errdefs.ErrContainerNotFound
-}
-
-func (c *specHashFakeClient) ListContainers(string, ...string) ([]containerd.Container, error) {
-	return nil, nil
-}
-func (c *specHashFakeClient) ExistsContainer(string, string) (bool, error) { return false, nil }
-func (c *specHashFakeClient) DeleteContainer(string, string, ctr.ContainerDeleteOptions) error {
-	return nil
-}
-
-func (c *specHashFakeClient) StartContainer(string, ctr.ContainerSpec, ctr.TaskSpec) (containerd.Task, error) {
-	return nil, nil //nolint:nilnil
-}
-
-func (c *specHashFakeClient) StopContainer(
-	string, string, ctr.StopContainerOptions,
-) (*containerd.ExitStatus, error) {
-	return nil, nil //nolint:nilnil
-}
-
-func (c *specHashFakeClient) TaskStatus(string, string) (containerd.Status, error) {
-	return containerd.Status{}, nil
-}
-
-func (c *specHashFakeClient) TaskMetrics(string, string) (*apitypes.Metric, error) {
-	return nil, nil //nolint:nilnil
-}
-
-func (c *specHashFakeClient) ExecTask(
-	string, string, ctr.ExecSpec, io.Reader, io.Writer, io.Writer,
-) (ctr.ExecProcess, error) {
-	return nil, errors.New("unexpected call to ExecTask")
-}
-
-func (c *specHashFakeClient) ContainerProcessUID(string, containerd.Container) (uint32, error) {
-	return 0, nil
-}
-func (c *specHashFakeClient) LoadImage(string, io.Reader) ([]string, error) { return nil, nil }
-func (c *specHashFakeClient) ListImages(string) ([]ctr.ImageInfo, error)    { return nil, nil }
-func (c *specHashFakeClient) GetImage(string, string) (ctr.ImageInfo, error) {
-	return ctr.ImageInfo{}, nil
-}
-func (c *specHashFakeClient) ImageChainID(string, string) (string, error)         { return "", nil }
-func (c *specHashFakeClient) ContainerRootChainID(string, string) (string, error) { return "", nil }
-func (c *specHashFakeClient) PullImage(string, string) error                      { return nil }
-
-func (c *specHashFakeClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
-	return ctr.PullProgress{}, false
-}
-
-func (c *specHashFakeClient) DeleteImage(string, string) error { return nil }
-func (c *specHashFakeClient) PruneImages(string) (ctr.PruneResult, error) {
-	return ctr.PruneResult{}, nil
-}
-
-func (c *specHashFakeClient) NamespaceStorage(string) (ctr.StorageStats, error) {
-	return ctr.StorageStats{}, nil
-}
-
-var _ ctr.Client = (*specHashFakeClient)(nil)
-
-func newSpecHashTestExec(fake *specHashFakeClient) *Exec {
+// newSpecHashTestExec wires fake, built with emptyHost, into an *Exec.
+func newSpecHashTestExec(fake *ctrtest.FakeClient) *Exec {
 	return &Exec{
 		ctx:       context.Background(),
 		logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -222,11 +87,11 @@ func newSpecHashTestExec(fake *specHashFakeClient) *Exec {
 // helper reports reuse=false with nil error so the caller proceeds to
 // CreateContainerFromSpec. Issue #867.
 func TestReuseOrRefuseExistingChildContainer_AbsentRecordFallsThrough(t *testing.T) {
-	fake := &specHashFakeClient{
-		getContainerFn: func(string, string) (containerd.Container, error) {
+	fake := emptyHost(ctrtest.FakeClient{
+		GetContainerFn: func(string, string) (containerd.Container, error) {
 			return nil, errdefs.ErrContainerNotFound
 		},
-	}
+	})
 	r := newSpecHashTestExec(fake)
 
 	reuse, err := r.reuseOrRefuseExistingChildContainer(
@@ -248,8 +113,8 @@ func TestReuseOrRefuseExistingChildContainer_MatchingHashReuses(t *testing.T) {
 	spec := intmodel.ContainerSpec{Image: "alpine", Command: "sleep", Args: []string{"infinity"}}
 	matchingHash := ComputeContainerSpecHash(spec)
 	var stamped map[string]string
-	fake := &specHashFakeClient{
-		getContainerFn: func(_, id string) (containerd.Container, error) {
+	fake := emptyHost(ctrtest.FakeClient{
+		GetContainerFn: func(_, id string) (containerd.Container, error) {
 			return stubLabeledContainer{
 				id: id,
 				labels: map[string]string{
@@ -259,7 +124,7 @@ func TestReuseOrRefuseExistingChildContainer_MatchingHashReuses(t *testing.T) {
 				stamped: &stamped,
 			}, nil
 		},
-	}
+	})
 	r := newSpecHashTestExec(fake)
 
 	reuse, err := r.reuseOrRefuseExistingChildContainer("ns", "id", "cell", spec)
@@ -286,8 +151,8 @@ func TestReuseOrRefuseExistingChildContainer_MatchingHashReuses(t *testing.T) {
 func TestReuseOrRefuseExistingChildContainer_LegacyRecordReusesAndRestamps(t *testing.T) {
 	spec := intmodel.ContainerSpec{Image: "alpine"}
 	var stamped map[string]string
-	fake := &specHashFakeClient{
-		getContainerFn: func(_, id string) (containerd.Container, error) {
+	fake := emptyHost(ctrtest.FakeClient{
+		GetContainerFn: func(_, id string) (containerd.Container, error) {
 			return stubLabeledContainer{
 				id: id,
 				// Bare pre-#1171 hash from an older domain + no version label —
@@ -296,7 +161,7 @@ func TestReuseOrRefuseExistingChildContainer_LegacyRecordReusesAndRestamps(t *te
 				stamped: &stamped,
 			}, nil
 		},
-	}
+	})
 	r := newSpecHashTestExec(fake)
 
 	reuse, err := r.reuseOrRefuseExistingChildContainer("ns", "id", "cell", spec)
@@ -328,8 +193,8 @@ func TestReuseOrRefuseExistingChildContainer_LegacyRecordReusesAndRestamps(t *te
 func TestReuseOrRefuseExistingChildContainer_DivergedHashRefuses(t *testing.T) {
 	desired := intmodel.ContainerSpec{Image: "alpine", Command: "sleep"}
 	staleHash := "deadbeef" // intentionally not the hash of desired
-	fake := &specHashFakeClient{
-		getContainerFn: func(_, id string) (containerd.Container, error) {
+	fake := emptyHost(ctrtest.FakeClient{
+		GetContainerFn: func(_, id string) (containerd.Container, error) {
 			return stubLabeledContainer{
 				id: id,
 				// Current version + diverged hash == within-version tamper.
@@ -339,7 +204,7 @@ func TestReuseOrRefuseExistingChildContainer_DivergedHashRefuses(t *testing.T) {
 				},
 			}, nil
 		},
-	}
+	})
 	r := newSpecHashTestExec(fake)
 
 	reuse, err := r.reuseOrRefuseExistingChildContainer("ns", "cell_stack_demo_child", "demo", desired)
@@ -371,8 +236,8 @@ func TestReuseOrRefuseExistingChildContainer_DivergedHashRefuses(t *testing.T) {
 func TestReuseOrRefuseExistingChildContainer_PriorDomainVersionRestamps(t *testing.T) {
 	spec := intmodel.ContainerSpec{Image: "alpine", Command: "sleep"}
 	var stamped map[string]string
-	fake := &specHashFakeClient{
-		getContainerFn: func(_, id string) (containerd.Container, error) {
+	fake := emptyHost(ctrtest.FakeClient{
+		GetContainerFn: func(_, id string) (containerd.Container, error) {
 			return stubLabeledContainer{
 				id: id,
 				labels: map[string]string{
@@ -383,7 +248,7 @@ func TestReuseOrRefuseExistingChildContainer_PriorDomainVersionRestamps(t *testi
 				stamped: &stamped,
 			}, nil
 		},
-	}
+	})
 	r := newSpecHashTestExec(fake)
 
 	reuse, err := r.reuseOrRefuseExistingChildContainer("ns", "id", "cell", spec)
@@ -571,11 +436,11 @@ func TestReuseOrRefuseExistingChildContainer_TTYLayout(t *testing.T) {
 			if tc.layout != "" {
 				labels[TTYLayoutLabelKey] = tc.layout
 			}
-			fake := &specHashFakeClient{
-				getContainerFn: func(_, id string) (containerd.Container, error) {
+			fake := emptyHost(ctrtest.FakeClient{
+				GetContainerFn: func(_, id string) (containerd.Container, error) {
 					return stubLabeledContainer{id: id, labels: labels}, nil
 				},
-			}
+			})
 			r := newSpecHashTestExec(fake)
 			reuse, err := r.reuseOrRefuseExistingChildContainer("ns", "id", "cell", tc.spec)
 			if tc.wantRefuse {
