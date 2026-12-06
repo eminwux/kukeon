@@ -23,6 +23,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -633,6 +634,48 @@ spec:
 	}
 	if !strings.Contains(outBuf.String(), "Error: boom") {
 		t.Errorf("expected per-resource error in output, got: %q", outBuf.String())
+	}
+}
+
+// TestNewDeleteCmd_RunE_FailedExitStructured pins that -o json and -o yaml
+// print the result and still exit non-zero when a resource failed: scripts
+// read the exit status (issue #1979).
+func TestNewDeleteCmd_RunE_FailedExitStructured(t *testing.T) {
+	for _, format := range []string{"json", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "realm.yaml")
+			yaml := "apiVersion: v1beta1\nkind: Realm\nmetadata:\n  name: test-realm\nspec:\n  namespace: test-ns\n"
+			if err := os.WriteFile(file, []byte(yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := deletecmd.NewDeleteCmd()
+			var outBuf bytes.Buffer
+			cmd.SetOut(&outBuf)
+			cmd.SetErr(&bytes.Buffer{})
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
+			fakeCtrl := &fakeClient{
+				deleteFn: func(_ []byte, _, _ bool) (kukeonv1.DeleteDocumentsResult, error) {
+					return kukeonv1.DeleteDocumentsResult{
+						Resources: []kukeonv1.DeleteResourceResult{
+							{Index: 0, Kind: "Realm", Name: "test-realm", Action: "failed", Error: "boom"},
+						},
+					}, nil
+				},
+			}
+			ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+			cmd.SetContext(ctx)
+
+			cmd.SetArgs([]string{"-f", file, "--output", format})
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "some resources failed to delete") {
+				t.Fatalf("expected the aggregated failure error, got: %v", err)
+			}
+			if !strings.Contains(outBuf.String(), "boom") {
+				t.Errorf("expected the failed resource in the %s output, got: %q", format, outBuf.String())
+			}
+		})
 	}
 }
 
