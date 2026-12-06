@@ -281,8 +281,8 @@ func printCell(cmd *cobra.Command, cell *v1beta1.CellDoc, format shared.OutputFo
 	default:
 		// table / wide: render the single found element as a one-row table
 		// with the same columns as the list view (kubectl parity). `wide`
-		// is carried separately because resolveOutput normalises `wide` to
-		// `table` plus a bool.
+		// is carried separately because shared.ResolveWideOutput normalises
+		// `wide` to `table` plus a bool.
 		return printCells(cmd, []v1beta1.CellDoc{*cell}, format, wide)
 	}
 }
