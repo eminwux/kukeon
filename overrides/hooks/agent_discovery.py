@@ -227,6 +227,52 @@ def on_page_content(html, page, config, files):
 _LINK = re.compile(r"(!?\[[^\]]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 _ATTRS = re.compile(r"\{\s*[.#:\w][^{}\n]*\}")
 _BLOCK = re.compile(r'^(\s*)(===|!!!|\?\?\?\+?)\s*([\w-]*)\s*(?:"([^"]*)")?\s*$')
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# A code span: a run of backticks, up to the next run of the same length,
+# not across a blank line.
+_CODE_SPAN = re.compile(r"(`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)", re.S)
+
+
+def _in_prose(markdown, fn):
+    """Applies fn to the Markdown outside fenced code blocks and code spans.
+
+    Code must reach llms-full.txt as the page shows it: to _ATTRS,
+    `${CELL_IP}`, awk's `{print $4}` and `/run/kukeon/{a,b}` look like
+    attribute lists, and a link in code is not a link.
+    """
+
+    def prose(text):
+        # Each code span becomes a placeholder while fn runs, so a link
+        # whose text is code, [`kuke attach`](cli/kuke-attach.md), stays
+        # one link.
+        spans = []
+
+        def hide(m):
+            spans.append(m.group(0))
+            return f"\0{len(spans) - 1}\0"
+
+        text = fn(_CODE_SPAN.sub(hide, text))
+        return re.sub(r"\0(\d+)\0", lambda m: spans[int(m.group(1))], text)
+
+    out, lines, fence = [], [], None
+    for line in markdown.split("\n"):
+        if fence is not None:
+            out.append(line)
+            if re.fullmatch(r"\s*" + re.escape(fence[0]) + "{%d,}\\s*" % len(fence), line):
+                fence = None
+            continue
+        m = _FENCE.match(line)
+        if m:
+            if lines:
+                out.append(prose("\n".join(lines)))
+                lines = []
+            fence = m.group(1)
+            out.append(line)
+        else:
+            lines.append(line)
+    if lines:
+        out.append(prose("\n".join(lines)))
+    return "\n".join(out)
 
 
 def _absolute_links(markdown, page, config, files):
@@ -269,8 +315,7 @@ def _unfold(markdown):
 
 
 def _clean(markdown, page, config, files):
-    markdown = _absolute_links(markdown, page, config, files)
-    markdown = _ATTRS.sub("", markdown)
+    markdown = _in_prose(markdown, lambda text: _ATTRS.sub("", _absolute_links(text, page, config, files)))
     markdown = re.sub(r'^<a id="[^"]*"></a>\n', "", markdown, flags=re.M)
     markdown = _unfold(markdown)
     return re.sub(r"\n{3,}", "\n\n", markdown).strip() + "\n"
