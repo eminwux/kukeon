@@ -553,16 +553,22 @@ type PurgeRealmArgs struct {
 
 type PurgeRealmReply = Reply[PurgeRealmResult]
 
+// PurgeRealmResult reports a realm purge. The realm, space and stack purge
+// results carry the same status fields; only the document field differs per
+// kind. RealmDeleted is reported only by a realm purge and CNINetworkDeleted
+// only by a space purge (only a space owns a CNI network); both stay false
+// for the other kinds.
 type PurgeRealmResult struct {
-	Realm           v1beta1.RealmDoc
-	MetadataDeleted bool
-	CgroupDeleted   bool
-	RealmDeleted    bool
-	PurgeSucceeded  bool
-	Force           bool
-	Cascade         bool
-	Deleted         []string
-	Purged          []string
+	Realm             v1beta1.RealmDoc
+	MetadataDeleted   bool
+	CgroupDeleted     bool
+	RealmDeleted      bool
+	CNINetworkDeleted bool
+	PurgeSucceeded    bool
+	Force             bool
+	Cascade           bool
+	Deleted           []string
+	Purged            []string
 }
 
 type PurgeSpaceArgs struct {
@@ -577,6 +583,7 @@ type PurgeSpaceResult struct {
 	Space             v1beta1.SpaceDoc
 	MetadataDeleted   bool
 	CgroupDeleted     bool
+	RealmDeleted      bool
 	CNINetworkDeleted bool
 	PurgeSucceeded    bool
 	Force             bool
@@ -594,14 +601,16 @@ type PurgeStackArgs struct {
 type PurgeStackReply = Reply[PurgeStackResult]
 
 type PurgeStackResult struct {
-	Stack           v1beta1.StackDoc
-	MetadataDeleted bool
-	CgroupDeleted   bool
-	PurgeSucceeded  bool
-	Force           bool
-	Cascade         bool
-	Deleted         []string
-	Purged          []string
+	Stack             v1beta1.StackDoc
+	MetadataDeleted   bool
+	CgroupDeleted     bool
+	RealmDeleted      bool
+	CNINetworkDeleted bool
+	PurgeSucceeded    bool
+	Force             bool
+	Cascade           bool
+	Deleted           []string
+	Purged            []string
 }
 
 type PurgeCellArgs struct {
