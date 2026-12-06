@@ -1,94 +1,98 @@
 /*
  * The kukeon.io landing page (docs/site/index.md, laid out by overrides/home.html).
  *
- * Every selector hangs from .kk-landing, a class only overrides/home.html sets,
- * so no docs page changes.
+ * Every selector starts with .kk-landing, a class only overrides/home.html
+ * sets, so no docs page changes.
  *
- * One rule shapes the page: the page itself is the docs site, in the site's
- * ink and blue, and follows Material's light/dark toggle; the dark surfaces
- * are the product. Screenshots and commands sit on the web console's own
- * background (web/packages/console/src/tokens.css) in both palettes, so the
- * dark-only screenshots always look framed on purpose.
+ * The page is built for kukeon and borrows nothing from the docs theme's look:
+ * it has no header, and its body is not Material's typeset. It is dark only,
+ * in the web console's own colours and system fonts. Those come from
+ * kukeon.css, which names the console token behind each one; this file adds
+ * only the brand violet of the tornado mark.
  *
- * Type: Roboto Mono, the terminal's voice, for the headline and every command;
- * Roboto for the rest. Both are Material's existing fonts, so nothing is added.
+ * Three rules shape it:
+ * - The screenshots are the illustration. Each sits in one hairline frame, and
+ *   the only decoration is a soft glow behind the first.
+ * - One column, centred, for the hero; every section below is left-aligned for
+ *   reading.
+ * - The headline's block cursor is the terminal's voice. Commands and the
+ *   labels that name a console screen are the only monospace.
+ *
+ * Sizes are in px, not rem: Material scales its root font size with the
+ * window, and this page keeps its own scale. Spacing is an 8 px scale:
+ * 8, 16, 24, 32, 48, 64, 96, 128.
  */
 
-/* Palette: light (Material's "default" scheme). */
 .kk-landing {
-  --kk-ink: #15171c;
-  --kk-muted: #4a5160;
-  --kk-rule: #d9dee6;
-  --kk-band: #f3f5f8;
-  --kk-action: #0b5cad;
-  --kk-action-hover: #084a8c;
-  --kk-on-action: #ffffff;
-
-  /* The console's surfaces, the same in both palettes. */
-  --kk-console-bg: #15161b;
-  --kk-console-bar: #1c1d24;
-  --kk-console-border: #2e303b;
-  --kk-console-text: #dfe1e8;
-  --kk-console-muted: #a9adbc;
-  --kk-console-accent: #b1a6ff;
-
-  --kk-mono: var(--md-code-font-family);
-  --kk-radius-frame: 10px;
-  --kk-radius-control: 6px;
-
-  color: var(--kk-ink);
-}
-
-/* Palette: dark (Material's "slate" scheme). */
-[data-md-color-scheme="slate"] .kk-landing {
-  --kk-ink: #e9ecf3;
-  --kk-muted: #b3bbcb;
-  --kk-rule: #3b4252;
-  --kk-band: #262a35;
-  --kk-action: #86bdff;
-  --kk-action-hover: #a9d0ff;
-  --kk-on-action: #0a1322;
-}
-
-/* ---------------------------------------------------------------- Top bar */
-
-.kk-landing.kk-landing__bar {
-  border-bottom: 1px solid var(--kk-rule);
-  background: var(--md-default-bg-color);
-}
-
-.kk-landing .kk-landing__bar-inner {
-  display: flex;
-  gap: 0.4rem;
-  padding: 0.3rem 0.6rem;
-}
-
-.kk-landing .kk-landing__bar-link {
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--kk-radius-control);
-  color: var(--kk-ink);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.kk-landing .kk-landing__bar-link:hover {
-  color: var(--kk-action);
-  text-decoration: underline;
+  --kk-brand: #5b51bc; /* the tornado mark's violet; only the hero glow uses it */
+  --kk-gutter: 24px;
+  --kk-column: 1200px; /* the console's --content-max */
+  --kk-hero: 1120px; /* 56rem at Material's 20 px root */
+  --kk-prose: 720px; /* 36rem at the same root */
+  --kk-frame-radius: 12px;
+  --kk-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* ------------------------------------------------------------- Page base */
 
+/* The page's own surface is a step darker than the docs pages. <body> is out
+   of reach of these styles, so the page body paints the whole window: a
+   shadow with no blur, spread past every edge. It scrolls nothing and sits
+   behind the footer and every piece of text.
+
+   Material leaves 1.5rem above the page body; the negative margin takes it
+   back, so the lockup sits 48 px from the top edge. */
 .kk-landing.kk-landing__page {
-  margin: 0;
-  padding: 0 0.8rem 1.2rem;
-  font-size: 0.85rem;
+  box-sizing: border-box;
+  background: var(--kk-bg-well);
+  box-shadow: 0 0 0 100vmax var(--kk-bg-well);
+  max-width: calc(var(--kk-column) + 2 * var(--kk-gutter));
+  margin: -1.5rem auto 0;
+  padding: 48px var(--kk-gutter) 0;
+  color: var(--kk-text);
+  font-family: var(--kk-font-sans);
+  font-size: 16px;
+  font-weight: 400;
   line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
 }
 
-@media screen and (min-width: 76.25em) {
-  .kk-landing.kk-landing__page {
-    padding-inline: 1.2rem;
-  }
+.kk-landing h1,
+.kk-landing h2,
+.kk-landing h3,
+.kk-landing p,
+.kk-landing ul,
+.kk-landing figure {
+  margin: 0;
+  padding: 0;
+}
+
+.kk-landing h1,
+.kk-landing h2,
+.kk-landing h3 {
+  color: var(--kk-text);
+  font-family: var(--kk-font-sans);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.kk-landing h2 {
+  font-size: clamp(30px, 20px + 2.6vw, 52px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.kk-landing h3 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.kk-landing strong {
+  color: var(--kk-text);
+  font-weight: 600;
 }
 
 /* The page reads as one piece: no permalink anchors on its headings. */
@@ -96,179 +100,134 @@
   display: none;
 }
 
-.kk-landing h1,
-.kk-landing h2,
-.kk-landing h3 {
-  color: var(--kk-ink);
-}
-
-.kk-landing h2 {
-  margin: 0 0 0.5em;
-  font-size: 1.55em;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-
-.kk-landing h3 {
-  margin: 0 0 0.4em;
-  font-size: 1.05em;
-  font-weight: 700;
-}
-
-.kk-landing p {
-  margin: 0 0 1em;
-}
-
+/* Links are underlined, so they don't rely on colour alone. */
 .kk-landing a {
-  color: var(--kk-action);
+  color: var(--kk-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: color 150ms;
 }
 
 .kk-landing a:hover {
-  color: var(--kk-action-hover);
+  color: var(--kk-text);
 }
 
-/* Links in running text are underlined, so they don't rely on colour alone. */
-.kk-landing p a:not(.kk-btn),
-.kk-landing li a {
-  text-decoration: underline;
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.18em;
+/* A link that stands on a line of its own is a 24 px target at least. */
+.kk-landing a.kk-more,
+.kk-landing .kk-status a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
-/* Visible focus on every link and button. */
+/* The focus ring, on every link and button. */
 .kk-landing a:focus-visible,
 .kk-landing button:focus-visible {
-  outline: 2px solid var(--kk-action);
+  outline: 2px solid var(--kk-accent);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: 4px;
 }
 
-/* Inline code only: command blocks keep the console's colours. */
-.kk-landing :not(pre) > code {
-  color: var(--kk-ink);
+/* A command or a name inside a sentence. */
+.kk-landing code {
+  color: var(--kk-text);
+  font-family: var(--kk-font-mono);
+  font-size: 0.9em;
+}
+
+/* The name of the console screen a section shows, in the console's own words. */
+.kk-landing .kk-label {
+  margin-bottom: 16px;
+  color: var(--kk-accent);
+  font-family: var(--kk-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The tornado mark and the name: at the top of the page and in the footer. */
+.kk-landing .kk-lockup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--kk-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.kk-landing .kk-lockup__mark {
+  display: block;
+  width: 32px;
+  height: 32px;
 }
 
 /* --------------------------------------------------------------- Buttons */
 
+.kk-landing .kk-actions > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
 .kk-landing a.kk-btn {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  min-height: 2.2rem;
-  padding: 0.4rem 1rem;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 24px;
   border: 1px solid transparent;
-  border-radius: var(--kk-radius-control);
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1.2;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
   text-decoration: none;
+  transition:
+    color 150ms,
+    background-color 150ms,
+    border-color 150ms;
+}
+
+.kk-landing a.kk-btn:focus-visible {
+  border-radius: 999px;
 }
 
 .kk-landing a.kk-btn--primary {
-  background: var(--kk-action);
-  color: var(--kk-on-action);
+  border-color: var(--kk-text);
+  background: var(--kk-text);
+  color: var(--kk-bg);
 }
 
 .kk-landing a.kk-btn--primary:hover {
-  background: var(--kk-action-hover);
-  color: var(--kk-on-action);
+  border-color: #ffffff;
+  background: #ffffff;
+  color: var(--kk-bg);
 }
 
 .kk-landing a.kk-btn--secondary {
-  border-color: var(--kk-muted);
-  color: var(--kk-ink);
+  border-color: var(--kk-border-strong);
+  color: var(--kk-text);
 }
 
 .kk-landing a.kk-btn--secondary:hover {
-  border-color: var(--kk-ink);
-  color: var(--kk-ink);
+  border-color: var(--kk-text);
+  background: var(--kk-surface);
+  color: var(--kk-text);
 }
 
-/* ------------------------------------------------- Commands: console lines */
+/* ------------------------------------------------- Screenshots: one frame */
 
-/* Every command block is a line of the console's terminal: its background,
-   its text colour, and a "$" prompt. Each block holds one command. The prompt
-   is generated, so neither the copy button nor a text selection picks it up. */
-.kk-landing .highlight {
-  --md-code-bg-color: var(--kk-console-bg);
-  --md-code-bg-color--lighter: var(--kk-console-bg);
-  --md-code-bg-color--light: var(--kk-console-bar);
-  --md-code-fg-color: var(--kk-console-text);
-  --md-code-hl-color: var(--kk-console-text);
-  --md-code-hl-number-color: var(--kk-console-text);
-  --md-code-hl-special-color: var(--kk-console-text);
-  --md-code-hl-function-color: var(--kk-console-text);
-  --md-code-hl-constant-color: var(--kk-console-text);
-  --md-code-hl-keyword-color: var(--kk-console-text);
-  --md-code-hl-string-color: var(--kk-console-text);
-  --md-code-hl-name-color: var(--kk-console-text);
-  --md-code-hl-operator-color: var(--kk-console-text);
-  --md-code-hl-punctuation-color: var(--kk-console-text);
-  --md-code-hl-comment-color: var(--kk-console-muted);
-  --md-code-hl-generic-color: var(--kk-console-text);
-  --md-code-hl-variable-color: var(--kk-console-text);
-}
-
-.kk-landing .highlight pre {
-  margin: 0;
-}
-
-.kk-landing .highlight pre > code {
-  padding-right: 2.8em;
-  border: 1px solid var(--kk-console-border);
-  border-radius: var(--kk-radius-control);
-  font-size: 0.75rem;
-}
-
-.kk-landing .highlight pre > code::before {
-  content: "$ ";
-  content: "$ " / "";
-  color: var(--kk-console-accent);
-}
-
-/* Material's copy button: the console's muted text, brighter on hover. */
-.kk-landing .highlight .md-code__button {
-  color: var(--kk-console-muted);
-}
-
-.kk-landing .highlight .md-code__button:hover {
-  color: var(--kk-console-text);
-}
-
-.kk-landing .highlight button:focus-visible {
-  outline-color: var(--kk-console-accent);
-}
-
-/* ------------------------------------------------- Screenshots: console windows */
-
-.kk-landing figure.kk-shot {
-  display: block;
-  width: auto;
-  max-width: none;
-  margin: 0;
-}
-
-/* The title bar names the screen, in the console's own words. */
-.kk-landing figure.kk-shot::before {
-  content: attr(data-title);
-  display: block;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--kk-console-border);
-  border-bottom: 0;
-  border-radius: var(--kk-radius-frame) var(--kk-radius-frame) 0 0;
-  background: var(--kk-console-bar);
-  color: var(--kk-console-muted);
-  font-size: 0.65rem;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
+/* Every screenshot: a hairline, 12 px corners, nothing else. */
 .kk-landing .kk-shot > p {
-  margin: 0;
   overflow: hidden;
-  border: 1px solid var(--kk-console-border);
-  border-radius: 0 0 var(--kk-radius-frame) var(--kk-radius-frame);
-  background: var(--kk-console-bg);
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-frame-radius);
+  background: var(--kk-bg);
 }
 
 .kk-landing .kk-shot img {
@@ -279,60 +238,203 @@
 }
 
 .kk-landing .kk-shot figcaption {
-  max-width: 34em;
-  margin: 0.8rem 0 0;
-  color: var(--kk-muted);
-  font-size: 0.8rem;
-  font-style: normal;
-  text-align: left;
-}
-
-.kk-landing .kk-shot figcaption p {
-  margin: 0;
-}
-
-.kk-landing .kk-shot figcaption strong {
-  color: var(--kk-ink);
+  max-width: var(--kk-prose);
+  margin-top: 16px;
+  color: var(--kk-text-muted);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 /* ------------------------------------------------------------------- Hero */
 
 .kk-landing .kk-hero {
-  padding: 2.4rem 0 2.8rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 64px 0 clamp(64px, 40px + 6vw, 128px);
+  text-align: center;
 }
 
-/* The headline is a shell line: a prompt, the command, its output, and the
-   cursor waiting at the end. */
+.kk-landing .kk-hero > h1,
+.kk-landing .kk-hero > .kk-tagline,
+.kk-landing .kk-hero > .kk-lead,
+.kk-landing .kk-hero > .kk-actions,
+.kk-landing .kk-hero > .kk-install,
+.kk-landing .kk-hero > .kk-platform {
+  max-width: var(--kk-hero);
+}
+
+/* The headline: three lines and, at the end of the last, the cursor of a
+   terminal waiting for you. */
 .kk-landing .kk-hero h1 {
-  max-width: 24em;
-  margin: 0 0 0.5em;
-  color: var(--kk-ink);
-  font-family: var(--kk-mono);
-  font-size: clamp(1.45rem, 0.9rem + 2.2vw, 2.3rem);
+  font-size: clamp(40px, 24px + 4vw, 72px);
   font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
 }
 
 .kk-landing .kk-hero__line {
   display: block;
 }
 
-.kk-landing .kk-hero__line:first-of-type::before {
-  content: "$ ";
-  content: "$ " / "";
-  color: var(--kk-muted);
-}
-
 .kk-landing .kk-hero__line:last-of-type::after {
   content: "";
   display: inline-block;
-  width: 0.55em;
-  height: 0.95em;
-  margin-left: 0.15em;
+  width: 0.5em;
+  height: 0.82em;
+  margin-left: 0.14em;
   background: currentColor;
-  vertical-align: -0.1em;
+  vertical-align: -0.06em;
   animation: kk-cursor 1.1s steps(1) 4;
+}
+
+.kk-landing .kk-tagline {
+  margin-top: 24px;
+  color: var(--kk-text);
+  font-size: clamp(20px, 18px + 0.6vw, 26px);
+  line-height: 1.35;
+}
+
+.kk-landing .kk-lead,
+.kk-landing .kk-section__lead {
+  max-width: var(--kk-prose);
+  color: var(--kk-text-muted);
+  font-size: clamp(16px, 15px + 0.4vw, 19px);
+  line-height: 1.6;
+}
+
+.kk-landing .kk-hero > .kk-lead {
+  max-width: var(--kk-prose);
+  margin-top: 16px;
+}
+
+.kk-landing .kk-hero > .kk-actions {
+  margin-top: 32px;
+}
+
+.kk-landing .kk-hero .kk-actions > p {
+  justify-content: center;
+}
+
+/* The install line: one command, a prompt that is never copied or selected,
+   and a copy button. Material's own script does the copying, from the
+   button's data-clipboard-text, so the page needs no script of its own. */
+.kk-landing .kk-install {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 24px;
+  padding: 0 0 0 16px;
+  border: 1px solid var(--kk-border);
+  border-radius: 10px;
+  background: var(--kk-surface);
+  text-align: left;
+}
+
+.kk-landing .kk-install__cmd {
+  min-width: 0;
+  padding: 8px 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* On a narrow window the command wraps at its spaces only, never inside a
+   word such as `-fsSL`. */
+.kk-landing .kk-install__cmd > span {
+  white-space: nowrap;
+}
+
+.kk-landing .kk-install__cmd::before {
+  content: "$ ";
+  content: "$ " / "";
+  color: var(--kk-accent);
+  user-select: none;
+}
+
+/* A 44 px target, for a thumb as much as a pointer. */
+.kk-landing .kk-install__copy {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  color: var(--kk-text-muted);
+  cursor: pointer;
+  transition:
+    color 150ms,
+    background-color 150ms;
+}
+
+.kk-landing .kk-install__copy:hover {
+  background: var(--kk-border);
+  color: var(--kk-text);
+}
+
+.kk-landing .kk-install__copy:focus-visible {
+  border-radius: 9px;
+}
+
+.kk-landing .kk-install__copy::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 0 auto;
+  background: currentColor;
+  -webkit-mask: var(--md-code-copy-icon) center / contain no-repeat;
+  mask: var(--md-code-copy-icon) center / contain no-repeat;
+}
+
+.kk-landing .kk-platform {
+  margin-top: 16px;
+  color: var(--kk-text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* The first screenshot, at the full width of the column, with the page's one
+   decoration behind it: a soft glow in the brand violet. */
+.kk-landing .kk-shot--hero {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  margin-top: 64px;
+}
+
+.kk-landing .kk-shot--hero::before {
+  content: "";
+  position: absolute;
+  inset: -18% 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(91 81 188 / 20%), rgb(91 81 188 / 0%));
+  pointer-events: none;
+}
+
+/* The page's one orchestrated moment: the hero rises into place as it loads,
+   in three beats. `both` keeps the end state, and the start state exists only
+   inside the animation, so the content is whole if it never runs. */
+.kk-landing .kk-hero > h1,
+.kk-landing .kk-hero > .kk-tagline,
+.kk-landing .kk-hero > .kk-lead {
+  animation: kk-rise 600ms var(--kk-ease) both;
+}
+
+.kk-landing .kk-hero > .kk-actions,
+.kk-landing .kk-hero > .kk-install,
+.kk-landing .kk-hero > .kk-platform {
+  animation: kk-rise 600ms var(--kk-ease) 80ms both;
+}
+
+.kk-landing .kk-hero > .kk-shot--hero {
+  animation: kk-rise 600ms var(--kk-ease) 160ms both;
+}
+
+@keyframes kk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 @keyframes kk-cursor {
@@ -341,220 +443,205 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kk-landing .kk-hero__line:last-of-type::after {
-    animation: none;
-  }
-}
-
-.kk-landing .kk-tagline {
-  margin: 0 0 0.8rem;
-  color: var(--kk-ink);
-  font-size: 1.35em;
-  font-weight: 300;
-  line-height: 1.3;
-}
-
-.kk-landing .kk-lead {
-  max-width: 32em;
-  margin: 0 0 1.6rem;
-  color: var(--kk-muted);
-  font-size: 1.05em;
-}
-
-.kk-landing .kk-install {
-  max-width: 34em;
-  margin: 0 0 1rem;
-}
-
-.kk-landing .kk-actions p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  margin: 0 0 2.6rem;
-}
-
 /* ------------------------------------------------------------- Sections */
 
 .kk-landing .kk-section {
-  padding: 2.4rem 0;
-  border-top: 1px solid var(--kk-rule);
-}
-
-@media screen and (min-width: 60em) {
-  .kk-landing .kk-section {
-    padding: 3.2rem 0;
-  }
+  padding: clamp(64px, 40px + 6vw, 128px) 0;
+  border-top: 1px solid var(--kk-border);
 }
 
 .kk-landing .kk-section__lead {
-  max-width: 34em;
-  color: var(--kk-muted);
-  font-size: 1.05em;
+  margin-top: 16px;
 }
 
-/* Terminals and agents: two equal windows from tablet width up. */
+/* Terminals and agents: two equal columns from 720 px. */
 .kk-landing .kk-pair__grid {
   display: grid;
-  gap: 2rem;
-  margin-top: 1.6rem;
+  gap: 32px;
+  margin-top: 48px;
 }
 
-@media screen and (min-width: 45em) {
-  .kk-landing .kk-pair__grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 1.6rem;
-  }
-}
-
-/* Feature rows: always text first, then the screenshots. On wide screens the
-   text stays in view beside screenshots taller than the window. */
+/* Feature rows: always text first, then the screenshots. On a wide window
+   the text stays in view beside screenshots taller than the window. */
 .kk-landing .kk-feature {
   display: grid;
-  gap: 1.6rem;
+  gap: 48px;
+}
+
+.kk-landing .kk-feature__text > p:not(.kk-label) {
+  max-width: var(--kk-prose);
+  margin-top: 16px;
+  color: var(--kk-text-muted);
 }
 
 .kk-landing .kk-feature__media {
   display: grid;
-  gap: 1.2rem;
+  gap: 24px;
+  align-content: start;
 }
 
-.kk-landing .kk-feature__text p {
-  max-width: 34em;
-}
-
-@media screen and (min-width: 60em) {
-  .kk-landing .kk-feature {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-    gap: 3rem;
-  }
-
-  .kk-landing .kk-feature__text {
-    position: sticky;
-    top: 3.6rem;
-    align-self: start;
-  }
-}
-
-/* Linux-native minimalism: three short facts. */
+/* Linux-native minimalism: three facts in one hairline grid. The gaps are
+   the grid's own background showing through, so the cells share one border. */
 .kk-landing ul.kk-facts {
   display: grid;
-  gap: 1.2rem 2.4rem;
-  margin: 1.6rem 0 0;
-  padding: 0;
+  gap: 1px;
+  overflow: hidden;
+  margin-top: 48px;
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-frame-radius);
+  background: var(--kk-border);
   list-style: none;
 }
 
-@media screen and (min-width: 60em) {
-  .kk-landing ul.kk-facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .kk-landing ul.kk-facts > li {
-  margin: 0;
-  color: var(--kk-muted);
+  padding: 24px;
+  background: var(--kk-bg-well);
+  color: var(--kk-text-muted);
 }
 
-.kk-landing ul.kk-facts > li strong {
+.kk-landing ul.kk-facts > li > strong {
   display: block;
-  margin-bottom: 0.2em;
-  color: var(--kk-ink);
+  margin-bottom: 8px;
 }
 
 /* ------------------------------------------------------------ Quick start */
 
-/* A band marks the one place the page asks you to do something. */
-.kk-landing .kk-start {
-  border-top: 0;
-  background: var(--kk-band);
-  box-shadow: 0 0 0 100vmax var(--kk-band);
-  clip-path: inset(0 -100vmax);
-}
-
+/* The three steps share one raised panel, divided by hairlines. They are a
+   real sequence, so each carries its number. */
 .kk-landing .kk-steps {
-  margin: 1.2rem 0 1.6rem;
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  margin: 48px 0 32px;
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-frame-radius);
+  background: var(--kk-border);
   counter-reset: kk-step;
 }
 
 .kk-landing .kk-steps > .kk-step {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 1.2rem 0;
-  border-top: 1px solid var(--kk-rule);
+  padding: 32px 24px;
+  background: var(--kk-surface);
   counter-increment: kk-step;
 }
 
-@media screen and (min-width: 60em) {
-  .kk-landing .kk-steps > .kk-step {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    column-gap: 2.4rem;
-    align-items: center;
-  }
-
-  .kk-landing .kk-steps > .kk-step > * {
-    grid-column: 1;
-  }
-
-  .kk-landing .kk-steps > .kk-step > .kk-cmds {
-    grid-row: 1 / span 3;
-    grid-column: 2;
-  }
-}
-
-/* The steps are a real sequence, so they are numbered. */
-.kk-landing .kk-steps > .kk-step > h3::before {
-  content: counter(kk-step) "  ";
-  color: var(--kk-action);
-  font-family: var(--kk-mono);
-  white-space: pre;
+.kk-landing .kk-steps > .kk-step::before {
+  content: counter(kk-step, decimal-leading-zero);
+  margin-bottom: 16px;
+  color: var(--kk-accent);
+  font-family: var(--kk-font-mono);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
 }
 
 .kk-landing .kk-steps > .kk-step > p {
-  margin-bottom: 0;
-  color: var(--kk-muted);
-}
-
-.kk-landing .kk-steps > .kk-step > p strong,
-.kk-landing .kk-steps > .kk-step > p code {
-  color: var(--kk-ink);
+  margin-top: 8px;
+  color: var(--kk-text-muted);
 }
 
 .kk-landing .kk-cmds {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
-  margin: 0.8rem 0;
+  gap: 8px;
+  margin-top: 24px;
 }
 
-.kk-landing .kk-cmds .highlight {
+/* A command line: the terminal's well inside the raised panel. Each block
+   holds one command and still copies as one line. The prompt is generated, so
+   neither the copy button nor a selection takes it.
+
+   A command wraps at its spaces only: a break inside `--realm` would show a
+   flag that doesn't exist. The highlighter wraps each space in a `.w` span,
+   so the spaces alone may end a line; a word wider than the line scrolls. */
+.kk-landing .highlight {
+  position: relative;
+  border: 1px solid var(--kk-border);
+  border-radius: 6px;
+  background: var(--kk-bg-well);
+}
+
+.kk-landing .highlight pre {
   margin: 0;
+  padding: 0;
+  overflow-x: auto;
 }
 
-@media screen and (min-width: 60em) {
-  .kk-landing .kk-cmds {
-    margin: 0;
-  }
+.kk-landing .highlight pre > code {
+  display: block;
+  padding: 10px 44px 10px 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.kk-landing .highlight pre > code .w {
+  white-space: pre-wrap;
+}
+
+/* The highlighter's line anchors are empty links: nothing to see, so nothing
+   for the Tab key to stop on. */
+.kk-landing .highlight pre > code > a:empty {
+  display: none;
+}
+
+/* The docs theme colours each token of a command; here a command is one colour. */
+.kk-landing .highlight pre > code span {
+  color: inherit;
+}
+
+.kk-landing .highlight pre > code::before {
+  content: "$ ";
+  content: "$ " / "";
+  color: var(--kk-accent);
+  user-select: none;
+}
+
+/* Material's copy button on each command line. */
+.kk-landing .highlight .md-code__nav {
+  top: 5px;
+  right: 5px;
+  padding: 0;
+  background: none;
+}
+
+.kk-landing .highlight .md-code__button {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--kk-text-muted);
+  transition:
+    color 150ms,
+    background-color 150ms;
+}
+
+.kk-landing .highlight .md-code__button:hover {
+  background: var(--kk-border);
+  color: var(--kk-text);
+}
+
+.kk-landing .highlight .md-code__button::after {
+  width: 18px;
+  height: 18px;
 }
 
 /* ------------------------------------------------------------ Status line */
 
 .kk-landing .kk-status {
-  padding: 1.6rem 0;
+  padding: 48px 0;
+  border-top: 1px solid var(--kk-border);
 }
 
 .kk-landing .kk-status p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 0.8rem;
-  margin: 0;
-  color: var(--kk-muted);
-  font-size: 0.8rem;
-}
-
-.kk-landing .kk-status strong {
-  color: var(--kk-ink);
+  gap: 8px 16px;
+  color: var(--kk-text-muted);
+  font-size: 14px;
 }
 
 .kk-landing .kk-status img {
@@ -563,55 +650,144 @@
   height: 20px;
 }
 
-.kk-landing .kk-status a:has(img) {
-  display: inline-flex;
-}
-
 /* ----------------------------------------------------------------- Footer */
 
+.kk-landing.kk-landing__footer {
+  color: var(--kk-text-muted);
+  font-family: var(--kk-font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .kk-landing .kk-footer {
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 12rem));
-  gap: 1.5rem 3rem;
-  padding: 1.6rem 0 0.4rem;
-  border-top: 1px solid var(--kk-rule);
-  font-size: 0.8rem;
+  gap: 32px;
+  max-width: min(61rem, calc(var(--kk-column) + 2 * var(--kk-gutter)));
+  margin: 0 auto;
+  padding: 0 var(--kk-gutter) 48px;
+}
+
+/* The hairline spans the column, not the window. The column is as wide as
+   the page body's: Material's grid (61rem) or the console's 1200 px, whichever
+   is narrower. */
+.kk-landing .kk-footer::before {
+  content: "";
+  grid-column: 1 / -1;
+  height: 32px;
+  border-top: 1px solid var(--kk-border);
+}
+
+.kk-landing .kk-footer__tagline {
+  margin-top: 8px;
 }
 
 .kk-landing .kk-footer__title {
-  margin: 0 0 0.4em;
-  color: var(--kk-ink);
-  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--kk-text);
+  font-weight: 600;
 }
 
 .kk-landing .kk-footer ul {
-  margin: 0;
-  padding: 0;
   list-style: none;
 }
 
 .kk-landing .kk-footer ul > li {
-  margin: 0 0 0.3em;
+  margin-top: 4px;
 }
 
 .kk-landing .kk-footer li a {
-  color: var(--kk-muted);
+  display: inline-block;
+  padding: 2px 0;
+  color: var(--kk-text-muted);
   text-decoration: none;
 }
 
 .kk-landing .kk-footer li a:hover {
-  color: var(--kk-action);
+  color: var(--kk-text);
   text-decoration: underline;
 }
 
-/* On a phone, the install command wraps at its spaces so it shows whole. The
-   copy button still copies it as one line. */
-@media screen and (max-width: 44.9375em) {
-  .kk-landing .highlight pre > code {
-    font-size: 0.65rem;
+.kk-landing .kk-footer__copyright {
+  grid-column: 1 / -1;
+  color: var(--kk-text-subtle);
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------- Responsive */
+
+@media screen and (max-width: 599px) {
+  .kk-landing {
+    --kk-gutter: 16px;
   }
 
-  .kk-landing .kk-install pre > code {
-    white-space: pre-wrap;
+  .kk-landing .kk-hero {
+    padding-top: 48px;
+  }
+
+  .kk-landing .kk-install__cmd,
+  .kk-landing .highlight pre > code,
+  .kk-landing .kk-steps > .kk-step::before {
+    font-size: 13px;
+  }
+}
+
+/* Under 480 px the two hero buttons are two full-width rows. */
+@media screen and (max-width: 479px) {
+  .kk-landing .kk-hero > .kk-actions {
+    width: 100%;
+  }
+
+  .kk-landing .kk-hero .kk-actions > p {
+    flex-direction: column;
+  }
+}
+
+@media screen and (min-width: 720px) {
+  .kk-landing .kk-pair__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kk-landing .kk-footer {
+    grid-template-columns: minmax(0, 1fr) 176px 176px;
+    column-gap: 48px;
+  }
+}
+
+@media screen and (min-width: 960px) {
+  .kk-landing .kk-feature {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 64px;
+  }
+
+  .kk-landing .kk-feature__text {
+    position: sticky;
+    top: 48px;
+    align-self: start;
+  }
+
+  .kk-landing ul.kk-facts,
+  .kk-landing .kk-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* The command lines of the three steps line up along the panel's foot. */
+  .kk-landing .kk-cmds {
+    margin-top: auto;
+    padding-top: 24px;
+  }
+}
+
+/* Nothing moves: no entrance, no cursor blink, no colour fades. */
+@media (prefers-reduced-motion: reduce) {
+  .kk-landing .kk-hero > *,
+  .kk-landing .kk-hero__line:last-of-type::after {
+    animation: none;
+  }
+
+  .kk-landing a,
+  .kk-landing a.kk-btn,
+  .kk-landing button {
+    transition: none;
   }
 }

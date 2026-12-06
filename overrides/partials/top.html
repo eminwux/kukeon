@@ -1,0 +1,15 @@
+{#-
+  Material's back-to-top button (theme feature `navigation.top`), on every
+  page but the landing page. base.html includes this partial outside any
+  block, so overrides/home.html cannot leave it out; and the button stays in
+  the tab order while it is hidden, which the landing page must not have.
+
+  The button itself is Material's partials/top.html (9.8.2), unchanged.
+-#}
+{% if not (page.meta and page.meta.template == "home.html") %}
+<button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  {% set icon = config.theme.icon.top or "material/arrow-up" %}
+  {% include ".icons/" ~ icon ~ ".svg" %}
+  {{ lang.t("top") }}
+</button>
+{% endif %}

@@ -13,14 +13,6 @@ hide:
 
 <p class="kk-lead">Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.</p>
 
-<div class="kk-install" markdown>
-
-```bash
-curl -fsSL https://kukeon.io/install.sh | bash
-```
-
-</div>
-
 <div class="kk-actions" markdown>
 
 [Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
@@ -28,7 +20,14 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 </div>
 
-<figure class="kk-shot kk-shot--hero" data-title="Workbench" markdown>
+<div class="kk-install">
+<code class="kk-install__cmd"><span>curl</span> <span>-fsSL</span> <span>https://kukeon.io/install.sh</span> <span>|</span> <span>bash</span></code>
+<button class="kk-install__copy" type="button" data-clipboard-text="curl -fsSL https://kukeon.io/install.sh | bash" aria-label="Copy install command" title="Copy install command"></button>
+</div>
+
+<p class="kk-platform">Linux amd64 and arm64 · cgroup v2 · containerd</p>
+
+<figure class="kk-shot kk-shot--hero" markdown>
 
 ![The Kukeon Workbench in the web UI: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](assets/screenshots/workbench.png){ width="1440" height="900" }
 
@@ -38,13 +37,15 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 <section class="kk-section kk-pair" markdown>
 
+<p class="kk-label">Cell terminal</p>
+
 ## Terminals and agents, side by side
 
 <p class="kk-section__lead">Organize your terminals, define your environments as code, collaborate with others, work alongside AI agents such as Claude Code and Codex, and transform repetitive tasks into automations.</p>
 
 <div class="kk-pair__grid" markdown>
 
-<figure class="kk-shot" data-title="Shell" markdown>
+<figure class="kk-shot" markdown>
 
 ![A Shell cell's terminal in the web UI: a Debian prompt showing the kernel version and the first installed packages](assets/screenshots/cell-terminal-shell.png){ width="1144" height="360" loading="lazy" }
 
@@ -52,7 +53,7 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 </figure>
 
-<figure class="kk-shot" data-title="Claude agent" markdown>
+<figure class="kk-shot" markdown>
 
 ![A Claude agent's terminal in the web UI: the agent has read, edited and test-run a release script, and waits at its prompt](assets/screenshots/cell-terminal-agent.png){ width="1144" height="360" loading="lazy" }
 
@@ -68,6 +69,8 @@ curl -fsSL https://kukeon.io/install.sh | bash
 
 <div class="kk-feature__text" markdown>
 
+<p class="kk-label">Configs</p>
+
 ## Environments as code and schedules
 
 Blueprints and Configs are YAML, applied with `kuke apply -f` or edited in the web UI. A harness mode picks an interactive session or an unattended one-prompt run.
@@ -80,13 +83,13 @@ A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it a
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" data-title="Config" markdown>
+<figure class="kk-shot" markdown>
 
 ![A Config's page in the web UI showing its API document: the CellConfig's labels, its blueprint, its values and its cron schedule, and the schedule's status](assets/screenshots/config-document.png){ width="1144" height="774" loading="lazy" }
 
 </figure>
 
-<figure class="kk-shot" data-title="Configs" markdown>
+<figure class="kk-shot" markdown>
 
 ![The Configs list under Manage: nine Configs with their scope, and one of them, docs-writer-claude-link-check, runs on the schedule 0 6 * * * with its next fire time](assets/screenshots/configs.png){ width="1144" height="482" loading="lazy" }
 
@@ -100,6 +103,8 @@ A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it a
 
 <div class="kk-feature__text" markdown>
 
+<p class="kk-label">Teams</p>
+
 ## Collaboration
 
 Several clients, people or agents, can attach to the same cell terminal at once and are told when others attach or detach. Agents and scripts can read a terminal's screen and type into it. There is no formal hand-over or lock.
@@ -112,13 +117,13 @@ Teams organize agent roles and tasks. Everyone shares one host: the web UI has o
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" data-title="Shell" markdown>
+<figure class="kk-shot" markdown>
 
 ![A Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](assets/screenshots/shared-attach.png){ width="1176" height="848" loading="lazy" }
 
 </figure>
 
-<figure class="kk-shot" data-title="Team" markdown>
+<figure class="kk-shot" markdown>
 
 ![A team's page in the web UI: two roles, writer and reviewer, each with its harness and Config, and a task, writer / link-check, Scheduled at 0 6 * * * with its next and last fire times](assets/screenshots/team.png){ width="1144" height="431" loading="lazy" }
 
@@ -132,6 +137,8 @@ Teams organize agent roles and tasks. Everyone shares one host: the web UI has o
 
 <div class="kk-feature__text" markdown>
 
+<p class="kk-label">Majordomo</p>
+
 ## Majordomo
 
 Majordomo is Kukeon's own assistant: it changes things only when you ask.
@@ -144,7 +151,7 @@ Its limits come from its instructions, not from a permission model. Its connecti
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" data-title="Majordomo" markdown>
+<figure class="kk-shot" markdown>
 
 ![The majordomo panel in the web UI, open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](assets/screenshots/majordomo.png){ width="1176" height="560" loading="lazy" }
 
@@ -158,6 +165,8 @@ Its limits come from its instructions, not from a permission model. Its connecti
 
 <div class="kk-feature__text" markdown>
 
+<p class="kk-label">Replay</p>
+
 ## Persistence
 
 Volumes and per-Config state volumes keep data and harness logins across cell restarts and re-creation. Terminals keep running when the browser disconnects; reconnect to resume.
@@ -170,7 +179,7 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 
 <div class="kk-feature__media" markdown>
 
-<figure class="kk-shot" data-title="Replay" markdown>
+<figure class="kk-shot" markdown>
 
 ![Replay of a Shell's session inside its cell page in the web UI: a play button, a timeline at 0:11 of 0:11, Download, Live and Close, a speed menu and Skip idle](assets/screenshots/replay.png){ width="1144" height="560" loading="lazy" }
 
@@ -181,6 +190,8 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 </section>
 
 <section class="kk-section kk-native" markdown>
+
+<p class="kk-label">Linux</p>
 
 ## Linux-native minimalism
 
@@ -196,6 +207,8 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 
 <section class="kk-section kk-start" markdown>
 
+<p class="kk-label">Install</p>
+
 ## Quick start
 
 <div class="kk-steps" role="list" markdown>
@@ -204,6 +217,8 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 
 ### Install
 
+The installer checks the [prerequisites](install/prerequisites.md) and ends by printing the web UI's address and login. For the stable channel or a manual install, see [Install on Linux](install/install-linux.md).
+
 <div class="kk-cmds" markdown>
 
 ```bash
@@ -211,8 +226,6 @@ curl -fsSL https://kukeon.io/install.sh | bash
 ```
 
 </div>
-
-The installer checks the [prerequisites](install/prerequisites.md) and ends by printing the web UI's address and login. For the stable channel or a manual install, see [Install on Linux](install/install-linux.md).
 
 </div>
 
@@ -254,7 +267,11 @@ kuke create agent --harness claude -a
 
 </div>
 
+<div class="kk-actions" markdown>
+
 [Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
+
+</div>
 
 </section>
 
@@ -263,27 +280,3 @@ kuke create agent --harness claude -a
 <p markdown>**Pre-v1.** Manifests, CLI commands and daemon behavior can still change between minor releases. [![Current release](https://img.shields.io/github/v/release/eminwux/kukeon){ width="102" height="20" loading="lazy" }](https://github.com/eminwux/kukeon/releases) [What ships today](vision.md#what-ships-today)</p>
 
 </section>
-
-<footer class="kk-footer" markdown>
-
-<div class="kk-footer__col" markdown>
-<p class="kk-footer__title">Docs</p>
-
-- [Getting Started](getting-started.md)
-- [Web UI tour](web-ui/index.md)
-- [Concepts](concepts/overview.md)
-- [CLI reference](cli/commands.md)
-
-</div>
-
-<div class="kk-footer__col" markdown>
-<p class="kk-footer__title">Project</p>
-
-- [GitHub](https://github.com/eminwux/kukeon)
-- [Releases](https://github.com/eminwux/kukeon/releases)
-- [Discord](https://discord.gg/MHrq9wZqj3)
-- [License: Apache 2.0](https://github.com/eminwux/kukeon/blob/main/LICENSE)
-
-</div>
-
-</footer>
