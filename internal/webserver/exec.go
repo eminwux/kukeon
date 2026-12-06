@@ -28,7 +28,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	shared "github.com/eminwux/kukeon/cmd/kuke/shared"
@@ -302,27 +301,16 @@ func execTerminalHandler(dial Dial) http.HandlerFunc {
 			writeAPIError(w, err)
 			return
 		}
-		// The shared access policy has already checked Host/Origin.
-		upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
-		ws, err := upgrader.Upgrade(w, r, nil)
+		const maxInputBytes = 64 * 1024
+		const wsWriteTimeout = 10 * time.Second
+		sock, err := upgradeTerminal(w, r, maxInputBytes, wsWriteTimeout)
 		if err != nil {
 			return
 		}
+		ws := sock.ws
 		defer ws.Close()
-		const maxInputBytes = 64 * 1024
-		const wsWriteTimeout = 10 * time.Second
-		ws.SetReadLimit(maxInputBytes)
-		var writeMu sync.Mutex
-		write := func(kind int, data []byte) error {
-			writeMu.Lock()
-			defer writeMu.Unlock()
-			_ = ws.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
-			return ws.WriteMessage(kind, data)
-		}
-		status := func(fields map[string]any) {
-			payload, _ := json.Marshal(fields)
-			_ = write(websocket.TextMessage, payload)
-		}
+		write := sock.write
+		status := func(fields map[string]any) { sock.status(fields) }
 
 		ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
 		client, err := dial(ctx)

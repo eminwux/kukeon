@@ -12,15 +12,15 @@ The UI covers the hierarchy (realms, spaces, stacks, cells and their containers)
 
 ## Flags
 
-| Flag                 | Default          | Description                                                                                                   |
-| -------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--listen host:port` | `localhost:5129` | Bind address: `localhost`, a literal IPv4, or a bracketed IPv6. Port `0` selects an available port.           |
-| `--url <origin>`     |                  | The only browser origin accepted, e.g. `http://localhost:5129`. Without it, any Host and Origin are accepted. |
-| `--cloud-link <url>` |                  | Also serve the API to a cloud relay over an outbound `wss://` link. Needs `kuke cloud enroll` first.          |
+| Flag                 | Default          | Description                                                                                          |
+| -------------------- | ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `--listen host:port` | `localhost:5129` | Bind address: `localhost`, a literal IPv4, or a bracketed IPv6. Port `0` selects an available port.  |
+| `--url <origin>`     |                  | The only browser origin accepted, e.g. `http://localhost:5129`. Without it, Host is not pinned.      |
+| `--cloud-link <url>` |                  | Also serve the API to a cloud relay over an outbound `wss://` link. Needs `kuke cloud enroll` first. |
 
 Plus all [global flags](kuke.md). `--host` must name a `unix://` kukeond socket, and `KUKEON_NO_DAEMON` does not switch `kuke serve` to in-process mode.
 
-**The UI has no authentication.** Anyone who can reach the listen address can open cell terminals and run daemon actions, and without `--url` the server has no cross-site protection, even on localhost. Read [Options and permissions](https://github.com/eminwux/kukeon/blob/main/docs/web-server.md#options-and-permissions) before binding to a non-loopback address.
+**The UI has no authentication.** Anyone who can reach the listen address can open cell terminals and run daemon actions, and without `--url` the server does not pin the Host header, so a DNS-rebinding page can reach the API. Read [Options and permissions](https://github.com/eminwux/kukeon/blob/main/docs/web-server.md#options-and-permissions) before binding to a non-loopback address.
 
 ## Cloud link
 
@@ -40,7 +40,7 @@ listener is unchanged, and without `--cloud-link` nothing dials out. See
 # Serve on the default address, accepting only a browser at that origin
 kuke serve --url http://localhost:5129
 
-# All interfaces, any Host and Origin
+# All interfaces, any Host
 kuke serve --listen 0.0.0.0:5129
 
 # Let the OS pick a port; the printed URL carries the bound port

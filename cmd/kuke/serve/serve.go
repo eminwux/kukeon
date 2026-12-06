@@ -67,7 +67,7 @@ func NewServeCmd() *cobra.Command {
 	cmd.Flags().StringVar(&listen, "listen", defaultListen,
 		"Bind address as host:port: localhost, a literal IPv4, or a bracketed IPv6 (port 0 selects an available port)")
 	cmd.Flags().StringVar(&browserURL, "url", "",
-		"The only browser origin accepted, e.g. http://localhost:5129 (default: accept any Host and Origin)")
+		"The only browser origin accepted, e.g. http://localhost:5129 (default: any Host; terminal sockets and mutations still require the same origin)")
 	cmd.Flags().StringVar(&cloudLink, "cloud-link", "",
 		"Also serve the API to a cloud relay over an outbound wss:// link (enroll first with `kuke cloud enroll`)")
 	return cmd

@@ -42,6 +42,7 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/cloudlink"
 	"github.com/eminwux/kukeon/pkg/team/connector"
+	"github.com/gorilla/websocket"
 )
 
 // cloudClient serves the cloud link credential and a daemon version.
@@ -150,6 +151,33 @@ func TestLinkHandlerVerifiesAndAuditsIdentity(t *testing.T) {
 	if rec = request("GET", "/", key, "bob"); rec.Code != http.StatusNotFound {
 		t.Fatalf("GET / over the link = %d, want 404: the link serves only /api", rec.Code)
 	}
+}
+
+// TestLinkHandlerTerminalSocketIgnoresBrowserOrigin pins that a terminal
+// socket relayed over the cloud link upgrades even though the relay forwards
+// the browser's Origin with its own Host: the link request is authorized by
+// the signed identity, not a cookie.
+func TestLinkHandlerTerminalSocketIgnoresBrowserOrigin(t *testing.T) {
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	handler := newLinkHandler("unix:///test.sock",
+		func(context.Context) (kukeonv1.Client, error) { return &cloudClient{}, nil },
+		testCatalog(t), "h-1", pub, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Now)
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := cloudlink.SignRequest(r, key, "h-1", "alice", time.Now()); err != nil {
+			t.Error(err)
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer relay.Close()
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+	ws, response, err := dialer.Dial(
+		"ws"+strings.TrimPrefix(relay.URL, "http")+"/api/realms/r/spaces/s/stacks/t/cells/c/containers/work/screen",
+		http.Header{"Origin": []string{"https://relay.example"}, "Host": []string{"kukeon-host"}},
+	)
+	if err != nil {
+		t.Fatalf("relayed upgrade refused: response=%v err=%v", response, err)
+	}
+	_ = ws.Close()
 }
 
 func TestRunWithCloudLinkServesThroughRelay(t *testing.T) {

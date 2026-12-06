@@ -71,7 +71,8 @@ func parseListen(raw string) (listenTarget, error) {
 }
 
 // accessPolicy is the single Host/Origin rule every route shares. The zero
-// value accepts any Host and any Origin.
+// value accepts any Host and any Origin; the terminal sockets still check
+// Origin against Host (terminalUpgrader).
 type accessPolicy struct {
 	// authority is the required Host header; empty means any.
 	authority string
