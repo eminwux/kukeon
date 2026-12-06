@@ -44,8 +44,8 @@ Use golangci-lint **v2.6.2 built with the Go of `go.mod`**: another release form
 ## Conventions
 
 - **License header:** Apache 2.0 + SPDX copyright header on every new Go file. The `spdx-license-identifier` pre-commit hook checks it.
-- **Shared error sentinels:** sentinels shared across packages live in `internal/errdefs/`. A sentinel only one package uses may stay in that package.
-- **Tests colocated with source:** `foo.go` + `foo_test.go`. CLI command tests follow [`cmd/kuke/TESTING.md`](cmd/kuke/TESTING.md): inject a `kukeonv1.Client` through the command's `MockControllerKey`.
+- **Shared error sentinels:** sentinels shared across packages live in `internal/errdefs/`. A sentinel a `pkg/` package returns goes in `pkg/api/errdefs/`, and `internal/errdefs/` re-exports it under the same name. A sentinel only one package uses may stay in that package.
+- **Tests colocated with source:** `foo.go` + `foo_test.go`. CLI command tests follow [`cmd/kuke/TESTING.md`](cmd/kuke/TESTING.md): inject a `kukeonv1.Client` through `shared.MockControllerKey` (`cmd/kuke/shared`).
 - **Vocabulary — kukeon has no pods.** Co-located containers form a **cell**; networks belong to **spaces** (one /24 each). Never write "pod": not in prose, messages, identifiers, config/env/flag names, issues or PRs. Only the retired-name checks (`internal/configrename/`, `scripts/dev-init.sh`) may spell it. The `forbidden-vocabulary` pre-commit hook checks it.
 - **Web UI:** a change under `web/` follows [`web/AGENTS.md`](web/AGENTS.md): rebuild and commit `internal/webui/dist`, the CRUDL guideline, and the screenshots.
 - **CLI behavior:** [`docs/cli-use-cases.md`](docs/cli-use-cases.md) is the source of truth for what each operator workflow must do (exit codes, side effects, idempotency, error paths).
