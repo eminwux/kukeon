@@ -138,6 +138,12 @@
     });
     toggle.addEventListener("click", function () {
       setPaused(!paused);
+      // Play resumes the turning even with keyboard focus still on the
+      // toggle, as the APG carousel pattern asks: otherwise the button reads
+      // "Pause billboards" while nothing moves until focus leaves.
+      if (!paused) {
+        keyboardInside = false;
+      }
     });
 
     // The ads keep turning under a resting pointer: the billboard fills the
