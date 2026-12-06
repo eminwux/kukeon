@@ -82,34 +82,6 @@ func appliedDocs(t *testing.T, raw []byte) ([]string, map[string][]string) {
 	}
 }
 
-func storedShared(name, digest string) api.CellBlueprintDoc {
-	return api.CellBlueprintDoc{
-		APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellBlueprint,
-		Metadata: api.CellBlueprintMetadata{
-			Name: name, Realm: "default",
-			Labels: map[string]string{api.LabelShared: "true", api.LabelContentDigest: digest},
-		},
-	}
-}
-
-func configReferencing(name, team string, ref api.CellConfigBlueprintRef) api.CellConfigDoc {
-	labels := map[string]string{}
-	if team != "" {
-		labels[api.LabelTeam] = team
-	}
-	return api.CellConfigDoc{
-		APIVersion: api.APIVersionV1Beta1, Kind: api.KindCellConfig,
-		Metadata: api.CellConfigMetadata{
-			Name:   name,
-			Realm:  "default",
-			Space:  "default",
-			Stack:  "default",
-			Labels: labels,
-		},
-		Spec: api.CellConfigSpec{Blueprint: ref},
-	}
-}
-
 // Resources are counted per document applied: each config once. Two roles on
 // one harness share its installed blueprint, which the apply does not write
 // (issue #1731).

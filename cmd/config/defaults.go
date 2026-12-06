@@ -19,38 +19,10 @@ package config
 import (
 	"os"
 	"path/filepath"
-
-	"github.com/spf13/cobra"
 )
 
 func DefaultRunPath() string {
 	return filepath.Join("/", "opt", "kukeon")
-}
-
-func GetRunPathFromEnvAndFlags(cmd *cobra.Command, viperKey string) (string, error) {
-	runPath, _ := cmd.Flags().GetString("run-path")
-	if runPath == "" {
-		if env := os.Getenv(viperKey); env != "" {
-			runPath = env
-		} else {
-			// final fallback: same default you use at runtime
-			runPath = DefaultRunPath()
-		}
-	}
-	return runPath, nil
-}
-
-func GetProfilesFileFromEnvAndFlags(cmd *cobra.Command, viperKey string) (string, error) {
-	profilesFile, _ := cmd.Flags().GetString("profiles-file")
-	if profilesFile == "" {
-		if env := os.Getenv(viperKey); env != "" {
-			profilesFile = env
-		} else {
-			// final fallback: same default you use at runtime
-			profilesFile = DefaultProfilesFile()
-		}
-	}
-	return profilesFile, nil
 }
 
 func DefaultProfilesFile() string {

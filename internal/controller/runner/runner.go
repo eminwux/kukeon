@@ -120,7 +120,6 @@ type Runner interface {
 	StartContainer(cell intmodel.Cell, containerID string) (intmodel.Cell, error)
 	StopContainer(cell intmodel.Cell, containerID string) error
 	KillCell(cell intmodel.Cell) (intmodel.Cell, error)
-	KillContainer(cell intmodel.Cell, containerID string) error
 	DeleteContainer(cell intmodel.Cell, containerID string) error
 	CreateContainer(cell intmodel.Cell, container intmodel.ContainerSpec) (intmodel.Cell, error)
 	EnsureContainer(cell intmodel.Cell, container intmodel.ContainerSpec) (intmodel.Cell, error)
@@ -322,7 +321,6 @@ type Runner interface {
 	PurgeSpace(space intmodel.Space) error
 	PurgeStack(stack intmodel.Stack) error
 	PurgeCell(cell intmodel.Cell) (PurgeCellOutcome, error)
-	PurgeContainer(realm intmodel.Realm, containerID string) error
 
 	RefreshRealm(realm intmodel.Realm) (intmodel.Realm, bool, error)
 	RefreshSpace(space intmodel.Space) (intmodel.Space, bool, error)

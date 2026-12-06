@@ -1274,9 +1274,9 @@ func (c *Client) DeleteDocuments(
 	return out, nil
 }
 
-// parseAndValidate mirrors cmd/kuke/shared.ParseAndValidateDocuments, but
-// takes a byte slice so it works both server-side (from the wire) and in
-// the --no-daemon CLI path.
+// parseAndValidate parses rawYAML into documents and validates each one. It
+// takes a byte slice so it works both server-side (from the wire) and in the
+// --no-daemon CLI path.
 func parseAndValidate(rawYAML []byte) ([]parser.Document, []*parser.ValidationError, error) {
 	rawDocs, err := parser.ParseDocuments(bytes.NewReader(rawYAML))
 	if err != nil {

@@ -51,20 +51,6 @@ func BuildScopeDefaultsExternalFromInternal(in *intmodel.ScopeDefaults) *ext.Sco
 	}
 }
 
-// SpaceDefaultsFill returns the CellConfig-fill part of the internal Space
-// defaults in the external ScopeDefaults shape (nil when there is none).
-func SpaceDefaultsFill(in *intmodel.SpaceDefaults) *ext.ScopeDefaults {
-	if in == nil {
-		return nil
-	}
-	return BuildScopeDefaultsExternalFromInternal(&intmodel.ScopeDefaults{
-		Values:  in.Values,
-		Repos:   in.Repos,
-		Secrets: in.Secrets,
-		Git:     in.Git,
-	})
-}
-
 func repoFillsToInternal(in map[string]ext.CellConfigRepoFill) map[string]intmodel.RepoFill {
 	if in == nil {
 		return nil

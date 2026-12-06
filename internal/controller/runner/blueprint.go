@@ -204,18 +204,9 @@ func (r *Exec) collectBlueprintsInScope(out *[]intmodel.CellBlueprint, realm, sp
 	return nil
 }
 
-// labelsOnlyDoc is the minimum YAML structure needed to extract a daemon-
-// stored document's labels without parsing the full spec. Shared between
-// blueprint and config list paths (issue #1027).
-type labelsOnlyDoc struct {
-	Metadata struct {
-		Labels map[string]string `yaml:"labels"`
-	} `yaml:"metadata"`
-}
-
 // readBlueprintMetadata reads a stored Blueprint's metadata.labels and
-// metadata.origin (issue #1731), best-effort like readLabelsFromDoc: a
-// document that does not parse contributes neither.
+// metadata.origin (issue #1731), best-effort: a document that does not parse
+// contributes neither (issue #1027).
 func (r *Exec) readBlueprintMetadata(path string) (map[string]string, *intmodel.CellBlueprintOrigin) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -246,27 +237,6 @@ func (r *Exec) readBlueprintMetadata(path string) (map[string]string, *intmodel.
 	}
 	origin := intmodel.CellBlueprintOrigin(*doc.Metadata.Origin)
 	return labels, &origin
-}
-
-// readLabelsFromDoc reads path and returns the parsed metadata.labels map,
-// or nil on any failure. Errors are logged at debug rather than propagated —
-// the list call's contract is best-effort metadata: a half-written or
-// corrupt document should not fail the whole list (issue #1027).
-func (r *Exec) readLabelsFromDoc(path string) map[string]string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		r.logger.DebugContext(r.ctx, "read labels: read file", "path", path, "error", err)
-		return nil
-	}
-	var doc labelsOnlyDoc
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		r.logger.DebugContext(r.ctx, "read labels: parse yaml", "path", path, "error", err)
-		return nil
-	}
-	if len(doc.Metadata.Labels) == 0 {
-		return nil
-	}
-	return doc.Metadata.Labels
 }
 
 // DeleteBlueprint removes the daemon-stored document file for a single named,
