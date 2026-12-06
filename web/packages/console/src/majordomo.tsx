@@ -277,7 +277,7 @@ export function MajordomoToolbarButton({ dock }: { dock: MajordomoDock }) {
 async function postJSON(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: { error?: { code?: string; message?: string }; [key: string]: unknown } }> {
   const response = await apiFetch(path, {
     method: "POST",
-    headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   let parsed = {};

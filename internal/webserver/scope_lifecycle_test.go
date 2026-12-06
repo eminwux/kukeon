@@ -145,8 +145,8 @@ func postParent(handler http.Handler, path, body string) *httptest.ResponseRecor
 		req = httptest.NewRequest(http.MethodPost, "http://localhost:5129"+path, nil)
 	} else {
 		req = httptest.NewRequest(http.MethodPost, "http://localhost:5129"+path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(w, req)
 	return w
 }
@@ -354,6 +354,31 @@ func TestParentLifecycleRejectsInvalidOptionsBeforeDial(t *testing.T) {
 	handler.ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("text/plain body: status=%d, want 400", w.Code)
+	}
+}
+
+// TestParentLifecycleRequiresJSONContentType pins that a bodyless realm,
+// space or stack delete or purge with no JSON content type is refused before
+// kukeond is dialed.
+func TestParentLifecycleRequiresJSONContentType(t *testing.T) {
+	handler := lifecycleHandler(t, func(context.Context) (kukeonv1.Client, error) {
+		t.Fatal("request without a JSON content type reached the daemon")
+		return nil, kukeonv1.ErrUnexpectedCall
+	})
+	for _, path := range []string{
+		"/api/realms/r1/delete",
+		"/api/realms/r1/purge",
+		"/api/realms/r1/spaces/s1/delete",
+		"/api/realms/r1/spaces/s1/purge",
+		"/api/realms/r1/spaces/s1/stacks/t1/delete",
+		"/api/realms/r1/spaces/s1/stacks/t1/purge",
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://localhost:5129"+path, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d, want 400 body=%s", path, w.Code, w.Body)
+		}
 	}
 }
 

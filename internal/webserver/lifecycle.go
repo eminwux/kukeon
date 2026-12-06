@@ -83,8 +83,8 @@ func cellLifecycleRoute(dial Dial, locks *cellOperationLocks, action string) htt
 				writeAPIError(w, err)
 				return
 			}
-		} else if r.ContentLength != 0 {
-			writeAPIError(w, fmt.Errorf("%w: lifecycle requests do not accept a body", errdefs.ErrConfig))
+		} else if err := decodeEmptyJSONRequest(r); err != nil {
+			writeAPIError(w, err)
 			return
 		}
 		doc, scope, err := lifecycleCellDoc(r)
@@ -182,13 +182,18 @@ type purgeCellOptions struct {
 	Cascade bool `json:"cascade"`
 }
 
+// decodePurgeCellOptions reads the options of a delete or purge request. Like
+// emptyJSONRequest it requires Content-Type: application/json even when the
+// body is empty, which a cross-site HTML form or a simple cross-site request
+// cannot send, so only a same-origin script can reach the action. An empty
+// body selects the defaults (force=false, cascade=false).
 func decodePurgeCellOptions(w http.ResponseWriter, r *http.Request) (bool, bool, error) {
-	if r.Body == nil || r.Body == http.NoBody {
-		return false, false, nil
-	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		return false, false, fmt.Errorf("%w: purge options must be application/json", errdefs.ErrConfig)
+	if err != nil || mediaType != jsonContentType {
+		return false, false, fmt.Errorf("%w: JSON request required", errdefs.ErrConfig)
+	}
+	if r.Body == nil {
+		return false, false, nil
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -196,6 +201,9 @@ func decodePurgeCellOptions(w http.ResponseWriter, r *http.Request) (bool, bool,
 	decoder.DisallowUnknownFields()
 	var options purgeCellOptions
 	if err := decoder.Decode(&options); err != nil {
+		if err == io.EOF {
+			return false, false, nil
+		}
 		return false, false, fmt.Errorf("%w: invalid purge options: %v", errdefs.ErrConfig, err)
 	}
 	var trailing any

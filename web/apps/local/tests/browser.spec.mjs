@@ -3116,6 +3116,8 @@ test("cells table row actions run lifecycle verbs, confirm destructive ones, and
   await mock(page, async (path, request) => {
     if (request.method() === "POST") {
       posts.push(path);
+      // The server refuses a lifecycle POST without a JSON content type.
+      expect(request.headers()["content-type"]).toBe("application/json");
       if (path.endsWith("/stop")) { await new Promise(resolve => { releaseStop = resolve; }); return { json: { action: "stop" } }; }
       if (path.endsWith("/start")) return { status: 409, json: { error: { code: "operation_in_progress", message: "another lifecycle operation is running for this cell" } } };
       if (path.endsWith("/delete")) { deleted = true; return { json: { action: "delete", metadataDeleted: true, cgroupDeleted: true, containersDeleted: true } }; }

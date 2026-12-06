@@ -644,7 +644,8 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
     try {
       const response = await apiFetch(`${apiPath(scope)}/${action}`, {
         method: "POST",
-        headers: action === "purge" ? { Accept: "application/json", "Content-Type": "application/json" } : { Accept: "application/json" },
+        // The server refuses a lifecycle POST without a JSON content type, so a cross-site page cannot send one.
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
         ...(action === "purge" ? { body: JSON.stringify(requestedPurgeOptions(options?.force, options?.cascade)) } : {}),
       });
       let body: LifecycleResponse = {};
@@ -879,7 +880,7 @@ function App({ user, onSignOut }: { user: string; onSignOut: () => void }) {
     try {
       // A Shell's cell is started by the server already (#1917).
       if (!options.started) {
-        const response = await apiFetch(`${apiPath(scope)}/start`, { method: "POST", headers: { Accept: "application/json" } });
+        const response = await apiFetch(`${apiPath(scope)}/start`, { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" } });
         let body: { error?: { message?: string } } = {};
         try { body = await response.json(); } catch { /* Use the HTTP status below. */ }
         if (!response.ok) throw new Error(body.error?.message ?? `HTTP ${response.status}`);
