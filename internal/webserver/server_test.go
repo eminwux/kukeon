@@ -396,6 +396,54 @@ func TestRunLifecycle(t *testing.T) {
 	}
 }
 
+// An interrupt must not wait for a connection that never sent a request, like
+// the spare one a browser keeps open: Shutdown alone would hold it for five
+// seconds (issue #1960).
+func TestRunShutdownClosesUnusedConnections(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	output := make(urlWriter, 4)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, "127.0.0.1:0", "", "unix:///missing", func(context.Context) (kukeonv1.Client, error) { return nil, io.EOF }, output, io.Discard, nil)
+	}()
+	var url string
+	select {
+	case line := <-output:
+		url = strings.TrimSpace(strings.TrimPrefix(line, "Listening on "))
+	case <-time.After(5 * time.Second):
+		t.Fatal("no bound URL")
+	}
+	unused, err := net.Dial("tcp", strings.TrimPrefix(url, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unused.Close() }()
+	// The server accepts in order, so once a later connection is answered the
+	// unused one has been accepted and waits for its first request.
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	resp, err := client.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	began := time.Now()
+	cancel()
+	select {
+	case runErr := <-done:
+		if runErr != nil {
+			t.Fatal(runErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown waited for a connection that never sent a request")
+	}
+	t.Logf("shutdown took %v", time.Since(began))
+	_ = unused.SetReadDeadline(time.Now().Add(time.Second))
+	if _, readErr := unused.Read(make([]byte, 1)); readErr == nil {
+		t.Fatal("unused connection still open after shutdown")
+	}
+}
+
 // A pending RPC must receive cancellation and release its owned client.
 type blockingClient struct {
 	kukeonv1.FakeClient
