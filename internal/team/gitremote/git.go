@@ -116,7 +116,7 @@ func Run(ctx context.Context, args ...string) ([]byte, error) {
 	if staged, ok := stagedFrom(ctx); ok {
 		// A stored identity (#1643): its gitconfig, ssh command and agent
 		// replace the caller's, so the caller's keys are never used.
-		env, ssh = stagedEnv(staged)
+		env, ssh = stagedEnv(ctx, staged)
 	} else {
 		env = transportEnv(ctx)
 		var err error
@@ -164,7 +164,7 @@ func runError(err error) error {
 }
 
 func sshCommand(ctx context.Context, env []string) (string, error) {
-	if command := os.Getenv("GIT_SSH_COMMAND"); command != "" {
+	if command := lookupEnv(env, "GIT_SSH_COMMAND"); command != "" {
 		return command, nil
 	}
 	cmd := exec.CommandContext(ctx, "git", "config", "--get", "core.sshCommand")
@@ -181,7 +181,7 @@ func sshCommand(ctx context.Context, env []string) (string, error) {
 	if command != "" {
 		return command, nil
 	}
-	if binary := os.Getenv("GIT_SSH"); binary != "" {
+	if binary := lookupEnv(env, "GIT_SSH"); binary != "" {
 		return "'" + strings.ReplaceAll(binary, "'", "'\\''") + "'", nil
 	}
 

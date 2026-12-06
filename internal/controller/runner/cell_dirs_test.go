@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,6 +25,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
@@ -38,22 +37,20 @@ const (
 )
 
 // startableClient is a fake whose started tasks read back as running.
-func startableClient() *recreateCellFakeClient {
+func startableClient() *ctrtest.FakeClient {
 	started := map[string]bool{}
-	return &recreateCellFakeClient{
-		deleteCellFakeClient: &deleteCellFakeClient{
-			taskStatusFn: func(_, id string) (containerd.Status, error) {
-				if started[id] {
-					return containerd.Status{Status: containerd.Running}, nil
-				}
-				return containerd.Status{}, nil
-			},
+	return noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
+			if started[id] {
+				return containerd.Status{Status: containerd.Running}, nil
+			}
+			return containerd.Status{}, nil
 		},
-		startContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
+		StartContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
 			started[spec.ID] = true
 			return recreateCellTask{pid: 4242}, nil
 		},
-	}
+	})
 }
 
 // mismatchedCell is a cell as `kuke apply` hands it to the runner when
@@ -203,7 +200,7 @@ func TestRecreateThenDeleteCell_LegacyDirs(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := startableClient()
-			fake.deleteContainerFn = func(_, id string, _ ctr.ContainerDeleteOptions) error {
+			fake.DeleteContainerFn = func(_, id string, _ ctr.ContainerDeleteOptions) error {
 				if id == twoID {
 					return deleteErr
 				}
@@ -299,15 +296,15 @@ func TestDeleteStack_LeftoverContainerFiles(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := &deleteCellFakeClient{
-				listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+			fake := noTaskHost(ctrtest.FakeClient{
+				ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 					var out []containerd.Container
 					for _, id := range tc.live {
 						out = append(out, stubContainer{id: id})
 					}
 					return out, tc.listErr
 				},
-			}
+			})
 			r := newDeleteCellTestExec(t, fake)
 			seedDeleteCellRealm(t, r, strayRealm)
 			stackDir := filepath.Dir(seedDeleteStackStack(t, r, strayRealm, straySpace, strayStack))

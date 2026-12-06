@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,6 +30,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -1181,7 +1180,7 @@ func TestAttachableBuildOpts_CreatesMainTerminalDir(t *testing.T) {
 	if err := os.WriteFile(stub, []byte("\x7fELF stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	r.opts.RunPath = runPath
 	spec := intmodel.ContainerSpec{
 		ID: "work", RealmName: "default", SpaceName: "s", StackName: "k", CellName: "c", Attachable: true,
@@ -1247,7 +1246,7 @@ func TestAttachableBuildOpts_TerminalDirRefusesPlantedEntries(t *testing.T) {
 			if err := os.WriteFile(stub, []byte("\x7fELF stub"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+			r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 			r.opts.RunPath = runPath
 			spec := intmodel.ContainerSpec{
 				ID: "work", RealmName: "default", SpaceName: "s", StackName: "k", CellName: "c", Attachable: true,

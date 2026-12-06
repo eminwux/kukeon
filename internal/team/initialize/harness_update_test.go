@@ -32,7 +32,7 @@ func (g *gitTeams) updateHarness(name, ref string, dryRun bool) (HarnessUpdate, 
 	g.t.Helper()
 	opts := g.opts
 	opts.DryRun = dryRun
-	return UpdateHarness(g.t.Context(), HarnessUpdateOptions{Options: opts, Name: name, Ref: ref})
+	return UpdateHarness(g.ctx, HarnessUpdateOptions{Options: opts, Name: name, Ref: ref})
 }
 
 // TestUpdateHarnessAtARef is #1731 AC 9 and 11: kuke harness update NAME
@@ -40,6 +40,7 @@ func (g *gitTeams) updateHarness(name, ref string, dryRun bool) (HarnessUpdate, 
 // the Configs that use it and lists the ones the new Blueprint no longer
 // fits, changing none of them. A dry run writes nothing.
 func TestUpdateHarnessAtARef(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.add()
 	installed := g.f.blueprints["default/codex"]
@@ -118,6 +119,7 @@ func TestUpdateHarnessAtARef(t *testing.T) {
 // TestUpdateHarnessRefusals: a harness that is not installed, a ref git would
 // read as an option, and a ref the Source does not have write nothing.
 func TestUpdateHarnessRefusals(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	for _, tc := range []struct{ name, ref, want string }{
 		{"ghost", "", `harness "ghost" is not installed (installed: claude, codex, opencode, script, shell)`},

@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -33,7 +32,7 @@ func TestDeleteRealm_SuccessfulDeletion(t *testing.T) {
 		realmName   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.DeleteRealmResult)
 		wantErr     bool
 	}{
@@ -42,7 +41,7 @@ func TestDeleteRealm_SuccessfulDeletion(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -84,7 +83,7 @@ func TestDeleteRealm_SuccessfulDeletion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -118,7 +117,7 @@ func TestDeleteRealm_CascadeDeletion(t *testing.T) {
 		realmName   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.DeleteRealmResult)
 		wantErr     bool
 	}{
@@ -127,7 +126,7 @@ func TestDeleteRealm_CascadeDeletion(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -182,7 +181,7 @@ func TestDeleteRealm_CascadeDeletion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -216,7 +215,7 @@ func TestDeleteRealm_ForceDeletion(t *testing.T) {
 		realmName   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.DeleteRealmResult)
 		wantErr     bool
 	}{
@@ -225,7 +224,7 @@ func TestDeleteRealm_ForceDeletion(t *testing.T) {
 			realmName: "test-realm",
 			force:     true,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -258,7 +257,7 @@ func TestDeleteRealm_ForceDeletion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -292,7 +291,7 @@ func TestDeleteRealm_DependencyValidationError(t *testing.T) {
 		realmName   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -301,7 +300,7 @@ func TestDeleteRealm_DependencyValidationError(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -321,7 +320,7 @@ func TestDeleteRealm_DependencyValidationError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -383,7 +382,7 @@ func TestDeleteRealm_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 
 			realm := buildTestRealm(tt.realmName, "")
@@ -405,14 +404,14 @@ func TestDeleteRealm_RealmNotFound(t *testing.T) {
 	tests := []struct {
 		name        string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
 		{
 			name:      "realm not found returns descriptive error",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -424,7 +423,7 @@ func TestDeleteRealm_RealmNotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -468,7 +467,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 		realmName   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     error
 		errContains string
 	}{
@@ -477,7 +476,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errors.New("unexpected error")
 				}
@@ -490,7 +489,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -507,7 +506,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -524,7 +523,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -550,7 +549,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -569,7 +568,7 @@ func TestDeleteRealm_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -610,14 +609,14 @@ func TestDeleteRealm_NameTrimming(t *testing.T) {
 	tests := []struct {
 		name        string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.DeleteRealmResult)
 		wantErr     bool
 	}{
 		{
 			name:      "realm name with leading/trailing whitespace is trimmed",
 			realmName: "  test-realm  ",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					// Verify trimmed name was used in lookup
@@ -643,7 +642,7 @@ func TestDeleteRealm_NameTrimming(t *testing.T) {
 		{
 			name:      "realm name that becomes empty after trimming triggers validation error",
 			realmName: "   ",
-			setupRunner: func(_ *fakeRunner) {
+			setupRunner: func(_ *runnertest.Fake) {
 				// Should not be called due to validation error
 			},
 			wantResult: nil,
@@ -653,7 +652,7 @@ func TestDeleteRealm_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -685,14 +684,14 @@ func TestDeleteRealm_MultipleSpacesCascade(t *testing.T) {
 	tests := []struct {
 		name        string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.DeleteRealmResult)
 		wantErr     bool
 	}{
 		{
 			name:      "multiple spaces are deleted in cascade and tracked",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -743,7 +742,7 @@ func TestDeleteRealm_MultipleSpacesCascade(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -775,14 +774,14 @@ func TestDeleteRealm_PartialCascadeFailure(t *testing.T) {
 	tests := []struct {
 		name        string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
 		{
 			name:      "partial cascade failure - second space deletion fails",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -813,7 +812,7 @@ func TestDeleteRealm_PartialCascadeFailure(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}

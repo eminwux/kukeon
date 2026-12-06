@@ -31,36 +31,38 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func setupDirectoryAdd(t *testing.T) (AddOptions, string) {
+func setupDirectoryAdd(t *testing.T) (AddOptions, string, *testGit) {
 	t.Helper()
-	opts, commit := setupAdd(t)
-	opts.Directory = os.Getenv("ADD_FIXTURE_REPO")
-	fixtureGit(t, opts.Directory, "remote", "add", "origin", opts.Source)
+	opts, commit, git := setupAdd(t)
+	opts.Directory = git.get("ADD_FIXTURE_REPO")
+	git.run(opts.Directory, "remote", "add", "origin", opts.Source)
 	opts.Source, opts.Name = "", ""
-	return opts, commit
+	return opts, commit, git
 }
 
 func TestDirectoryAddDiscoveryAndRepeat(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"branch", "detached", "worktree"} {
 		t.Run(mode, func(t *testing.T) {
-			opts, commit := setupDirectoryAdd(t)
+			t.Parallel()
+			opts, commit, git := setupDirectoryAdd(t)
 			if mode == "detached" {
-				fixtureGit(t, opts.Directory, "checkout", "--detach", commit)
+				git.run(opts.Directory, "checkout", "--detach", commit)
 			}
 			if mode == "worktree" {
 				dir := filepath.Join(t.TempDir(), "worktree")
-				fixtureGit(t, opts.Directory, "worktree", "add", "--detach", dir, commit)
+				git.run(opts.Directory, "worktree", "add", "--detach", dir, commit)
 				opts.Directory = dir // .git is an indirection file.
 			}
 			expectedName := filepath.Base(opts.Directory)
-			before := fixtureGit(t, opts.Directory, "status", "--porcelain")
+			before := git.run(opts.Directory, "status", "--porcelain")
 			configBefore, configErr := os.ReadFile(filepath.Join(opts.Directory, ".git", "config"))
 			if mode != "worktree" && configErr != nil {
 				t.Fatal(configErr)
 			}
 			for attempt := range 2 {
 				opts.Force = attempt == 1
-				out, err := Add(t.Context(), opts)
+				out, err := Add(git.ctx(), opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -71,7 +73,7 @@ func TestDirectoryAddDiscoveryAndRepeat(t *testing.T) {
 				}
 				assertDirectoryEntry(t, opts, expectedName, mode, commit)
 			}
-			if after := fixtureGit(t, opts.Directory, "status", "--porcelain"); after != before {
+			if after := git.run(opts.Directory, "status", "--porcelain"); after != before {
 				t.Fatal("checkout changed")
 			}
 			if mode != "worktree" {
@@ -120,9 +122,11 @@ func assertDirectoryEntry(t *testing.T, opts AddOptions, expectedName, mode, com
 }
 
 func TestDirectoryDeclarationPrecedence(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"local-name", "flag-name", "basename", "local-source", "source-override", "revision-override"} {
 		t.Run(mode, func(t *testing.T) {
-			opts, commit := setupDirectoryAdd(t)
+			t.Parallel()
+			opts, commit, git := setupDirectoryAdd(t)
 			team := &config.Team{
 				APIVersion: config.APIVersion,
 				Kind:       config.KindTeam,
@@ -141,7 +145,7 @@ func TestDirectoryDeclarationPrecedence(t *testing.T) {
 					Tag:       "v1",
 					ClonePath: "/workspace/code",
 				}
-				fixtureGit(t, opts.Directory, "remote", "remove", "origin")
+				git.run(opts.Directory, "remote", "remove", "origin")
 			case "source-override":
 				team.Spec.ProjectSource = &config.Source{Name: "project", URL: "https://invalid.test/repo", Tag: "v1"}
 				opts.Source = "git@override-alias:owner/repo"
@@ -155,7 +159,7 @@ func TestDirectoryDeclarationPrecedence(t *testing.T) {
 			}
 			path := filepath.Join(opts.Directory, "kuketeam.yaml")
 			writeFixture(t, path, string(raw))
-			out, err := Add(t.Context(), opts)
+			out, err := Add(git.ctx(), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,12 +193,14 @@ func TestDirectoryDeclarationPrecedence(t *testing.T) {
 }
 
 func TestDirectoryInvalidInputsBeforeApplication(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"missing-origin", "no-git", "unborn", "invalid-name", "reserved-name", "malformed", "unknown-field", "wrong-kind", "multiple-docs", "empty-file", "unreadable", "dangling-file", "collision", "bad-reference", "two-revisions", "bad-origin"} {
 		t.Run(mode, func(t *testing.T) {
-			opts, _ := setupDirectoryAdd(t)
+			t.Parallel()
+			opts, _, git := setupDirectoryAdd(t)
 			opts.Name = "chosen"
 			// A stored team must survive all subsequent input/preflight errors.
-			if _, err := Add(t.Context(), opts); err != nil {
+			if _, err := Add(git.ctx(), opts); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := readAdded(t, opts)
@@ -205,15 +211,15 @@ func TestDirectoryInvalidInputsBeforeApplication(t *testing.T) {
 			prefix := "apiVersion: v1beta1\nkind: Team\n"
 			switch mode {
 			case "missing-origin":
-				fixtureGit(t, opts.Directory, "remote", "remove", "origin")
+				git.run(opts.Directory, "remote", "remove", "origin")
 			case "bad-origin":
-				fixtureGit(t, opts.Directory, "remote", "set-url", "origin", "https://unsafe-canary@host/repo")
+				git.run(opts.Directory, "remote", "set-url", "origin", "https://unsafe-canary@host/repo")
 			case "no-git":
 				opts.Directory = t.TempDir()
 			case "unborn":
 				opts.Directory = t.TempDir()
-				fixtureGit(t, opts.Directory, "init", "--initial-branch=trunk")
-				fixtureGit(t, opts.Directory, "remote", "add", "origin", "git@work-alias:owner/project.git")
+				git.run(opts.Directory, "init", "--initial-branch=trunk")
+				git.run(opts.Directory, "remote", "add", "origin", "git@work-alias:owner/project.git")
 			case "invalid-name":
 				opts.Name = "Invalid_Name"
 			case "reserved-name":
@@ -251,7 +257,7 @@ func TestDirectoryInvalidInputsBeforeApplication(t *testing.T) {
 			case "two-revisions":
 				writeFixture(t, path, prefix+"spec:\n  projectSource: {name: project, branch: trunk, tag: v1}\n")
 			}
-			_, err := Add(t.Context(), opts)
+			_, err := Add(git.ctx(), opts)
 			if err == nil || strings.Contains(err.Error(), "unsafe-canary") {
 				t.Fatalf("invalid input accepted/leaked: %v", err)
 			}
@@ -267,29 +273,31 @@ func TestDirectoryInvalidInputsBeforeApplication(t *testing.T) {
 }
 
 func TestDirectoryExplicitInputsWithoutGit(t *testing.T) {
-	opts, _ := setupAdd(t)
+	t.Parallel()
+	opts, _, git := setupAdd(t)
 	opts.Directory, opts.Branch = t.TempDir(), "trunk"
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	opts.Force = true
 	opts.Source = "" // Revision alone must not invent a remote.
-	if _, err := Add(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "--source") {
+	if _, err := Add(git.ctx(), opts); err == nil || !strings.Contains(err.Error(), "--source") {
 		t.Fatalf("error=%v", err)
 	}
 }
 
 func TestDirectoryPartialApplyPreservesTheStoredTeam(t *testing.T) {
-	opts, _ := setupDirectoryAdd(t)
+	t.Parallel()
+	opts, _, git := setupDirectoryAdd(t)
 	opts.Name = "chosen"
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := readAdded(t, opts)
 	fake := opts.Client.(*fakeClient)
 	configureAddFailure(t, &opts, fake, "partial")
 	opts.Force = true
-	_, err := Add(t.Context(), opts)
+	_, err := Add(git.ctx(), opts)
 	if err == nil || !strings.Contains(err.Error(), "rerun kuke create team <directory> --name chosen") ||
 		!strings.Contains(err.Error(), "team not stored") {
 		t.Fatalf("error=%v", err)
@@ -303,13 +311,14 @@ func TestDirectoryPartialApplyPreservesTheStoredTeam(t *testing.T) {
 // TestDirectoryExplicitEmptyLists: an authored [] survives into the plan and
 // selects nothing, which AC11 explains.
 func TestDirectoryExplicitEmptyLists(t *testing.T) {
-	opts, _ := setupDirectoryAdd(t)
+	t.Parallel()
+	opts, _, git := setupDirectoryAdd(t)
 	writeFixture(
 		t,
 		filepath.Join(opts.Directory, "kuketeam.yaml"),
 		"apiVersion: v1beta1\nkind: Team\nspec: {sources: [], roles: [], harnesses: []}\n",
 	)
-	_, err := Add(t.Context(), opts)
+	_, err := Add(git.ctx(), opts)
 	if err == nil || !strings.Contains(err.Error(), "selects no role × harness pair") ||
 		!strings.Contains(err.Error(), "--role") {
 		t.Fatalf("empty selection ignored: %v", err)
@@ -320,12 +329,13 @@ func TestDirectoryExplicitEmptyLists(t *testing.T) {
 }
 
 func TestDirectoryPersistsAuthoredSelectionsWithoutInput(t *testing.T) {
-	opts, _ := setupDirectoryAdd(t)
+	t.Parallel()
+	opts, _, git := setupDirectoryAdd(t)
 	opts.Name = "chosen"
 	input := "apiVersion: v1beta1\nkind: Team\nspec:\n  roles:\n    - {name: worker, source: kukeon, path: team/roles/majordomo, harness: codex}\n"
 	path := filepath.Join(opts.Directory, "kuketeam.yaml")
 	writeFixture(t, path, input)
-	if _, err := Add(t.Context(), opts); err != nil {
+	if _, err := Add(git.ctx(), opts); err != nil {
 		t.Fatal(err)
 	}
 	_, team := readAdded(t, opts)
@@ -338,7 +348,7 @@ func TestDirectoryPersistsAuthoredSelectionsWithoutInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	changeAddConfig(t, opts, func(cfg *config.TeamDefaults) { cfg.Spec.Defaults.Roles[0].Name = "new-global-role" })
-	out, err := ApplyStored(t.Context(), opts.Options, "chosen", "")
+	out, err := ApplyStored(git.ctx(), opts.Options, "chosen", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,25 +405,23 @@ func TestDirectoryNamePrecedence(t *testing.T) {
 }
 
 func TestDirectoryLocalSSHConfiguration(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ssh-command", "url-rewrite", "linked-worktree"} {
 		t.Run(mode, func(t *testing.T) {
-			opts, _ := setupDirectoryAdd(t)
+			t.Parallel()
+			opts, _, git := setupDirectoryAdd(t)
 			opts.Name = "private-project"
-			fixtureGit(t, opts.Directory, "config", "--local", "core.sshCommand", os.Getenv("GIT_SSH_COMMAND"))
-			t.Setenv("GIT_SSH_COMMAND", "")
-			t.Setenv("GIT_SSH", "/nonexistent/ssh")
+			git.run(opts.Directory, "config", "--local", "core.sshCommand", git.get("GIT_SSH_COMMAND"))
+			git.set("GIT_SSH_COMMAND", "")
+			git.set("GIT_SSH", "/nonexistent/ssh")
 			if mode == "url-rewrite" {
-				fixtureGit(
-					t,
-					opts.Directory,
+				git.run(opts.Directory,
 					"config",
 					"--local",
 					"url.git@work-alias:.insteadOf",
 					"https://private.invalid/",
 				)
-				fixtureGit(
-					t,
-					opts.Directory,
+				git.run(opts.Directory,
 					"remote",
 					"set-url",
 					"origin",
@@ -422,15 +430,15 @@ func TestDirectoryLocalSSHConfiguration(t *testing.T) {
 			}
 			if mode == "linked-worktree" {
 				dir := filepath.Join(t.TempDir(), "worktree")
-				fixtureGit(t, opts.Directory, "worktree", "add", "--detach", dir)
-				fixtureGit(t, opts.Directory, "config", "extensions.worktreeConfig", "true")
-				command := fixtureGit(t, opts.Directory, "config", "--get", "core.sshCommand")
-				fixtureGit(t, opts.Directory, "config", "--unset", "core.sshCommand")
-				fixtureGit(t, dir, "config", "--worktree", "core.sshCommand", command)
+				git.run(opts.Directory, "worktree", "add", "--detach", dir)
+				git.run(opts.Directory, "config", "extensions.worktreeConfig", "true")
+				command := git.run(opts.Directory, "config", "--get", "core.sshCommand")
+				git.run(opts.Directory, "config", "--unset", "core.sshCommand")
+				git.run(dir, "config", "--worktree", "core.sshCommand", command)
 				opts.Directory = dir
 			}
 			// Discover the origin through Git and then perform real object transfer.
-			if _, err := Add(t.Context(), opts); err != nil {
+			if _, err := Add(git.ctx(), opts); err != nil {
 				t.Fatal(err)
 			}
 			if opts.Client.(*fakeClient).applies != 1 {
@@ -444,10 +452,12 @@ func TestDirectoryLocalSSHConfiguration(t *testing.T) {
 // positional name, as --name, and as an authored metadata.name, before any
 // daemon call.
 func TestAddRejectsReservedNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"root", "kuke", "default"} {
 		for _, form := range []string{"positional", "flag", "metadata"} {
 			t.Run(name+"/"+form, func(t *testing.T) {
-				opts, _ := setupDirectoryAdd(t)
+				t.Parallel()
+				opts, _, git := setupDirectoryAdd(t)
 				fake := opts.Client.(*fakeClient)
 				switch form {
 				case "positional":
@@ -458,7 +468,7 @@ func TestAddRejectsReservedNames(t *testing.T) {
 					writeFixture(t, filepath.Join(opts.Directory, "kuketeam.yaml"),
 						"apiVersion: v1beta1\nkind: Team\nmetadata: {name: "+name+"}\n")
 				}
-				_, err := Add(t.Context(), opts)
+				_, err := Add(git.ctx(), opts)
 				if err == nil || !strings.Contains(err.Error(), `"`+name+`" is reserved`) {
 					t.Fatalf("reserved name %s accepted or unexplained: %v", name, err)
 				}
@@ -474,10 +484,11 @@ func TestAddRejectsReservedNames(t *testing.T) {
 // team applied, adding kukeon's own checkout (metadata.name: kukeon) stores
 // a separate team and leaves the kuke Team and its configs alone.
 func TestAddKukeonProjectKeepsTheInitTeam(t *testing.T) {
-	opts, _ := setupDirectoryAdd(t)
+	t.Parallel()
+	opts, _, git := setupDirectoryAdd(t)
 	fake := opts.Client.(*fakeClient)
 	fake.prune = true
-	if _, err := Init(t.Context(), InitOptions{Options: opts.Options}); err != nil {
+	if _, err := Init(git.ctx(), InitOptions{Options: opts.Options}); err != nil {
 		t.Fatal(err)
 	}
 	kukeBefore := slices.Clone(fake.teams["kuke"])
@@ -500,7 +511,7 @@ func TestAddKukeonProjectKeepsTheInitTeam(t *testing.T) {
 	// (#1643), at the checkout's revision.
 	opts.Source = "git@github.com:eminwux/kukeon.git"
 	sources := maps.Clone(fake.sources)
-	out, err := Add(t.Context(), opts)
+	out, err := Add(git.ctx(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}

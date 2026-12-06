@@ -279,6 +279,7 @@ const scheduledRoleTasks = `  tasks:
 // corresponding default, and are rendered into the task config's
 // spec.schedule. A task with no schedule renders none.
 func TestRoleTaskSchedules(t *testing.T) {
+	t.Parallel()
 	yes, no := true, false
 	type schedule = api.CellConfigSchedule
 	for _, tc := range []struct {
@@ -403,6 +404,7 @@ func describeSchedules(schedules map[string]*api.CellConfigSchedule) string {
 // with the place it was written, and so is a suspend on a task that ends up
 // with no schedule to switch.
 func TestRoleTaskScheduleRejections(t *testing.T) {
+	t.Parallel()
 	yes, no := true, false
 	for _, tc := range []struct {
 		name      string

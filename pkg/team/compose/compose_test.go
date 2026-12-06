@@ -320,6 +320,7 @@ func TestMandatoryRequirementsAndSourceDeclarations(t *testing.T) {
 }
 
 func TestActionableFailures(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, want string
 		change     func(*config.TeamDefaults, *compose.Options, fstest.MapFS)
@@ -897,6 +898,7 @@ func TestEffectiveSourcesControlRuntimeClones(t *testing.T) {
 // Execute the rendered launch stages in a real local checkout. Harness binaries
 // and materialization are stubbed; Git and the launcher's working directory are real.
 func TestLaunchPreservesSourceRevision(t *testing.T) {
+	t.Parallel()
 	for _, revision := range []string{"branch", "tag", "commit"} {
 		t.Run(revision, func(t *testing.T) {
 			cfg, opts := fixture(t)
@@ -1115,6 +1117,7 @@ func TestComposeRejectsCollidingPairNames(t *testing.T) {
 }
 
 func TestReadableResourceNamesAndIsolatedState(t *testing.T) {
+	t.Parallel()
 	runtimeID := regexp.MustCompile(`^[A-Za-z0-9]+(?:[._-](?:[A-Za-z0-9]+))*$`)
 	for _, project := range []bool{false, true} {
 		scenario := "role-state"
@@ -1222,6 +1225,7 @@ func TestReadableResourceNamesAndIsolatedState(t *testing.T) {
 // observers. Materialization is real, so instructions/skills must remain available
 // when the starting directory is outside the role source and project checkout.
 func TestInitialPathLaunchAcrossHarnesses(t *testing.T) {
+	t.Parallel()
 	for _, selection := range []string{"omitted", "home", "subdirectory", "absolute", "missing"} {
 		t.Run(selection, func(t *testing.T) {
 			cfg, opts := fixture(t)

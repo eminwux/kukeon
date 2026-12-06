@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -65,7 +64,7 @@ func kukeondCellDocForTest(image string) *v1beta1.CellDoc {
 	}
 }
 
-// persistedKukeondCell builds the intmodel.Cell that fakeRunner.GetCell
+// persistedKukeondCell builds the intmodel.Cell that runner fake's GetCell
 // returns on the pre-lookup, simulating a cell record left behind by a prior
 // `kuke init` (or a `kuke daemon reset` that didn't actually purge it). The
 // image is parameterized so individual tests can stage drift against a
@@ -97,7 +96,7 @@ func persistedKukeondCell(image string) intmodel.Cell {
 
 // persistedKukeondCellWithState builds the same persisted cell record as
 // persistedKukeondCell but with the root container's live status populated to
-// the given state — simulating what fakeRunner.GetCell would observe off
+// the given state — simulating what runner fake's GetCell would observe off
 // containerd on the pre-StartCell lookup. Used to drive the issue #1186
 // container-start-phase wording: a Ready root means the daemon was already up
 // (StartCell no-ops → "already running"); a Stopped root means it must be
@@ -122,7 +121,7 @@ func persistedKukeondCellWithState(image string, state intmodel.ContainerState) 
 func TestBootstrapCell_IdempotentRerunReportsAlreadyRunning(t *testing.T) {
 	const image = "docker.io/library/kukeon-local:dev"
 
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCellWithState(image, intmodel.ContainerStateReady), nil
 		},
@@ -138,7 +137,7 @@ func TestBootstrapCell_IdempotentRerunReportsAlreadyRunning(t *testing.T) {
 		StartCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -164,7 +163,7 @@ func TestBootstrapCell_IdempotentRerunReportsAlreadyRunning(t *testing.T) {
 func TestBootstrapCell_RerunWithStoppedContainersReportsStarted(t *testing.T) {
 	const image = "docker.io/library/kukeon-local:dev"
 
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCellWithState(image, intmodel.ContainerStateStopped), nil
 		},
@@ -180,7 +179,7 @@ func TestBootstrapCell_RerunWithStoppedContainersReportsStarted(t *testing.T) {
 		StartCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -211,7 +210,7 @@ func TestBootstrapCell_ImageDriftRecreatesCell(t *testing.T) {
 		createCalled   bool
 		startCallCount int
 	)
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			// Root is Ready pre — the daemon was up before this drift re-run.
 			// The recreate path must still render "started" (issue #1186): the
@@ -243,7 +242,7 @@ func TestBootstrapCell_ImageDriftRecreatesCell(t *testing.T) {
 			startCallCount++
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -299,7 +298,7 @@ func TestBootstrapCell_SameImageEnsuresInPlace(t *testing.T) {
 		ensureCalled   bool
 		startCalled    bool
 	)
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCell(image), nil
 		},
@@ -321,7 +320,7 @@ func TestBootstrapCell_SameImageEnsuresInPlace(t *testing.T) {
 			startCalled = true
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -355,7 +354,7 @@ func TestBootstrapCell_NoPriorMetadataCreatesFresh(t *testing.T) {
 		createCalled   bool
 		startCalled    bool
 	)
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, errdefs.ErrCellNotFound
 		},
@@ -381,7 +380,7 @@ func TestBootstrapCell_NoPriorMetadataCreatesFresh(t *testing.T) {
 			startCalled = true
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -439,7 +438,7 @@ func TestBootstrapCell_DigestDriftRecreatesCell(t *testing.T) {
 		containerChainCalled  int
 		imageChainCalled      int
 	)
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCell(image), nil
 		},
@@ -476,7 +475,7 @@ func TestBootstrapCell_DigestDriftRecreatesCell(t *testing.T) {
 			startCallCount++
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -546,7 +545,7 @@ func TestBootstrapCell_MatchingDigestEnsuresInPlace(t *testing.T) {
 		ensureCalled   bool
 		startCalled    bool
 	)
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCell(image), nil
 		},
@@ -574,7 +573,7 @@ func TestBootstrapCell_MatchingDigestEnsuresInPlace(t *testing.T) {
 			startCalled = true
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -610,7 +609,7 @@ func TestBootstrapCell_DigestProbeFailureFallsThrough(t *testing.T) {
 		startCalled    bool
 	)
 	probeErr := errors.New("snapshotter unreachable")
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCell(image), nil
 		},
@@ -626,7 +625,7 @@ func TestBootstrapCell_DigestProbeFailureFallsThrough(t *testing.T) {
 		// ImageChainIDFn is not set: the ContainerRootChainID error path
 		// short-circuits and never reaches the image probe. A second stub
 		// would be unreachable — leave it unset so the default "no stub"
-		// path on fakeRunner.ImageChainID returns "" + nil. Either way the
+		// path on runner fake's ImageChainID returns "" + nil. Either way the
 		// drift branch never fires.
 		EnsureCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
 			ensureCalled = true
@@ -640,7 +639,7 @@ func TestBootstrapCell_DigestProbeFailureFallsThrough(t *testing.T) {
 			startCalled = true
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection
@@ -677,7 +676,7 @@ func TestBootstrapCell_DigestProbeSkippedWhenRootAbsent(t *testing.T) {
 		imageChainCalled     int
 		ensureCalled         bool
 	)
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return persistedKukeondCell(image), nil
 		},
@@ -702,7 +701,7 @@ func TestBootstrapCell_DigestProbeSkippedWhenRootAbsent(t *testing.T) {
 		StartCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
 			return c, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	var section controller.CellSection

@@ -28,6 +28,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/consts"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -190,7 +191,7 @@ func TestAttachableBuildOpts_RemovesLeftoverSupervisorDoc(t *testing.T) {
 	if err := os.WriteFile(stub, []byte("\x7fELF stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	r.opts.RunPath = runPath
 	spec := intmodel.ContainerSpec{
 		ID: "work", RealmName: "default", SpaceName: "s", StackName: "k", CellName: "c", Attachable: true,
@@ -223,15 +224,15 @@ func supervisorTestCell(runPath string) (intmodel.Cell, string) {
 func TestPopulateCellContainerStatuses_RepoFailureFromSupervisorDoc(t *testing.T) {
 	exitAt := time.Date(2026, 11, 26, 19, 50, 24, 0, time.UTC)
 	taskGone := false
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			if taskGone {
 				return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 			}
 			return containerd.Status{Status: containerd.Stopped, ExitStatus: 70, ExitTime: exitAt}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 	cell, ttyDir := supervisorTestCell(r.opts.RunPath)
@@ -305,10 +306,10 @@ func TestPopulateCellContainerStatuses_RestartWithoutDocDropsPriorRun(t *testing
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			next := containerd.Status{Status: containerd.Stopped, ExitStatus: 70, ExitTime: time.Now()}
-			fake := &deleteCellFakeClient{
-				existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-				taskStatusFn:      func(_, _ string) (containerd.Status, error) { return next, nil },
-			}
+			fake := noTaskHost(ctrtest.FakeClient{
+				ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+				TaskStatusFn:      func(_, _ string) (containerd.Status, error) { return next, nil },
+			})
 			r := newDeleteCellTestExec(t, fake)
 			seedDeleteCellRealm(t, r, "default")
 			cell, ttyDir := supervisorTestCell(r.opts.RunPath)
@@ -350,12 +351,12 @@ func TestPopulateCellContainerStatuses_RestartWithoutDocDropsPriorRun(t *testing
 // containerd wins: a document whose exit code differs from the task's is
 // not trusted for the exit, and the container reads as terminated.
 func TestPopulateCellContainerStatuses_ExitMismatchDropsDocExit(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Stopped, ExitStatus: 137, ExitTime: time.Now()}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 	cell, ttyDir := supervisorTestCell(r.opts.RunPath)
@@ -375,12 +376,12 @@ func TestPopulateCellContainerStatuses_ExitMismatchDropsDocExit(t *testing.T) {
 
 // A healthy attachable container shows phase Running and its terminal Ready.
 func TestPopulateCellContainerStatuses_RunningSupervisor(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 	cell, ttyDir := supervisorTestCell(r.opts.RunPath)
@@ -418,12 +419,12 @@ func TestPopulateCellContainerStatuses_RunningSupervisor(t *testing.T) {
 // An invalid document is ignored: the prior values stay, and an attachable
 // container with no supervisor status that exits non-zero says why.
 func TestPopulateCellContainerStatuses_InvalidDocIgnored(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Stopped, ExitStatus: 70, ExitTime: time.Now()}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 	cell, ttyDir := supervisorTestCell(r.opts.RunPath)
@@ -515,16 +516,16 @@ func TestPopulateCellContainerStatuses_StoppedKeepsPriorReason(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			pull := 0
-			fake := &deleteCellFakeClient{
-				existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-				taskStatusFn: func(_, _ string) (containerd.Status, error) {
+			fake := noTaskHost(ctrtest.FakeClient{
+				ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+				TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 					pull++
 					if pull == 1 {
 						return tc.first, nil
 					}
 					return containerd.Status{}, taskGone
 				},
-			}
+			})
 			r := newDeleteCellTestExec(t, fake)
 			seedDeleteCellRealm(t, r, "default")
 			cell, ttyDir := supervisorTestCell(r.opts.RunPath)
@@ -550,12 +551,12 @@ func TestPopulateCellContainerStatuses_StoppedKeepsPriorReason(t *testing.T) {
 // container's CellName, which is the cell's spec.id, not its name, for a
 // container created before issue #1851.
 func TestPopulateCellContainerStatuses_SupervisorDocUnderContainerCellName(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Stopped, ExitStatus: 70, ExitTime: time.Now()}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, "default")
 	cell, _ := supervisorTestCell(r.opts.RunPath)

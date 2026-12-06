@@ -18,6 +18,7 @@ package initialize
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -27,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/team/gitremote"
 	"github.com/eminwux/kukeon/internal/team/teamtest"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/config"
@@ -44,7 +46,11 @@ const (
 // team sources read (kukeon) and a project (acme). Nothing is injected, so
 // every commit is really fetched.
 type gitTeams struct {
-	t               *testing.T
+	t *testing.T
+	// ctx runs git with env: the code under test reads it through
+	// gitremote.WithEnv, so the test needs no t.Setenv and runs in parallel.
+	ctx             context.Context
+	env             []string
 	f               *fakeClient
 	opts            Options
 	kukeon, project string
@@ -70,9 +76,9 @@ func setupGitTeams(t *testing.T) *gitTeams {
 	g.f.prune = true
 	global := filepath.Join(t.TempDir(), "gitconfig")
 	writeFixture(t, global, "[url \""+g.kukeon+"\"]\n\tinsteadOf = "+gitKukeonURL+"\n"+
-		"[url \""+g.project+"\"]\n\tinsteadOf = "+gitProjectURL+"\n")
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", global)
+		"[url \""+g.project+"\"]\n\tinsteadOf = "+gitProjectURL+"\n"+fixtureQuietGitConfig)
+	g.env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+global)
+	g.ctx = gitremote.WithEnv(t.Context(), g.env)
 	tree, err := teamtest.PlainSource("../../..")
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +154,7 @@ func (g *gitTeams) moveRole(marker string) string {
 
 func (g *gitTeams) add() Outcome {
 	g.t.Helper()
-	out, err := Add(g.t.Context(), AddOptions{Options: g.opts, Name: "acme", Source: gitProjectURL, Branch: "main"})
+	out, err := Add(g.ctx, AddOptions{Options: g.opts, Name: "acme", Source: gitProjectURL, Branch: "main"})
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -157,7 +163,7 @@ func (g *gitTeams) add() Outcome {
 
 func (g *gitTeams) status(team string) *api.TeamStatus {
 	g.t.Helper()
-	stored, err := readStored(g.t.Context(), g.f, team)
+	stored, err := readStored(g.ctx, g.f, team)
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -184,6 +190,7 @@ func (g *gitTeams) head(dir string) string { return fixtureGit(g.t, dir, "rev-pa
 // and every way to recompose the stored team reads those after the branches
 // moved, while the Configs' repos still name the branch.
 func TestRecordedVersions(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	kukeon, project := g.head(g.kukeon), g.head(g.project)
 	g.add()
@@ -203,10 +210,10 @@ func TestRecordedVersions(t *testing.T) {
 
 	stored := slices.Clone(g.f.teams["acme"])
 	for name, recompose := range map[string]func() (Outcome, error){
-		"reapply": func() (Outcome, error) { return ApplyStored(t.Context(), g.opts, "acme", "") },
-		"edit":    func() (Outcome, error) { return ApplyFile(t.Context(), g.opts, stored, "acme.yaml") },
+		"reapply": func() (Outcome, error) { return ApplyStored(g.ctx, g.opts, "acme", "") },
+		"edit":    func() (Outcome, error) { return ApplyFile(g.ctx, g.opts, stored, "acme.yaml") },
 		"connector": func() (Outcome, error) {
-			return SetRoleConnector(t.Context(), g.opts, ConnectorChange{
+			return SetRoleConnector(g.ctx, g.opts, ConnectorChange{
 				Team: "acme", Connector: "github", Roles: []string{"majordomo"}, Enable: true,
 			})
 		},
@@ -240,6 +247,7 @@ func TestRecordedVersions(t *testing.T) {
 // TestTaskChangeReadsRecordedVersions: switching a task plans twice, both
 // times at the recorded commits.
 func TestTaskChangeReadsRecordedVersions(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	raw, err := os.ReadFile(filepath.Join("../../..", teamtest.MajordomoRole))
 	if err != nil {
@@ -249,7 +257,7 @@ func TestTaskChangeReadsRecordedVersions(t *testing.T) {
 	g.add()
 	editTeam(t, g.f, "acme", func(team *config.Team) { team.Spec.Roles = config.Majordomo().Spec.Roles })
 	g.moveRole("MOVED")
-	if _, err = SetTaskSchedule(t.Context(), g.opts, TaskChange{
+	if _, err = SetTaskSchedule(g.ctx, g.opts, TaskChange{
 		Team: "acme", Role: "majordomo", Task: "health-sweep", Enable: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -262,6 +270,7 @@ func TestTaskChangeReadsRecordedVersions(t *testing.T) {
 // TestEditMovesOnlyChangedSources: an edit resolves the sources that are new
 // or whose ref changed, says so, and keeps the others.
 func TestEditMovesOnlyChangedSources(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.add()
 	kukeon := g.commit("kukeon")
@@ -270,7 +279,7 @@ func TestEditMovesOnlyChangedSources(t *testing.T) {
 	next := g.write(g.project, map[string]string{"README": "next"})
 
 	edited := strings.Replace(string(g.f.teams["acme"]), "branch: main", "branch: next", 1)
-	out, err := ApplyFile(t.Context(), g.opts, []byte(edited), "acme.yaml")
+	out, err := ApplyFile(g.ctx, g.opts, []byte(edited), "acme.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +294,7 @@ func TestEditMovesOnlyChangedSources(t *testing.T) {
 	// init --upgrade tells the teams that inherit it.
 	tip := g.head(g.kukeon)
 	g.f.storeSource(config.KukeonSourceName, config.SourceSpec{URL: gitKukeonURL, Commit: tip})
-	if _, err = ApplyStored(t.Context(), g.opts, "acme", ""); err != nil {
+	if _, err = ApplyStored(g.ctx, g.opts, "acme", ""); err != nil {
 		t.Fatal(err)
 	}
 	if g.commit("kukeon") != tip || !bytes.Contains(g.f.raw, []byte("MOVED")) {
@@ -296,11 +305,12 @@ func TestEditMovesOnlyChangedSources(t *testing.T) {
 // TestNothingRecorded: the first recomposition of a team with no recorded
 // versions resolves its refs and says so; the next one reads those commits.
 func TestNothingRecorded(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.add()
 	g.f.statuses = map[string][]byte{}
 	first := g.moveRole("FIRST")
-	out, err := ApplyStored(t.Context(), g.opts, "acme", "")
+	out, err := ApplyStored(g.ctx, g.opts, "acme", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +323,7 @@ func TestNothingRecorded(t *testing.T) {
 		t.Fatalf("repository file = %+v, want not recorded", file)
 	}
 	g.moveRole("SECOND")
-	if out, err = ApplyStored(t.Context(), g.opts, "acme", ""); err != nil {
+	if out, err = ApplyStored(g.ctx, g.opts, "acme", ""); err != nil {
 		t.Fatal(err)
 	}
 	if g.commit("kukeon") != first || hasNote(out.Result.Notes, "recorded") {
@@ -325,13 +335,15 @@ func TestNothingRecorded(t *testing.T) {
 // or whose definitions this kuke cannot read, writes nothing and names the
 // command that moves the team.
 func TestUnreadableRecordedVersions(t *testing.T) {
+	t.Parallel()
 	t.Run("gone", func(t *testing.T) {
+		t.Parallel()
 		g := setupGitTeams(t)
 		g.add()
 		status := strings.ReplaceAll(string(g.f.statuses["acme"]), g.commit("kukeon"), strings.Repeat("d", 40))
 		g.f.statuses["acme"] = []byte(status)
 		writes := len(g.f.writes)
-		_, err := ApplyStored(t.Context(), g.opts, "acme", "")
+		_, err := ApplyStored(g.ctx, g.opts, "acme", "")
 		if err == nil || !strings.Contains(err.Error(), "kuke team update acme") ||
 			strings.Contains(err.Error(), "rerun kuke team apply") || len(g.f.writes) != writes {
 			t.Fatalf("err = %v, writes = %v", err, g.f.writes[writes:])
@@ -343,6 +355,7 @@ func TestUnreadableRecordedVersions(t *testing.T) {
 		{"default", upgradeCommand, "team/roles/agent/role.yaml"},
 	} {
 		t.Run("unreadable "+tc.team, func(t *testing.T) {
+			t.Parallel()
 			g := setupGitTeams(t)
 			// A role is read at the team's recorded commit; a harness at its
 			// installed Blueprint's origin (issue #1731).
@@ -365,7 +378,7 @@ func TestUnreadableRecordedVersions(t *testing.T) {
 			g.f.statuses[tc.team] = []byte("sources:\n    - {name: kukeon, url: '" + gitKukeonURL +
 				"', ref: branch main, commit: " + old + "}\n")
 			writes := len(g.f.writes)
-			_, err = ApplyStored(t.Context(), g.opts, tc.team, "")
+			_, err = ApplyStored(g.ctx, g.opts, tc.team, "")
 			if err == nil || !strings.Contains(err.Error(), tc.want) || len(g.f.writes) != writes {
 				t.Fatalf("err = %v, writes = %v", err, g.f.writes[writes:])
 			}
@@ -380,9 +393,10 @@ func TestUnreadableRecordedVersions(t *testing.T) {
 // commits, so --upgrade moves the system teams along a branch even when the
 // Source's ref is already right, and applies nothing when it did not move.
 func TestUpgradeMovesSystemTeamsAlongABranch(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	pin := config.Source{Name: config.KukeonSourceName, URL: gitKukeonURL, Branch: "main"}
-	if _, err := Init(t.Context(), InitOptions{Options: g.opts}); err != nil {
+	if _, err := Init(g.ctx, InitOptions{Options: g.opts}); err != nil {
 		t.Fatal(err)
 	}
 	first := g.head(g.kukeon)
@@ -397,16 +411,16 @@ func TestUpgradeMovesSystemTeamsAlongABranch(t *testing.T) {
 	}
 	at("init", first)
 	second := g.moveRole("MOVED")
-	if _, err := Init(t.Context(), InitOptions{Options: g.opts, Reapply: true}); err != nil {
+	if _, err := Init(g.ctx, InitOptions{Options: g.opts, Reapply: true}); err != nil {
 		t.Fatal(err)
 	}
 	at("reapply", first)
-	if _, err := Init(t.Context(), InitOptions{Options: g.opts, Upgrade: true, Pin: &pin}); err != nil {
+	if _, err := Init(g.ctx, InitOptions{Options: g.opts, Upgrade: true, Pin: &pin}); err != nil {
 		t.Fatal(err)
 	}
 	at("upgrade", second)
 	g.f.writes = nil
-	out, err := Init(t.Context(), InitOptions{Options: g.opts, Upgrade: true, Pin: &pin})
+	out, err := Init(g.ctx, InitOptions{Options: g.opts, Upgrade: true, Pin: &pin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,10 +432,11 @@ func TestUpgradeMovesSystemTeamsAlongABranch(t *testing.T) {
 // TestExportAndApplyIgnoreTheStatus: an export has no status, and a document
 // that carries one keeps the recorded commits and the team's refs.
 func TestExportAndApplyIgnoreTheStatus(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.add()
 	for _, host := range []bool{false, true} {
-		raw, err := Export(t.Context(), g.f, "acme", ExportOptions{HostFields: host})
+		raw, err := Export(g.ctx, g.f, "acme", ExportOptions{HostFields: host})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -433,7 +448,7 @@ func TestExportAndApplyIgnoreTheStatus(t *testing.T) {
 	g.moveRole("MOVED")
 	printed := string(before) + "status:\n    sources:\n        - {name: kukeon, url: '" + gitKukeonURL +
 		"', ref: branch main, commit: " + g.head(g.kukeon) + "}\n"
-	if _, err := ApplyFile(t.Context(), g.opts, []byte(printed), "acme.yaml"); err != nil {
+	if _, err := ApplyFile(g.ctx, g.opts, []byte(printed), "acme.yaml"); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(g.f.statuses["acme"], status) || !bytes.Equal(g.f.teams["acme"], before) {
@@ -444,11 +459,12 @@ func TestExportAndApplyIgnoreTheStatus(t *testing.T) {
 // TestRepositoryFileRecord: create records the declaration it imported, with
 // --role and --harness left out because those are local edits.
 func TestRepositoryFileRecord(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.write(g.project, map[string]string{"kuketeam.yaml": workerFile})
 	edited := func() bool {
 		t.Helper()
-		record, err := readStored(t.Context(), g.f, "acme")
+		record, err := readStored(g.ctx, g.f, "acme")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -479,7 +495,7 @@ func TestRepositoryFileRecord(t *testing.T) {
 	if !edited() {
 		t.Fatal("an explicit empty list in place of an inherited one is no edit")
 	}
-	if _, err := Add(t.Context(), AddOptions{
+	if _, err := Add(g.ctx, AddOptions{
 		Options: g.opts, Name: "acme", Source: gitProjectURL, Branch: "main", Force: true,
 		Roles: []string{"helper=kukeon:team/roles/majordomo"},
 	}); err != nil {
@@ -493,13 +509,14 @@ func TestRepositoryFileRecord(t *testing.T) {
 // TestExactVersionsNeedEveryCommit: a composition at given commits fails for
 // a source it has none for instead of resolving it.
 func TestExactVersionsNeedEveryCommit(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.add()
-	record, err := readStored(t.Context(), g.f, "acme")
+	record, err := readStored(g.ctx, g.f, "acme")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = plan(t.Context(), g.f, request{
+	_, err = plan(g.ctx, g.f, request{
 		command: "test", team: record.team, defaults: storedDefaults(t, g.f), stored: record,
 		versions: versions{policy: versionsExact, sources: record.status.Sources[:1]},
 	})

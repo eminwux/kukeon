@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -25,6 +23,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -42,7 +41,7 @@ func TestReconcileSpaceNetworks_WalksEverySpaceAndEnsures(t *testing.T) {
 
 	var mu sync.Mutex
 	var ensured []string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return []intmodel.Realm{realmA, realmB}, nil
 		},
@@ -61,7 +60,7 @@ func TestReconcileSpaceNetworks_WalksEverySpaceAndEnsures(t *testing.T) {
 			mu.Unlock()
 			return space, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileSpaceNetworks()
@@ -95,7 +94,7 @@ func TestReconcileSpaceNetworks_PerSpaceErrorDoesNotAbortWalk(t *testing.T) {
 	alsoGood := buildTestSpace("also-good", "realm-a")
 
 	var ensuredCount int
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return []intmodel.Realm{realm}, nil
 		},
@@ -109,7 +108,7 @@ func TestReconcileSpaceNetworks_PerSpaceErrorDoesNotAbortWalk(t *testing.T) {
 			}
 			return space, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileSpaceNetworks()
@@ -134,11 +133,11 @@ func TestReconcileSpaceNetworks_PerSpaceErrorDoesNotAbortWalk(t *testing.T) {
 // list failure is captured in Errors and returns a nil error so the daemon
 // loop keeps ticking (mirrors ReconcileCells).
 func TestReconcileSpaceNetworks_ListRealmsErrorIsRecorded(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return nil, errors.New("containerd unavailable")
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileSpaceNetworks()
@@ -161,7 +160,7 @@ func TestReconcileSpaceNetworks_ListSpacesErrorSkipsRealm(t *testing.T) {
 	spaceB := buildTestSpace("space-b", "realm-b")
 
 	var ensured []string
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return []intmodel.Realm{realmA, realmB}, nil
 		},
@@ -175,7 +174,7 @@ func TestReconcileSpaceNetworks_ListSpacesErrorSkipsRealm(t *testing.T) {
 			ensured = append(ensured, space.Metadata.Name)
 			return space, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileSpaceNetworks()
@@ -198,7 +197,7 @@ func TestReconcileSpaceNetworks_ListSpacesErrorSkipsRealm(t *testing.T) {
 func TestReconcileSpaceNetworks_SpaceDeletedMidPassIsSkipped(t *testing.T) {
 	realm := buildTestRealm("realm-a", "")
 	gone := buildTestSpace("gone", "realm-a")
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return []intmodel.Realm{realm}, nil
 		},
@@ -208,7 +207,7 @@ func TestReconcileSpaceNetworks_SpaceDeletedMidPassIsSkipped(t *testing.T) {
 		EnsureSpaceFn: func(_ intmodel.Space) (intmodel.Space, error) {
 			return intmodel.Space{}, errdefs.ErrSpaceNotFound
 		},
-	}
+	})
 
 	res, err := setupTestController(t, mock).ReconcileSpaceNetworks()
 	if err != nil {

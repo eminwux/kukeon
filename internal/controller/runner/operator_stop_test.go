@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,6 +27,7 @@ import (
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -246,20 +245,20 @@ func TestReconcileCell_OperatorStoppedRmCellSurvives(t *testing.T) {
 	workCID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
 	var deletes int64
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
 		// Both tasks gone after the operator stop — the stopped-cell signature.
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-		deleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
+		DeleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
 			atomic.AddInt64(&deletes, 1)
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)
@@ -314,19 +313,19 @@ func TestReconcileCell_CreateOnlyAutoDeleteCellSurvives(t *testing.T) {
 	rootCID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workCID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-		deleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
+		DeleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
 			t.Errorf("DeleteContainer called — a never-started cell must not be reaped")
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)
@@ -407,9 +406,9 @@ func runOperatorStopCase(
 	workCID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
 	var stopped atomic.Bool
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, id string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
 			if stopped.Load() {
 				return containerd.Status{Status: containerd.Stopped}, nil
 			}
@@ -418,12 +417,12 @@ func runOperatorStopCase(
 			}
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-		stopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
+		StopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
 			stopped.Store(true)
-			//nolint:nilnil // the stop path tolerates a nil exit status; nil mirrors stopKillFakeClient
+			//nolint:nilnil // the stop path tolerates a nil exit status; nil mirrors newStopKillClient
 			return nil, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)
@@ -463,15 +462,15 @@ func TestReconcileCell_StaleSnapshotKeepsOperatorStoppedRmCell(t *testing.T) {
 	rootCID := space + "_" + stack + "_" + cellName + "_root"
 	workCID := space + "_" + stack + "_" + cellName + "_workload"
 
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)

@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,6 +24,7 @@ import (
 	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -69,12 +68,12 @@ func TestGetContainerObservation_PopulatesExitTime(t *testing.T) {
 	containerID, containerdID := "root", "kukeon_kukeon_web_root"
 
 	exitTime := time.Date(2026, 6, 7, 20, 35, 4, 0, time.UTC)
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Stopped, ExitStatus: 137, ExitTime: exitTime}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -105,12 +104,12 @@ func TestGetContainerObservation_ZeroExitTimeOnRunningTask(t *testing.T) {
 	realm, space, stack, cellName := "default", "kukeon", "kukeon", "web"
 	containerID, containerdID := "root", "kukeon_kukeon_web_root"
 
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -146,16 +145,16 @@ func TestPopulateCellContainerStatuses_PreservesExitInfoAcrossReap(t *testing.T)
 	// the same container with its task record reaped (ErrTaskNotFound -> Stopped,
 	// zero ExitCode/ExitTime).
 	pull := 0
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			pull++
 			if pull == 1 {
 				return containerd.Status{Status: containerd.Stopped, ExitStatus: 137, ExitTime: exitTime}, nil
 			}
 			return containerd.Status{}, fmt.Errorf("%w: %w", errdefs.ErrTaskNotFound, errors.New("task: not found"))
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 

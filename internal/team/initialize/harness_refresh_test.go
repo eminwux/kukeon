@@ -51,18 +51,19 @@ func (g *gitTeams) renderedBy(version string) map[string]api.CellBlueprintDoc {
 func (g *gitTeams) upgrade() (Outcome, error) {
 	g.t.Helper()
 	pin := config.Source{Name: config.KukeonSourceName, URL: gitKukeonURL, Branch: "main"}
-	return Init(g.t.Context(), InitOptions{Options: g.opts, Upgrade: true, Pin: &pin})
+	return Init(g.ctx, InitOptions{Options: g.opts, Upgrade: true, Pin: &pin})
 }
 
 // TestStaleHarnessStopsATeamApply is #1731 AC 13: a team apply that selects a
 // harness Blueprint another kuke version rendered stops before writing and
 // names kuke harness update NAME.
 func TestStaleHarnessStopsATeamApply(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.add()
 	g.renderedBy("v0.0.1-old")
 	writes := len(g.f.writes)
-	_, err := ApplyStored(t.Context(), g.opts, "acme", "")
+	_, err := ApplyStored(g.ctx, g.opts, "acme", "")
 	if !errors.Is(err, errdefs.ErrHarnessStale) || !strings.Contains(err.Error(), "run kuke harness update codex") ||
 		!strings.Contains(err.Error(), "rendered by kuke v0.0.1-old") || len(g.f.writes) != writes {
 		t.Fatalf("err = %v, writes = %v", err, g.f.writes[writes:])
@@ -71,7 +72,7 @@ func TestStaleHarnessStopsATeamApply(t *testing.T) {
 	if _, err = g.updateHarness("codex", "", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = ApplyStored(t.Context(), g.opts, "acme", ""); err != nil {
+	if _, err = ApplyStored(g.ctx, g.opts, "acme", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -81,8 +82,9 @@ func TestStaleHarnessStopsATeamApply(t *testing.T) {
 // before it recomposes the kuke team, and each records this kuke's version.
 // A second upgrade has nothing to render.
 func TestUpgradeRendersEveryHarnessAgain(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
-	if _, err := Init(t.Context(), InitOptions{Options: g.opts}); err != nil {
+	if _, err := Init(g.ctx, InitOptions{Options: g.opts}); err != nil {
 		t.Fatal(err)
 	}
 	g.renderedBy("v0.0.1-old")
@@ -121,8 +123,9 @@ func TestUpgradeRendersEveryHarnessAgain(t *testing.T) {
 // update NAME, and leaves the Blueprints as they are; a team apply then stops
 // on the stale harness.
 func TestUpgradeWithTheSourceUnreachable(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
-	if _, err := Init(t.Context(), InitOptions{Options: g.opts}); err != nil {
+	if _, err := Init(g.ctx, InitOptions{Options: g.opts}); err != nil {
 		t.Fatal(err)
 	}
 	g.add()
@@ -150,7 +153,7 @@ func TestUpgradeWithTheSourceUnreachable(t *testing.T) {
 		t.Fatal(err)
 	}
 	writes := len(g.f.writes)
-	if _, err = ApplyStored(t.Context(), g.opts, "acme", ""); !errors.Is(err, errdefs.ErrHarnessStale) ||
+	if _, err = ApplyStored(g.ctx, g.opts, "acme", ""); !errors.Is(err, errdefs.ErrHarnessStale) ||
 		len(g.f.writes) != writes {
 		t.Fatalf("err = %v, writes = %v", err, g.f.writes[writes:])
 	}
@@ -159,8 +162,9 @@ func TestUpgradeWithTheSourceUnreachable(t *testing.T) {
 // TestInitNamesTheInstalledHarnesses: kuke team init says which harness
 // Blueprints it installed, from which commit, and how to render one again.
 func TestInitNamesTheInstalledHarnesses(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
-	out, err := Init(t.Context(), InitOptions{Options: g.opts})
+	out, err := Init(g.ctx, InitOptions{Options: g.opts})
 	if err != nil {
 		t.Fatal(err)
 	}

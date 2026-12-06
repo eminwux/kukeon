@@ -22,10 +22,12 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 )
 
 // TestEnsureClientConnected_ConcurrentFirstUseSingleClient pins issue #684:
@@ -79,29 +81,17 @@ func TestEnsureClientConnected_ConcurrentFirstUseSingleClient(t *testing.T) {
 	}
 }
 
-// connectCountingClient is a ctr.Client whose only behavior is to count
-// Connect calls. It embeds deleteCellFakeClient (defined in delete_cell_test.go)
-// so it satisfies the full interface with zero-value methods, overriding only
-// Connect.
-type connectCountingClient struct {
-	deleteCellFakeClient
-	connects int64
-	mu       sync.Mutex
-}
-
-func (c *connectCountingClient) Connect() error {
-	c.mu.Lock()
-	c.connects++
-	c.mu.Unlock()
-	return nil
-}
-
 // TestEnsureClientConnected_PreservesInjectedClient guards the nil-check inside
 // the sync.Once: a test-injected fake (constructed via &Exec{ctrClient: fake})
 // must never be overwritten by a lazily-built real client. Without the nil
 // guard the Once would clobber the fake on first use.
 func TestEnsureClientConnected_PreservesInjectedClient(t *testing.T) {
-	fake := &connectCountingClient{}
+	// The fake counts Connect calls and fails every other call.
+	var connects atomic.Int64
+	fake := &ctrtest.FakeClient{ConnectFn: func() error {
+		connects.Add(1)
+		return nil
+	}}
 	r := &Exec{
 		ctx:       context.Background(),
 		logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -128,7 +118,7 @@ func TestEnsureClientConnected_PreservesInjectedClient(t *testing.T) {
 	if r.ctrClient != ctr.Client(fake) {
 		t.Fatalf("injected fake was overwritten: got %p, want %p", r.ctrClient, fake)
 	}
-	if fake.connects != goroutines {
-		t.Fatalf("Connect called %d times, want %d (one per ensureClientConnected)", fake.connects, goroutines)
+	if got := connects.Load(); got != goroutines {
+		t.Fatalf("Connect called %d times, want %d (one per ensureClientConnected)", got, goroutines)
 	}
 }

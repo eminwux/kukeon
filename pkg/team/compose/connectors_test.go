@@ -64,6 +64,7 @@ func defaultSlots(result *compose.Result) []string {
 // identity the team chose becomes a Config fill — everything else stays with
 // the scope defaults.
 func TestTeamConnectorChoices(t *testing.T) {
+	t.Parallel()
 	const auth = "claude"
 	ref := func(name string) *api.ContainerSecretRef {
 		return &api.ContainerSecretRef{Name: name, Realm: "default"}
@@ -342,6 +343,7 @@ func TestConnectorIsData(t *testing.T) {
 }
 
 func TestConnectorChoiceRejections(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		team, role map[string]config.ConnectorChoice
@@ -401,6 +403,7 @@ func TestConnectorChoiceRejections(t *testing.T) {
 // the login method replaces the state volume, scope included; `state:
 // ephemeral` with a token method is carried to the Config.
 func TestTeamHarnessState(t *testing.T) {
+	t.Parallel()
 	const auth = "claude"
 	for _, tc := range []struct {
 		name       string

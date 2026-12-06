@@ -29,6 +29,7 @@ import (
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -147,20 +148,20 @@ func newSettleFixture(t *testing.T, setup settleSetup) (*settleFixture, intmodel
 		settleCID(settleRoot): setup.root,
 		settleCID(settleWork): setup.work,
 	}}}
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn:      func(_, id string) (containerd.Status, error) { return f.tasks.status(id) },
-		stopContainerFn: func(_, id string, opts ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn:      func(_, id string) (containerd.Status, error) { return f.tasks.status(id) },
+		StopContainerFn: func(_, id string, opts ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
 			return f.tasks.stop(id, opts)
 		},
-		deleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
+		DeleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
 			atomic.AddInt64(&f.deletes, 1)
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	r.restartContainerFn = func(cell intmodel.Cell, containerID string) (intmodel.Cell, error) {
 		atomic.AddInt64(&f.restarts, 1)

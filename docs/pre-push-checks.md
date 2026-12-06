@@ -46,6 +46,16 @@ a time). To reproduce a CI-only failure, run `CI=1 make web-ui-test`.
 The same workflow also runs every night, with the `Onboarding e2e` job alone:
 it is the one job that depends on things no commit changes.
 
+## `make test-integration`
+
+No CI job runs it: the unit job has no containerd. Run it, as root on a host
+with a standalone containerd at `/run/containerd/containerd.sock`, when you
+change code the tests behind the `integration` build tag drive:
+`internal/controller/runner/create_realm_test.go` creates real realms, with a
+containerd namespace and a cgroup each. Without root or the socket the tests
+skip and the target passes. `GOWORK=off go vet -tags integration ./...` checks
+that the tagged files still compile; the untagged unit tests build with them.
+
 ## `make e2e-onboarding`
 
 `make e2e-onboarding` is first-run onboarding against a real daemon: `kuke

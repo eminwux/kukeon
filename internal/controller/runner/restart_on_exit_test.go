@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -379,29 +378,29 @@ func TestReconcileCell_RestartFiresAndSuppressesWindDown(t *testing.T) {
 	rootContainerdID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workloadContainerdID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup present — the normal (non-heal) reconcile path.
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
 		// Root still running; workload exited cleanly (Stopped, code 0).
-		taskStatusFn: func(_, id string) (containerd.Status, error) {
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
 			if id == workloadContainerdID {
 				return containerd.Status{Status: containerd.Stopped, ExitStatus: 0}, nil
 			}
 			return containerd.Status{Status: containerd.Running}, nil
 		},
 		// Wind-down would call into the kill path; fail loudly if it does.
-		stopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
+		StopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
 			t.Errorf("stopContainer called — wind-down must be suppressed by the fired restart")
 			return nil, nil
 		},
-		deleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
+		DeleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
 			t.Errorf("deleteContainer called — wind-down must be suppressed by the fired restart")
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)
@@ -464,17 +463,17 @@ func TestReconcileCell_AutoDeleteWithOnFailureRestartWins(t *testing.T) {
 	rootContainerdID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workloadContainerdID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
+	fake := noTaskHost(ctrtest.FakeClient{
 		// Cgroup present — the normal (non-heal) reconcile path.
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
 		// Root still running; workload exited non-zero (Stopped, code 1) — an
 		// on-failure exit that owes a restart. A non-zero ExitTime is required for
 		// the fresh exit code to propagate into ContainerStatus.ExitCode (the
 		// FinishTime/ExitCode lockstep in buildContainerStatuses, #1137).
-		taskStatusFn: func(_, id string) (containerd.Status, error) {
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
 			if id == workloadContainerdID {
 				return containerd.Status{
 					Status:     containerd.Stopped,
@@ -485,15 +484,15 @@ func TestReconcileCell_AutoDeleteWithOnFailureRestartWins(t *testing.T) {
 			return containerd.Status{Status: containerd.Running}, nil
 		},
 		// Neither wind-down nor auto-delete may fire while the restart is owed.
-		stopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
+		StopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
 			t.Errorf("stopContainer called — reap must be suppressed by the fired restart")
 			return nil, nil
 		},
-		deleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
+		DeleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
 			t.Errorf("deleteContainer called — auto-delete must be suppressed by the fired restart")
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)
@@ -552,13 +551,13 @@ func TestReconcileCell_RestartHoldsCellDegraded(t *testing.T) {
 	rootContainerdID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workloadContainerdID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
 		// Root running; workload crashed (Stopped, code 1) — owes an always restart.
-		taskStatusFn: func(_, id string) (containerd.Status, error) {
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
 			if id == workloadContainerdID {
 				return containerd.Status{
 					Status:     containerd.Stopped,
@@ -568,7 +567,7 @@ func TestReconcileCell_RestartHoldsCellDegraded(t *testing.T) {
 			}
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedPostRebootCell(t, r, realm, space, stack, cellName, rootID, workloadID, rootContainerdID, workloadContainerdID)
@@ -734,12 +733,12 @@ func TestPopulateCellContainerStatuses_PreservesRestartCounters(t *testing.T) {
 	realm, space, stack, cellName := "default", "kukeon", "kukeon", "web"
 	containerID, containerdID := "root", "kukeon_kukeon_web_root"
 
-	fake := &deleteCellFakeClient{
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, _ string) (containerd.Status, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, _ string) (containerd.Status, error) {
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -869,18 +868,18 @@ func TestReconcileCell_StaleSpecRestartsFromPersisted(t *testing.T) {
 	workCID := space + "_" + stack + "_" + cellName + "_workload"
 	maxRetries := int64(1)
 
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn: func(_, id string) (containerd.Status, error) {
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
 			if id == workCID {
 				return containerd.Status{Status: containerd.Stopped, ExitStatus: 1, ExitTime: time.Now()}, nil
 			}
 			return containerd.Status{Status: containerd.Running}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 

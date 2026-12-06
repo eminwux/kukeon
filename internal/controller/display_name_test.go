@@ -22,6 +22,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -100,7 +101,7 @@ func TestSetDisplayName_Cell(t *testing.T) {
 		Status: intmodel.CellStatus{OutOfSync: false},
 	}
 	patches := 0
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		PatchCellMetadataFn: func(cell intmodel.Cell, mutate func(fresh *intmodel.Cell) bool) error {
 			if cell.Metadata.Name != live.Metadata.Name || cell.Spec.StackName != "default" {
 				t.Fatalf("patched %+v", cell)
@@ -112,7 +113,7 @@ func TestSetDisplayName_Cell(t *testing.T) {
 			}
 			return nil
 		},
-	}
+	})
 	exec := setupTestController(t, mock)
 	target := controller.DisplayNameTarget{
 		Kind: controller.DisplayNameCell, Name: live.Metadata.Name, Realm: "default", Space: "default", Stack: "default",

@@ -333,6 +333,7 @@ spec:
 // OutOfSync) and one stopped, and leaves both as they are. A declared cell
 // that is missing makes the team not up to date.
 func TestDeclaredCellsSurviveAnUpdate(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	c := newCellsFake(g.f)
 	g.opts.Client = c

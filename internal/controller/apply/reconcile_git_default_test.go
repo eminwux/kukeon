@@ -20,15 +20,15 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller/apply"
-	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
 // scopeStoreRunner keeps one stored Realm, Space and Stack and records
 // writes, so a test can check both the reconcile action and what was
-// persisted. Methods not overridden nil-deref through the embedded interface.
+// persisted. Methods not overridden return runnertest.ErrUnexpectedCall.
 type scopeStoreRunner struct {
-	runner.Runner
+	runnertest.Fake
 
 	realm   intmodel.Realm
 	space   intmodel.Space

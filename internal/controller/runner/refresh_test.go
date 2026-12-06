@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,6 +25,7 @@ import (
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -1207,17 +1206,17 @@ func durableStoppedFixture(
 	rootCID := space + "_" + stack + "_" + cellName + "_" + rootID
 	workCID := space + "_" + stack + "_" + cellName + "_" + workloadID
 
-	fake := &deleteCellFakeClient{
-		loadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		LoadCgroupFn: func(string, string) (*cgroup2.Manager, error) {
 			return &cgroup2.Manager{}, nil
 		},
-		existsContainerFn: func(_, _ string) (bool, error) { return true, nil },
-		taskStatusFn:      func(_, id string) (containerd.Status, error) { return taskStatus(id) },
-		deleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
+		ExistsContainerFn: func(_, _ string) (bool, error) { return true, nil },
+		TaskStatusFn:      func(_, id string) (containerd.Status, error) { return taskStatus(id) },
+		DeleteContainerFn: func(_, _ string, _ ctr.ContainerDeleteOptions) error {
 			t.Errorf("DeleteContainer called — a preserved cell must not be reaped")
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)

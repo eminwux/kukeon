@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -35,7 +34,7 @@ func TestPurgeRealm_SuccessfulPurgeWithMetadata(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -45,7 +44,7 @@ func TestPurgeRealm_SuccessfulPurgeWithMetadata(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				// Mock GetRealm (via controller.GetRealm which calls runner methods)
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
@@ -112,7 +111,7 @@ func TestPurgeRealm_SuccessfulPurgeWithMetadata(t *testing.T) {
 			namespace: "test-namespace",
 			force:     true,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -151,7 +150,7 @@ func TestPurgeRealm_SuccessfulPurgeWithMetadata(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -186,7 +185,7 @@ func TestPurgeRealm_SuccessfulPurgeWithoutMetadata(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -196,7 +195,7 @@ func TestPurgeRealm_SuccessfulPurgeWithoutMetadata(t *testing.T) {
 			namespace: "",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				// GetRealm returns ErrRealmNotFound (handled gracefully)
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
@@ -250,7 +249,7 @@ func TestPurgeRealm_SuccessfulPurgeWithoutMetadata(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -285,7 +284,7 @@ func TestPurgeRealm_CascadePurge(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -295,7 +294,7 @@ func TestPurgeRealm_CascadePurge(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -363,7 +362,7 @@ func TestPurgeRealm_CascadePurge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -398,7 +397,7 @@ func TestPurgeRealm_ForcePurge(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -408,7 +407,7 @@ func TestPurgeRealm_ForcePurge(t *testing.T) {
 			namespace: "test-namespace",
 			force:     true,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -444,7 +443,7 @@ func TestPurgeRealm_ForcePurge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -492,7 +491,7 @@ func TestPurgeRealm_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctrl := setupTestController(t, &fakeRunner{})
+			ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 			realm := buildTestRealm(tt.realmName, "")
 
 			_, err := ctrl.PurgeRealm(realm, false, false)
@@ -513,7 +512,7 @@ func TestPurgeRealm_DefaultNamespace(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -521,7 +520,7 @@ func TestPurgeRealm_DefaultNamespace(t *testing.T) {
 			name:      "empty namespace defaults to <realm>.kukeon.io",
 			realmName: "test-realm",
 			namespace: "",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				wantNs := consts.RealmNamespace("test-realm")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
@@ -551,7 +550,7 @@ func TestPurgeRealm_DefaultNamespace(t *testing.T) {
 			name:      "whitespace namespace defaults to <realm>.kukeon.io",
 			realmName: "test-realm",
 			namespace: "   ",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				wantNs := consts.RealmNamespace("test-realm")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
@@ -578,7 +577,7 @@ func TestPurgeRealm_DefaultNamespace(t *testing.T) {
 			name:      "provided namespace is used as-is",
 			realmName: "test-realm",
 			namespace: "custom-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -606,7 +605,7 @@ func TestPurgeRealm_DefaultNamespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -641,7 +640,7 @@ func TestPurgeRealm_DependencyValidationError(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -651,7 +650,7 @@ func TestPurgeRealm_DependencyValidationError(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -677,7 +676,7 @@ func TestPurgeRealm_DependencyValidationError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -724,7 +723,7 @@ func TestPurgeRealm_GetRealmErrors(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -732,7 +731,7 @@ func TestPurgeRealm_GetRealmErrors(t *testing.T) {
 			name:      "GetRealm non-NotFound error is propagated",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errors.New("unexpected error")
 				}
@@ -744,7 +743,7 @@ func TestPurgeRealm_GetRealmErrors(t *testing.T) {
 			name:      "GetRealm ErrRealmNotFound is handled gracefully (metadataExists=false)",
 			realmName: "test-realm",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return intmodel.Realm{}, errdefs.ErrRealmNotFound
 				}
@@ -761,7 +760,7 @@ func TestPurgeRealm_GetRealmErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -810,7 +809,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
@@ -821,7 +820,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -845,7 +844,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -878,7 +877,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -902,7 +901,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -938,7 +937,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -968,7 +967,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -1011,7 +1010,7 @@ func TestPurgeRealm_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -1056,7 +1055,7 @@ func TestPurgeRealm_PartialCascadeFailure(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -1066,7 +1065,7 @@ func TestPurgeRealm_PartialCascadeFailure(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -1106,7 +1105,7 @@ func TestPurgeRealm_PartialCascadeFailure(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -1151,7 +1150,7 @@ func TestPurgeRealm_ResultConstruction(t *testing.T) {
 		namespace   string
 		force       bool
 		cascade     bool
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -1161,7 +1160,7 @@ func TestPurgeRealm_ResultConstruction(t *testing.T) {
 			namespace: "test-namespace",
 			force:     true,
 			cascade:   true,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -1233,7 +1232,7 @@ func TestPurgeRealm_ResultConstruction(t *testing.T) {
 			namespace: "test-namespace",
 			force:     false,
 			cascade:   false,
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -1278,7 +1277,7 @@ func TestPurgeRealm_ResultConstruction(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -1310,7 +1309,7 @@ func TestPurgeRealm_NameTrimming(t *testing.T) {
 		name        string
 		realmName   string
 		namespace   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.PurgeRealmResult)
 		wantErr     bool
 	}{
@@ -1318,7 +1317,7 @@ func TestPurgeRealm_NameTrimming(t *testing.T) {
 			name:      "realm name with leading/trailing whitespace is trimmed",
 			realmName: "  test-realm  ",
 			namespace: "test-namespace",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -1359,7 +1358,7 @@ func TestPurgeRealm_NameTrimming(t *testing.T) {
 			name:      "namespace with leading/trailing whitespace is trimmed",
 			realmName: "test-realm",
 			namespace: "  test-namespace  ",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingRealm := buildTestRealm("test-realm", "test-namespace")
 				f.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 					return existingRealm, nil
@@ -1400,7 +1399,7 @@ func TestPurgeRealm_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -1435,7 +1434,7 @@ func TestPurgeRealm_NameTrimming(t *testing.T) {
 // drains snapshots, so a single command leaves the host clean instead of
 // requiring the user to re-run.
 func TestPurgeRealm_DeleteCascadeFailsButPurgeSucceeds(t *testing.T) {
-	mockRunner := &fakeRunner{}
+	mockRunner := newFakeRunner(runnertest.Fake{})
 	existingRealm := buildTestRealm("test-realm", "test-namespace")
 	mockRunner.GetRealmFn = func(_ intmodel.Realm) (intmodel.Realm, error) {
 		return existingRealm, nil

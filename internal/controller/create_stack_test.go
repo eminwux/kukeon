@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +33,7 @@ func TestCreateStack_NewStackCreation(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateStackResult)
 		wantErr     bool
 	}{
@@ -43,7 +42,7 @@ func TestCreateStack_NewStackCreation(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -77,7 +76,7 @@ func TestCreateStack_NewStackCreation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -111,7 +110,7 @@ func TestCreateStack_ExistingStackReconciliation(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateStackResult)
 		wantErr     bool
 	}{
@@ -120,7 +119,7 @@ func TestCreateStack_ExistingStackReconciliation(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -159,7 +158,7 @@ func TestCreateStack_ExistingStackReconciliation(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -194,7 +193,7 @@ func TestCreateStack_ExistingStackReconciliation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -290,7 +289,7 @@ func TestCreateStack_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 
 			stack := intmodel.Stack{
@@ -320,7 +319,7 @@ func TestCreateStack_DefaultLabels(t *testing.T) {
 	tests := []struct {
 		name        string
 		stack       intmodel.Stack
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateStackResult)
 	}{
 		{
@@ -335,7 +334,7 @@ func TestCreateStack_DefaultLabels(t *testing.T) {
 					SpaceName: "test-space",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -385,7 +384,7 @@ func TestCreateStack_DefaultLabels(t *testing.T) {
 					SpaceName: "test-space",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -448,7 +447,7 @@ func TestCreateStack_DefaultLabels(t *testing.T) {
 					SpaceName: "test-space",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -494,7 +493,7 @@ func TestCreateStack_DefaultLabels(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -517,7 +516,7 @@ func TestCreateStack_DefaultSpecID(t *testing.T) {
 	tests := []struct {
 		name        string
 		stack       intmodel.Stack
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateStackResult)
 	}{
 		{
@@ -532,7 +531,7 @@ func TestCreateStack_DefaultSpecID(t *testing.T) {
 					SpaceName: "test-space",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -562,7 +561,7 @@ func TestCreateStack_DefaultSpecID(t *testing.T) {
 					SpaceName: "test-space",
 				},
 			},
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -584,7 +583,7 @@ func TestCreateStack_DefaultSpecID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -609,7 +608,7 @@ func TestCreateStack_SpaceValidation(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -618,7 +617,7 @@ func TestCreateStack_SpaceValidation(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -640,7 +639,7 @@ func TestCreateStack_SpaceValidation(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -656,7 +655,7 @@ func TestCreateStack_SpaceValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -699,7 +698,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     error
 		errContains string
 	}{
@@ -708,7 +707,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errors.New("unexpected error")
 				}
@@ -721,7 +720,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -737,7 +736,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -760,7 +759,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -780,7 +779,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingStack := buildTestStack("test-stack", "test-realm", "test-space")
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return existingStack, nil
@@ -796,7 +795,7 @@ func TestCreateStack_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -839,7 +838,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 		stackName   string
 		realmName   string
 		spaceName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.CreateStackResult)
 		wantErr     bool
 		errContains string
@@ -849,7 +848,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 			stackName: "  test-stack  ",
 			realmName: "  test-realm  ",
 			spaceName: "  test-space  ",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetStackFn = func(_ intmodel.Stack) (intmodel.Stack, error) {
 					return intmodel.Stack{}, errdefs.ErrStackNotFound
 				}
@@ -886,7 +885,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 			stackName: "   ",
 			realmName: "test-realm",
 			spaceName: "test-space",
-			setupRunner: func(_ *fakeRunner) {
+			setupRunner: func(_ *runnertest.Fake) {
 				// Should not be called due to validation error
 			},
 			wantResult: nil,
@@ -897,7 +896,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "   ",
 			spaceName: "test-space",
-			setupRunner: func(_ *fakeRunner) {
+			setupRunner: func(_ *runnertest.Fake) {
 				// Should not be called due to validation error
 			},
 			wantResult: nil,
@@ -908,7 +907,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 			stackName: "test-stack",
 			realmName: "test-realm",
 			spaceName: "   ",
-			setupRunner: func(_ *fakeRunner) {
+			setupRunner: func(_ *runnertest.Fake) {
 				// Should not be called due to validation error
 			},
 			wantResult: nil,
@@ -918,7 +917,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -961,7 +960,7 @@ func TestCreateStack_NameTrimming(t *testing.T) {
 
 // TestCreateStack_RejectsInvalidCharacters covers the AC for #180: stack
 // names containing "_" or "/" must be rejected at the controller boundary
-// before any runner state mutation. The fakeRunner deliberately fails the
+// before any runner state mutation. The runner fake deliberately fails the
 // test if the create path was reached.
 func TestCreateStack_RejectsInvalidCharacters(t *testing.T) {
 	tests := []struct {
@@ -976,7 +975,7 @@ func TestCreateStack_RejectsInvalidCharacters(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{
+			mockRunner := newFakeRunner(runnertest.Fake{
 				GetStackFn: func(_ intmodel.Stack) (intmodel.Stack, error) {
 					t.Fatal("GetStack called despite invalid name — validation should run first")
 					return intmodel.Stack{}, nil
@@ -985,7 +984,7 @@ func TestCreateStack_RejectsInvalidCharacters(t *testing.T) {
 					t.Fatal("CreateStack called despite invalid name — validation should run first")
 					return intmodel.Stack{}, nil
 				},
-			}
+			})
 
 			ctrl := setupTestController(t, mockRunner)
 			stack := intmodel.Stack{

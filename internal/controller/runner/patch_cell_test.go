@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -186,7 +187,7 @@ func TestEnsureCell_WaitsForTheCellLock(t *testing.T) {
 // unlocked snapshot: a change the lock holder persisted in between survives.
 func TestEnsureCell_WritesTheCellReadUnderTheLock(t *testing.T) {
 	r := newGenerationTestExec(t, t.TempDir())
-	r.ctrClient = &deleteCellFakeClient{}
+	r.ctrClient = noTaskHost(ctrtest.FakeClient{})
 	seed := seedCell(t, r)
 
 	release := r.lockCell(seed)

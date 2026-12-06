@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -250,7 +251,7 @@ func TestHierarchyEntryPoints_RejectInvalidNames(t *testing.T) {
 	for _, c := range calls {
 		for _, bad := range append([]string{""}, badNames()...) {
 			t.Run(c.name+"/"+bad, func(t *testing.T) {
-				r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+				r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 				seedNameTestTree(t, r)
 				before := snapshotTree(t, r.opts.RunPath)
 
@@ -279,7 +280,7 @@ func TestHierarchyEntryPoints_RejectInvalidNames(t *testing.T) {
 // before anything is written, since its containerd ID would be the root
 // container's (<space>_<stack>_<cell>_root).
 func TestReservedRootContainerName(t *testing.T) {
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedNameTestTree(t, r)
 	before := snapshotTree(t, r.opts.RunPath)
 
@@ -299,7 +300,7 @@ func TestReservedRootContainerName(t *testing.T) {
 // a space ".." in realm alpha used to resolve to <RunPath>/data, and DeleteSpace
 // reclaimed it, removing every realm including kuke-system.
 func TestDeleteSpaceDotDot_LeavesTreeIntact(t *testing.T) {
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedNameTestTree(t, r)
 	before := snapshotTree(t, r.opts.RunPath)
 
@@ -322,7 +323,7 @@ func TestDeleteSpaceDotDot_LeavesTreeIntact(t *testing.T) {
 // CreateRealm("..") wrote <RunPath>/metadata.json, GetRealm("..") then found it,
 // and PurgeRealm("..") removed all of <RunPath>.
 func TestPurgeRealmDotDot_LeavesTreeIntact(t *testing.T) {
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedDeleteCellRealm(t, r, "kuke-system")
 	before := snapshotTree(t, r.opts.RunPath)
 
@@ -354,7 +355,7 @@ func TestPurgeRealmDotDot_LeavesTreeIntact(t *testing.T) {
 // document. The controller rejects the name first (see the controller test);
 // the runner's containment guard refuses it on its own.
 func TestDeleteConfigTraversal_LeavesTreeIntact(t *testing.T) {
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedNameTestTree(t, r)
 	before := snapshotTree(t, r.opts.RunPath)
 
@@ -440,7 +441,7 @@ func TestContainmentGuard_DestructiveHelpers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+			r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 			seedNameTestTree(t, r)
 			before := snapshotTree(t, r.opts.RunPath)
 			if err := tt.fn(r); err == nil {
@@ -454,7 +455,7 @@ func TestContainmentGuard_DestructiveHelpers(t *testing.T) {
 // TestContainmentGuard_AllowsValidTargets keeps the guard from refusing the
 // legitimate removes it sits in front of.
 func TestContainmentGuard_AllowsValidTargets(t *testing.T) {
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedNameTestTree(t, r)
 	if err := r.removeCellDir(fs.CellMetadataDir(r.opts.RunPath, "alpha", "s", "st", "c")); err != nil {
 		t.Fatalf("removeCellDir(valid) = %v", err)

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/gitcred/gitplan"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -75,7 +76,7 @@ func (fx *fetchFixture) storeSecret(t *testing.T, name string, spec intmodel.Sec
 
 func (fx *fetchFixture) controller(t *testing.T) *controller.Exec {
 	t.Helper()
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) {
 			realm := buildTestRealm(r.Metadata.Name, "")
 			if fx.realmGit != nil {
@@ -91,7 +92,7 @@ func (fx *fetchFixture) controller(t *testing.T) *controller.Exec {
 			secret.Spec = spec
 			return secret, nil
 		},
-	}
+	})
 	return controller.NewControllerExecForTesting(t.Context(), setupTestLogger(t), controller.Options{
 		RunPath: fx.runPath, ContainerdSocket: "/test/containerd.sock", GitFetchDir: fx.root,
 	}, f)

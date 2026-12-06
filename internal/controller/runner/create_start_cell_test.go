@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -30,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/attachscreen"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
@@ -38,9 +37,9 @@ import (
 
 // newCreateStartExec returns a runner whose fake client can create and start
 // the cell newCreateStartCell returns.
-func newCreateStartExec(t *testing.T, fake *recreateCellFakeClient) *Exec {
+func newCreateStartExec(t *testing.T, fake *ctrtest.FakeClient) *Exec {
 	t.Helper()
-	fake.loadCgroupFn = func(string, string) (*cgroup2.Manager, error) { return &cgroup2.Manager{}, nil }
+	fake.LoadCgroupFn = func(string, string) (*cgroup2.Manager, error) { return &cgroup2.Manager{}, nil }
 	r := newRecreateCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, strayRealm)
 	seedRecreateCellSpace(t, r, strayRealm, straySpace)
@@ -76,17 +75,17 @@ func assess(t *testing.T, r *Exec, cell intmodel.Cell) (intmodel.Cell, attachscr
 // waiting for its lock.
 func TestCreateAndStartCell_PendingUntilStarted(t *testing.T) {
 	fake := startableClient()
-	start := fake.startContainerFn
+	start := fake.StartContainerFn
 	r := newCreateStartExec(t, fake)
 
 	// The container reads back as existing once its task starts. The tick
 	// reads this only after it gets the cell's lock.
 	exists := false
-	fake.existsContainerFn = func(string, string) (bool, error) { return exists, nil }
+	fake.ExistsContainerFn = func(string, string) (bool, error) { return exists, nil }
 
 	tickDone := make(chan error, 1)
 	reads := 0
-	fake.startContainerFn = func(ns string, spec ctr.ContainerSpec, ts ctr.TaskSpec) (containerd.Task, error) {
+	fake.StartContainerFn = func(ns string, spec ctr.ContainerSpec, ts ctr.TaskSpec) (containerd.Task, error) {
 		reads++
 		got, readiness := assess(t, r, newCreateStartCell())
 		if got.Status.State != intmodel.CellStatePending || readiness != attachscreen.Waiting {
@@ -148,7 +147,7 @@ func TestCreateAndStartCell_FailedStartIsNotPending(t *testing.T) {
 	boom := errors.New("task start refused")
 	t.Run("while starting", func(t *testing.T) {
 		fake := startableClient()
-		fake.startContainerFn = func(string, ctr.ContainerSpec, ctr.TaskSpec) (containerd.Task, error) {
+		fake.StartContainerFn = func(string, ctr.ContainerSpec, ctr.TaskSpec) (containerd.Task, error) {
 			return nil, boom
 		}
 		r := newCreateStartExec(t, fake)
@@ -159,7 +158,7 @@ func TestCreateAndStartCell_FailedStartIsNotPending(t *testing.T) {
 		r := newCreateStartExec(t, fake)
 		// Provisioning ends by reading the container statuses; the space is
 		// unreadable from then on, so the start fails its first checks.
-		fake.existsContainerFn = func(string, string) (bool, error) {
+		fake.ExistsContainerFn = func(string, string) (bool, error) {
 			cell, err := os.ReadFile(fs.CellMetadataPath(
 				r.opts.RunPath, strayRealm, straySpace, strayStack, "web"))
 			if err == nil && len(cell) > 0 {

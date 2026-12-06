@@ -114,14 +114,14 @@ func Remote(ctx context.Context, address string) string {
 }
 
 // stagedEnv is git's environment under a staged identity: the caller's
-// environment without its git configuration, ssh command and agent, then the
+// environment (environ) without its git configuration, ssh command and agent, then the
 // staged gitconfig as the system scope (no global scope), the repo's config
 // entries as command scope, and the plan's ssh command.
 //
 // GIT_CONFIG_NOSYSTEM is not set: it would make git skip GIT_CONFIG_SYSTEM.
-func stagedEnv(staged stagedIdentity) ([]string, string) {
+func stagedEnv(ctx context.Context, staged stagedIdentity) ([]string, string) {
 	var env []string
-	for _, kv := range os.Environ() {
+	for _, kv := range environ(ctx) {
 		key, _, _ := strings.Cut(kv, "=")
 		switch {
 		case key == "SSH_AUTH_SOCK", key == "GIT_SSH_COMMAND", key == "GIT_SSH", key == "GIT_SSH_VARIANT",

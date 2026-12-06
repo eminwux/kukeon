@@ -78,13 +78,14 @@ func (g *gitTeams) applyFile(raw []byte, dryRun bool) (Outcome, error) {
 	g.t.Helper()
 	opts := g.opts
 	opts.DryRun = dryRun
-	return ApplyFile(g.t.Context(), opts, raw, "team.yaml")
+	return ApplyFile(g.ctx, opts, raw, "team.yaml")
 }
 
 // TestRoleDefinedHarnessInstalls is #1733's role-defined harness ACs: a
 // harness a role defines is installed by the first team that selects it,
 // with its origin; a dry run only says so; a second team references it.
 func TestRoleDefinedHarnessInstalls(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	commit := g.defineFoo(fooDefined)
 
@@ -144,6 +145,7 @@ func TestRoleDefinedHarnessInstalls(t *testing.T) {
 // (issue #1733). A harness another writer installed since the plan with
 // another origin refuses the apply; one with the same origin is kept.
 func TestRoleDefinedHarnessInstallIsAtomic(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.defineFoo(fooDefined)
 	nothingWritten := func(t *testing.T, writes int) {
@@ -163,7 +165,7 @@ func TestRoleDefinedHarnessInstallIsAtomic(t *testing.T) {
 		}
 		out.Plan.ifRevision = "stale"
 		writes := len(g.f.writes)
-		if _, err = commit(t.Context(), g.f, out.Plan); !errors.Is(err, errdefs.ErrTeamChanged) {
+		if _, err = commit(g.ctx, g.f, out.Plan); !errors.Is(err, errdefs.ErrTeamChanged) {
 			t.Fatalf("err = %v, want ErrTeamChanged", err)
 		}
 		req := g.f.requests[len(g.f.requests)-1]
@@ -219,6 +221,7 @@ func TestRoleDefinedHarnessInstallIsAtomic(t *testing.T) {
 // stored Source installs from it; one naming a Source that is not stored
 // fails, naming the role and kuke create source.
 func TestRoleDefinedHarnessFromAnotherSource(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.defineFoo("    foo:\n      definition:\n        source: extras\n        path: lib/foo\n")
 
@@ -246,6 +249,7 @@ func TestRoleDefinedHarnessFromAnotherSource(t *testing.T) {
 // installed harness, and a harness kuke does not ship with no definition,
 // fail before anything is written; a shipped harness needs none.
 func TestRoleDefinedHarnessRefusals(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.defineFoo(fooDefined)
 	if _, err := g.applyFile(teamFile("acme", "foo"), false); err != nil {
@@ -301,6 +305,7 @@ func TestRoleDefinedHarnessRefusals(t *testing.T) {
 // TestRoleDefinitionURLRefused: a definition whose source is a URL is
 // refused when the role is read.
 func TestRoleDefinitionURLRefused(t *testing.T) {
+	t.Parallel()
 	g := setupGitTeams(t)
 	g.defineFoo("    foo:\n      definition:\n        source: https://example.test/x/y\n        path: foo\n")
 	_, err := g.applyFile(teamFile("acme", "codex"), false)

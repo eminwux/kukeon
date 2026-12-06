@@ -24,6 +24,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/apischeme"
 	applypkg "github.com/eminwux/kukeon/internal/controller/apply"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -66,8 +67,8 @@ func sourcesListConfig() ext.CellConfigDoc {
 
 // configRunner serves bp as the referenced blueprint and records the
 // documents the reconcile and create paths write.
-func configRunner(t *testing.T, bp ext.CellBlueprintDoc, wrote *[]byte) *fakeRunner {
-	return &fakeRunner{
+func configRunner(t *testing.T, bp ext.CellBlueprintDoc, wrote *[]byte) *runnertest.Fake {
+	return newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return blueprintCarrier(t, bp), nil
@@ -80,7 +81,7 @@ func configRunner(t *testing.T, bp ext.CellBlueprintDoc, wrote *[]byte) *fakeRun
 			*wrote = c.Document
 			return nil
 		},
-	}
+	})
 }
 
 // A Config with spec.sources against a blueprint with a sources list is
@@ -107,12 +108,12 @@ func TestConfigSources_RefusedWithoutSourcesList(t *testing.T) {
 	cfg := sourcesListConfig()
 	cfg.Spec.Blueprint = ext.CellConfigBlueprintRef{Name: "dev", Realm: "kuke-system"}
 	cfg.Spec.Repos = map[string]ext.CellConfigRepoFill{"project": {URL: "git@github.com:eminwux/kukeon.git"}}
-	for name, run := range map[string]func(*fakeRunner) error{
-		"apply": func(f *fakeRunner) error {
+	for name, run := range map[string]func(*runnertest.Fake) error{
+		"apply": func(f *runnertest.Fake) error {
 			_, err := applypkg.ReconcileConfig(f, configCarrier(t, cfg))
 			return err
 		},
-		"create": func(f *fakeRunner) error {
+		"create": func(f *runnertest.Fake) error {
 			_, err := applypkg.CreateConfig(f, configCarrier(t, cfg))
 			return err
 		},

@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +22,7 @@ import (
 	"testing"
 
 	applypkg "github.com/eminwux/kukeon/internal/controller/apply"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -49,7 +48,7 @@ func TestReconcileCell_RematerializesStoppedCell(t *testing.T) {
 	actual.Status.State = intmodel.CellStateStopped
 
 	var startCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(space intmodel.Space) (intmodel.Space, error) { return space, nil },
 		GetStackFn: func(stack intmodel.Stack) (intmodel.Stack, error) { return stack, nil },
@@ -59,7 +58,7 @@ func TestReconcileCell_RematerializesStoppedCell(t *testing.T) {
 			cell.Status.State = intmodel.CellStateReady
 			return cell, nil
 		},
-	}
+	})
 
 	result, err := applypkg.ReconcileCell(f, desired)
 	if err != nil {
@@ -111,7 +110,7 @@ func TestReconcileCell_NoRegressionForReadyCell(t *testing.T) {
 	actual := desired
 	actual.Status.State = intmodel.CellStateReady
 
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(space intmodel.Space) (intmodel.Space, error) { return space, nil },
 		GetStackFn: func(stack intmodel.Stack) (intmodel.Stack, error) { return stack, nil },
@@ -120,7 +119,7 @@ func TestReconcileCell_NoRegressionForReadyCell(t *testing.T) {
 			t.Fatal("StartCell must not be called when cell is Ready and spec matches")
 			return intmodel.Cell{}, nil
 		},
-	}
+	})
 
 	result, err := applypkg.ReconcileCell(f, desired)
 	if err != nil {
@@ -155,7 +154,7 @@ func TestReconcileCell_FailedCellDoesNotRematerialize(t *testing.T) {
 	actual := desired
 	actual.Status.State = intmodel.CellStateFailed
 
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(space intmodel.Space) (intmodel.Space, error) { return space, nil },
 		GetStackFn: func(stack intmodel.Stack) (intmodel.Stack, error) { return stack, nil },
@@ -164,7 +163,7 @@ func TestReconcileCell_FailedCellDoesNotRematerialize(t *testing.T) {
 			t.Fatal("StartCell must not be called for a Failed cell")
 			return intmodel.Cell{}, nil
 		},
-	}
+	})
 
 	_, err := applypkg.ReconcileCell(f, desired)
 	if err == nil {
@@ -202,7 +201,7 @@ func TestReconcileCell_CNIConfigPathDriftRematerializes(t *testing.T) {
 	}
 
 	var startCellCalled bool
-	f := &fakeRunner{
+	f := newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(space intmodel.Space) (intmodel.Space, error) { return space, nil },
 		GetStackFn: func(stack intmodel.Stack) (intmodel.Stack, error) { return stack, nil },
@@ -216,7 +215,7 @@ func TestReconcileCell_CNIConfigPathDriftRematerializes(t *testing.T) {
 			t.Fatal("UpdateCell must not be called: runner-injected cniConfigPath is not a real change")
 			return intmodel.Cell{}, nil
 		},
-	}
+	})
 
 	result, err := applypkg.ReconcileCell(f, desired)
 	if err != nil {

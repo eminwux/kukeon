@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,6 +19,7 @@ package controller_test
 import (
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +33,7 @@ func TestMaterializeCell_NewCell_SkipsStart(t *testing.T) {
 	var startCalled bool
 	var persisted intmodel.Cell
 	var persistCalled bool
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, errdefs.ErrCellNotFound
 		},
@@ -59,7 +58,7 @@ func TestMaterializeCell_NewCell_SkipsStart(t *testing.T) {
 			}
 			return nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	cell := buildTestCell("mz-cell", "test-realm", "test-space", "test-stack")
@@ -106,7 +105,7 @@ func TestMaterializeCell_NewCell_SkipsStart(t *testing.T) {
 func TestMaterializeCell_ExistingCell_SkipsStart(t *testing.T) {
 	existingCell := buildTestCell("mz-cell", "test-realm", "test-space", "test-stack")
 	var startCalled bool
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return existingCell, nil
 		},
@@ -123,7 +122,7 @@ func TestMaterializeCell_ExistingCell_SkipsStart(t *testing.T) {
 			startCalled = true
 			return cell, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 
@@ -145,7 +144,7 @@ func TestMaterializeCell_ExistingCell_SkipsStart(t *testing.T) {
 	// existing cell goes through EnsureCell (which never re-marks Ready), so its
 	// live state must be left untouched — not clobbered to Stopped. existingCell
 	// is Ready (buildTestCell), and no UpdateCellMetadataFn is wired, so a
-	// stray controller-side persist would fail the fakeRunner's unexpected-call
+	// stray controller-side persist would fail the runner fake's unexpected-call
 	// guard.
 	if result.Cell.Status.State != intmodel.CellStateReady {
 		t.Errorf("existing-cell state = %v, want Ready (left untouched)", result.Cell.Status.State)

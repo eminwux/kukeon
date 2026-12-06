@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,6 +24,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
 
@@ -40,7 +39,7 @@ func TestReconcileCells_WalksEveryRealmSpaceStackCell(t *testing.T) {
 	cellB := buildTestCell("cell-b", "realm-b", "space-b", "stack-b")
 
 	var reconcileCalls atomic.Int32
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return []intmodel.Realm{realmA, realmB}, nil
 		},
@@ -75,7 +74,7 @@ func TestReconcileCells_WalksEveryRealmSpaceStackCell(t *testing.T) {
 			reconcileCalls.Add(1)
 			return cell, runner.ReconcileOutcome{Updated: true}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileCells()
@@ -107,7 +106,7 @@ func TestReconcileCells_PerCellErrorDoesNotAbortWalk(t *testing.T) {
 	bad := buildTestCell("bad", "realm-a", "space-a", "stack-a")
 
 	var reconcileCalls atomic.Int32
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) { return []intmodel.Realm{realm}, nil },
 		ListSpacesFn: func(string) ([]intmodel.Space, error) { return []intmodel.Space{space}, nil },
 		ListStacksFn: func(string, string) ([]intmodel.Stack, error) {
@@ -123,7 +122,7 @@ func TestReconcileCells_PerCellErrorDoesNotAbortWalk(t *testing.T) {
 			}
 			return cell, runner.ReconcileOutcome{Updated: true}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileCells()
@@ -151,11 +150,11 @@ func TestReconcileCells_PerCellErrorDoesNotAbortWalk(t *testing.T) {
 }
 
 func TestReconcileCells_ListRealmsErrorIsRecorded(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return nil, errors.New("containerd unreachable")
 		},
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileCells()
 	if err != nil {
@@ -173,9 +172,9 @@ func TestReconcileCells_ListRealmsErrorIsRecorded(t *testing.T) {
 }
 
 func TestReconcileCells_EmptyHostNoOp(t *testing.T) {
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) { return nil, nil },
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileCells()
 	if err != nil {
@@ -198,7 +197,7 @@ func reconcileCellsHarness(
 	realm := buildTestRealm("realm-a", "")
 	space := buildTestSpace("space-a", "realm-a")
 	stack := buildTestStack("stack-a", "realm-a", "space-a")
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) { return []intmodel.Realm{realm}, nil },
 		ListSpacesFn: func(string) ([]intmodel.Space, error) { return []intmodel.Space{space}, nil },
 		ListStacksFn: func(string, string) ([]intmodel.Stack, error) {
@@ -208,7 +207,7 @@ func reconcileCellsHarness(
 			return []intmodel.Cell{cell}, nil
 		},
 		ReconcileCellFn: fn,
-	}
+	})
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileCells()
 	if err != nil {
@@ -307,7 +306,7 @@ func TestReconcileCells_AutoDeleteFailureSurfacedAndLoopContinues(t *testing.T) 
 	failing.Spec.AutoDelete = true
 	healthy := buildTestCell("ok-cell", "realm-a", "space-a", "stack-a")
 
-	mock := &fakeRunner{
+	mock := newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) { return []intmodel.Realm{realm}, nil },
 		ListSpacesFn: func(string) ([]intmodel.Space, error) { return []intmodel.Space{space}, nil },
 		ListStacksFn: func(string, string) ([]intmodel.Stack, error) {
@@ -322,7 +321,7 @@ func TestReconcileCells_AutoDeleteFailureSurfacedAndLoopContinues(t *testing.T) 
 			}
 			return c, runner.ReconcileOutcome{Updated: true}, nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mock)
 	res, err := ctrl.ReconcileCells()

@@ -196,6 +196,19 @@ test-race: ## Daemon package tests under the race detector
 test-kukebuild: ## Unit tests of the cmd/kukebuild module
 	cd cmd/kukebuild && go test ./...
 
+# Tests behind the `integration` build tag drive a real containerd and
+# cgroups (internal/controller/runner/create_realm_test.go). They skip at
+# runtime without root or /run/containerd/containerd.sock, so the target
+# passes, skipping them, on a host that lacks either. The packages are the
+# ones holding a tagged file; their untagged unit tests run alongside. CI
+# doesn't run this target: its unit job has no containerd. Add
+# GOFLAGS=-v to see which tests ran and which skipped.
+INTEGRATION_PKGS = $(shell grep -rl --include='*_test.go' -e '^//go:build integration' cmd internal pkg | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
+
+.PHONY: test-integration
+test-integration: ## Tests behind the integration tag (root and containerd, else skipped)
+	go test -tags integration -count=1 $(INTEGRATION_PKGS)
+
 # The formatter gate of CI's lint job (.github/workflows/test.yaml), callable
 # locally so the two cannot drift (#1642). Formatters only (golines, gci,
 # gofumpt from .golangci.yml); `fmt` walks files rather than loading packages,
@@ -344,6 +357,9 @@ e2e-image: kuke kukeond kuketty kukepause kukebuild
 		--build-arg VERSION=v0.0.0-e2e .
 	ctr --namespace kuke-system.kukeon.io images export $(KUKEON_E2E_IMAGE_TAR) $(KUKEON_E2E_IMAGE)
 
+# -count=1 keeps a cached pass from standing in for a run, as in
+# e2e-onboarding: the suite's inputs (the image, the host) are outside what
+# go test hashes.
 test-e2e: e2e-image
 	@echo "Running e2e tests using binaries in project root"
 	@if [ -x /.kukeon/bin/kuketty ]; then \
@@ -354,7 +370,7 @@ test-e2e: e2e-image
 		KUKEON_E2E_IMAGE=$(KUKEON_E2E_IMAGE) \
 		KUKEON_E2E_IMAGE_TAR=$(KUKEON_E2E_IMAGE_TAR) \
 		KUKEOND_CONFIGURATION=/dev/null \
-		env -u KUKEOND_SOCKET go test -v ./e2e
+		env -u KUKEOND_SOCKET go test -v -count=1 ./e2e
 
 # First-run onboarding against a real daemon (issue #1694): `kuke init` with
 # the image e2e-image built, `kuke serve`, and a browser that follows the

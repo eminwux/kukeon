@@ -392,13 +392,16 @@ jobs:
           sudo systemctl start containerd
           test -S /run/containerd/containerd.sock
 
-      # The e2e suite runs every workload command through the in-process
-      # controller (via the `--run-path` promotion in buildKukeRunPathArgs),
-      # which shells out to host-side CNI plugins at /opt/cni/bin — see
-      # docs/site/install/prerequisites.md §"CNI plugins (for in-process mode
-      # only)". Install the upstream containernetworking/plugins tarball to
-      # match that contract; the Debian/Ubuntu apt package lands at
-      # /usr/lib/cni and would miss the path kukeon's CNI manager probes.
+      # Each e2e test runs its workload commands through its own kukeond
+      # (buildKukeDaemonArgs, since #566), whose image bundles the CNI
+      # plugins. The cleanup and inspection helpers still run in-process
+      # with an explicit --run-path (buildKukeRunPathArgs): a purge there
+      # releases the space network through host-side CNI plugins at
+      # /opt/cni/bin — see docs/site/install/prerequisites.md §"CNI plugins
+      # (for in-process mode only)". Install the upstream
+      # containernetworking/plugins tarball to match that contract; the
+      # Debian/Ubuntu apt package lands at /usr/lib/cni and would miss the
+      # path kukeon's CNI manager probes.
       # The tarball's architecture is the runner's (RUNNER_ARCH is X64 or
       # ARM64).
       - name: Install CNI plugins to /opt/cni/bin

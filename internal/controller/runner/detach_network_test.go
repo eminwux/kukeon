@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -31,6 +29,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -38,7 +37,7 @@ import (
 // deadTaskContainer is a near-empty containerd.Container whose Task() reports
 // the post-reboot / OOM signature: the container record survives but its task
 // is gone. It models the exact dead-task path issue #715 cares about — distinct
-// from an absent container record (GetContainer error), which deleteCellFakeClient
+// from an absent container record (GetContainer error), which noTaskHost
 // already produces. Only Task() carries behavior; every other method returns a
 // zero value because rootContainerNetnsPath never calls them.
 type deadTaskContainer struct {
@@ -53,12 +52,12 @@ var errArtificialDeadTask = fmt.Errorf("task: not found")
 
 // deadTaskClient returns a live container record whose task is gone, driving
 // rootContainerNetnsPath down its taskErr branch.
-type deadTaskClient struct {
-	deleteCellFakeClient
-}
-
-func (c *deadTaskClient) GetContainer(string, string) (containerd.Container, error) {
-	return deadTaskContainer{}, nil
+func deadTaskClient() *ctrtest.FakeClient {
+	return noTaskHost(ctrtest.FakeClient{
+		GetContainerFn: func(string, string) (containerd.Container, error) {
+			return deadTaskContainer{}, nil
+		},
+	})
 }
 
 // TestRootContainerNetnsPath_EmptyOnDeadOrAbsentTask pins the precondition the
@@ -70,14 +69,14 @@ func TestRootContainerNetnsPath_EmptyOnDeadOrAbsentTask(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	t.Run("absent container record", func(t *testing.T) {
-		r := &Exec{ctx: context.Background(), logger: logger, ctrClient: &deleteCellFakeClient{}}
+		r := &Exec{ctx: context.Background(), logger: logger, ctrClient: noTaskHost(ctrtest.FakeClient{})}
 		if got := r.rootContainerNetnsPath("default.kukeon.io", "root"); got != "" {
 			t.Errorf("rootContainerNetnsPath = %q, want \"\" when GetContainer fails", got)
 		}
 	})
 
 	t.Run("dead task on a surviving record", func(t *testing.T) {
-		r := &Exec{ctx: context.Background(), logger: logger, ctrClient: &deadTaskClient{}}
+		r := &Exec{ctx: context.Background(), logger: logger, ctrClient: deadTaskClient()}
 		if got := r.rootContainerNetnsPath("default.kukeon.io", "root"); got != "" {
 			t.Errorf("rootContainerNetnsPath = %q, want \"\" when Task() reports the task is gone", got)
 		}
@@ -150,7 +149,7 @@ func TestDetachRootContainerFromNetwork_DeadTaskReleasesReservation(t *testing.T
 	r := &Exec{
 		ctx:       context.Background(),
 		logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
-		ctrClient: &deleteCellFakeClient{},
+		ctrClient: noTaskHost(ctrtest.FakeClient{}),
 		cniConf:   &cni.Conf{CniBinDir: binDir, CniConfigDir: confDir, CniCacheDir: cacheDir},
 	}
 
@@ -180,13 +179,12 @@ func (c liveTaskContainer) Task(context.Context, cio.Attach) (containerd.Task, e
 
 // liveTaskClient returns a live container record whose root task PID is fixed,
 // so rootContainerNetnsPath resolves to /proc/<pid>/ns/net.
-type liveTaskClient struct {
-	deleteCellFakeClient
-	pid uint32
-}
-
-func (c *liveTaskClient) GetContainer(string, string) (containerd.Container, error) {
-	return liveTaskContainer{pid: c.pid}, nil
+func liveTaskClient(pid uint32) *ctrtest.FakeClient {
+	return noTaskHost(ctrtest.FakeClient{
+		GetContainerFn: func(string, string) (containerd.Container, error) {
+			return liveTaskContainer{pid: pid}, nil
+		},
+	})
 }
 
 // writeNetnsRecordingCNIPlugin drops an executable CNI plugin that records the
@@ -242,7 +240,7 @@ func TestDetachRootContainerFromNetwork_DropsRunnerOwnNetns(t *testing.T) {
 	r := &Exec{
 		ctx:       context.Background(),
 		logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
-		ctrClient: &liveTaskClient{pid: uint32(os.Getpid())}, //nolint:gosec // PID fits uint32
+		ctrClient: liveTaskClient(uint32(os.Getpid())),
 		cniConf:   &cni.Conf{CniBinDir: binDir, CniConfigDir: confDir, CniCacheDir: cacheDir},
 	}
 

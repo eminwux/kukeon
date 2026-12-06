@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -34,7 +33,7 @@ func TestStartCell_SuccessfulStart(t *testing.T) {
 		realmName   string
 		spaceName   string
 		stackName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.StartCellResult)
 		wantErr     bool
 	}{
@@ -44,7 +43,7 @@ func TestStartCell_SuccessfulStart(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateStopped
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -91,7 +90,7 @@ func TestStartCell_SuccessfulStart(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateStopped
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{}
@@ -130,7 +129,7 @@ func TestStartCell_SuccessfulStart(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -165,7 +164,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 		realmName   string
 		spaceName   string
 		stackName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -175,7 +174,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("ready-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateReady
 				existingCell.Status.Containers = []intmodel.ContainerStatus{} // Empty - fallback to metadata check
@@ -198,7 +197,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("ready-cell-running", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateReady
 				existingCell.Status.Containers = []intmodel.ContainerStatus{
@@ -224,7 +223,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("ready-cell-stopped", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateReady // Stale metadata
 				existingCell.Status.Containers = []intmodel.ContainerStatus{
@@ -256,7 +255,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("ready-cell-unknown", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateReady
 				existingCell.Status.Containers = []intmodel.ContainerStatus{
@@ -288,7 +287,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("stopped-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateStopped
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -323,7 +322,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("pending-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStatePending
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -350,7 +349,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("unknown-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateUnknown
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -382,7 +381,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("error-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateError
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -421,7 +420,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("error-cell-live-root", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateError
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -464,7 +463,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("failed-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateFailed
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -509,7 +508,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("degraded-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateDegraded
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -562,7 +561,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("exited-cell-live-root", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateExited
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -607,7 +606,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("root-only-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateReady
 				existingCell.Spec.Containers = []intmodel.ContainerSpec{
@@ -633,7 +632,7 @@ func TestStartCell_ReadyStateValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -693,7 +692,7 @@ func TestStartCell_DegradedRecoversToReadyInOneAction(t *testing.T) {
 	}
 
 	var recreateCalled, startCalled bool
-	mockRunner := &fakeRunner{
+	mockRunner := newFakeRunner(runnertest.Fake{
 		GetCellFn: func(_ intmodel.Cell) (intmodel.Cell, error) {
 			return existingCell, nil
 		},
@@ -717,7 +716,7 @@ func TestStartCell_DegradedRecoversToReadyInOneAction(t *testing.T) {
 		UpdateCellMetadataFn: func(_ intmodel.Cell) error {
 			return nil
 		},
-	}
+	})
 
 	ctrl := setupTestController(t, mockRunner)
 	cell := buildTestCell("degraded-recover", "test-realm", "test-space", "test-stack")
@@ -818,7 +817,7 @@ func TestStartCell_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 
 			cell := buildTestCell(tt.cellName, tt.realmName, tt.spaceName, tt.stackName)
@@ -843,7 +842,7 @@ func TestStartCell_CellNotFound(t *testing.T) {
 		realmName   string
 		spaceName   string
 		stackName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -853,7 +852,7 @@ func TestStartCell_CellNotFound(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				// GetCell returns ErrCellNotFound (called by validateAndGetCell)
 				f.GetCellFn = func(_ intmodel.Cell) (intmodel.Cell, error) {
 					return intmodel.Cell{}, errdefs.ErrCellNotFound
@@ -866,7 +865,7 @@ func TestStartCell_CellNotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -915,7 +914,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 		realmName   string
 		spaceName   string
 		stackName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     bool
 		errContains string
 	}{
@@ -925,7 +924,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				// GetCell error (called by validateAndGetCell via controller.GetCell)
 				f.GetCellFn = func(_ intmodel.Cell) (intmodel.Cell, error) {
 					return intmodel.Cell{}, errors.New("unexpected error")
@@ -940,7 +939,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				f.GetCellFn = func(_ intmodel.Cell) (intmodel.Cell, error) {
 					return existingCell, nil
@@ -958,7 +957,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				f.GetCellFn = func(_ intmodel.Cell) (intmodel.Cell, error) {
 					return existingCell, nil
@@ -979,7 +978,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateStopped
 				// Mock GetCell (called by validateAndGetCell via controller.GetCell)
@@ -1005,7 +1004,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 			realmName: "test-realm",
 			spaceName: "test-space",
 			stackName: "test-stack",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateStopped
 				// Mock GetCell (called by validateAndGetCell via controller.GetCell)
@@ -1035,7 +1034,7 @@ func TestStartCell_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -1080,7 +1079,7 @@ func TestStartCell_NameTrimming(t *testing.T) {
 		realmName   string
 		spaceName   string
 		stackName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.StartCellResult)
 		wantErr     bool
 	}{
@@ -1090,7 +1089,7 @@ func TestStartCell_NameTrimming(t *testing.T) {
 			realmName: "  test-realm  ",
 			spaceName: "  test-space  ",
 			stackName: "  test-stack  ",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				existingCell := buildTestCell("test-cell", "test-realm", "test-space", "test-stack")
 				existingCell.Status.State = intmodel.CellStateStopped
 				// Mock GetCell (called by validateAndGetCell via controller.GetCell)
@@ -1126,7 +1125,7 @@ func TestStartCell_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}

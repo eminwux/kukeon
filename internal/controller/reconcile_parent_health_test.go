@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -25,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -36,8 +35,8 @@ func parentHealthHost(
 	realmHealth func() (bool, error),
 	spaceHealth func(name string) (bool, error),
 	stackHealth func(name string) (bool, error),
-) *fakeRunner {
-	return &fakeRunner{
+) *runnertest.Fake {
+	return newFakeRunner(runnertest.Fake{
 		ListRealmsFn: func() ([]intmodel.Realm, error) {
 			return []intmodel.Realm{buildTestRealm("r", "")}, nil
 		},
@@ -67,7 +66,7 @@ func parentHealthHost(
 			*calls = append(*calls, "stack "+stack.Metadata.Name)
 			return stackHealth(stack.Metadata.Name)
 		},
-	}
+	})
 }
 
 func TestReconcileCells_ReconcilesParentHealthOnEveryTick(t *testing.T) {

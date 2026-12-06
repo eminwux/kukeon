@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,6 +27,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/internal/util/naming"
@@ -80,17 +79,17 @@ func TestPurgeCell_PreservesMetadataWhenContainersRemain(t *testing.T) {
 	realm, space, stack, cellName := "default", "default", "default", "stuck"
 	workloadID := space + "_" + stack + "_" + cellName + "_workload"
 
-	fake := &deleteCellFakeClient{
-		deleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
 			if id == workloadID {
 				return errors.New("container is still running")
 			}
 			return nil
 		},
-		listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+		ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 			return []containerd.Container{stubContainer{id: workloadID}}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	metadataPath := seedDeleteCellCell(t, r, realm, space, stack, cellName)
@@ -122,7 +121,7 @@ func TestPurgeCell_PreservesMetadataWhenContainersRemain(t *testing.T) {
 func TestPurgeCell_ReportsCompleteOutcome(t *testing.T) {
 	realm, space, stack, cellName := "default", "default", "default", "clean"
 
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedDeleteCellRealm(t, r, realm)
 	metadataPath := seedDeleteCellCell(t, r, realm, space, stack, cellName)
 	writePurgeCellConflist(t, r, realm, space)
@@ -153,7 +152,7 @@ func TestPurgeCell_ReportsCompleteOutcome(t *testing.T) {
 func TestPurgeCell_MarksIncompleteCNICleanup(t *testing.T) {
 	realm, space, stack, cellName := "default", "default", "default", "nocni"
 
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	seedDeleteCellRealm(t, r, realm)
 	seedDeleteCellCell(t, r, realm, space, stack, cellName)
 

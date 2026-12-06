@@ -100,6 +100,7 @@ func TestSharedRendererProfiles(t *testing.T) {
 }
 
 func TestExternalRendererContract(t *testing.T) {
+	t.Parallel()
 	cfg, opts := fixture(t)
 	source := copiedSource(t)
 	opts.Sources["kukeon"] = source
@@ -219,6 +220,9 @@ func TestPackagedStartupContract(t *testing.T) {
 				t.Run(
 					name+map[bool]string{false: "/clean", true: "/conflict"}[conflict]+map[bool]string{false: "/interactive", true: "/prompt"}[prompt != ""],
 					func(t *testing.T) {
+						// Each case copies the role source into its own
+						// t.TempDir() and runs make there.
+						t.Parallel()
 						runPackagedStartup(t, name, prompt, conflict)
 					},
 				)

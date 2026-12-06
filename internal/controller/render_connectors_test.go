@@ -29,6 +29,7 @@ import (
 
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -138,7 +139,7 @@ func connectorConfig(components ...string) ext.CellConfigDoc {
 	return cfg
 }
 
-func newConnectorRunner(t *testing.T, fx *connectorFixture, cfg ext.CellConfigDoc) *fakeRunner {
+func newConnectorRunner(t *testing.T, fx *connectorFixture, cfg ext.CellConfigDoc) *runnertest.Fake {
 	t.Helper()
 	mock := newRenderRunner(t, &fx.scope, cfg)
 	mock.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {

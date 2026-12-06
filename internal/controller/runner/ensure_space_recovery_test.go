@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -25,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/util/fs"
 )
 
@@ -35,9 +34,9 @@ import (
 // and the cgroup already exist. EnsureSpace must converge it in one call
 // instead of reverting CNIConfigPath and then failing with ErrStaleResource.
 func TestEnsureSpace_RecoversHalfProvisionedSpace(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		existsNamespaceFn: func(string) (bool, error) { return true, nil },
-	}
+	fake := noTaskHost(ctrtest.FakeClient{
+		ExistsNamespaceFn: func(string) (bool, error) { return true, nil },
+	})
 	r := newHealthTestExec(t, fake)
 	r.cniConf = &cni.Conf{
 		CniConfigDir: filepath.Join(r.opts.RunPath, "cni", "config"),

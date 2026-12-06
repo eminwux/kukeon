@@ -21,20 +21,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/team/gitremote"
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
 func TestMaterializeDeclaredRevisions(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Parallel()
+	env := newTestGit(t)
 	repo := t.TempDir()
 	git := func(args ...string) string {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", repo}, args...)...)
-		cmd.Env = append(os.Environ(),
+		cmd.Env = append(slices.Clone(env.env),
 			"GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=fixture@example.test",
 			"GIT_COMMITTER_NAME=Fixture", "GIT_COMMITTER_EMAIL=fixture@example.test",
 		)
@@ -87,7 +89,7 @@ func TestMaterializeDeclaredRevisions(t *testing.T) {
 				},
 				Roles: []config.Role{{Source: "selected"}},
 			}
-			sources, cleanup, err := materialize(t.Context(), d)
+			sources, cleanup, err := materialize(gitremote.WithEnv(t.Context(), env.env), d)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,8 +121,8 @@ func TestMaterializeFailureDoesNotEchoRemoteCredentials(t *testing.T) {
 // A harness is read at its installed Blueprint's origin, so a composition
 // fetches only the sources its roles read (issue #1731).
 func TestMaterializeReadsRoleSourcesOnly(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Parallel()
+	git := newTestGit(t)
 	repo := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "--initial-branch=main"},
@@ -129,10 +131,7 @@ func TestMaterializeReadsRoleSourcesOnly(t *testing.T) {
 			"commit", "--allow-empty", "-m", "fixture",
 		},
 	} {
-		if raw, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", repo}, args...)...).
-			CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, raw)
-		}
+		git.run(repo, args...)
 	}
 	d := config.Defaults{
 		Sources: []config.Source{
@@ -143,7 +142,7 @@ func TestMaterializeReadsRoleSourcesOnly(t *testing.T) {
 		Roles:     []config.Role{{Name: "dev", Source: "roles"}},
 		Harnesses: []config.Harness{{Name: "claude"}, {Name: "codex"}},
 	}
-	sources, cleanup, err := materialize(t.Context(), d)
+	sources, cleanup, err := materialize(git.ctx(), d)
 	if err != nil {
 		t.Fatal(err)
 	}

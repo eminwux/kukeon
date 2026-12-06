@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,11 +27,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
-	apitypes "github.com/containerd/containerd/api/types"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -41,159 +38,32 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
-// stopKillFakeClient is the minimal ctr.Client fake used by the StopCell /
-// KillCell snapshot-preservation regression guards. Only the methods StopCell
-// / KillCell exercise are non-trivial; everything else returns the zero value
-// to satisfy the ctr.Client interface.
-type stopKillFakeClient struct {
-	stopContainerFn      func(namespace, id string, opts ctr.StopContainerOptions) (*containerd.ExitStatus, error)
-	deleteContainerCalls int64
-	stopContainerCalls   int64
+// stopKillCalls counts the ctr calls the StopCell / KillCell
+// snapshot-preservation regression guards assert on.
+type stopKillCalls struct {
+	deleteContainer atomic.Int64
+	stopContainer   atomic.Int64
 }
 
-func (c *stopKillFakeClient) Connect() error { return nil }
-func (c *stopKillFakeClient) Close() error   { return nil }
-
-func (c *stopKillFakeClient) CreateNamespace(string) error         { return nil }
-func (c *stopKillFakeClient) DeleteNamespace(string) error         { return nil }
-func (c *stopKillFakeClient) ListNamespaces() ([]string, error)    { return nil, nil }
-func (c *stopKillFakeClient) GetNamespace(string) (string, error)  { return "", nil }
-func (c *stopKillFakeClient) ExistsNamespace(string) (bool, error) { return false, nil }
-func (c *stopKillFakeClient) CleanupNamespaceResources(string, string) error {
-	return nil
+// newStopKillClient returns an emptyHost that counts DeleteContainer and
+// StopContainer calls. StopContainer reports a nil exit status.
+func newStopKillClient() (*ctrtest.FakeClient, *stopKillCalls) {
+	calls := &stopKillCalls{}
+	return emptyHost(ctrtest.FakeClient{
+		DeleteContainerFn: func(string, string, ctr.ContainerDeleteOptions) error {
+			calls.deleteContainer.Add(1)
+			return nil
+		},
+		StopContainerFn: func(string, string, ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
+			// KillCell calls StopContainer with Force=true; the stop path
+			// tolerates a nil exit status.
+			calls.stopContainer.Add(1)
+			return nil, nil
+		},
+	}), calls
 }
 
-func (c *stopKillFakeClient) GetCgroupMountpoint() string               { return "" }
-func (c *stopKillFakeClient) GetCurrentCgroupPath() (string, error)     { return "", nil }
-func (c *stopKillFakeClient) CgroupPath(string, string) (string, error) { return "", nil }
-func (c *stopKillFakeClient) NewCgroup(ctr.CgroupSpec) (*cgroup2.Manager, error) {
-	//nolint:nilnil // cgroup2.Manager has unexported fields; the test path discards the value
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) LoadCgroup(string, string) (*cgroup2.Manager, error) {
-	//nolint:nilnil // same as NewCgroup
-	return nil, nil
-}
-func (c *stopKillFakeClient) DeleteCgroup(string, string) error { return nil }
-func (c *stopKillFakeClient) EnsureSubtreeControllers(string, string, []string) ([]string, error) {
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) EnableCellSubtreeControllers(string, string, []string) ([]string, error) {
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) EnableCellAllSubtreeControllers(string, string) ([]string, error) {
-	return nil, nil
-}
-func (c *stopKillFakeClient) RelocateProcessesToLeaf(string, string, string) error { return nil }
-
-func (c *stopKillFakeClient) CreateContainerFromSpec(
-	string, intmodel.ContainerSpec, []ctr.RegistryCredentials, ...ctr.BuildOption,
-) (containerd.Container, error) {
-	//nolint:nilnil // not invoked by StopCell / KillCell
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) CreateContainer(
-	string, ctr.ContainerSpec, []ctr.RegistryCredentials,
-) (containerd.Container, error) {
-	//nolint:nilnil // not invoked by StopCell / KillCell
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) GetContainer(string, string) (containerd.Container, error) {
-	return nil, errdefs.ErrContainerNotFound
-}
-
-func (c *stopKillFakeClient) ListContainers(string, ...string) ([]containerd.Container, error) {
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) ExistsContainer(string, string) (bool, error) {
-	return false, nil
-}
-
-func (c *stopKillFakeClient) DeleteContainer(string, string, ctr.ContainerDeleteOptions) error {
-	atomic.AddInt64(&c.deleteContainerCalls, 1)
-	return nil
-}
-
-func (c *stopKillFakeClient) StartContainer(
-	string, ctr.ContainerSpec, ctr.TaskSpec,
-) (containerd.Task, error) {
-	//nolint:nilnil // not invoked by StopCell / KillCell
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) StopContainer(
-	namespace, id string, opts ctr.StopContainerOptions,
-) (*containerd.ExitStatus, error) {
-	atomic.AddInt64(&c.stopContainerCalls, 1)
-	if c.stopContainerFn != nil {
-		return c.stopContainerFn(namespace, id, opts)
-	}
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) TaskStatus(string, string) (containerd.Status, error) {
-	return containerd.Status{}, nil
-}
-
-func (c *stopKillFakeClient) TaskMetrics(string, string) (*apitypes.Metric, error) {
-	//nolint:nilnil // not invoked by StopCell / KillCell
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) ExecTask(
-	string, string, ctr.ExecSpec, io.Reader, io.Writer, io.Writer,
-) (ctr.ExecProcess, error) {
-	return nil, errors.New("unexpected call to ExecTask")
-}
-
-func (c *stopKillFakeClient) ContainerProcessUID(string, containerd.Container) (uint32, error) {
-	return 0, nil
-}
-
-func (c *stopKillFakeClient) LoadImage(string, io.Reader) ([]string, error) {
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) ListImages(string) ([]ctr.ImageInfo, error) {
-	return nil, nil
-}
-
-func (c *stopKillFakeClient) GetImage(string, string) (ctr.ImageInfo, error) {
-	return ctr.ImageInfo{}, nil
-}
-
-func (c *stopKillFakeClient) ImageChainID(string, string) (string, error) {
-	return "", nil
-}
-
-func (c *stopKillFakeClient) ContainerRootChainID(string, string) (string, error) {
-	return "", nil
-}
-
-func (c *stopKillFakeClient) PullImage(string, string) error { return nil }
-
-func (c *stopKillFakeClient) ImagePullStatus(string, string) (ctr.PullProgress, bool) {
-	return ctr.PullProgress{}, false
-}
-
-func (c *stopKillFakeClient) DeleteImage(string, string) error { return nil }
-func (c *stopKillFakeClient) PruneImages(string) (ctr.PruneResult, error) {
-	return ctr.PruneResult{}, nil
-}
-
-func (c *stopKillFakeClient) NamespaceStorage(string) (ctr.StorageStats, error) {
-	return ctr.StorageStats{}, nil
-}
-
-var _ ctr.Client = (*stopKillFakeClient)(nil)
-
-func newStopKillTestExec(t *testing.T, fake *stopKillFakeClient) *Exec {
+func newStopKillTestExec(t *testing.T, fake *ctrtest.FakeClient) *Exec {
 	t.Helper()
 	cniCacheDir := t.TempDir()
 	return &Exec{
@@ -310,7 +180,7 @@ func buildStopKillCellRequest(realm, space, stack, cellName string) intmodel.Cel
 // resume-stopped-cell paths from #835 / #848 depend on).
 func TestStopCell_PreservesContainerRecord(t *testing.T) {
 	realm, space, stack, cellName := "kuke-system", "kukeon", "kukeon", "demo"
-	fake := &stopKillFakeClient{}
+	fake, calls := newStopKillClient()
 	r := newStopKillTestExec(t, fake)
 	seedStopKillRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)
@@ -320,13 +190,13 @@ func TestStopCell_PreservesContainerRecord(t *testing.T) {
 		t.Fatalf("StopCell: unexpected error: %v", err)
 	}
 
-	if got := atomic.LoadInt64(&fake.deleteContainerCalls); got != 0 {
+	if got := calls.deleteContainer.Load(); got != 0 {
 		t.Errorf(
 			"StopCell must not call DeleteContainer (issue #867: stop owns task teardown only, delete owns record+snapshot); got %d calls",
 			got,
 		)
 	}
-	if got := atomic.LoadInt64(&fake.stopContainerCalls); got == 0 {
+	if got := calls.stopContainer.Load(); got == 0 {
 		t.Errorf("StopCell must still call StopContainer to tear down the task; got 0 calls")
 	}
 }
@@ -339,14 +209,7 @@ func TestStopCell_PreservesContainerRecord(t *testing.T) {
 // after the fix, kill leaves the record + snapshot in place.
 func TestKillCell_PreservesContainerRecord(t *testing.T) {
 	realm, space, stack, cellName := "kuke-system", "kukeon", "kukeon", "demo"
-	fake := &stopKillFakeClient{
-		stopContainerFn: func(_, _ string, _ ctr.StopContainerOptions) (*containerd.ExitStatus, error) {
-			// KillCell calls StopContainer with Force=true; the per-task
-			// SIGKILL surface is the only stop-equivalent the fake
-			// needs to acknowledge.
-			return nil, nil
-		},
-	}
+	fake, calls := newStopKillClient()
 	r := newStopKillTestExec(t, fake)
 	seedStopKillRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)
@@ -356,7 +219,7 @@ func TestKillCell_PreservesContainerRecord(t *testing.T) {
 		t.Fatalf("KillCell: unexpected error: %v", err)
 	}
 
-	if got := atomic.LoadInt64(&fake.deleteContainerCalls); got != 0 {
+	if got := calls.deleteContainer.Load(); got != 0 {
 		t.Errorf(
 			"KillCell must not call DeleteContainer (issue #867: kill is stop-with-SIGKILL, not stop+delete); got %d calls",
 			got,
@@ -370,7 +233,7 @@ func TestKillCell_PreservesContainerRecord(t *testing.T) {
 // matched stopCellLocked's destructive teardown.
 func TestStopContainer_PreservesContainerRecord(t *testing.T) {
 	realm, space, stack, cellName := "kuke-system", "kukeon", "kukeon", "demo"
-	fake := &stopKillFakeClient{}
+	fake, calls := newStopKillClient()
 	r := newStopKillTestExec(t, fake)
 	seedStopKillRealm(t, r, realm)
 	seedStopKillSpace(t, r, realm, space)
@@ -387,7 +250,7 @@ func TestStopContainer_PreservesContainerRecord(t *testing.T) {
 		t.Fatalf("StopContainer: unexpected error: %v", stopErr)
 	}
 
-	if got := atomic.LoadInt64(&fake.deleteContainerCalls); got != 0 {
+	if got := calls.deleteContainer.Load(); got != 0 {
 		t.Errorf(
 			"StopContainer must not call DeleteContainer (issue #867: stop-container verb mirrors the cell-wide stop contract); got %d calls",
 			got,

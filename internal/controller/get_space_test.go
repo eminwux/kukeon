@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -33,7 +32,7 @@ func TestGetSpace_SuccessfulRetrieval(t *testing.T) {
 		name        string
 		spaceName   string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.GetSpaceResult)
 		wantErr     bool
 	}{
@@ -41,7 +40,7 @@ func TestGetSpace_SuccessfulRetrieval(t *testing.T) {
 			name:      "space exists with all resources",
 			spaceName: "test-space",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				space := buildTestSpace("test-space", "test-realm")
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return space, nil
@@ -73,7 +72,7 @@ func TestGetSpace_SuccessfulRetrieval(t *testing.T) {
 			name:      "space exists with no resources",
 			spaceName: "test-space",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				space := buildTestSpace("test-space", "test-realm")
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return space, nil
@@ -102,7 +101,7 @@ func TestGetSpace_SuccessfulRetrieval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -173,7 +172,7 @@ func TestGetSpace_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			ctrl := setupTestController(t, mockRunner)
 			space := intmodel.Space{
 				Metadata: intmodel.SpaceMetadata{
@@ -202,7 +201,7 @@ func TestGetSpace_NotFound(t *testing.T) {
 		name        string
 		spaceName   string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantResult  func(t *testing.T, result controller.GetSpaceResult)
 		wantErr     bool
 	}{
@@ -210,7 +209,7 @@ func TestGetSpace_NotFound(t *testing.T) {
 			name:      "space not found - ErrSpaceNotFound",
 			spaceName: "test-space",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return intmodel.Space{}, errdefs.ErrSpaceNotFound
 				}
@@ -229,7 +228,7 @@ func TestGetSpace_NotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -270,7 +269,7 @@ func TestGetSpace_RunnerErrors(t *testing.T) {
 		name        string
 		spaceName   string
 		realmName   string
-		setupRunner func(*fakeRunner)
+		setupRunner func(*runnertest.Fake)
 		wantErr     error
 		errContains string
 	}{
@@ -278,7 +277,7 @@ func TestGetSpace_RunnerErrors(t *testing.T) {
 			name:      "GetSpace error (non-NotFound) wrapped with ErrGetSpace",
 			spaceName: "test-space",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return intmodel.Space{}, errors.New("runner error")
 				}
@@ -289,7 +288,7 @@ func TestGetSpace_RunnerErrors(t *testing.T) {
 			name:      "ExistsCgroup error wrapped with descriptive message",
 			spaceName: "test-space",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				space := buildTestSpace("test-space", "test-realm")
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return space, nil
@@ -305,7 +304,7 @@ func TestGetSpace_RunnerErrors(t *testing.T) {
 			name:      "ExistsSpaceCNIConfig error wrapped with ErrCheckNetworkExists",
 			spaceName: "test-space",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner) {
+			setupRunner: func(f *runnertest.Fake) {
 				f.GetSpaceFn = func(_ intmodel.Space) (intmodel.Space, error) {
 					return intmodel.Space{}, errdefs.ErrSpaceNotFound
 				}
@@ -319,7 +318,7 @@ func TestGetSpace_RunnerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner)
 			}
@@ -361,7 +360,7 @@ func TestGetSpace_NameTrimming(t *testing.T) {
 		name        string
 		spaceName   string
 		realmName   string
-		setupRunner func(*fakeRunner, string, string)
+		setupRunner func(*runnertest.Fake, string, string)
 		wantResult  func(t *testing.T, result controller.GetSpaceResult)
 		wantErr     bool
 	}{
@@ -369,7 +368,7 @@ func TestGetSpace_NameTrimming(t *testing.T) {
 			name:      "space name and realm name trimmed",
 			spaceName: "  test-space  ",
 			realmName: "  test-realm  ",
-			setupRunner: func(f *fakeRunner, expectedSpaceName, expectedRealmName string) {
+			setupRunner: func(f *runnertest.Fake, expectedSpaceName, expectedRealmName string) {
 				space := buildTestSpace(expectedSpaceName, expectedRealmName)
 				f.GetSpaceFn = func(received intmodel.Space) (intmodel.Space, error) {
 					if received.Metadata.Name != expectedSpaceName {
@@ -398,7 +397,7 @@ func TestGetSpace_NameTrimming(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner, "test-space", "test-realm")
 			}
@@ -438,14 +437,14 @@ func TestListSpaces_SuccessfulRetrieval(t *testing.T) {
 	tests := []struct {
 		name        string
 		realmName   string
-		setupRunner func(*fakeRunner, string)
+		setupRunner func(*runnertest.Fake, string)
 		wantSpaces  []string
 		wantErr     bool
 	}{
 		{
 			name:      "returns list of spaces from runner",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner, realmName string) {
+			setupRunner: func(f *runnertest.Fake, realmName string) {
 				f.ListSpacesFn = func(filterRealmName string) ([]intmodel.Space, error) {
 					if filterRealmName != realmName {
 						t.Errorf("expected realm filter %q, got %q", realmName, filterRealmName)
@@ -462,7 +461,7 @@ func TestListSpaces_SuccessfulRetrieval(t *testing.T) {
 		{
 			name:      "empty list handled correctly",
 			realmName: "test-realm",
-			setupRunner: func(f *fakeRunner, _ string) {
+			setupRunner: func(f *runnertest.Fake, _ string) {
 				f.ListSpacesFn = func(_ string) ([]intmodel.Space, error) {
 					return []intmodel.Space{}, nil
 				}
@@ -473,7 +472,7 @@ func TestListSpaces_SuccessfulRetrieval(t *testing.T) {
 		{
 			name:      "works with empty realm filter",
 			realmName: "",
-			setupRunner: func(f *fakeRunner, _ string) {
+			setupRunner: func(f *runnertest.Fake, _ string) {
 				f.ListSpacesFn = func(_ string) ([]intmodel.Space, error) {
 					return []intmodel.Space{
 						buildTestSpace("space1", "realm1"),
@@ -488,7 +487,7 @@ func TestListSpaces_SuccessfulRetrieval(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockRunner := &fakeRunner{}
+			mockRunner := newFakeRunner(runnertest.Fake{})
 			if tt.setupRunner != nil {
 				tt.setupRunner(mockRunner, tt.realmName)
 			}
@@ -522,7 +521,7 @@ func TestListSpaces_SuccessfulRetrieval(t *testing.T) {
 
 // TestListSpaces_RunnerError tests error propagation from runner.
 func TestListSpaces_RunnerError(t *testing.T) {
-	mockRunner := &fakeRunner{}
+	mockRunner := newFakeRunner(runnertest.Fake{})
 	mockRunner.ListSpacesFn = func(_ string) ([]intmodel.Space, error) {
 		return nil, errors.New("runner error")
 	}

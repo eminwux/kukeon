@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cni"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -568,7 +567,7 @@ func TestTeardownRealmCNI_RetainsFailedBridgeForRetry(t *testing.T) {
 
 func newTeardownRetryTestExec(t *testing.T) (*Exec, *failingTeardownBridge) {
 	t.Helper()
-	r := newDeleteCellTestExec(t, &deleteCellFakeClient{})
+	r := newDeleteCellTestExec(t, noTaskHost(ctrtest.FakeClient{}))
 	r.cniConf = &cni.Conf{
 		CniConfigDir: filepath.Join(r.opts.RunPath, "cni", "config"),
 		CniCacheDir:  filepath.Join(r.opts.RunPath, "cni", "cache"),

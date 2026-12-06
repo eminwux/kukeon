@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -33,6 +31,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/gitcred/gitplan"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -367,36 +366,30 @@ func TestVolume_NotMistakenForChildScope(t *testing.T) {
 	}
 }
 
-// volumeChownFakeClient makes ContainerProcessUID configurable on top of the
-// near-empty specHashFakeClient so volumePostCreateChown's uid-resolution hop
-// can be driven without a real containerd container. getContainerFn (set by the
-// caller) returns a nil Container — the fake's ContainerProcessUID ignores the
-// container argument, so a nil value is sufficient.
-type volumeChownFakeClient struct {
-	*specHashFakeClient
-
-	uid uint32
+// volumeChownClient is an emptyHost whose ContainerProcessUID returns uid
+// and whose GetContainer returns getContainer, so volumePostCreateChown's
+// uid-resolution hop can be driven without a real containerd container. A nil
+// getContainer leaves GetContainer at the emptyHost default (NotFound).
+func volumeChownClient(
+	uid uint32, getContainer func(string, string) (containerd.Container, error),
+) *ctrtest.FakeClient {
+	return emptyHost(ctrtest.FakeClient{
+		GetContainerFn: getContainer,
+		ContainerProcessUIDFn: func(string, containerd.Container) (uint32, error) {
+			return uid, nil
+		},
+	})
 }
-
-func (c *volumeChownFakeClient) ContainerProcessUID(string, containerd.Container) (uint32, error) {
-	return c.uid, nil
-}
-
-var _ ctr.Client = (*volumeChownFakeClient)(nil)
 
 func newVolumeChownExec(runPath string, kukeonGID int, uid uint32) *Exec {
 	return &Exec{
 		ctx:    context.Background(),
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		opts:   Options{RunPath: runPath, KukeonGroupGID: kukeonGID},
-		ctrClient: &volumeChownFakeClient{
-			specHashFakeClient: &specHashFakeClient{
-				getContainerFn: func(string, string) (containerd.Container, error) {
-					return nil, nil
-				},
-			},
-			uid: uid,
-		},
+		// GetContainer returns a nil Container: ContainerProcessUID ignores it.
+		ctrClient: volumeChownClient(uid, func(string, string) (containerd.Container, error) {
+			return nil, nil
+		}),
 	}
 }
 
@@ -510,13 +503,13 @@ func TestVolumePostCreateChown_Skips(t *testing.T) {
 	}
 
 	t.Run("no volume mount: no containerd round-trip", func(t *testing.T) {
-		// GetContainer is left at the specHashFakeClient default (NotFound); if
+		// GetContainer is left at the emptyHost default (NotFound); if
 		// the function reached it the call would error.
 		exec := &Exec{
 			ctx:       context.Background(),
 			logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 			opts:      Options{RunPath: runPath},
-			ctrClient: &volumeChownFakeClient{specHashFakeClient: &specHashFakeClient{}, uid: 1000},
+			ctrClient: volumeChownClient(1000, nil),
 		}
 		spec := intmodel.ContainerSpec{
 			ID:        "c1",

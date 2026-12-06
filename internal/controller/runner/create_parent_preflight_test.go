@@ -25,6 +25,7 @@ import (
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -40,12 +41,12 @@ var errPreflightCgroupReached = errors.New("test: cgroup provisioning reached")
 func newPreflightTestExec(t *testing.T) (*Exec, *int) {
 	t.Helper()
 	calls := 0
-	fake := &deleteCellFakeClient{
-		newCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		NewCgroupFn: func(ctr.CgroupSpec) (*cgroup2.Manager, error) {
 			calls++
 			return nil, errPreflightCgroupReached
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	// Space provisioning writes a CNI conflist and allocates a subnet
 	// before the cgroup step; point both at the per-test run path.

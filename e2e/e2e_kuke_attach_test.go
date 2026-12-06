@@ -39,11 +39,26 @@ import (
 // verbatim by the test so the in-process pkg/attach filter triggers.
 var sbshDetachSequence = []byte{0x1d, 0x1d}
 
-// attachConnectGrace is how long the test waits between starting `kuke attach`
-// and sending the detach sequence. Long enough for the in-process pkg/attach
-// loop to enter raw mode and complete the unix-socket handshake on a busy CI
-// runner; short enough that a hung scenario surfaces quickly.
-const attachConnectGrace = 2 * time.Second
+// attachReadyBanner is the line sbsh's attach client prints once it is
+// connected, has put the terminal in raw mode and reads it through the detach
+// filter (sbsh internal/client/clientrunner/io.go). A keystroke written after
+// it reaches the filter and then the attached process.
+const attachReadyBanner = "To detach, press ^] twice"
+
+// attachReadyTimeout caps the wait for attachReadyBanner: the connection, the
+// raw-mode switch and the socket handshake take well under a second on a
+// healthy runner, so a hung scenario fails quickly.
+const attachReadyTimeout = 15 * time.Second
+
+// waitAttached blocks until the `kuke attach` (or attaching `kuke run`) of
+// session is ready for keystrokes, so the test sends no byte before the
+// in-process pkg/attach loop can see it.
+func waitAttached(t *testing.T, session *ptySession) {
+	t.Helper()
+	if err := session.WaitForOutput([]byte(attachReadyBanner), attachReadyTimeout); err != nil {
+		t.Fatalf("kuke attach not ready for input: %v", err)
+	}
+}
 
 // attachExitTimeout caps how long the test waits for `kuke attach` to exit
 // after the detach keystroke is sent. A clean detach lands in well under a
@@ -133,11 +148,11 @@ func TestKuke_AttachDetach_KeepsTaskRunning(t *testing.T) {
 	t.Cleanup(session.Close)
 
 	// Wait for the in-process pkg/attach loop to take over the PTY before
-	// sending the keystroke. Without this grace, the bytes can race
-	// pkg/attach's raw-mode setup and land before its filter is wired up,
-	// in which case the detach sequence is forwarded verbatim instead of
-	// triggering a clean exit.
-	time.Sleep(attachConnectGrace)
+	// sending the keystroke. Sent earlier, the bytes can race pkg/attach's
+	// raw-mode setup and land before its filter is wired up, in which case
+	// the detach sequence is forwarded verbatim instead of triggering a
+	// clean exit.
+	waitAttached(t, session)
 
 	if err := session.Write(sbshDetachSequence); err != nil {
 		t.Fatalf("write sbsh detach sequence: %v", err)
@@ -167,13 +182,6 @@ func TestKuke_AttachDetach_KeepsTaskRunning(t *testing.T) {
 			containerdID, realmNamespace)
 	}
 }
-
-// reattachMarkerSettle gives sh enough time to read and process the marker
-// assignment off the PTY before the test sends the detach keystroke. Without
-// this grace, a detach can race the assignment line and the variable never
-// makes it into sh's environment — session 2 then expands $MARKER to the
-// empty string and the continuity check fails for the wrong reason.
-const reattachMarkerSettle = 500 * time.Millisecond
 
 // reattachMarkerTimeout caps how long session 2 waits for sh's expansion of
 // $MARKER to surface on the PTY. The expansion is one local echo plus one
@@ -246,12 +254,18 @@ func TestKuke_AttachReattach_TerminalContinuity(t *testing.T) {
 	session1 := startPTY(t, nil, kuke, attachArgs...)
 	t.Cleanup(session1.Close)
 
-	time.Sleep(attachConnectGrace)
+	waitAttached(t, session1)
 
-	if err := session1.Write([]byte(fmt.Sprintf("MARKER=%s\n", marker))); err != nil {
+	// sh must have run the assignment before the detach: a detach that
+	// races the line leaves $MARKER unset, and session 2 would then fail the
+	// continuity check for the wrong reason. SET[<marker>] is printed only by
+	// the expansion, never by the PTY's echo of the typed line.
+	if err := session1.Write([]byte(fmt.Sprintf("MARKER=%s; echo SET[$MARKER]\n", marker))); err != nil {
 		t.Fatalf("session 1: write marker assignment: %v", err)
 	}
-	time.Sleep(reattachMarkerSettle)
+	if err := session1.WaitForOutput([]byte(fmt.Sprintf("SET[%s]", marker)), reattachMarkerTimeout); err != nil {
+		t.Fatalf("session 1: marker assignment not run: %v", err)
+	}
 
 	if err := session1.Write(sbshDetachSequence); err != nil {
 		t.Fatalf("session 1: write detach sequence: %v", err)
@@ -271,7 +285,7 @@ func TestKuke_AttachReattach_TerminalContinuity(t *testing.T) {
 	session2 := startPTY(t, nil, kuke, attachArgs...)
 	t.Cleanup(session2.Close)
 
-	time.Sleep(attachConnectGrace)
+	waitAttached(t, session2)
 
 	if err := session2.Write([]byte("echo PROOF[$MARKER]\n")); err != nil {
 		t.Fatalf("session 2: write read command: %v", err)
@@ -526,8 +540,8 @@ func getCellIDNoDaemon(t *testing.T, runPath, realmName, spaceName, stackName, c
 // after the upstream sbsh fix closed it — a future regression that
 // re-opens the window would surface on at least one of these dial
 // attempts in normal CI load. One iteration is a `kuke stop`, a
-// `kuke run` and the 2s attachConnectGrace before the detach: about 3s on
-// CI, so the 20 iterations cost about 60s in total. That holds only while
+// `kuke run` and the wait for attachReadyBanner before the detach: about 1s
+// on CI, so the 20 iterations cost about 20s in total. That holds only while
 // attachable-cell.yaml's containers exit on SIGTERM; a workload that
 // ignores it makes every stop wait out the 5s teardown timeout (#1572).
 const runFromStoppedRaceIterations = 20
@@ -701,17 +715,16 @@ func TestKuke_RunFromStopped_NonRootKukeonGroup_NoEACCES(t *testing.T) {
 
 		session := startPTYWithCredential(t, unprivEnv, unprivCred, unprivKuke, runArgs...)
 
-		// Wait long enough for `kuke run`'s in-process pkg/attach loop
-		// to either succeed (sbsh ≥ v0.12.1) or surface EACCES (sbsh
-		// ≤ v0.12.0). A v0.12.0 race returns the error immediately;
-		// a v0.12.1 healthy attach blocks on stdin until the detach
-		// keystroke arrives. Reuses attachConnectGrace (the peer
-		// attach scenarios' grace): the 2s span covers both the dial
-		// (EACCES window) and the raw-mode + filter-wire setup that
-		// must complete before the detach keystroke is forwarded so
-		// the in-process pkg/attach filter triggers — both apply
-		// here since the loop dials AND consumes a detach byte.
-		time.Sleep(attachConnectGrace)
+		// Wait for `kuke run`'s in-process pkg/attach loop to either
+		// succeed (sbsh ≥ v0.12.1) or surface EACCES (sbsh ≤ v0.12.0). A
+		// v0.12.0 race returns the error immediately and never prints
+		// attachReadyBanner; a v0.12.1 healthy attach prints it once the
+		// dial (the EACCES window) and the raw-mode + filter-wire setup are
+		// done, then blocks on stdin until the detach keystroke arrives.
+		// Without the banner, the write and Wait below surface the failure.
+		if readyErr := session.WaitForOutput([]byte(attachReadyBanner), attachReadyTimeout); readyErr != nil {
+			t.Logf("iter %d: %v (proceeding to the detach and Wait)", iter, readyErr)
+		}
 		if writeErr := session.Write(sbshDetachSequence); writeErr != nil {
 			// Best-effort: a session that has already exited (race
 			// fired) closes the PTY master and returns an error here.

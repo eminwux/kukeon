@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,11 +26,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
-	apitypes "github.com/containerd/containerd/api/types"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/cni"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -40,227 +37,11 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
-// deleteCellFakeClient is a near-empty ctr.Client used to drive DeleteCell
-// tests. Methods unused by DeleteCell return zero values rather than panic so
-// adding a new code path through ctr.Client doesn't require revisiting this
-// fake — the controller-level error assertions catch unintended behavior.
-// Also reused by container_state / reconcile tests that need ExistsContainer
-// + TaskStatus hooks (the post-reboot reproduction in #543), and by the
-// reconcile-heal tests (#855) that need NewCgroup +
-// EnableCellSubtreeControllers hooks to observe the re-assert pass.
-type deleteCellFakeClient struct {
-	deleteContainerFn   func(namespace, id string, opts ctr.ContainerDeleteOptions) error
-	stopContainerFn     func(namespace, id string, opts ctr.StopContainerOptions) (*containerd.ExitStatus, error)
-	listContainersFn    func(namespace string, filters ...string) ([]containerd.Container, error)
-	existsContainerFn   func(namespace, id string) (bool, error)
-	taskStatusFn        func(namespace, id string) (containerd.Status, error)
-	execTaskFn          func(namespace, id string, spec ctr.ExecSpec, stdin io.Reader, stdout, stderr io.Writer) (ctr.ExecProcess, error)
-	loadCgroupFn        func(group, mountpoint string) (*cgroup2.Manager, error)
-	newCgroupFn         func(spec ctr.CgroupSpec) (*cgroup2.Manager, error)
-	enableCellSubtreeFn func(group, mountpoint string, controllers []string) ([]string, error)
-	// Namespace teardown hooks: the PurgeRealm history-companion test (#1183)
-	// records which namespaces were drained and deleted so it can assert the
-	// <ns>_history companion is torn down alongside the realm namespace.
-	deleteNamespaceFn  func(namespace string) error
-	cleanupNamespaceFn func(namespace, snapshotter string) error
-	// existsNamespaceFn drives the realm containerd-namespace probe for the
-	// parent health tests (#1381); unset reports the namespace absent.
-	existsNamespaceFn func(namespace string) (bool, error)
-	imagePullStatusFn func(namespace, id string) (ctr.PullProgress, bool)
-}
-
-func (c *deleteCellFakeClient) Connect() error { return nil }
-func (c *deleteCellFakeClient) Close() error   { return nil }
-
-func (c *deleteCellFakeClient) CreateNamespace(string) error { return nil }
-func (c *deleteCellFakeClient) DeleteNamespace(namespace string) error {
-	if c.deleteNamespaceFn != nil {
-		return c.deleteNamespaceFn(namespace)
-	}
-	return nil
-}
-
-func (c *deleteCellFakeClient) ListNamespaces() ([]string, error) {
-	return nil, nil
-}
-func (c *deleteCellFakeClient) GetNamespace(string) (string, error) { return "", nil }
-func (c *deleteCellFakeClient) ExistsNamespace(namespace string) (bool, error) {
-	if c.existsNamespaceFn != nil {
-		return c.existsNamespaceFn(namespace)
-	}
-	return false, nil
-}
-
-func (c *deleteCellFakeClient) CleanupNamespaceResources(namespace, snapshotter string) error {
-	if c.cleanupNamespaceFn != nil {
-		return c.cleanupNamespaceFn(namespace, snapshotter)
-	}
-	return nil
-}
-
-func (c *deleteCellFakeClient) GetCgroupMountpoint() string               { return "" }
-func (c *deleteCellFakeClient) GetCurrentCgroupPath() (string, error)     { return "", nil }
-func (c *deleteCellFakeClient) CgroupPath(string, string) (string, error) { return "", nil }
-func (c *deleteCellFakeClient) NewCgroup(spec ctr.CgroupSpec) (*cgroup2.Manager, error) {
-	if c.newCgroupFn != nil {
-		return c.newCgroupFn(spec)
-	}
-	//nolint:nilnil // cgroup2.Manager has unexported fields; the test path discards the value
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) LoadCgroup(group, mountpoint string) (*cgroup2.Manager, error) {
-	if c.loadCgroupFn != nil {
-		return c.loadCgroupFn(group, mountpoint)
-	}
-	//nolint:nilnil // same as NewCgroup
-	return nil, nil
-}
-func (c *deleteCellFakeClient) DeleteCgroup(string, string) error { return nil }
-func (c *deleteCellFakeClient) EnsureSubtreeControllers(string, string, []string) ([]string, error) {
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) EnableCellSubtreeControllers(
-	group, mountpoint string, controllers []string,
-) ([]string, error) {
-	if c.enableCellSubtreeFn != nil {
-		return c.enableCellSubtreeFn(group, mountpoint, controllers)
-	}
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) EnableCellAllSubtreeControllers(string, string) ([]string, error) {
-	return nil, nil
-}
-func (c *deleteCellFakeClient) RelocateProcessesToLeaf(string, string, string) error { return nil }
-
-func (c *deleteCellFakeClient) CreateContainerFromSpec(
-	string, intmodel.ContainerSpec, []ctr.RegistryCredentials, ...ctr.BuildOption,
-) (containerd.Container, error) {
-	//nolint:nilnil // not invoked by DeleteCell; present only to satisfy ctr.Client
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) CreateContainer(
-	string, ctr.ContainerSpec, []ctr.RegistryCredentials,
-) (containerd.Container, error) {
-	//nolint:nilnil // same as CreateContainerFromSpec
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) GetContainer(string, string) (containerd.Container, error) {
-	return nil, errdefs.ErrContainerNotFound
-}
-
-func (c *deleteCellFakeClient) ListContainers(namespace string, filters ...string) ([]containerd.Container, error) {
-	if c.listContainersFn != nil {
-		return c.listContainersFn(namespace, filters...)
-	}
-
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) ExistsContainer(namespace, id string) (bool, error) {
-	if c.existsContainerFn != nil {
-		return c.existsContainerFn(namespace, id)
-	}
-	return false, nil
-}
-
-func (c *deleteCellFakeClient) DeleteContainer(namespace, id string, opts ctr.ContainerDeleteOptions) error {
-	if c.deleteContainerFn != nil {
-		return c.deleteContainerFn(namespace, id, opts)
-	}
-	return nil
-}
-
-func (c *deleteCellFakeClient) StartContainer(
-	string, ctr.ContainerSpec, ctr.TaskSpec,
-) (containerd.Task, error) {
-	//nolint:nilnil // not invoked by DeleteCell; present only to satisfy ctr.Client
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) StopContainer(
-	namespace, id string, opts ctr.StopContainerOptions,
-) (*containerd.ExitStatus, error) {
-	if c.stopContainerFn != nil {
-		return c.stopContainerFn(namespace, id, opts)
-	}
-	return nil, errdefs.ErrTaskNotFound
-}
-
-func (c *deleteCellFakeClient) TaskStatus(namespace, id string) (containerd.Status, error) {
-	if c.taskStatusFn != nil {
-		return c.taskStatusFn(namespace, id)
-	}
-	return containerd.Status{}, nil
-}
-
-func (c *deleteCellFakeClient) TaskMetrics(string, string) (*apitypes.Metric, error) {
-	//nolint:nilnil // not invoked by DeleteCell; present only to satisfy ctr.Client
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) ExecTask(
-	namespace, containerdID string, spec ctr.ExecSpec, stdin io.Reader, stdout, stderr io.Writer,
-) (ctr.ExecProcess, error) {
-	if c.execTaskFn != nil {
-		return c.execTaskFn(namespace, containerdID, spec, stdin, stdout, stderr)
-	}
-	return nil, errors.New("unexpected call to ExecTask")
-}
-
-func (c *deleteCellFakeClient) ContainerProcessUID(string, containerd.Container) (uint32, error) {
-	return 0, nil
-}
-
-func (c *deleteCellFakeClient) LoadImage(string, io.Reader) ([]string, error) {
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) ListImages(string) ([]ctr.ImageInfo, error) {
-	return nil, nil
-}
-
-func (c *deleteCellFakeClient) GetImage(string, string) (ctr.ImageInfo, error) {
-	return ctr.ImageInfo{}, nil
-}
-
-func (c *deleteCellFakeClient) ImageChainID(string, string) (string, error) {
-	return "", nil
-}
-
-func (c *deleteCellFakeClient) ContainerRootChainID(string, string) (string, error) {
-	return "", nil
-}
-
-func (c *deleteCellFakeClient) PullImage(string, string) error { return nil }
-
-func (c *deleteCellFakeClient) ImagePullStatus(namespace, id string) (ctr.PullProgress, bool) {
-	if c.imagePullStatusFn != nil {
-		return c.imagePullStatusFn(namespace, id)
-	}
-	return ctr.PullProgress{}, false
-}
-
-func (c *deleteCellFakeClient) DeleteImage(string, string) error { return nil }
-func (c *deleteCellFakeClient) PruneImages(string) (ctr.PruneResult, error) {
-	return ctr.PruneResult{}, nil
-}
-
-func (c *deleteCellFakeClient) NamespaceStorage(string) (ctr.StorageStats, error) {
-	return ctr.StorageStats{}, nil
-}
-
-var _ ctr.Client = (*deleteCellFakeClient)(nil)
-
 // newDeleteCellTestExec builds a *Exec wired to the fake ctr.Client and an
 // isolated RunPath under t.TempDir(). The realm + cell metadata seeded by
 // the per-test helpers below live under that path so GetCell / GetRealm read
 // off the same tmpdir DeleteCell would later try to remove.
-func newDeleteCellTestExec(t *testing.T, fake *deleteCellFakeClient) *Exec {
+func newDeleteCellTestExec(t *testing.T, fake *ctrtest.FakeClient) *Exec {
 	t.Helper()
 	cniCacheDir := t.TempDir()
 	return &Exec{
@@ -342,14 +123,14 @@ func TestDeleteCell_PreservesMetadataOnDeleteContainerFailure(t *testing.T) {
 	realm, space, stack, cellName := "kuke-system", "kukeon", "kukeon", "kukeond"
 	workloadID := space + "_" + stack + "_" + cellName + "_workload"
 
-	fake := &deleteCellFakeClient{
-		deleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
 			if id == workloadID {
 				return errors.New("container already exists")
 			}
 			return nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	metadataPath := seedDeleteCellCell(t, r, realm, space, stack, cellName)
@@ -384,15 +165,15 @@ func TestDeleteCell_ReconcilesOrphanFromEmptyContainerdID(t *testing.T) {
 	orphanID := space + "_" + stack + "_" + cellName + "_kukeond"
 
 	var deletedIDs []string
-	fake := &deleteCellFakeClient{
-		deleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
 			deletedIDs = append(deletedIDs, id)
 			return nil
 		},
-		listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+		ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 			return []containerd.Container{stubContainer{id: orphanID}}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -459,18 +240,18 @@ func TestDeleteCell_SweepsOrphansWhenMetadataAbsent(t *testing.T) {
 	workID := space + "_" + stack + "_" + cellName + "_work"
 
 	var deletedIDs []string
-	fake := &deleteCellFakeClient{
-		deleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
 			deletedIDs = append(deletedIDs, id)
 			return nil
 		},
-		listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+		ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 			return []containerd.Container{
 				stubContainer{id: rootID},
 				stubContainer{id: workID},
 			}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 	// Deliberately do NOT seed the cell metadata — GetCell returns
@@ -507,17 +288,17 @@ func TestDeleteCell_MetadataAbsentSurfacesSweepFailure(t *testing.T) {
 	realm, space, stack, cellName := "default", "default", "default", "kukeon-dev-2"
 	rootID := space + "_" + stack + "_" + cellName + "_root"
 
-	fake := &deleteCellFakeClient{
-		deleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
+	fake := noTaskHost(ctrtest.FakeClient{
+		DeleteContainerFn: func(_, id string, _ ctr.ContainerDeleteOptions) error {
 			if id == rootID {
 				return errors.New("containerd busy")
 			}
 			return nil
 		},
-		listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+		ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 			return []containerd.Container{stubContainer{id: rootID}}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	seedDeleteCellRealm(t, r, realm)
 
@@ -536,12 +317,12 @@ func TestDeleteCell_MetadataAbsentSurfacesSweepFailure(t *testing.T) {
 func TestDeleteCell_MetadataAndRealmAbsentIsIdempotent(t *testing.T) {
 	realm, space, stack, cellName := "default", "default", "default", "kukeon-pr-3"
 
-	fake := &deleteCellFakeClient{
-		listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 			t.Fatal("ListContainers must not run when the realm is absent")
 			return nil, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 	// Seed neither realm nor cell metadata.
 
@@ -555,8 +336,8 @@ func TestDeleteCell_MetadataAndRealmAbsentIsIdempotent(t *testing.T) {
 // both `_root` and `_<workload>` IDs while excluding unrelated containers
 // that happen to share part of the namespace.
 func TestFindOrphanContainerIDs(t *testing.T) {
-	fake := &deleteCellFakeClient{
-		listContainersFn: func(string, ...string) ([]containerd.Container, error) {
+	fake := noTaskHost(ctrtest.FakeClient{
+		ListContainersFn: func(string, ...string) ([]containerd.Container, error) {
 			return []containerd.Container{
 				stubContainer{id: "kukeon_kukeon_kukeond_root"},
 				stubContainer{id: "kukeon_kukeon_kukeond_kukeond"},
@@ -564,7 +345,7 @@ func TestFindOrphanContainerIDs(t *testing.T) {
 				stubContainer{id: "unrelated_id"},
 			}, nil
 		},
-	}
+	})
 	r := newDeleteCellTestExec(t, fake)
 
 	got, err := r.findOrphanContainerIDs("kuke-system.kukeon.io", "kukeon_kukeon_kukeond_")

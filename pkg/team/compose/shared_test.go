@@ -223,6 +223,7 @@ func mergeMounts(sets ...map[string]hostMount) map[string]hostMount {
 // Host mounts are part of the security posture: each is an optional component
 // of the one blueprint of the harness, which the Config enables (#1911).
 func TestHostMountComponents(t *testing.T) {
+	t.Parallel()
 	daemon := mergeMounts(socketMounts, binaryMounts)
 	all := mergeMounts(socketMounts, binaryMounts, installMounts)
 	for _, tc := range []struct {
@@ -571,6 +572,7 @@ func TestBlueprintIsASelfDescribingForm(t *testing.T) {
 //
 //nolint:gocyclo,cyclop // a flat list of independent assertions on one result.
 func TestGitHubConnector(t *testing.T) {
+	t.Parallel()
 	team := config.SecretBinding{
 		Name: "gh-token", EnvName: "GH_TOKEN", SecretRef: config.SecretRef{Name: "team-gh", Realm: "auth"},
 	}
@@ -866,6 +868,7 @@ func TestSSHSourcesAreReported(t *testing.T) {
 // overridden through spec.parameters: the shared form's answers must match the
 // repos and volumes actually bound.
 func TestComposedParametersCannotBeOverridden(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"IMAGE", "ROLE_PATH", "ROLE_SOURCE_DIR", "STATE_VOLUME", "SANDBOX", "PROJECT_DIR"} {
 		cfg, opts := fixture(t)
 		cfg.Spec.Parameters = map[string]string{name: "override"}

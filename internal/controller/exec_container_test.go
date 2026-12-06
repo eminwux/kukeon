@@ -20,6 +20,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -35,7 +36,7 @@ func execTarget() intmodel.Container {
 }
 
 func TestExecContainer_ForwardsToRunner(t *testing.T) {
-	mockRunner := &fakeRunner{}
+	mockRunner := newFakeRunner(runnertest.Fake{})
 	mockRunner.GetCellFn = func(cell intmodel.Cell) (intmodel.Cell, error) {
 		if cell.Metadata.Name != "c" || cell.Spec.RealmName != "r" || cell.Spec.SpaceName != "s" ||
 			cell.Spec.StackName != "st" {
@@ -65,7 +66,7 @@ func TestExecContainer_ForwardsToRunner(t *testing.T) {
 }
 
 func TestExecContainer_CellNotFound(t *testing.T) {
-	mockRunner := &fakeRunner{}
+	mockRunner := newFakeRunner(runnertest.Fake{})
 	mockRunner.GetCellFn = func(intmodel.Cell) (intmodel.Cell, error) {
 		return intmodel.Cell{}, errdefs.ErrCellNotFound
 	}
@@ -78,7 +79,7 @@ func TestExecContainer_CellNotFound(t *testing.T) {
 }
 
 func TestExecContainer_RequiresNames(t *testing.T) {
-	ctrl := setupTestController(t, &fakeRunner{})
+	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{}))
 
 	noName := execTarget()
 	noName.Metadata.Name = " "

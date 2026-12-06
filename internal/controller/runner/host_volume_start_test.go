@@ -23,6 +23,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/eminwux/kukeon/internal/ctr"
+	"github.com/eminwux/kukeon/internal/ctr/ctrtest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 )
@@ -31,7 +32,7 @@ import (
 // it, then as present, so StartCell takes the fresh-create path for the
 // workload and volumePostCreateChown finds it. It records the deletes.
 type hostStartFakeClient struct {
-	*recreateCellFakeClient
+	*ctrtest.FakeClient
 
 	created map[string]bool
 	deleted []string
@@ -71,15 +72,14 @@ func TestStartCell_RemovesContainerRefusedByHostVolume(t *testing.T) {
 		cell  = "web"
 	)
 	fake := &hostStartFakeClient{
-		recreateCellFakeClient: &recreateCellFakeClient{
-			deleteCellFakeClient: &deleteCellFakeClient{},
-			startContainerFn: func(string, ctr.ContainerSpec, ctr.TaskSpec) (containerd.Task, error) {
+		FakeClient: noTaskHost(ctrtest.FakeClient{
+			StartContainerFn: func(string, ctr.ContainerSpec, ctr.TaskSpec) (containerd.Task, error) {
 				return recreateCellTask{pid: 4242}, nil
 			},
-		},
+		}),
 		created: map[string]bool{},
 	}
-	r := newRecreateCellTestExec(t, fake.recreateCellFakeClient)
+	r := newRecreateCellTestExec(t, fake.FakeClient)
 	r.ctrClient = fake
 	seedDeleteCellRealm(t, r, realm)
 	seedRecreateCellSpace(t, r, realm, space)

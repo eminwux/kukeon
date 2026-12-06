@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,6 +26,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/apply/parser"
 	"github.com/eminwux/kukeon/internal/controller"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -59,8 +58,8 @@ func configStoreKey(md intmodel.CellConfigMetadata) string {
 	return strings.Join([]string{md.Realm, md.Space, md.Stack, md.Name}, "/")
 }
 
-func (s *teamStore) runner() *fakeRunner {
-	return &fakeRunner{
+func (s *teamStore) runner() *runnertest.Fake {
+	return newFakeRunner(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(sp intmodel.Space) (intmodel.Space, error) { return sp, nil },
 		GetStackFn: func(st intmodel.Stack) (intmodel.Stack, error) { return st, nil },
@@ -116,7 +115,7 @@ func (s *teamStore) runner() *fakeRunner {
 			s.deleted = append(s.deleted, "CellConfig/"+cfg.Metadata.Name)
 			return nil
 		},
-	}
+	})
 }
 
 // sharedBlueprint is a realm-wide blueprint as `kuke team` renders it: marked

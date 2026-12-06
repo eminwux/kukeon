@@ -58,6 +58,7 @@ func configEnv(entries []string) map[string]string {
 // Config's spec.env and the cell environment; ROLE_SOURCE_REPO reduces every
 // clone URL form to <owner>/<repo>.
 func TestRoleParamDefaultFromRoleSource(t *testing.T) {
+	t.Parallel()
 	for _, url := range []string{
 		"git@github.com:eminwux/agents",
 		"git@github.com:eminwux/agents.git",
@@ -178,6 +179,7 @@ func TestRoleParamUnreducibleSource(t *testing.T) {
 }
 
 func TestRoleParamDefaultFailures(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, params, want string }{
 		{
 			"unknown-fact",

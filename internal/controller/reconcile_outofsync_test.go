@@ -1,5 +1,3 @@
-//go:build !integration
-
 // Copyright 2025 Emiliano Spinella (eminwux)
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,6 +36,7 @@ import (
 	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/controller"
 	"github.com/eminwux/kukeon/internal/controller/runner"
+	"github.com/eminwux/kukeon/internal/controller/runner/runnertest"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/kukettynotify"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -66,7 +65,7 @@ func materializeSampleCell(t *testing.T) intmodel.Cell {
 	return cell
 }
 
-// stubLineageRunner builds a fakeRunner skeleton sufficient for the
+// stubLineageRunner builds a runner fake skeleton sufficient for the
 // OutOfSync detection pass: the lifecycle ReconcileCell stub is a no-op,
 // and the harness's ListRealms/Spaces/Stacks scaffolding (built by
 // reconcileCellsHarness) names the same kuke-system / "" / "" scope the
@@ -75,8 +74,8 @@ func stubLineageRunner(
 	getConfig func(intmodel.CellConfig) (intmodel.CellConfig, error),
 	getBlueprint func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error),
 	captureUpdate func(intmodel.Cell) error,
-) *fakeRunner {
-	return &fakeRunner{
+) *runnertest.Fake {
+	return newFakeRunner(runnertest.Fake{
 		GetConfigFn:          getConfig,
 		GetBlueprintFn:       getBlueprint,
 		UpdateCellMetadataFn: captureUpdate,
@@ -113,13 +112,13 @@ func stubLineageRunner(
 		ListStacksFn: func(string, string) ([]intmodel.Stack, error) {
 			return []intmodel.Stack{buildTestStack("", "kuke-system", "")}, nil
 		},
-	}
+	})
 }
 
 // runOutOfSyncHarness wires a single-cell ReconcileCells walk against the
 // stub above and returns whatever the OutOfSync pass observed: the result
 // summary, and the cell handed to UpdateCellMetadata when one occurred.
-func runOutOfSyncHarness(t *testing.T, cell intmodel.Cell, mock *fakeRunner) (controllerResult, *intmodel.Cell) {
+func runOutOfSyncHarness(t *testing.T, cell intmodel.Cell, mock *runnertest.Fake) (controllerResult, *intmodel.Cell) {
 	t.Helper()
 	var captured *intmodel.Cell
 	if mock.UpdateCellMetadataFn == nil {
@@ -149,7 +148,7 @@ func runOutOfSyncHarness(t *testing.T, cell intmodel.Cell, mock *fakeRunner) (co
 	}, captured
 }
 
-// patchAgainstSnapshot emulates runner.PatchCellMetadata for a fakeRunner with
+// patchAgainstSnapshot emulates runner.PatchCellMetadata for a runner fake with
 // no backing store: the "fresh" document is a deep copy of snapshot (the cell
 // as persisted), and a mutate that returns true hands the patched copy to
 // write. It lets the OutOfSync tests keep capturing the persisted cell
@@ -848,7 +847,7 @@ func TestReconcileCells_OutOfSync_NotifiesOncePerChange(t *testing.T) {
 	live.Spec.Containers[0].Image = "drifted-image:v2"
 
 	notices := make(chan kukettynotify.NotifyArgs, 4)
-	newMock := func() *fakeRunner {
+	newMock := func() *runnertest.Fake {
 		mock := stubLineageRunner(
 			func(intmodel.CellConfig) (intmodel.CellConfig, error) {
 				return configCarrier(t, sampleConfig()), nil
