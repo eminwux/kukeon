@@ -1,121 +1,289 @@
-# Kukeon — The workbench for terminal lovers. Built for humans and agents.
+---
+template: home.html
+hide:
+  - navigation
+  - toc
+---
 
-![status: active](https://img.shields.io/badge/status-active-blue)
-![state: beta](https://img.shields.io/badge/state-beta-yellow)
-![license: apache2](https://img.shields.io/badge/license-Apache%202.0-green)
+<section class="kk-hero" markdown>
 
-_Unleash the terminal._
+# <span class="kk-hero__line">Kukeon —</span> <span class="kk-hero__line">The workbench for terminal lovers.</span> <span class="kk-hero__line">Built for humans and agents.</span>
 
-Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.
+<p class="kk-tagline">Unleash the terminal.</p>
 
-Organize your terminals, define your environments as code, collaborate with others, work alongside AI agents such as Claude Code and Codex, and transform repetitive tasks into automations.
+<p class="kk-lead">Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.</p>
 
-Built on containerd and native Linux primitives, Kukeon embraces a minimalist, declarative and daemon-driven architecture that preserves the freedom, simplicity and versatility of Linux.
+<div class="kk-install" markdown>
 
-Kukeon is not only a place where humans and agents work. It is an environment they can both understand, operate and extend, within authorized boundaries.
+```bash
+curl -fsSL https://kukeon.io/install.sh | bash
+```
 
-!!! info "v0.6.0 beta — core primitives stable; API not yet frozen"
-The Realm / Space / Stack / Cell / Container hierarchy, `kuke apply`, attach/log, the `kukeond` daemon, and the manifest schema are stable enough for daily homelab and single-host use. Production use is not recommended. Some kinds and flags are still moving — see [Release notes](https://github.com/eminwux/kukeon/releases) and the [v1.0 roadmap](faq.md#when-is-v10).
+</div>
 
-`kukeond` is a small daemon over containerd, CNI and cgroups. `kuke` is the CLI, and `kuke serve` is the web UI. Every terminal and every agent runs in a [cell](concepts/cell.md), described in YAML and reconciled on a single host.
+<div class="kk-actions" markdown>
 
-**Mission:** To unlock the full potential of the terminal by empowering humans and AI agents to work, collaborate and automate within a common Linux environment. See the [Vision](vision.md) for the vision, the principles and what ships today.
+[Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
+[View on GitHub](https://github.com/eminwux/kukeon){ .kk-btn .kk-btn--secondary }
+
+</div>
+
+<figure class="kk-shot kk-shot--hero" data-title="Workbench" markdown>
+
+![The Kukeon Workbench in the web UI: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](assets/screenshots/workbench.png){ width="1440" height="900" }
+
+</figure>
+
+</section>
+
+<section class="kk-section kk-pair" markdown>
 
 ## Terminals and agents, side by side
 
-**A terminal.** In the web UI, **New → Shell** creates a cell from any image — a Debian or Alpine userland, or one that carries your own CLI and TUI tools — and opens its terminal. Close the browser and it keeps running; reopen it, or attach from the CLI with [`kuke attach`](cli/kuke-attach.md). See [The shell harness](concepts/team.md#the-shell-harness).
+<p class="kk-section__lead">Organize your terminals, define your environments as code, collaborate with others, work alongside AI agents such as Claude Code and Codex, and transform repetitive tasks into automations.</p>
 
-**An agent.** **New → Standalone agent**, or `kuke create agent --harness claude -a` (or `--harness codex`), starts Claude Code or Codex in a cell of its own and attaches to it. See [Your first agent](guides/first-agent.md).
+<div class="kk-pair__grid" markdown>
 
-**Both, together.** Several clients — people or agents — can attach to the same terminal at once, and agents can read a terminal's screen and type into it ([`kuke screenshot`](cli/kuke-screenshot.md), [`kuke write`](cli/kuke-write.md)). There is no formal hand-over or lock, and the web UI has one admin login rather than per-user accounts. Majordomo, Kukeon's own assistant, operates Kukeon for you when you ask. See [Agents as operators](vision.md#agents-as-operators).
+<figure class="kk-shot" data-title="Shell" markdown>
 
-**Then automate it.** An agent's Config runs attached or headless (`kuke run <config> --mode headless --param PROMPT="…" -d`), and a Config whose default mode is headless can run on a cron schedule ([`spec.schedule`](manifests/config.md#specschedule-object-optional)). See [One model, four ways to run](vision.md#one-model-four-ways-to-run).
+![A Shell cell's terminal in the web UI: a Debian prompt showing the kernel version and the first installed packages](assets/screenshots/cell-terminal-shell.png){ width="1144" height="360" loading="lazy" }
 
-## Why kukeon
+<figcaption markdown>**A terminal.** Each one is a cell with its own image, shell and tools. Close the browser and it keeps running.</figcaption>
 
-**Your terminal, your agents, your machines.** Kukeon runs on a Linux host you own — a cloud VM, a homelab, a single box with containerd — and keeps every terminal, agent and its state there. No SaaS sandbox, no Kubernetes cluster, no Docker.
+</figure>
 
-- **Terminal-native** — purpose-built terminal environments, each with its own image, shell and tools
-- **Agent-native** — Claude Code, Codex and OpenCode as first-class participants that can work alone, beside you, or operate Kukeon itself
-- **Declarative** — `CellBlueprint`/`CellConfig`, `Team`, and the realm-to-container manifests as first-class YAML
-- **Isolated** — realm/space/cell backed by real Linux primitives (containerd namespaces, CNI networks, cgroups)
-- **Self-hosted** — no cluster, no etcd, no Kubernetes-style scheduler placing workloads across nodes, no SaaS
-- **Transparent** — inspect what the daemon did with `ctr`, `ip link`, `ls /sys/fs/cgroup`
+<figure class="kk-shot" data-title="Claude agent" markdown>
 
-### Also a great container orchestrator for single Linux hosts
+![A Claude agent's terminal in the web UI: the agent has read, edited and test-run a release script, and waits at its prompt](assets/screenshots/cell-terminal-agent.png){ width="1144" height="360" loading="lazy" }
 
-The same primitives that make kukeon suitable for agent sessions also make it a good fit for anyone who has outgrown `docker compose` but doesn't want to stand up a Kubernetes cluster. Docker is simple but unstructured: everything lives in a flat list. Kubernetes is structured but heavy: you pay for a control plane whether you need one or not. Kukeon sits in between — an explicit `Realm → Space → Stack → Cell → Container` hierarchy, one CNI network per space, one cgroup subtree per layer, and no distributed scheduler.
+<figcaption markdown>**An agent.** Claude Code, Codex and OpenCode, each in a cell of its own, beside your terminals.</figcaption>
 
-Homelab and VPS users, systems engineers who prefer containerd over Docker, and developers who find Docker too flat and Kubernetes too heavy are all welcome.
+</figure>
 
-## Core hierarchy
+</div>
 
-Kukeon defines a clear hierarchical model:
+</section>
 
-```mermaid
-flowchart LR
-    Realm --> Space --> Stack --> Cell --> Container
-```
+<section class="kk-section kk-feature" markdown>
 
-- **Realm** — high-level environment mapped to a containerd namespace
-- **Space** — CNI network and cgroup subtree that define isolation
-- **Stack** — logical grouping of related cells
-- **Cell** — a group of containers; one root container owns their shared network namespace
-- **Container** — an OCI container running inside the cell
+<div class="kk-feature__text" markdown>
 
-Each level is a real Linux primitive, not an invented abstraction. See [Concepts → Overview](concepts/overview.md) for the full picture.
+## Environments as code and schedules
+
+Blueprints and Configs are YAML, applied with `kuke apply -f` or edited in the web UI. A harness mode picks an interactive session or an unattended one-prompt run.
+
+A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it at each fire time.
+
+[Configs and schedules in the Web UI tour](web-ui/index.md#configs-and-schedules){ .kk-more }
+
+</div>
+
+<div class="kk-feature__media" markdown>
+
+<figure class="kk-shot" data-title="Config" markdown>
+
+![A Config's page in the web UI showing its API document: the CellConfig's labels, its blueprint, its values and its cron schedule, and the schedule's status](assets/screenshots/config-document.png){ width="1144" height="774" loading="lazy" }
+
+</figure>
+
+<figure class="kk-shot" data-title="Configs" markdown>
+
+![The Configs list under Manage: nine Configs with their scope, and one of them, docs-writer-claude-link-check, runs on the schedule 0 6 * * * with its next fire time](assets/screenshots/configs.png){ width="1144" height="482" loading="lazy" }
+
+</figure>
+
+</div>
+
+</section>
+
+<section class="kk-section kk-feature" markdown>
+
+<div class="kk-feature__text" markdown>
+
+## Collaboration
+
+Several clients, people or agents, can attach to the same cell terminal at once and are told when others attach or detach. Agents and scripts can read a terminal's screen and type into it. There is no formal hand-over or lock.
+
+Teams organize agent roles and tasks. Everyone shares one host: the web UI has one admin user and password, and there are no separate accounts or sharing permissions.
+
+[Shared attach in the Web UI tour](web-ui/index.md#shared-attach){ .kk-more }
+
+</div>
+
+<div class="kk-feature__media" markdown>
+
+<figure class="kk-shot" data-title="Shell" markdown>
+
+![A Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](assets/screenshots/shared-attach.png){ width="1176" height="848" loading="lazy" }
+
+</figure>
+
+<figure class="kk-shot" data-title="Team" markdown>
+
+![A team's page in the web UI: two roles, writer and reviewer, each with its harness and Config, and a task, writer / link-check, Scheduled at 0 6 * * * with its next and last fire times](assets/screenshots/team.png){ width="1144" height="431" loading="lazy" }
+
+</figure>
+
+</div>
+
+</section>
+
+<section class="kk-section kk-feature" markdown>
+
+<div class="kk-feature__text" markdown>
+
+## Majordomo
+
+Majordomo is Kukeon's own assistant: it changes things only when you ask.
+
+Its limits come from its instructions, not from a permission model. Its connection to kukeond can change runtime resources, authorization comes from your request, and there is no per-cell permission check: `kuke screenshot` and `kuke write` reach any attachable cell.
+
+[Agents as operators in Vision](vision.md#agents-as-operators){ .kk-more }
+
+</div>
+
+<div class="kk-feature__media" markdown>
+
+<figure class="kk-shot" data-title="Majordomo" markdown>
+
+![The majordomo panel in the web UI, open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](assets/screenshots/majordomo.png){ width="1176" height="560" loading="lazy" }
+
+</figure>
+
+</div>
+
+</section>
+
+<section class="kk-section kk-feature" markdown>
+
+<div class="kk-feature__text" markdown>
+
+## Persistence
+
+Volumes and per-Config state volumes keep data and harness logins across cell restarts and re-creation. Terminals keep running when the browser disconnects; reconnect to resume.
+
+Terminals are recorded as asciicast: `kuke log` prints them and the web UI replays them.
+
+[Replay in the Web UI tour](web-ui/index.md#replay){ .kk-more }
+
+</div>
+
+<div class="kk-feature__media" markdown>
+
+<figure class="kk-shot" data-title="Replay" markdown>
+
+![Replay of a Shell's session inside its cell page in the web UI: a play button, a timeline at 0:11 of 0:11, Download, Live and Close, a speed menu and Skip idle](assets/screenshots/replay.png){ width="1144" height="560" loading="lazy" }
+
+</figure>
+
+</div>
+
+</section>
+
+<section class="kk-section kk-native" markdown>
+
+## Linux-native minimalism
+
+<p class="kk-section__lead">Built on containerd and native Linux primitives, Kukeon embraces a minimalist, declarative and daemon-driven architecture that preserves the freedom, simplicity and versatility of Linux.</p>
+
+<ul class="kk-facts" markdown>
+<li markdown>**Native Linux primitives.** Realms, spaces and cells are backed by containerd namespaces, CNI networks and cgroups; inspect them with `ctr`, `ip link` and `ls /sys/fs/cgroup`.</li>
+<li markdown>**No Docker or Kubernetes required.** `kukeond` is a small daemon over containerd, CNI and cgroups. `kuke` is the CLI, and `kuke serve` is the web UI.</li>
+<li markdown>**Linux amd64 and arm64.** With cgroup v2, containerd and iptables.</li>
+</ul>
+
+</section>
+
+<section class="kk-section kk-start" markdown>
 
 ## Quick start
 
-```bash
-# Install the latest release and bootstrap the runtime (runs `sudo kuke init`)
-curl -fsSL https://kukeon.io/install.sh | bash
+<div class="kk-steps" role="list" markdown>
 
-# List what was created
-sudo kuke get realms
+<div class="kk-step" role="listitem" markdown>
+
+### Install
+
+<div class="kk-cmds" markdown>
+
+```bash
+curl -fsSL https://kukeon.io/install.sh | bash
 ```
 
-The installer verifies the prerequisites, checks the release's `sha256` checksum, installs `kuke` + `kukeond` to `/usr/local/bin`, and brings the daemon up. For an air-gapped host or to pin a specific release, follow the [manual install steps](install/install-linux.md).
+</div>
 
-See [Getting Started](getting-started.md) for a walk-through, or jump directly to the [Hello-world tutorial](tutorials/hello-world.md).
+The installer checks the [prerequisites](install/prerequisites.md) and ends by printing the web UI's address and login. For the stable channel or a manual install, see [Install on Linux](install/install-linux.md).
 
-## Documentation
+</div>
 
-- **[Vision](vision.md)** — mission, principles, and what ships today
-- **[Getting Started](getting-started.md)** — install, open the web UI, launch a terminal or an agent
-- **[Your first agent](guides/first-agent.md)** — agents from the `default` team's templates
-- **[Concepts](concepts/overview.md)** — the full hierarchy and what each layer maps to on Linux
-- **[Architecture](architecture/overview.md)** — how `kuke`, `kukeond`, containerd, and CNI fit together
-- **[Guides](guides/init-and-reset.md)** — task-oriented how-tos
-- **[CLI Reference](cli/commands.md)** — every command and flag
-- **[Manifest Reference](manifests/overview.md)** — the v1beta1 resource schemas
-- **[Tutorials](tutorials/hello-world.md)** — step-by-step examples
-- **[Building a Goal Compiler](goal-compiler.md)** — the design of a self-improving team of agents, the way Kukeon itself is built
+<div class="kk-step" role="listitem" markdown>
 
-## Community
+### Open the web UI
 
-Have questions, recommendations, or ideas for kukeon? Join the [kukeon Discord community](https://discord.gg/MHrq9wZqj3) to connect with maintainers and other users.
+Open `http://localhost:5129` and sign in. On a remote host, run `ssh -L 5129:localhost:5129 <host>` first. To print the login again:
 
-## Philosophy
+<div class="kk-cmds" markdown>
 
-**Terminal as Code. Terminal as a Workspace.**
+```bash
+kuke get secret web-ui-admin --realm kuke-system -o yaml
+```
 
-The shell is our common language. Linux is our foundation. Humans and agents are our operators.
+</div>
 
-### The name
+</div>
 
-> «καὶ ὁ κυκεὼν διίσταται μὴ κινούμενος»
->
-> “The barley-drink separates if it isn't stirred”
->
-> — Fragment DK 22B125, Heraclitus, circa 500 BC
+<div class="kk-step" role="listitem" markdown>
 
-Heraclitus used the kykeon, a simple barley drink, as an analogy for the logos — the hidden principle of order in the cosmos. The drink becomes itself only when its ingredients are mixed and kept in motion.
+### Launch a terminal or an agent
 
-Kukeon applies the same metaphor to computing: containers, networks, cgroups, shells and agents are the ingredients; `kukeond` is the stirring motion that brings them together; the working environment is the order that emerges through interaction.
+For a terminal, choose **New** → **Shell**. For an agent, log in to Claude or Codex in **Get started**, then choose **New agent** there, or **New** → **Standalone agent**.
 
-## License
+<div class="kk-cmds" markdown>
 
-Apache License 2.0
+```bash
+kuke run --image docker.io/library/debian:stable-slim
+```
 
-© 2025 Emiliano Spinella (eminwux)
+```bash
+kuke create agent --harness claude -a
+```
+
+</div>
+
+</div>
+
+</div>
+
+[Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
+
+</section>
+
+<section class="kk-status" markdown>
+
+<p markdown>**Pre-v1.** Manifests, CLI commands and daemon behavior can still change between minor releases. [![Current release](https://img.shields.io/github/v/release/eminwux/kukeon){ width="102" height="20" loading="lazy" }](https://github.com/eminwux/kukeon/releases) [What ships today](vision.md#what-ships-today)</p>
+
+</section>
+
+<footer class="kk-footer" markdown>
+
+<div class="kk-footer__col" markdown>
+<p class="kk-footer__title">Docs</p>
+
+- [Getting Started](getting-started.md)
+- [Web UI tour](web-ui/index.md)
+- [Concepts](concepts/overview.md)
+- [CLI reference](cli/commands.md)
+
+</div>
+
+<div class="kk-footer__col" markdown>
+<p class="kk-footer__title">Project</p>
+
+- [GitHub](https://github.com/eminwux/kukeon)
+- [Releases](https://github.com/eminwux/kukeon/releases)
+- [Discord](https://discord.gg/MHrq9wZqj3)
+- [License: Apache 2.0](https://github.com/eminwux/kukeon/blob/main/LICENSE)
+
+</div>
+
+</footer>

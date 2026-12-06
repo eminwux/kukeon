@@ -10,6 +10,7 @@ on:
     paths:
       - "docs/site/**"
       - "mkdocs.yml"
+      - "overrides/**"
       - ".github/workflows/mkdocs.yaml"
   # A pull request builds the site and stops there, so a page that mkdocs
   # cannot build fails the PR instead of the deploy after merge.
@@ -19,6 +20,7 @@ on:
     paths:
       - "docs/site/**"
       - "mkdocs.yml"
+      - "overrides/**"
       - ".github/workflows/mkdocs.yaml"
   workflow_dispatch:
 

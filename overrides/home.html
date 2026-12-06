@@ -1,0 +1,32 @@
+{#-
+  The kukeon.io landing page. docs/site/index.md selects it with
+  `template: home.html`. The Markdown body holds the copy, so it stays
+  searchable and editable as Markdown; this template only lays it out.
+
+  Every landing style in docs/site/assets/stylesheets/landing.css hangs from
+  the `kk-landing` root class, which only this template sets, so no docs page
+  changes. The two elements below carry it: the bar that replaces the docs
+  tabs, and the page body.
+-#}
+{% extends "main.html" %}
+
+{#- Docs and GitHub, in place of the docs navigation tabs. Material's header
+    above keeps the kukeon name, search and the palette toggle. -#}
+{% block tabs %}
+  <nav class="kk-landing kk-landing__bar" aria-label="Kukeon">
+    <div class="kk-landing__bar-inner md-grid">
+      <a class="kk-landing__bar-link" href="{{ 'getting-started/' | url }}">Docs</a>
+      <a class="kk-landing__bar-link" href="{{ config.repo_url }}">GitHub</a>
+    </div>
+  </nav>
+{% endblock %}
+
+{#- The page body without the docs chrome: no edit button, no last-updated
+    line, no duplicate title. -#}
+{% block container %}
+  <div class="md-content" data-md-component="content">
+    <article class="kk-landing kk-landing__page md-typeset">
+      {{ page.content }}
+    </article>
+  </div>
+{% endblock %}
