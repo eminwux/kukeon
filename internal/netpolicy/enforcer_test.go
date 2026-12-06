@@ -21,9 +21,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/netpolicy"
 )
@@ -72,8 +75,8 @@ func TestEnforcer_ApplyEmitsExpectedSequence(t *testing.T) {
 	runner := &fakeRunner{
 		respond: map[string]fakeResp{
 			// Make -C and -L succeed where we want to skip the creation step.
-			"-C FORWARD -j KUKEON-EGRESS": {err: errors.New("absent")},
-			"-L KUKEON-EGRESS -n":         {err: errors.New("absent")},
+			"-C FORWARD -j KUKEON-EGRESS": {err: errAbsentRule()},
+			"-L KUKEON-EGRESS -n":         {err: errAbsentChain()},
 		},
 	}
 	e := newEnforcer(runner)
@@ -88,7 +91,7 @@ func TestEnforcer_ApplyEmitsExpectedSequence(t *testing.T) {
 		t.Fatalf("FromInternal: %v", err)
 	}
 	// Make the per-space chain appear absent so -N gets called.
-	runner.respond["-L "+p.ChainName()+" -n"] = fakeResp{err: errors.New("absent")}
+	runner.respond["-L "+p.ChainName()+" -n"] = fakeResp{err: errAbsentChain()}
 
 	if err = e.Apply(context.Background(), p); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -137,7 +140,7 @@ func TestEnforcer_ApplyIsIdempotentWhenMasterExists(t *testing.T) {
 	runner.respond["-L "+p.ChainName()+" -n"] = fakeResp{} // per-space chain exists too
 	// Dispatch rule absent so we get one -A.
 	dispatchCheckKey := "-C KUKEON-EGRESS -i br0 -m comment --comment kukeon:main:blog:dispatch -j " + p.ChainName()
-	runner.respond[dispatchCheckKey] = fakeResp{err: errors.New("absent")}
+	runner.respond[dispatchCheckKey] = fakeResp{err: errAbsentRule()}
 
 	if err := e.Apply(context.Background(), p); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -209,6 +212,91 @@ func TestEnforcer_RemoveDeletesDispatchRules(t *testing.T) {
 	}
 	if !foundDelete {
 		t.Errorf("expected -D dispatch rule; calls = %v", runner.calls)
+	}
+}
+
+// errAbsentChain and errAbsentRule are what iptables (legacy and nft) prints
+// for a chain or rule that does not exist.
+func errAbsentChain() error { return errors.New("iptables: No chain/target/match by that name") }
+
+func errAbsentRule() error {
+	return errors.New("iptables: Bad rule (does a matching rule exist in that chain?)")
+}
+
+// failingRunner fails every call the way iptables-legacy does while another
+// process holds the xtables lock.
+type failingRunner struct{ calls [][]string }
+
+func (f *failingRunner) Run(_ context.Context, args ...string) ([]byte, error) {
+	f.calls = append(f.calls, append([]string(nil), args...))
+	return nil, errors.New("iptables: Another app is currently holding the xtables lock. exit status 4")
+}
+
+// TestEnforcer_RemoveSurfacesIptablesFailure pins that Remove returns a real
+// iptables failure instead of reporting success as if the chain were absent
+// (issue #1979).
+func TestEnforcer_RemoveSurfacesIptablesFailure(t *testing.T) {
+	runner := &failingRunner{}
+	e := netpolicy.NewIptablesEnforcerWithRunner(slog.New(slog.NewTextHandler(io.Discard, nil)), runner)
+	err := e.Remove(context.Background(), "main", "blog")
+	if !errors.Is(err, errdefs.ErrEgressRemove) {
+		t.Fatalf("Remove = %v, want ErrEgressRemove", err)
+	}
+}
+
+// TestEnforcer_RemoveToleratesAbsentChain pins that a chain that is already
+// gone (iptables' own "No chain" answer) still removes cleanly.
+func TestEnforcer_RemoveToleratesAbsentChain(t *testing.T) {
+	chain := chainFor("main", "blog")
+	runner := &fakeRunner{respond: map[string]fakeResp{
+		"-S KUKEON-EGRESS": {err: errAbsentChain()},
+		"-F " + chain:      {err: errAbsentChain()},
+		"-X " + chain:      {err: errAbsentChain()},
+	}}
+	if err := newEnforcer(runner).Remove(context.Background(), "main", "blog"); err != nil {
+		t.Fatalf("Remove of an absent chain: %v", err)
+	}
+}
+
+// TestEnforcer_ApplyDoesNotDuplicateOnCheckFailure pins that a -C check that
+// fails for any reason other than a missing rule is returned, not taken as
+// "missing" and followed by an append or insert of a duplicate rule.
+func TestEnforcer_ApplyDoesNotDuplicateOnCheckFailure(t *testing.T) {
+	runner := &failingRunner{}
+	e := netpolicy.NewIptablesEnforcerWithRunner(slog.New(slog.NewTextHandler(io.Discard, nil)), runner)
+	p, _ := netpolicy.FromInternal("main", "blog", "br0", &intmodel.EgressPolicy{Default: intmodel.EgressDefaultDeny})
+	if err := e.Apply(context.Background(), p); !errors.Is(err, errdefs.ErrEgressApply) {
+		t.Fatalf("Apply = %v, want ErrEgressApply", err)
+	}
+	for _, call := range runner.calls {
+		if call[0] == "-N" || call[0] == "-I" || call[0] == "-A" {
+			t.Errorf("Apply wrote %v after a failed check; calls = %v", call, runner.calls)
+		}
+	}
+}
+
+// TestIptablesEnforcerPassesWait pins that the enforcer calls iptables with
+// -w, so it waits for the xtables lock instead of failing on iptables-legacy.
+func TestIptablesEnforcerPassesWait(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "args")
+	script := "#!/bin/sh\necho \"$@\" >> " + logPath + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "iptables"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	e := netpolicy.NewIptablesEnforcer(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := e.Remove(context.Background(), "main", "blog"); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if !strings.HasPrefix(line, "-w ") {
+			t.Errorf("iptables called without -w: %q", line)
+		}
 	}
 }
 
