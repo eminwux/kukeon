@@ -39,6 +39,11 @@ theme:
   icon:
     repo: fontawesome/brands/github
 
+# The landing page's footer links are written in overrides/home.html, where
+# mkdocs doesn't check them: this hook fails the build when one is broken.
+hooks:
+  - overrides/hooks/footer_links.py
+
 markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true

@@ -393,12 +393,15 @@
   line-height: 1.6;
 }
 
-/* The first screenshot, at the full width of the column, with the page's one
-   decoration behind it: a soft glow in the brand violet. */
+/* The first screenshot, the Workbench tiles of four cells, with the page's
+   one decoration behind it: a soft glow in the brand violet. The picture is
+   688 px wide at 2x and is never shown wider than 880 px, so it stays sharp;
+   the hero centres it under the text it follows. */
 .kk-landing .kk-shot--hero {
   position: relative;
   z-index: 0;
   width: 100%;
+  max-width: 880px;
   margin-top: 64px;
 }
 
@@ -454,7 +457,9 @@
   margin-top: 16px;
 }
 
-/* Terminals and agents: two equal columns from 720 px. */
+/* Terminals and agents: a terminal and two agents, three equal columns from
+   960 px. The three pictures have one size, so the row lines up. Below that
+   they stack at full width, where a whole terminal stays readable. */
 .kk-landing .kk-pair__grid {
   display: grid;
   gap: 32px;
@@ -502,6 +507,11 @@
 .kk-landing ul.kk-facts > li > strong {
   display: block;
   margin-bottom: 8px;
+}
+
+/* A whole terminal under the facts, at the column's width. */
+.kk-landing .kk-native__shot {
+  margin-top: 48px;
 }
 
 /* ------------------------------------------------------------ Quick start */
@@ -744,10 +754,6 @@
 }
 
 @media screen and (min-width: 720px) {
-  .kk-landing .kk-pair__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .kk-landing .kk-footer {
     grid-template-columns: minmax(0, 1fr) 176px 176px;
     column-gap: 48px;
@@ -766,6 +772,7 @@
     align-self: start;
   }
 
+  .kk-landing .kk-pair__grid,
   .kk-landing ul.kk-facts,
   .kk-landing .kk-steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));

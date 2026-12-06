@@ -2,6 +2,8 @@
 
 The web UI is Kukeon in a browser: your terminals and your agents side by side, and the screens that create and manage them. `kuke serve` serves it on `http://localhost:5129`; the installer sets it up as `kuke-serve.service` on systemd hosts. This tour shows each screen in the order you meet it, with the `kuke` command that does the same thing.
 
+The pictures of the Workbench, the cell terminals, New agent, Replay and Shared attach are real sessions on a kukeon host; the others are drawn from demo data.
+
 The web UI and the `kuke` CLI are two front ends to the same daemon, `kukeond`, so anything you start in one shows up in the other. Each CLI command below assumes you are in the `kukeon` group; otherwise prefix it with `sudo` (see [Daily use without sudo](../getting-started.md#6-daily-use-without-sudo)).
 
 ## Sign in
@@ -22,7 +24,7 @@ On a new host the **Workbench** opens with **Get started**, a checklist that tak
 
 ## Workbench
 
-![The Workbench: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](../assets/screenshots/workbench.png)
+![The Workbench tiles of four cells: a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal](../assets/screenshots/workbench.png){ width="688" }
 
 The **Workbench** shows the terminals of your cells side by side: agents grouped by team, then **Other cells**, such as your Shells. The sidebar lists the same cells, and **Search grid** filters them by name or scope. **New**, at the top right, starts something. **Manage** switches to the lists of everything kukeond stores.
 
@@ -30,13 +32,13 @@ The **Workbench** shows the terminals of your cells side by side: agents grouped
 
 ## Cell terminal
 
-![A Shell cell's terminal: a Debian prompt showing the kernel version and the first installed packages](../assets/screenshots/cell-terminal-shell.png)
+![A Debian Shell's terminal: the kernel version, the OS release, the bash and apt versions and a listing of /usr/bin](../assets/screenshots/cell-terminal-shell.png)
 
-![A Claude Code agent's terminal: asked for a word-count script and a test in a new repository, it reports that the test passes](../assets/screenshots/cell-terminal-claude.png)
+![A Kali Shell's terminal: the same kernel as the Debian Shell, Kali's OS release, and its bash and apt versions](../assets/screenshots/cell-terminal-kali.png)
 
-![A Codex agent's terminal: asked for a Celsius converter and a unit test in a new repository, it has created the repository and is writing the two files](../assets/screenshots/cell-terminal-codex.png)
+![A Claude Code agent's terminal: it shows the test script it wrote for a word-count script and the test's output, PASS, above its input box](../assets/screenshots/cell-terminal-claude.png)
 
-The two agent shots are real Claude Code and Codex sessions, each running a small demo task.
+![A Codex agent's terminal: it shows the unit test it wrote for a Celsius converter and the test's output, OK, above its input box and status line](../assets/screenshots/cell-terminal-codex.png)
 
 Open a cell and its terminal fills the page, the same for a Shell and for an agent. The terminal lives in the cell, not in the browser: close the tab and it keeps running, and opening the cell again resumes it. The toolbar holds **Ask majordomo**, the cell's lifecycle actions and **More actions**.
 
@@ -92,7 +94,7 @@ A team organizes agent roles and their tasks. **Teams**, under **Manage**, lists
 
 ## Replay
 
-![Replay of a Shell's session inside its cell page: a play button, a timeline at 0:11 of 0:11, Download, Live and Close, a speed menu and Skip idle](../assets/screenshots/replay.png)
+![Replay of the Claude Code agent's session inside its cell page: a play button, a timeline at 3:22 of 3:37 with three runs marked, Download, Live and Close, a speed menu and Skip idle](../assets/screenshots/replay.png)
 
 Terminals are recorded. **Replay**, in a cell's terminal tools, plays the recording back with a timeline, a speed menu and **Skip idle**; **Download** saves it as an asciicast file and **Live** goes back to the terminal.
 
@@ -100,7 +102,7 @@ Terminals are recorded. **Replay**, in a cell's terminal tools, plays the record
 
 ## Shared attach
 
-![A Shell's terminal with the notice "another client attached · 2 attached" in the corner](../assets/screenshots/shared-attach.png)
+![The Debian Shell's terminal with the notice "another client attached · 2 attached" in the corner](../assets/screenshots/shared-attach.png)
 
 Several clients, people or agents, can attach to the same terminal at once, and each is told when another attaches or detaches. Agents and scripts can also read a terminal's screen and type into it. There is no formal hand-over or lock between them, and no per-cell permission: anyone signed in, or in the `kukeon` group, can attach to any cell.
 

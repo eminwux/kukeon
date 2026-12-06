@@ -29,7 +29,7 @@ hide:
 
 <figure class="kk-shot kk-shot--hero" markdown>
 
-![The Kukeon Workbench in the web UI: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](assets/screenshots/workbench.png){ width="1440" height="900" }
+![The Kukeon Workbench in the web UI: four cells side by side, a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal](assets/screenshots/workbench.png){ width="688" height="666" }
 
 </figure>
 
@@ -47,7 +47,7 @@ hide:
 
 <figure class="kk-shot" markdown>
 
-![A Shell cell's terminal in the web UI: a Debian prompt showing the kernel version and the first installed packages](assets/screenshots/cell-terminal-shell.png){ width="1144" height="360" loading="lazy" }
+![A Debian Shell's terminal in the web UI: the kernel version, the OS release, the bash and apt versions and a listing of /usr/bin](assets/screenshots/cell-terminal-shell.png){ width="1144" height="852" loading="lazy" }
 
 <figcaption markdown>**A terminal.** Each one is a cell with its own image, shell and tools. Close the browser and it keeps running.</figcaption>
 
@@ -55,9 +55,17 @@ hide:
 
 <figure class="kk-shot" markdown>
 
-![A Claude Code agent's terminal in the web UI: asked for a word-count script and a test in a new repository, it reports that the test passes](assets/screenshots/cell-terminal-claude.png){ width="1144" height="360" loading="lazy" }
+![A Claude Code agent's terminal in the web UI: it shows the test script it wrote for a word-count script and the test's output, PASS, above its input box](assets/screenshots/cell-terminal-claude.png){ width="1144" height="852" loading="lazy" }
 
 <figcaption markdown>**An agent.** Claude Code, Codex and OpenCode, each in a cell of its own, beside your terminals.</figcaption>
+
+</figure>
+
+<figure class="kk-shot" markdown>
+
+![A Codex agent's terminal in the web UI: it shows the unit test it wrote for a Celsius converter and the test's output, OK, above its input box and status line](assets/screenshots/cell-terminal-codex.png){ width="1144" height="852" loading="lazy" }
+
+<figcaption markdown>**Another agent.** Codex, in its own cell, at work on its own task.</figcaption>
 
 </figure>
 
@@ -119,7 +127,7 @@ Teams organize agent roles and tasks. Everyone shares one host: the web UI has o
 
 <figure class="kk-shot" markdown>
 
-![A Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](assets/screenshots/shared-attach.png){ width="1176" height="848" loading="lazy" }
+![The Debian Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](assets/screenshots/shared-attach.png){ width="1160" height="852" loading="lazy" }
 
 </figure>
 
@@ -153,7 +161,7 @@ Its limits come from its instructions, not from a permission model. Its connecti
 
 <figure class="kk-shot" markdown>
 
-![The majordomo panel in the web UI, open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](assets/screenshots/majordomo.png){ width="1176" height="560" loading="lazy" }
+![The majordomo panel in the web UI, open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](assets/screenshots/majordomo.png){ width="1176" height="900" loading="lazy" }
 
 </figure>
 
@@ -181,7 +189,7 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 
 <figure class="kk-shot" markdown>
 
-![Replay of a Shell's session inside its cell page in the web UI: a play button, a timeline at 0:11 of 0:11, Download, Live and Close, a speed menu and Skip idle](assets/screenshots/replay.png){ width="1144" height="560" loading="lazy" }
+![Replay of the Claude Code agent's session inside its cell page in the web UI: a play button, a timeline at 3:22 of 3:37 with three runs marked, Download, Live and Close, a speed menu and Skip idle](assets/screenshots/replay.png){ width="1144" height="852" loading="lazy" }
 
 </figure>
 
@@ -202,6 +210,14 @@ Terminals are recorded as asciicast: `kuke log` prints them and the web UI repla
 <li markdown>**No Docker or Kubernetes required.** `kukeond` is a small daemon over containerd, CNI and cgroups. `kuke` is the CLI, and `kuke serve` is the web UI.</li>
 <li markdown>**Linux amd64 and arm64.** With cgroup v2, containerd and iptables.</li>
 </ul>
+
+<figure class="kk-shot kk-native__shot" markdown>
+
+![A Kali Shell's terminal in the web UI: the same kernel as the Debian Shell, Kali's OS release, and its bash and apt versions](assets/screenshots/cell-terminal-kali.png){ width="1144" height="852" loading="lazy" }
+
+<figcaption markdown>**Any image.** A Kali Shell beside the Debian one, on the same host and the same kernel.</figcaption>
+
+</figure>
 
 </section>
 
