@@ -11,6 +11,7 @@ on:
       - "docs/site/**"
       - "mkdocs.yml"
       - "overrides/**"
+      - "web/apps/local/src/favicon.svg"
       - ".github/workflows/mkdocs.yaml"
   # A pull request builds the site and stops there, so a page that mkdocs
   # cannot build fails the PR instead of the deploy after merge.
@@ -21,6 +22,7 @@ on:
       - "docs/site/**"
       - "mkdocs.yml"
       - "overrides/**"
+      - "web/apps/local/src/favicon.svg"
       - ".github/workflows/mkdocs.yaml"
   workflow_dispatch:
 
@@ -54,6 +56,16 @@ jobs:
           restore-keys: |
             mkdocs-material-
       - run: pip install mkdocs-material mkdocs-git-revision-date-localized-plugin
+      # The site's favicon and logo, docs/site/assets/images/kukeon.svg, is a
+      # copy of the console's favicon. `make docs-icon` re-makes the copy; this
+      # catches a change to the icon that left the copy behind.
+      - name: The site icon is in sync with the console's favicon
+        run: |
+          make docs-icon
+          if ! git diff --exit-code docs/site/assets/images/kukeon.svg; then
+            echo "::error::docs/site/assets/images/kukeon.svg is stale. Run 'make docs-icon' and commit the result."
+            exit 1
+          fi
       # site_dir in mkdocs.yml is `build`.
       - run: mkdocs build
       - name: Upload the site for Pages

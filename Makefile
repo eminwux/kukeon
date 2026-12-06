@@ -391,6 +391,16 @@ install.sh:
 	cp scripts/install.sh docs/site/install.sh
 	chmod +x docs/site/install.sh
 
+# Publish kukeon's icon on the mkdocs site: copy the console's favicon
+# `web/apps/local/src/favicon.svg` (canonical source) into
+# `docs/site/assets/images/kukeon.svg`, which mkdocs.yml uses as the site's
+# favicon and logo. A CI sync check (workflows/mkdocs.yaml) runs the same `cp`
+# against `git diff --exit-code` to catch drift.
+.PHONY: docs-icon
+docs-icon:
+	mkdir -p docs/site/assets/images
+	cp web/apps/local/src/favicon.svg docs/site/assets/images/kukeon.svg
+
 # Built assets are committed so ordinary Go and Docker builds need no Node.js.
 # Run explicitly after frontend edits; CI verifies the committed output.
 # `npm run build` in the web/ workspace builds every package in order: the
