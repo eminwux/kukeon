@@ -417,6 +417,23 @@ web-ui-test: kuke
 web-ui-unit:
 	cd web && npm run typecheck && npm run test:unit
 
+# Docs screenshots (#1965): web/apps/local/tests/screenshots.spec.mjs writes the
+# PNGs of docs/site/assets/screenshots from fake data, one test per image. They
+# come from the embedded console in internal/webui/dist, so run `make web-ui`
+# first when the console source changed. SHOTS="<name> <name>" (names without
+# .png) rewrites only those images, for a change to one flow: each test title
+# starts with its name in brackets, so SHOTS="new" leaves new-shell.png alone.
+# Without SHOTS every image is rewritten. Do that only in the fixed environment,
+# a kukeon dev role cell: the console ships no fonts, so another host renders
+# every image differently. Needs Playwright's Chromium
+# (cd web/apps/local && npx playwright install --with-deps chromium).
+docs_screenshots_empty :=
+docs_screenshots_space := $(docs_screenshots_empty) $(docs_screenshots_empty)
+docs_screenshots_grep = $(subst $(docs_screenshots_space),|,$(foreach shot,$(SHOTS),\[$(shot)\]))
+.PHONY: docs-screenshots
+docs-screenshots: kuke
+	cd web/apps/local && npm run test:screenshots$(if $(strip $(SHOTS)), -- --grep '$(docs_screenshots_grep)')
+
 # Requires KUKE_WEB_SMOKE_HOST=unix:///path/to/a/running/kukeond.sock.
 web-ui-smoke: kuke
 	cd web/apps/local && npm run test:smoke
