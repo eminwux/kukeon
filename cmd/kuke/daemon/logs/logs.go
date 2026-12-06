@@ -85,6 +85,8 @@ func NewLogsCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE:          runLogs,
+		// This verb reads --run-path itself; see RunPathUsedAnnotation.
+		Annotations: map[string]string{kukshared.RunPathUsedAnnotation: "true"},
 	}
 
 	cmd.Flags().BoolP("follow", "f", false,

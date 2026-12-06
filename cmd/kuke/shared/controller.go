@@ -90,6 +90,12 @@ func DaemonClientFromCmd(cmd *cobra.Command) (kukeonv1.Client, error) {
 	return dialDaemon(cmd)
 }
 
+// RunPathUsedAnnotation marks a command that reads --run-path itself as well
+// as dialing kukeond (kuke update's local image client, the in-process
+// fallback of kuke daemon logs), so DaemonClientFromCmd does not warn that the
+// flag is ignored.
+const RunPathUsedAnnotation = "kukeon.io/run-path-used"
+
 // runPathWarnedAnnotation marks, on the root command, that the ignored
 // --run-path warning was printed, so a command that dials more than once
 // warns once.
@@ -103,7 +109,7 @@ const runPathWarnedAnnotation = "kukeon.io/run-path-warned"
 // a refusal, keeps the documented behaviour.
 func warnIgnoredRunPath(cmd *cobra.Command) {
 	flag := cmd.Flag("run-path")
-	if flag == nil || !flag.Changed {
+	if flag == nil || !flag.Changed || cmd.Annotations[RunPathUsedAnnotation] != "" {
 		return
 	}
 	root := cmd.Root()

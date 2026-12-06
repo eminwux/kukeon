@@ -38,12 +38,18 @@ func TestDaemonClientFromCmdWarnsOnIgnoredRunPath(t *testing.T) {
 	t.Cleanup(func() { viper.Set(config.KUKEON_ROOT_HOST.ViperKey, previous) })
 
 	for _, tc := range []struct {
-		name string
-		args []string
-		warn bool
+		name        string
+		args        []string
+		runPathUsed bool
+		warn        bool
 	}{
 		{name: "explicit run path", args: []string{"--run-path", "/tmp/elsewhere", "cell", "x"}, warn: true},
 		{name: "default run path", args: []string{"cell", "x"}, warn: false},
+		// A verb that reads --run-path itself (kuke update, kuke daemon logs).
+		{
+			name: "run path used by the verb", args: []string{"--run-path", "/tmp/elsewhere", "cell", "x"},
+			runPathUsed: true, warn: false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stderr := &bytes.Buffer{}
@@ -61,6 +67,9 @@ func TestDaemonClientFromCmdWarnsOnIgnoredRunPath(t *testing.T) {
 					}
 					return nil
 				},
+			}
+			if tc.runPathUsed {
+				sub.Annotations = map[string]string{shared.RunPathUsedAnnotation: "true"}
 			}
 			root.AddCommand(sub)
 			root.SetErr(stderr)
