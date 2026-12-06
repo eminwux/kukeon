@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Notice, Section, buttonClass } from "@kukeon/ui";
+import { Button, Checkbox, Notice, Section, buttonClass } from "@kukeon/ui";
 import { RepositorySourcePicker } from "./source-picker";
 import { secretChoices } from "./config-form.mjs";
 import { sendJSON, toFailure } from "./connector-ui";
@@ -58,7 +58,7 @@ export function SourcesEditor({ sources, values, entries, project, secrets, disa
       const listed = !identity || identities.some(choice => identityKey(choice) === identityKey(identity));
       return <section className="schema-array-item config-source" key={index} aria-label={`Source ${label}`}>
         <div className="schema-array-heading"><h4>Source {label} {marks(index)}</h4>
-          {index === role ? <small className="description">The role's own source cannot be removed.</small> : <button type="button" className="subtle-button" disabled={disabled} onClick={() => remove(index)}>Remove source {label}</button>}</div>
+          {index === role ? <small className="description">The role's own source cannot be removed.</small> : <Button size="sm" disabled={disabled} onClick={() => remove(index)}>Remove source {label}</Button>}</div>
         <div className="schema-fields">
           <label className="schema-field"><span>Name <b aria-label="required"> *</b></span><input aria-label={`Name of source ${index + 1}`} value={entry.name} disabled={disabled} onChange={event => update(index, { ...entry, name: event.target.value })} /></label>
           <label className="schema-field"><span>Address <b aria-label="required"> *</b></span><input aria-label={`Address of source ${label}`} value={entry.url} placeholder="https://… or git@host:owner/repo" disabled={disabled} onChange={event => update(index, { ...entry, url: event.target.value })} /></label>
@@ -70,8 +70,8 @@ export function SourcesEditor({ sources, values, entries, project, secrets, disa
             {!listed && identity && <option value={identityKey(identity)}>{identityLabel(identity)}</option>}
             {identities.map(choice => <option key={identityKey(choice)} value={identityKey(choice)}>{identityLabel(choice)} ({choice.type})</option>)}
           </select></label>
-          <label className="schema-check"><input type="checkbox" checked={entry.required === true} disabled={disabled} onChange={event => update(index, { ...entry, required: event.target.checked })} /> Required: a failed clone fails the container</label>
-          {sources.project && <label className="schema-check"><input type="checkbox" aria-label={`Project: source ${label}`} checked={index === project} disabled={disabled} onChange={event => onChange(entries, event.target.checked ? index : -1)} /> Project: {sources.initialPath ? "PROJECT_DIR and the starting directory point at it" : "PROJECT_DIR points at it"}</label>}
+          <Checkbox checked={entry.required === true} disabled={disabled} onChange={event => update(index, { ...entry, required: event.target.checked })} label="Required: a failed clone fails the container" />
+          {sources.project && <Checkbox aria-label={`Project: source ${label}`} checked={index === project} disabled={disabled} onChange={event => onChange(entries, event.target.checked ? index : -1)} label={`Project: ${sources.initialPath ? "PROJECT_DIR and the starting directory point at it" : "PROJECT_DIR points at it"}`} />}
         </div>
       </section>;
     })}

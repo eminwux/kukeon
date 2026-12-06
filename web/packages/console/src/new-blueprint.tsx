@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HeadingActions } from "./page-heading";
 import { newBlueprintDocument, hasTarget, retarget } from "./blueprint-document.mjs";
 import { ScopeGroup, ScopePicker, sendJSON } from "./connector-ui";
 import { scopeLevels, scopeParts } from "./connectors.mjs";
@@ -38,9 +39,9 @@ export function NewBlueprintPage({ inventory, onChanged }: { inventory: Inventor
   }
 
   return <>
-    <div className="detail-actions"><a href={routeHref("/blueprints")}>← Back to blueprints</a></div>
-    <section className="panel" aria-label="New blueprint"><div className="panel-body creation-form">
-      <label className="schema-field"><span>Name<b aria-label="required"> *</b></span><input value={name} autoComplete="off" spellCheck={false} onChange={event => change({ name: event.target.value })} /></label>
+    <HeadingActions back={<a className="page-back" href={routeHref("/blueprints")}>← Back to blueprints</a>} />
+    <section className="create-page" aria-label="New blueprint"><div className="creation-form">
+      <label className="schema-field"><span>Name<b aria-label="required"> *</b></span><input className="input" value={name} autoComplete="off" spellCheck={false} onChange={event => change({ name: event.target.value })} /></label>
       <ScopeGroup title="Stored in" description="The Realm, Space or Stack the Blueprint belongs to.">
         <ScopePicker label="Blueprint scope" inventory={inventory} levels={scopeLevels} value={scope} onChange={next => change({ scope: next })} />
       </ScopeGroup>

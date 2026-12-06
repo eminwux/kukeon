@@ -59,9 +59,11 @@ function Choice({ type, label, hint, className = "", ...props }: ChoiceProps & {
 export function Checkbox(props: ChoiceProps) { return <Choice {...props} type="checkbox" />; }
 export function Radio(props: ChoiceProps) { return <Choice {...props} type="radio" />; }
 
-// Switch is an on/off setting that applies at once: a button with role="switch", as the Settings page has.
-export function Switch({ label, checked, onChange, disabled = false, busy = false, className = "" }: {
+// Switch is an on/off setting that applies at once: a button with role="switch", as the Settings page has. Its
+// label and optional hint lead the row; the control sits at the row's end (#1953).
+export function Switch({ label, hint, checked, onChange, disabled = false, busy = false, className = "" }: {
   label: ReactNode;
+  hint?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -70,8 +72,8 @@ export function Switch({ label, checked, onChange, disabled = false, busy = fals
 }) {
   const id = useId();
   return <span className={`switch ${className}`.trim()}>
-    <span id={`${id}-label`}>{label}</span>
-    <button type="button" role="switch" aria-checked={checked} aria-labelledby={`${id}-label`} aria-busy={busy || undefined} disabled={disabled || busy} onClick={() => onChange(!checked)}>
+    <span className="switch-label"><span id={`${id}-label`}>{label}</span>{hint && <span className="field-hint" id={`${id}-hint`}>{hint}</span>}</span>
+    <button type="button" role="switch" aria-checked={checked} aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} aria-busy={busy || undefined} disabled={disabled || busy} onClick={() => onChange(!checked)}>
       <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       <span className="switch-text" aria-hidden="true">{checked ? "On" : "Off"}</span>
     </button>

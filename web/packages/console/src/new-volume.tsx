@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { Button, Notice } from "@kukeon/ui";
+import { HeadingActions } from "./page-heading";
 import { catalogCreateAPI } from "./catalog-url.mjs";
 import { ScopeGroup, ScopePicker, sendJSON, toFailure } from "./connector-ui";
 import { scopeLevels, scopeParts } from "./connectors.mjs";
@@ -45,19 +47,19 @@ export function NewVolumePage({ inventory, onChanged }: { inventory: InventoryRe
   }
 
   return <>
-    <div className="detail-actions"><a href={routeHref("/volumes")}>← Back to volumes</a></div>
-    <section className="panel" aria-label="New volume"><div className="panel-body">
+    <HeadingActions back={<a className="page-back" href={routeHref("/volumes")}>← Back to volumes</a>} />
+    <section className="create-page" aria-label="New volume"><div>
       <form className="creation-form" aria-label="New volume" autoComplete="off" aria-busy={pending} onSubmit={submit}>
         <ScopeGroup title="Stored in" description="The Realm, Space or Stack the Volume belongs to. Cells in it can mount the Volume by name.">
           <ScopePicker label="Volume scope" inventory={inventory} levels={scopeLevels} value={scope} disabled={pending} onChange={next => { setScope(next); clear(); }} />
         </ScopeGroup>
-        <label className="schema-field"><span>Name<b aria-label="required"> *</b></span><input value={name} disabled={pending} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => { setName(event.target.value); clear(); }} /></label>
-        <label className="schema-field"><span>Reclaim policy</span><select value={reclaimPolicy} disabled={pending} onChange={event => { setReclaimPolicy(event.target.value); clear(); }}><option>Delete</option><option>Retain</option></select><small>Retain keeps the Volume and its data when its Realm, Space or Stack is purged; Delete removes them with it.</small></label>
-        <div className="connector-actions">
-          <button type="submit" disabled={pending}>{pending ? "Creating…" : "Create volume"}</button>
-          <button type="button" className="subtle-button" disabled={pending} onClick={() => { navigate(routeHref("/volumes")); }}>Cancel</button>
+        <label className="schema-field"><span>Name<b aria-label="required"> *</b></span><input className="input" value={name} disabled={pending} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => { setName(event.target.value); clear(); }} /></label>
+        <label className="schema-field"><span>Reclaim policy</span><select className="select" value={reclaimPolicy} disabled={pending} onChange={event => { setReclaimPolicy(event.target.value); clear(); }}><option>Delete</option><option>Retain</option></select><small>Retain keeps the Volume and its data when its Realm, Space or Stack is purged; Delete removes them with it.</small></label>
+        <div className="form-actions">
+          <Button type="submit" variant="primary" busy={pending}>{pending ? "Creating…" : "Create volume"}</Button>
+          <Button disabled={pending} onClick={() => { navigate(routeHref("/volumes")); }}>Cancel</Button>
         </div>
-        {taken ? <div className="error" role="alert"><strong>Volume already exists</strong><p>A Volume named <code>{taken.at(-1)}</code> is already stored in {taken.slice(0, -1).join(" / ")}. Nothing was written. <a href={catalogPageLink("volumes", taken)}>Open it</a> to edit it.</p></div>
+        {taken ? <Notice tone="danger" title="Volume already exists"><p>A Volume named <code>{taken.at(-1)}</code> is already stored in {taken.slice(0, -1).join(" / ")}. Nothing was written. <a className="text-link" href={catalogPageLink("volumes", taken)}>Open it</a> to edit it.</p></Notice>
           : error && <ErrorNotice error={error} kind="Volume" />}
       </form>
     </div></section>

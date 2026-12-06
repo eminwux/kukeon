@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { Button, Notice } from "@kukeon/ui";
+import { HeadingActions } from "./page-heading";
 import { ErrorNotice, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
 import { catalogPageLink } from "./routes";
@@ -63,17 +65,17 @@ export function SecretForm({ scope, existing, onSaved, onCancel }: {
       : <>Stored untagged{target && <> in {target}</>}. A Secret for a connector is created from that connector's page.</>} Values are write-only: they are sent once and never shown again.</p>
     {replace && <p className="secret-running-note" role="note">Running cells keep the value they started with. A cell reads the new value when its containers are created again; a restart re-reads only Secrets delivered as environment variables.</p>}
     <div className="schema-fields">
-      <label className="schema-field"><span>Name{!replace && <b aria-label="required"> *</b>}</span><input value={replace ? name : form.name} disabled={pending || replace} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
+      <label className="schema-field"><span>Name{!replace && <b aria-label="required"> *</b>}</span><input className="input" value={replace ? name : form.name} disabled={pending || replace} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
       <label className="schema-field"><span>Type</span>{replace
-        ? <input value={secretTypeOf(existing)} disabled readOnly />
-        : <select value={form.type} disabled={pending} onChange={event => set({ type: event.target.value })}>{secretTypes.map(type => <option key={type}>{type}</option>)}</select>}</label>
+        ? <input className="input" value={secretTypeOf(existing)} disabled readOnly />
+        : <select className="select" value={form.type} disabled={pending} onChange={event => set({ type: event.target.value })}>{secretTypes.map(type => <option key={type}>{type}</option>)}</select>}</label>
     </div>
     <SecretMaterialFields type={form.type} form={form} set={set} pending={pending} />
-    <div className="connector-actions">
-      <button type="submit" disabled={pending}>{pending ? "Saving…" : replace ? "Replace value" : "Create Secret"}</button>
-      {onCancel && <button type="button" className="subtle-button" disabled={pending} onClick={onCancel}>Cancel</button>}
+    <div className="form-actions">
+      <Button type="submit" variant="primary" busy={pending}>{pending ? "Saving…" : replace ? "Replace value" : "Create secret"}</Button>
+      {onCancel && <Button disabled={pending} onClick={onCancel}>Cancel</Button>}
     </div>
-    {taken ? <div className="error" role="alert"><strong>Secret already exists</strong><p>A Secret named <code>{taken.at(-1)}</code> is already stored in {taken.slice(0, -1).join(" / ")}. Nothing was written. <a href={catalogPageLink("secrets", taken)}>Open it</a> to replace its value.</p></div>
+    {taken ? <Notice tone="danger" title="Secret already exists"><p>A Secret named <code>{taken.at(-1)}</code> is already stored in {taken.slice(0, -1).join(" / ")}. Nothing was written. <a className="text-link" href={catalogPageLink("secrets", taken)}>Open it</a> to replace its value.</p></Notice>
       : error && <ErrorNotice error={error} kind="Secret" />}
   </form>;
 }
@@ -84,8 +86,8 @@ export function SecretForm({ scope, existing, onSaved, onCancel }: {
 export function NewSecretPage({ inventory, onChanged }: { inventory: InventoryResource; onChanged: () => void }) {
   const [scope, setScope] = useState<Scope>({ realm: "" });
   return <>
-    <div className="detail-actions"><a href={routeHref("/secrets")}>← Back to secrets</a></div>
-    <section className="panel new-secret-panel" aria-label="New secret"><div className="panel-body">
+    <HeadingActions back={<a className="page-back" href={routeHref("/secrets")}>← Back to secrets</a>} />
+    <section className="create-page new-secret-panel" aria-label="New secret"><div>
       <ScopeGroup title="Stored in" description="The Realm, Space or Stack the Secret belongs to. Cells reference it there through secretRef.">
         <ScopePicker label="Secret scope" inventory={inventory} levels={scopeLevels} value={scope} onChange={setScope} />
       </ScopeGroup>

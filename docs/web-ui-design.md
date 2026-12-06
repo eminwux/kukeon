@@ -4,7 +4,7 @@
 
 The UI has two views that share one top bar (#1635). **Workbench** is for the
 day-to-day job, working in cell terminals: the terminal grid, the cell screen,
-a cell's container pages, New and New Cell. **Manage** is for the occasional job,
+a cell's container pages, New and New cell. **Manage** is for the occasional job,
 configuring resources: the Overview and every resource and administration page.
 The view is a function of the URL (`viewOf(route)`), never stored; the top
 bar's **Workbench | Manage** switch is two links, to the grid (`#/`) and to the
@@ -51,7 +51,7 @@ environment overrides, Advanced and the preview), and a connector that blocks
 opens it at the connector picks. Create then sends what the From Config form
 sends for the same values. The full forms, From Config and Manual
 (`#/new-cell`), are the advanced pages behind **Full specification** and
-**Create Cell from this Config**. Manual is the one way to create a cell
+**Create cell from this config**. Manual is the one way to create a cell
 without a Config, and says so. Both create, start and attach
 in one click, with an optional preview in its own panel; creating stopped or
 without a terminal are opt-outs. Terminal sessions belong to the app
@@ -84,7 +84,9 @@ dark palette, resizes with the panel and works with Expand terminal.
 Manage replaces the cell list in the sidebar with one flat vertical list:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
 Identities, Teams, Sources, Images and Daemon. A new kind adds one line, never a link to
-a row that wraps. The Overview leads with the cells needing attention, then the
+a row that wraps. Settings keeps that sidebar, with the Settings sections below
+it (#1953); its rows lead with the label and note, and each control (a
+`Switch`, a `Select` or `Radio` choices) sits at the row's end. The Overview leads with the cells needing attention, then the
 summary counts and a Health card for the newest sweep report. Health is a tab
 of the Daemon page, next to Status (the connectivity check), Logs and
 Connectors. The connector catalog is a server capability — read-only data
@@ -147,15 +149,20 @@ its step 2 links the login found behind the access warning, names the identity
 when it is already linked, or gives detection's reason and the
 `kuke connector link` command when nothing usable was found (#1909).
 
-Identities follow the same shape (#1805). The Identities list has one line per
-identity — name, connector, method or type, scope, login status and a count of
-its users — with name search and pages of 25 below the pinned System defaults,
-and an identity listed once even when it is pinned. Pinned System defaults with
-no identity fold into one line that names them, so they do not read as to-dos
-above the real rows (#1812). Its name opens the identity's page, the overview,
+Identities follow the same shape (#1805). The page is titled **Identities** on
+all three tabs; its intro is two sentences, with the rest behind **How
+identities work** (#1953). The Identities list is a `DataTable` with one line per
+identity — name, connector, method or type, scope, status and **Used by** —
+that stacks into labelled rows below 640px, with name search and pages of 25
+below the pinned System defaults, and an identity listed once even when it is
+pinned. Its badges never wrap; **Not created yet** is a status, and **Used by**
+is one number whose breakdown is its tooltip. A row that cannot be selected
+shows a disabled checkbox that says why. Pinned System defaults with no
+identity become one notice that names them and links to **Defaults**, so they
+do not read as to-dos above the real rows (#1812, #1953). Its name opens the identity's page, the overview,
 built around the two questions it is opened for: is this identity working, and
 what depends on it (#1918). The header row holds **← Back to Identities**, then
-Log in or Rotate, then Delete, in the Read order below; the first is the primary
+Log in or Rotate, then **More actions** with Delete, in the Read order below; the first is the primary
 action when the identity needs it (a login identity not Logged in, an Incomplete
 Secret). The page title names the identity once; the content is two columns, the
 identity's card beside **Used by**, which stack, card first, when the content
@@ -172,11 +179,15 @@ for** row naming the System default and each scope default, and the paged
 table of the Configs using it — whose Role column names the roles — or, for an
 identity nothing uses, one line saying it can be deleted. This card-beside-dependents layout is the identity page's own; the
 catalog resource pages keep theirs. Defaults are a tab of their own, not a mode of the list's connector
-filter: one scope picker for the page and a row per connector × method. A Secret and a login identity of the same name and scope
+filter: one scope picker for the page and one `DataTable` grouped by connector, a
+row per connector × method; **Change** opens that method's editor below the
+table (#1953). On the Assignments tab each harness card ends with one small
+**Change** button. A Secret and a login identity of the same name and scope
 are two pages.
 
-New identity is a wizard too (#1812), with the team wizard's step bar: step 1
-picks what to add from cards grouped by connector — a login method, this
+New identity is a wizard too (#1812), with the team wizard's `Stepper`: step 1
+picks what to add from a list grouped by connector, each row a plain name with
+its method in monospace beside it (#1953) — a login method, this
 host's login, a token or key method, a git Secret type, the git import — built
 from the connector catalog alone, and step 2 is that type's form, with one scope control, _Where
 can cells use it?_, for every kind but this host's login, which the server links where `kuke connector link` does. A choice made in step 1 is not asked again
@@ -190,26 +201,30 @@ filled from the stored team, with an **Edit as YAML** tab for everything the
 form does not show. The Credentials step has per-role connector switches
 (#1649): one row per selected role and connector a team can give a role, with
 an identity picker and what the role's Configs resolve; a connector the role
-requires itself is shown as such, without a switch. A step's Next is disabled while it has problems, Back
+requires itself is shown as such, without a switch. The steps are a `Stepper`
+(done, current, to do), and each step ends with **Next** (primary) and **Back**
+(secondary), one size (#1953). A step's Next is disabled while it has problems, Back
 never loses input, and what a source offers is fetched once per wizard. The
 browser never parses YAML: the server answers a draft with a JSON form and the
 declaration, which the browser sends back unchanged. A team's page is built
-around its roles (#1920): a Team overview panel with no heading (project, ref,
+around its roles (#1920): an **Overview** section (project, ref,
 realm, Config count, and the team's notes and alerts), then **Roles**, the
 page's one strong element — per role, what it runs, whether its connectors
 resolve (a `needs-connector` badge on the row) and the Configs it produces —
-then **Tasks**, one row per task Config with its last error as a line under
-the row, then **Connectors** and **Sources and harnesses** collapsed behind a
-one-line digest. Anything that needs a look is visible without opening
-anything, each Config is linked once, and each list is badged `declared` or
-`inherited`. Its actions are Edit, Export, Reapply, Update and Delete; Export
+then **Tasks**, one row per task Config with its last error in the task's
+cell, then **Connectors** and **Sources and harnesses** collapsed behind a
+one-line digest. Every table is a `DataTable` that stacks below 640px (#1953).
+Anything that needs a look is visible without opening
+anything, each Config is linked once, and each list is tagged **declared here**
+or **inherited from defaults**. Its actions are Edit, Export, Reapply, Update and,
+in **More actions**, Delete; Export
 shows the team as a `kuketeam.yaml` with Copy and Download. Sources have a Manage page of their
 own (`#/sources`), since a Source belongs to no team: the stored Sources with
 the teams that use them, New source (`#/new-source`), and a Source's page with
 its contents and the default toggles. Edit source (`#/sources/<name>/edit`) is
 the New source form, filled in and with a fixed name; it keeps the git settings
 it does not show. Replacing a Source that teams or the defaults use asks first
-and names them. New Cell's manual form can fill a repository from a Source; it copies
+and names them. New cell's manual form can fill a repository from a Source; it copies
 the fields and the cell does not follow the Source afterwards.
 
 ## Entity CRUDL guideline
@@ -227,6 +242,9 @@ is not complete yet.
 - Creation is its own page at `#/new-<kind>`, as `#/new-cell`, `#/new-blueprint`, `#/new-config`, `#/new-volume`, `#/new-secret`, `#/new-realm`, `#/new-space`, `#/new-stack`, `#/new-team` and `#/new-source` already are; never a form under the list. `#/<kind>/new` is not used where an entity's page is `#/<kind>/<name>`, because it would make an entity named `new` unreachable (`routes.ts` records this for `#/new-team`). `#/identities/new` and `#/agents/new` exist and keep working.
 - Required fields come first; advanced options are collapsed. Default names contain no spaces.
 - Collapsed options use `Disclosure`: its row leads with a full-contrast chevron that rotates when open, keeps its border while closed, and carries a one-line summary of what is set. No text-button toggles (**Show advanced …**).
+- A create form's fields sit in one grid no wider than `--form-max`, in sections, never a box inside a box. Realm, Space and Stack sit on one row; a field disabled until another is set says why in its hint ("Pick a realm first").
+- A create form has exactly one filled button, its submit, named in sentence case for the action and the kind ("Create secret"). Its action row leads with it; **Cancel** (or **Back**) follows as a secondary button. A wizard's **Next** is the primary and **Back** the secondary, one size, under a `Stepper` that shows each step done, current or to do.
+- Every checkbox, radio and switch is the shared `Checkbox`, `Radio` or `Switch`, in the accent colour; a choice between modes ("From Config | Manual") is a `Segmented`.
 - After creating, the browser opens the new entity's page, unless the person has left the form.
 - A form that reports a success as a notification reports a failure as one too when the person has left its page or dialog, and does not take them back.
 

@@ -12,6 +12,7 @@ import { ErrorNotice, useResource } from "./request";
 import { catalogPageLink, teamsLink } from "./routes";
 import { InitializePrompt } from "./initialize";
 import { apiFetch } from "@kukeon/api-client";
+import { Badge, Field, Input, Notice } from "@kukeon/ui";
 import { hereLink } from "./router";
 
 // The Standalone agent path of the New page (#1692, #1854): pick a harness, the stored Sources it clones
@@ -94,25 +95,25 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
     { title: "Harness", ready: !!harness, content: <>
       {templates.loading && !templates.data && <p role="status">Loading agent templates…</p>}
       {templates.error && <ErrorNotice error={templates.error} kind="Agent template" />}
-      {templates.data && !available.length && <div className="empty-state new-agent-missing" role="note"><h3>No agent templates</h3><p>Agents are copied from the templates of the <code>default</code> team, and none is stored yet. Initialize stores them; see also <a href={teamsLink()}>Teams</a>.</p><InitializePrompt onChanged={onChanged} subject="the agent templates of the default team" /></div>}
+      {templates.data && !available.length && <div className="new-agent-missing"><Notice tone="warning" title="No agent templates"><p>Agents are copied from the templates of the <code>default</code> team, and none is stored yet. Initialize stores them; see also <a className="text-link" href={teamsLink()}>Teams</a>.</p><InitializePrompt onChanged={onChanged} subject="the agent templates of the default team" /></Notice></div>}
       {list.length > 0 && <ChoiceCards legend="Harness" name="agent-harness" value={harness} disabled={pending} onChange={value => onAnswers({ harness: value })} options={list.map(template => ({
         value: template.harness, title: harnessTitle(template.harness), detail: template.name, missing: !template.exists,
-        badge: <span className={`badge${template.exists ? "" : " needs-connector"}`}>{template.exists ? "Template ready" : "Template missing"}</span>,
+        badge: <Badge tone={template.exists ? "success" : "warning"}>{template.exists ? "Template ready" : "Template missing"}</Badge>,
       }))} />}
     </> },
     { title: "Sources", ready: true, content: <SourcePicker revision={revision} disabled={pending} value={{ sources: answers.sources ?? [], project: answers.project ?? "" }} onChange={picks => onAnswers(picks)} /> },
     { title: "Name", ready: named && !nameError, content: <>
-      <label>Name<input type="text" value={named ? name : ""} maxLength={63} placeholder={named ? defaultName : undefined} disabled={pending || !named} onChange={event => onAnswers({ name: event.target.value })} /><small>Any name, spaces included. Empty uses {named ? <code>{defaultName}</code> : "the default"}.</small></label>
-      {nameError && <p className="error" role="alert">{nameError}</p>}
+      <Field label="Name" hint={<>Any name, spaces included. Empty uses {named ? <code>{defaultName}</code> : "the default"}.</>} error={nameError || undefined}>
+        <Input type="text" value={named ? name : ""} maxLength={63} placeholder={named ? defaultName : undefined} disabled={pending || !named} onChange={event => onAnswers({ name: event.target.value })} />
+      </Field>
       {connector && loginFirst && <p className="description new-agent-login" role="note">{connector.title || connector.name} is not logged in for agents yet. Log in first, or create the agent and log in from its terminal.</p>}
     </> },
   ];
   return <StepFrame label="Standalone agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
     intro="An agent that knows it runs in kukeon. Pick the stored Sources it clones and the one that is its project, or none and clone what you need in its terminal."
     actions={connector && loginFirst && <LoginButton connector={connector.name} title={connector.title || connector.name} volume={loginFirst.volume} state={loginFirst.state} running={!!loginFirst.session} method={loginFirst.method || undefined} idle="Log in first" disabled={pending} returnTo={hereLink()} />}>
-    {failure && <div className="error" role="alert">
-      <strong>{failureHeading(failure)}</strong>
+    {failure && <Notice tone="danger" title={failureHeading(failure)}>
       <p>{failure.step && failure.config ? <>Config <a className="resource-name" href={catalogPageLink("configs", scopeOf(failure.config))}>{failure.config.name}</a> was stored; {stepText[failure.step] ?? failure.step} failed: {failure.message}</> : failure.message}</p>
-    </div>}
+    </Notice>}
   </StepFrame>;
 }

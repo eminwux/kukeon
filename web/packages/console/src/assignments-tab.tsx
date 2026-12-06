@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
 import { apiFetch } from "@kukeon/api-client";
+import { Badge, Button, CollectionState, Notice, Select, Stepper } from "@kukeon/ui";
 import { LoginButton, LoginStateBadge, identitiesLink, sendJSON, toFailure } from "./connector-ui";
 import { PlanView } from "./team-plan";
 import { editBody } from "./team-form.mjs";
@@ -102,7 +103,7 @@ function HowAssignmentsWork() {
 function TargetText({ target, labels }: { target: Target | undefined; labels: Map<string, string> }) {
   if (!target) return <span className="description">—</span>;
   if (target.kind === "token") return <span>{target.name}</span>;
-  return <span><code>{labels.get(target.id) ?? target.name}</code> {target.found ? <LoginStateBadge state={target.state} identity={target} /> : <span className="badge">Not created yet</span>}</span>;
+  return <span><code>{labels.get(target.id) ?? target.name}</code> {target.found ? <LoginStateBadge state={target.state} identity={target} /> : <Badge tone="neutral">Not created yet</Badge>}</span>;
 }
 
 function LogIn({ connector, item, onStarted }: { connector: Connector; item: Problem | Target; onStarted: () => void }) {
@@ -118,16 +119,16 @@ function ChoiceSelect({ label, connector, system, options, draft, onChange, disa
   const state = draft.pick.startsWith(pickMethod) ? draft.choice?.state ?? "" : "";
   const pick = (value: string, harness = "") => onChange({ pick: value, choice: value === pickInherit ? undefined : choiceOf(value, connector, system, harness) });
   return <div className="assignment-choice-row">
-    <select aria-label={label} value={draft.pick} disabled={disabled} onChange={event => pick(event.target.value)}>
+    <Select aria-label={label} value={draft.pick} disabled={disabled} onChange={event => pick(event.target.value)}>
       {groups.map(group => group ? <optgroup key={group} label={group}>{options.filter(item => item.group === group).map(item => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>)}</optgroup>
         : options.filter(item => !item.group).map(item => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>))}
       {!options.some(item => item.value === draft.pick) && <option value={draft.pick}>{draft.pick}</option>}
-    </select>
+    </Select>
     {refusal && options.some(item => item.disabled) && <small className="description assignment-host-refusal">{refusal}</small>}
     {draft.pick.startsWith(pickMethod) && <details className="assignment-advanced"><summary>Advanced</summary>
-      <label className="assignment-state">Harness state <select aria-label={`${label} harness state`} value={state} disabled={disabled} onChange={event => pick(draft.pick, event.target.value)}>
+      <label className="assignment-state">Harness state <Select aria-label={`${label} harness state`} value={state} disabled={disabled} onChange={event => pick(draft.pick, event.target.value)}>
         {harnessStates.map(item => <option key={item} value={item === harnessStates[0] ? "" : item}>{item}</option>)}
-      </select></label>
+      </Select></label>
     </details>}
   </div>;
 }
@@ -229,19 +230,22 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
     finally { setPending(""); }
   }
 
-  const stepBar = connector && <ol className="wizard-steps" aria-label="Steps">
-    {(["overview", "edit", "review"] as Screen[]).map((item, i) => <li key={item}><button type="button" className="text-button" aria-current={item === step ? "step" : undefined}
-      disabled={!!pending || (item === "review" && !changed)} onClick={() => item === "review" ? void review() : go(item === "overview" ? undefined : connector.name, item)}>{i + 1}. {item === "overview" ? "Overview" : item === "edit" ? `Edit ${title(connector)}` : "Review"}</button></li>)}
-  </ol>;
+  // The three screens as a Stepper (#1953): done, current or to do. A screen can be revisited, and Review
+  // reached, while nothing is pending; Review needs a change.
+  const screens: Screen[] = ["overview", "edit", "review"];
+  const stepBar = connector && <Stepper label="Steps" steps={screens.map((item, i) => ({
+    label: item === "overview" ? "Overview" : item === "edit" ? `Edit ${title(connector)}` : "Review",
+    state: item === step ? "current" : i < screens.indexOf(step) ? "done" : "todo",
+    onSelect: pending || (item === "review" && !changed) ? undefined : () => item === "review" ? void review() : go(item === "overview" ? undefined : connector.name, item),
+  }))} />;
 
-  return <section className="panel identity-assignments" aria-label="Assignments">
-    <div className="panel-heading"><h2>Assignments</h2><span className="badge">{teams?.length ?? 0} teams</span></div>
-    <div className="panel-body">
+  return <section className="identity-assignments resource-sections" aria-label="Assignments">
+    <div className="assignments-body">
       {catalog.error && <ErrorNotice error={catalog.error} kind="Connector" />}
       {error && <ErrorNotice error={error} kind="Team" />}
-      {sources.error && <p className="stale">The defaults could not be read: {sources.error.message}</p>}
-      {loading && <p role="status">Loading assignments…</p>}
-      {warnings.map(item => <p key={item} className="connector-warning" role="note">{item}</p>)}
+      {sources.error && <Notice tone="warning" title="The defaults could not be read"><p>{sources.error.message}</p></Notice>}
+      {loading && <CollectionState state="loading" noun="assignments" />}
+      {warnings.map(item => <Notice key={item} tone="warning"><p className="connector-warning">{item}</p></Notice>)}
       {stepBar}
       {/* Review shows the failure itself; this is for a person who went to another screen of the tab. */}
       {failure && step !== "review" && <ErrorNotice error={failure} kind="Team" />}
@@ -262,13 +266,15 @@ export function AssignmentsTab({ revision, onChanged }: { revision: number; onCh
 // problems, and Change.
 function HarnessCard({ connector, summary, onEdit, onStarted }: { connector: Connector; summary: ReturnType<typeof harnessSummary>; onEdit: () => void; onStarted: () => void }) {
   return <section className="assignment-card" aria-label={`${title(connector)} assignments`}>
-    <div className="assignment-card-heading"><h3>{title(connector)}</h3><button type="button" onClick={onEdit}>Change</button></div>
+    <div className="assignment-card-heading"><h3>{title(connector)}</h3></div>
     <p className="assignment-card-default">Agents log in with <strong>{summary.default.text}</strong>.</p>
     <p className="description">{summary.exceptions ? `${summary.exceptions} ${summary.exceptions === 1 ? "team or role chooses" : "teams or roles choose"} otherwise.` : "No team or role chooses otherwise."}</p>
     {summary.problems.length > 0 ? <ul className="assignment-problems" aria-label={`${title(connector)} logins to fix`}>{summary.problems.map(item => <li key={item.id}>
       <span>{item.roles.length} {item.roles.length === 1 ? "role uses" : "roles use"} <code>{item.label}</code>, {item.found ? "which is not logged in" : "not created yet"} <span className="description">({item.roles.join(", ")})</span></span>
       <LogIn connector={connector} item={item} onStarted={onStarted} />
     </li>)}</ul> : <p className="assignment-ok" role="status">Every role's login is logged in.</p>}
+    {/* The card's one action, small, at its end (#1953). */}
+    <div className="assignment-card-actions"><Button size="sm" aria-label={`Change ${title(connector)} assignments`} onClick={onEdit}>Change</Button></div>
   </section>;
 }
 
@@ -308,7 +314,7 @@ function EditScreen({ connector, teams, defaults, logins, system, drafts, after,
       <h3>Default for every agent</h3>
       <p className="description">What every team's agents log in to {title(connector)} with, unless a team or role below chooses otherwise.</p>
       <ChoiceSelect label={`${title(connector)} default for every agent`} connector={connector} system={system} options={choiceOptions(logins, connector, system, { kind: "defaults", ownNames })} draft={defaultDraft} onChange={setDefault} disabled={!!pending} />
-      {drafts.defaults && <span className="badge assignment-pending">Changed</span>}
+      {drafts.defaults && <Badge tone="info">Changed</Badge>}
     </section>
     <section className="assignment-section" aria-label="Exceptions">
       <h3>Exceptions</h3>
@@ -321,8 +327,8 @@ function EditScreen({ connector, teams, defaults, logins, system, drafts, after,
             const refusal = hostRefusalOf(teams, item.team, item.role, connector);
             return <ChoiceSelect label={`${label} ${title(connector)}`} connector={connector} system={system} options={choiceOptions(logins, connector, system, { kind: item.kind, team: item.team, role: item.role, ownNames, hostRefusal: refusal })} draft={draft} onChange={next => setRow(item.key, next)} disabled={!!pending} refusal={refusal} />;
           })()}
-          {item.draft && <span className="badge assignment-pending">{storedExceptions.some(stored => stored.key === item.key) ? "Changed" : "New"}</span>}
-          <button type="button" className="subtle-button" aria-label={`Remove ${label}`} disabled={!!pending} onClick={() => setRow(item.key, storedExceptions.some(stored => stored.key === item.key) ? { pick: pickInherit, choice: undefined } : undefined)}>Remove</button>
+          {item.draft && <Badge tone="info">{storedExceptions.some(stored => stored.key === item.key) ? "Changed" : "New"}</Badge>}
+          <Button size="sm" aria-label={`Remove ${label}`} disabled={!!pending} onClick={() => setRow(item.key, storedExceptions.some(stored => stored.key === item.key) ? { pick: pickInherit, choice: undefined } : undefined)}>Remove</Button>
         </li>;
       })}</ul> : <p className="description">None: every team and role uses the default.</p>}
       {Object.entries(drafts.rows).filter(([, draft]) => draft.pick === pickInherit).map(([key]) => <p key={key} className="description assignment-removed">{rowLabel(key)} will follow the level above again. <button type="button" className="link-button" onClick={() => setRow(key, undefined)}>Undo</button></p>)}
@@ -330,12 +336,12 @@ function EditScreen({ connector, teams, defaults, logins, system, drafts, after,
     </section>
     <details className="assignment-section assignment-effective">
       <summary>Who uses what</summary>
-      <table aria-label={`Who uses what for ${title(connector)}`}><thead><tr><th scope="col">Team / role</th><th scope="col">Logs in with</th></tr></thead>
-        <tbody>{after.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.target} labels={labels} /></td></tr>)}</tbody></table>
+      <div className="table-scroll"><table className="data-table stackable" aria-label={`Who uses what for ${title(connector)}`}><thead><tr><th scope="col">Team / role</th><th scope="col">Logs in with</th></tr></thead>
+        <tbody>{after.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td data-label="Logs in with"><TargetText target={item.target} labels={labels} /></td></tr>)}</tbody></table></div>
     </details>
     <div className="connector-actions assignment-actions">
-      <button type="button" className="primary-action" disabled={!changed || !!pending} aria-busy={pending === "preview" || undefined} onClick={onReview}>{pending === "preview" ? "Preparing the review…" : changed ? `Review changes (${changes} ${changes === 1 ? "role" : "roles"})` : "Review changes"}</button>
-      <button type="button" className="subtle-button" disabled={!!pending} onClick={onCancel}>Cancel</button>
+      <Button variant="primary" disabled={!changed || (!!pending && pending !== "preview")} busy={pending === "preview"} onClick={onReview}>{pending === "preview" ? "Preparing the review…" : changed ? `Review changes (${changes} ${changes === 1 ? "role" : "roles"})` : "Review changes"}</Button>
+      <Button disabled={!!pending} onClick={onCancel}>Cancel</Button>
     </div>
   </div>;
 }
@@ -354,22 +360,22 @@ function AddException({ connector, teams, logins, system, ownNames, taken, disab
   const refusal = team ? hostRefusalOf(teams, team, role, connector) : "";
   const options = team ? choiceOptions(logins, connector, system, { kind: role ? "role" : "team", team, role, ownNames, hostRefusal: refusal }) : [];
   const value = draft ?? (options[0] ? { pick: options[0].value, choice: choiceOf(options[0].value, connector, system) } : undefined);
-  if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)}>Add exception</button>;
+  if (!open) return <div><Button disabled={disabled} onClick={() => setOpen(true)}>Add exception</Button></div>;
   return <fieldset className="assignment-add" aria-label="Add exception" disabled={disabled}>
     <legend>Add exception</legend>
-    <label>Team <select aria-label="Exception team" value={team} onChange={event => { setTeam(event.target.value); setRole(""); setDraft(undefined); }}>
+    <label>Team <Select aria-label="Exception team" value={team} onChange={event => { setTeam(event.target.value); setRole(""); setDraft(undefined); }}>
       <option value="">Choose a team…</option>
       {teams.filter(item => item.form).map(item => <option key={item.summary.name} value={item.summary.name}>{item.summary.name}</option>)}
-    </select></label>
-    {team && <label>Role <select aria-label="Exception role" value={role} onChange={event => { setRole(event.target.value); setDraft(undefined); }}>
+    </Select></label>
+    {team && <label>Role <Select aria-label="Exception role" value={role} onChange={event => { setRole(event.target.value); setDraft(undefined); }}>
       <option value="">All roles of the team</option>
       {roles.map(name => <option key={name} value={name}>{name}</option>)}
-    </select></label>}
+    </Select></label>}
     {team && value && <ChoiceSelect label="Exception identity" connector={connector} system={system} options={options} draft={value} onChange={setDraft} refusal={refusal} />}
     {team && taken.has(key) && <p className="description">{rowLabel(key)} already has an exception: change it above.</p>}
     <div className="connector-actions">
-      <button type="button" disabled={!team || !value || taken.has(key)} onClick={() => { onAdd(key, value!); setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Add</button>
-      <button type="button" className="subtle-button" onClick={() => { setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Cancel</button>
+      <Button size="sm" variant="primary" disabled={!team || !value || taken.has(key)} onClick={() => { onAdd(key, value!); setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Add</Button>
+      <Button size="sm" onClick={() => { setOpen(false); setTeam(""); setRole(""); setDraft(undefined); }}>Cancel</Button>
     </div>
   </fieldset>;
 }
@@ -386,8 +392,8 @@ function ReviewScreen({ connector, changes, after, logins, preview, drafts, defa
   const serverWarnings = (preview ?? []).flatMap(item => (item.outcome?.connectors ?? []).map(row => row.warning ?? "").filter(Boolean));
   return <div className="assignment-review" role="region" aria-label={`Review ${title(connector)} assignments`}>
     {drafts.defaults && <p>The default for every agent becomes <strong>{defaultsText}</strong>.</p>}
-    {changes.length ? <table className="assignment-changes" aria-label="Changes"><thead><tr><th scope="col">Team / role</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
-      <tbody>{changes.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td><TargetText target={item.from} labels={labels} /></td><td><TargetText target={item.to} labels={labels} /></td></tr>)}</tbody></table>
+    {changes.length ? <div className="table-scroll"><table className="assignment-changes data-table stackable" aria-label="Changes"><thead><tr><th scope="col">Team / role</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
+      <tbody>{changes.map(item => <tr key={item.key}><td><strong>{item.team} / {item.role}</strong></td><td data-label="Now"><TargetText target={item.from} labels={labels} /></td><td data-label="After"><TargetText target={item.to} labels={labels} /></td></tr>)}</tbody></table></div>
       : <p className="description" role="status">No role changes identity: only the stored choices change.</p>}
     <ul className="assignment-consequences" aria-label="What follows">
       {changes.length > 0 && <li>Running cells of {changes.length === 1 ? "this role keep their" : "these roles keep their"} current login until they restart.</li>}
@@ -395,14 +401,14 @@ function ReviewScreen({ connector, changes, after, logins, preview, drafts, defa
       {notLoggedIn.map(item => <li key={item.id}><code>{labels.get(item.id) ?? item.name}</code> {item.found ? "is not logged in" : "is not created yet"}: its roles cannot start a harness until it is. <LogIn connector={connector} item={item} onStarted={onStarted} /></li>)}
       {serverWarnings.map(item => <li key={item} className="connector-warning">{item}</li>)}
     </ul>
-    {failed.map(item => <div key={item.team} className="error" role="alert"><strong>Preview failed: {item.team}</strong><p>{item.error!.message}</p></div>)}
+    {failed.map(item => <Notice key={item.team} tone="danger" title={`Preview failed: ${item.team}`}><p>{item.error!.message}</p></Notice>)}
     {(preview ?? []).length > 0 && <details className="assignment-details"><summary>Show details</summary>
       <p className="description">{(preview ?? []).map(item => item.apply ? `Team ${item.team}: its connector choices are written` : `Team ${item.team}: reapplied with the new defaults`).join("; ")}.</p>
       <div className="assignment-previews">{(preview ?? []).map(item => item.outcome && <PlanView key={item.team} plan={item.outcome.plan} title={`Preview: ${item.team}`} />)}</div>
     </details>}
     <div className="connector-actions assignment-actions">
-      <button type="button" className="primary-action" disabled={!!pending || failed.length > 0} aria-busy={pending === "apply" || undefined} onClick={onApply}>{pending === "apply" ? "Applying…" : "Apply"}</button>
-      <button type="button" className="subtle-button" disabled={!!pending} onClick={onBack}>Back</button>
+      <Button variant="primary" disabled={failed.length > 0 || (!!pending && pending !== "apply")} busy={pending === "apply"} onClick={onApply}>{pending === "apply" ? "Applying…" : "Apply"}</Button>
+      <Button disabled={!!pending} onClick={onBack}>Back</Button>
     </div>
     {failure && <ErrorNotice error={failure} kind="Team" />}
   </div>;

@@ -2230,8 +2230,8 @@ test("New config offers a Sources section for a harness Blueprint and stores the
   const sbsh = page.getByRole("region", { name: "Source sbsh" });
   await expect(sbsh.locator(".badge")).toHaveText(["Role source", "Project"]);
   await expect(sbsh.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Preview Config" }).click();
-  await page.getByRole("button", { name: "Create Config" }).click();
+  await page.getByRole("button", { name: "Preview config" }).click();
+  await page.getByRole("button", { name: "Create config" }).click();
   await expect(page.getByRole("heading", { name: "Config created" })).toBeVisible();
   const created = requests.find(request => request.action === "create").input.spec;
   expect(created.sources).toEqual([{ name: "sbsh", url: "git@github.com:eminwux/sbsh", ref: "v0.4.0", git: { identityRef: { name: "git-ssh", realm: "default" } } }]);
@@ -2315,17 +2315,17 @@ test("create from config previews, prevents duplicate submits and opens the scop
   await page.getByRole("link", { name: "Create cell from this config" }).click();
   await expect(page).toHaveURL(/#\/new-cell\?config=/);
   await page.getByLabel("Cell name (optional)").fill("new-cell");
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(previewPanel(page)).toBeVisible();
   expect(creates).toBe(0);
   // An input change drops the preview; Create stays on screen, since it needs no preview (#1603).
   await openNewCellSection(page, "Environment overrides");
   await page.getByLabel("Environment overrides").fill("APP=production");
   await expect(previewPanel(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Create Cell", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Create cell", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(previewPanel(page)).toBeVisible();
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   // The mock cell has no attachable container, so the default start-and-attach lands on cellRead.
   await expect(page).toHaveURL(/#\/resource\/prod\/shared\/services\/new-cell$/);
   expect(creates).toBe(1);
@@ -2361,39 +2361,40 @@ test("New Cell from a Config summarizes the preview, keeps the JSON collapsed an
   const modes = page.getByRole("group", { name: "Cell creation method" });
   await expect(modes.getByRole("button", { name: "From Config" })).toHaveAttribute("aria-pressed", "true");
   await expect(modes.getByRole("button", { name: "Manual" })).toHaveAttribute("aria-pressed", "false");
-  const primary = content(page).locator("button.primary-action:visible");
-  await expect(page.getByRole("button", { name: "Preview Cell", exact: true })).toBeEnabled();
+  const primary = content(page).locator("button.button-primary:visible");
+  await expect(page.getByRole("button", { name: "Preview cell", exact: true })).toBeEnabled();
   // Create Cell is the only primary-styled button, before and after a preview (#1603).
-  await expect(primary).toHaveText(["Create Cell"]);
-  await expect(page.getByRole("button", { name: "Preview Cell", exact: true })).not.toHaveClass(/primary-action/);
+  await expect(primary).toHaveText(["Create cell"]);
+  await expect(page.getByRole("button", { name: "Preview cell", exact: true })).not.toHaveClass(/button-primary/);
   // The form above the preview does not move or change when the preview appears.
   const formBox = () => page.getByRole("region", { name: "Cell", exact: true }).evaluate(el => { const box = el.getBoundingClientRect(); return { top: box.top + scrollY, height: box.height, text: el.textContent }; });
   const formBefore = await formBox();
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
 
   const review = previewPanel(page);
   await expect(review.getByRole("heading", { name: "Preview", exact: true })).toBeVisible();
-  await expect(review.locator(".badge", { hasText: "Not created yet" })).toBeVisible();
+  await expect(review.locator(".state-badge", { hasText: "Not created yet" })).toBeVisible();
   await expect(review.locator(".creation-summary dt")).toHaveText(["Name", "Scope", "Containers", "Images", "Connectors"]);
   await expect(review.locator(".creation-summary dd")).toHaveText(["worker-7f3a", "prod / shared / services", "2 (work, sidecar)", "ghcr.io/example/app:v1ghcr.io/example/sidecar:v2", "None"]);
   // The summary is on screen without scrolling by hand, and the page is no longer thousands of pixels of JSON.
   await expect(review.locator(".creation-summary")).toBeInViewport({ ratio: 1 });
   expect(await formBox()).toEqual(formBefore);
   const collapsedHeight = await page.evaluate(() => document.scrollingElement.scrollHeight);
-  await expect(primary).toHaveText(["Create Cell"]);
+  await expect(primary).toHaveText(["Create cell"]);
   const refresh = page.getByRole("button", { name: "Refresh preview", exact: true });
-  await expect(refresh).not.toHaveClass(/primary-action/);
+  await expect(refresh).not.toHaveClass(/button-primary/);
   expect((await refresh.boundingBox()).width).toBeLessThan(200);
-  // One action row at the bottom right, below the preview: the options, then Refresh preview, then Create.
-  const actions = content(page).locator(".form-actions");
-  const create = actions.getByRole("button", { name: "Create Cell", exact: true });
+  // Below the preview: the options, then one action row that leads with Create, then Refresh preview (#1953).
+  const after = content(page).locator(".creation-actions");
+  const actions = after.locator(".form-actions");
+  const create = actions.getByRole("button", { name: "Create cell", exact: true });
   const [createBox, refreshBox, actionsBox, reviewBox] = [await create.boundingBox(), await refresh.boundingBox(), await actions.boundingBox(), await review.boundingBox()];
-  expect(Math.abs((createBox.x + createBox.width) - (actionsBox.x + actionsBox.width))).toBeLessThan(2);
+  expect(Math.abs(createBox.x - actionsBox.x)).toBeLessThan(2);
   expect(Math.abs((createBox.y + createBox.height / 2) - (refreshBox.y + refreshBox.height / 2))).toBeLessThan(12);
-  expect(refreshBox.x + refreshBox.width).toBeLessThan(createBox.x);
+  expect(createBox.x + createBox.width).toBeLessThan(refreshBox.x);
   expect(actionsBox.y).toBeGreaterThan(reviewBox.y + reviewBox.height - 1);
-  await expect(actions.getByLabel("Start the cell")).toBeChecked();
-  await expect(actions.getByLabel("Attach a terminal")).toBeChecked();
+  await expect(after.getByLabel("Start the cell")).toBeChecked();
+  await expect(after.getByLabel("Attach a terminal")).toBeChecked();
 
   // The full JSON is a collapsed disclosure that wraps instead of widening the page.
   const json = review.locator("details.creation-json");
@@ -2414,7 +2415,7 @@ test("New Cell from a Config summarizes the preview, keeps the JSON collapsed an
   await review.getByRole("button", { name: "Hide preview" }).click();
   await expect(review).toHaveCount(0);
   expect(await formBox()).toEqual(formBefore);
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(review).toBeVisible();
 
   // Create with the defaults: the reviewed name and preview token go back unchanged, the cell starts and attaches.
@@ -2442,11 +2443,11 @@ test("manual New Cell keeps validation inline, summarizes the preview and sends 
   await modes.getByRole("button", { name: "Manual" }).click();
   await expect(modes.getByRole("button", { name: "Manual" })).toHaveAttribute("aria-pressed", "true");
   await expect(modes.getByRole("button", { name: "From Config" })).toHaveAttribute("aria-pressed", "false");
-  const primary = content(page).locator("button.primary-action:visible");
-  const validate = page.getByRole("button", { name: "Validate and preview Cell", exact: true });
+  const primary = content(page).locator("button.button-primary:visible");
+  const validate = page.getByRole("button", { name: "Validate and preview cell", exact: true });
   // Create Cell is the one primary action in both methods (#1603); Validate and preview is secondary.
-  await expect(primary).toHaveText(["Create Cell"]);
-  await expect(validate).not.toHaveClass(/primary-action/);
+  await expect(primary).toHaveText(["Create cell"]);
+  await expect(validate).not.toHaveClass(/button-primary/);
   // Validation errors stay inline, beside the field, and nothing is sent.
   await validate.click();
   await expect(page.locator("#manual-name-error")).toHaveText("This field is required.");
@@ -2468,8 +2469,8 @@ test("manual New Cell keeps validation inline, summarizes the preview and sends 
   const review = previewPanel(page);
   await expect(review.locator(".creation-summary dd")).toHaveText(["manual-cell", "dev / shared / services", "1 (app)", "ghcr.io/example/app:latest", "None"]);
   await expect(review.locator(".creation-summary")).toBeInViewport({ ratio: 1 });
-  await expect(primary).toHaveText(["Create Cell"]);
-  await expect(page.getByRole("button", { name: "Refresh preview", exact: true })).not.toHaveClass(/primary-action/);
+  await expect(primary).toHaveText(["Create cell"]);
+  await expect(page.getByRole("button", { name: "Refresh preview", exact: true })).not.toHaveClass(/button-primary/);
   const pre = page.getByLabel("Complete manual Cell preview");
   await expect(pre).toBeHidden();
   await review.locator("details.creation-json summary").click();
@@ -2480,11 +2481,11 @@ test("manual New Cell keeps validation inline, summarizes the preview and sends 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // The same action row as From Config, at the bottom right, starting and attaching by default.
-  const actions = content(page).locator(".form-actions");
+  // The same action row as From Config, starting and attaching by default.
+  const actions = content(page).locator(".creation-actions");
   await expect(actions.getByLabel("Start the cell")).toBeChecked();
   await expect(actions.getByLabel("Attach a terminal")).toBeChecked();
-  await actions.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await actions.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/manual-cell$/);
   expect(requests.map(request => request.step)).toEqual(["preview", "create"]);
   expect(requests[1].input).toEqual({ ...requests[0].input, preview: "manual-reviewed" });
@@ -2596,7 +2597,7 @@ test("a config is created from the form a blueprint describes, and the preview s
   await page.getByLabel("project credential secret").selectOption({ label: "git-ssh — prod (ssh-key)" });
   await expect(page.getByLabel("Signing key secret").getByRole("option")).toHaveText(["None", "git-ssh — prod (ssh-key)", "Name a secret…"]);
 
-  await page.getByRole("button", { name: "Preview Config", exact: true }).click();
+  await page.getByRole("button", { name: "Preview config", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Review Config" })).toBeVisible();
   const project = page.getByRole("table", { name: "Git identity for project" });
   await expect(project.getByRole("row").nth(1)).toHaveText(/author.*bot <bot@example.com>.*config/);
@@ -2620,15 +2621,15 @@ test("a config is created from the form a blueprint describes, and the preview s
 
   // Changing an answer invalidates the review; the create sends the token.
   await page.getByLabel("ROLE_PATH").fill("pm");
-  await expect(page.getByRole("button", { name: "Create Config", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Preview Config", exact: true }).click();
-  await page.getByRole("button", { name: "Create Config", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Create config", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview config", exact: true }).click();
+  await page.getByRole("button", { name: "Create config", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Config created" })).toBeVisible();
   expect(requests.at(-1).action).toBe("create");
   expect(requests.at(-1).input.preview).toBe("reviewed");
   expect(requests.at(-1).input.spec.values.ROLE_PATH).toBe("pm");
   await expect(page.getByRole("link", { name: "Open Config dev" })).toHaveAttribute("href", "#/configs/prod/shared/services/dev");
-  await page.getByRole("link", { name: /Create a Cell from it/ }).click();
+  await page.getByRole("link", { name: /Create a cell from it/ }).click();
   await expect(page).toHaveURL(/#\/new-cell\?config=/);
 });
 
@@ -2641,7 +2642,7 @@ test("the config preview of an existing config shows each repo's git identity", 
   ] } }));
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
   await page.getByRole("link", { name: "Create cell from this config" }).click();
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   // Each value is listed under the source that set it (#1603), git values included.
   const sources = previewPanel(page).getByRole("group", { name: "Preview sources" });
   await expect(sources.locator(":scope > [role=group]")).toHaveCount(2);
@@ -2715,7 +2716,7 @@ test("New Config leads with the essential fields and keeps optional sections col
   await expect(configSection(page, "Image").locator("details")).toHaveAttribute("open");
   await expect(page.getByText("This image does not provide: gh.")).toBeVisible();
   // The one primary action is the preview; the review then makes Create Config primary.
-  await expect(content(page).locator("button.primary-action:visible")).toHaveText(["Preview Config"]);
+  await expect(content(page).locator("button.button-primary:visible")).toHaveText(["Preview config"]);
 });
 
 test("submitting New Config with an unmet required answer opens its collapsed section and focuses the first invalid field", async ({ page }) => {
@@ -2732,7 +2733,7 @@ test("submitting New Config with an unmet required answer opens its collapsed se
   await expect(page.getByLabel("ROLE_PATH")).toBeHidden();
   const requiredErrors = page.locator(".field-error").filter({ hasText: "This answer is required." });
   await expect(requiredErrors).toHaveCount(0);
-  const preview = page.getByRole("button", { name: "Preview Config", exact: true });
+  const preview = page.getByRole("button", { name: "Preview config", exact: true });
   await preview.click();
   // Nothing is sent; each section with a missing answer opens and the first invalid field takes focus.
   for (const title of ["Role", "github", "Repositories"]) await expect(configSection(page, title).locator("details")).toHaveAttribute("open");
@@ -2773,8 +2774,8 @@ test("submitting New Config with an unmet required answer opens its collapsed se
   expect(requests).toHaveLength(1);
   expect(requests[0].input).toEqual({ config: { name: "dev", realm: "prod" }, mode: "interactive", spec: { blueprint: { name: "claude", realm: "prod" }, values: { ROLE_PATH: "dev" }, repos: { "role-source": { url: "git@github.com:o/agents.git" } }, secrets: { "github-token": { secretRef: { name: "gh-token", realm: "prod" } } }, components: ["github"] } });
   // The review keeps the button hierarchy of New Cell: Create Config is the only primary action.
-  await expect(content(page).locator("button.primary-action:visible")).toHaveText(["Create Config"]);
-  await expect(page.getByRole("button", { name: "Refresh preview", exact: true })).not.toHaveClass(/primary-action/);
+  await expect(content(page).locator("button.button-primary:visible")).toHaveText(["Create config"]);
+  await expect(page.getByRole("button", { name: "Refresh preview", exact: true })).not.toHaveClass(/button-primary/);
   await expect(page.locator(".creation-review details").filter({ hasText: "Cell this Config renders" })).not.toHaveAttribute("open");
 });
 
@@ -2817,10 +2818,10 @@ test("create from config resolves configs and blueprint refs scoped at realm, sp
     if (config.length > 2) { await expect(space).toBeDisabled(); await expect(space).toHaveValue(config[1]); } else await expect(space).toBeEnabled();
     if (config.length > 3) { await expect(stack).toBeDisabled(); await expect(stack).toHaveValue(config[2]); } else await expect(stack).toBeEnabled();
   }
-  await expect(page.getByRole("button", { name: "Preview Cell", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Preview cell", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(page.getByLabel("Start the cell")).toBeChecked();
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect.poll(() => created?.config).toEqual({ name: "team", realm: "prod", space: "shared", stack: "services" });
   for (const lookup of lookups) expect(lookup.params).not.toContain(lookup.scope.at(-1));
 });
@@ -2889,7 +2890,7 @@ test("New Cell creates, starts and attaches in one click, with no preview", asyn
   await expect(newCellSection(page, "Advanced").locator("details")).not.toHaveAttribute("open");
   await expect(page.getByLabel("Start the cell")).toBeChecked();
   await expect(page.getByLabel("Attach a terminal")).toBeChecked();
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect(page).toHaveURL(/#\/workspace\/prod\/default\/default\/worker-1a2b3c$/);
   expect(requests.map(request => request.step)).toEqual(["create"]);
   expect(requests[0].input).not.toHaveProperty("preview");
@@ -2907,25 +2908,25 @@ test("New Cell targets a space and stack below a realm-scoped Config, and Attach
   await expect(space).toHaveValue("default");
   await expect(stack).toHaveValue("default");
   await expect(space.getByRole("option")).toHaveText(["a", "default", "shared"]);
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(previewPanel(page)).toBeVisible();
   // Changing the space drops the preview and resets the stack by the same rule: no default here, so the first.
   await space.selectOption("a");
   await expect(previewPanel(page)).toHaveCount(0);
   await expect(stack).toHaveValue("b");
   await expect(stack.getByRole("option")).toHaveText(["b", "c"]);
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(previewPanel(page).locator(".creation-summary dd").nth(1)).toHaveText("prod / a / b");
   expect(requests.at(-1).input).toMatchObject({ targetSpace: "a", targetStack: "b" });
   await stack.selectOption("c");
   await expect(previewPanel(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(previewPanel(page).locator(".creation-summary dd").nth(1)).toHaveText("prod / a / c");
 
   // Start without a terminal: the cell starts and the UI opens its read page, with no attach session.
   await page.getByLabel("Attach a terminal").uncheck();
   await expect(page.getByLabel("Start the cell")).toBeChecked();
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect(page).toHaveURL(/#\/resource\/prod\/a\/c\/worker-1a2b3c$/);
   expect(requests.at(-1)).toMatchObject({ step: "create", input: { targetSpace: "a", targetStack: "c", preview: "reviewed", resolvedName: "worker-1a2b3c" } });
   await expect.poll(() => starts.length).toBe(1);
@@ -2945,7 +2946,7 @@ test("the New Cell preview lists what each source contributes, in source order",
     { kind: "value", key: "PROMPT", value: "", origin: "cell" },
   ], connectors: [{ connector: "github", title: "GitHub", component: "github", method: "token", delivery: "env", state: "resolved", identity: { name: "gh-token", realm: "prod" }, origin: "space" }] } }));
   await page.goto(`${server.url}#/new-cell?config=${encodeURIComponent(JSON.stringify(["prod", "shared", "services", "shared-name"]))}`);
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   const sources = previewPanel(page).getByRole("group", { name: "Preview sources" });
   await expect(sources.locator(":scope > [role=group] > h4")).toHaveText([/^From the Blueprint/, /^From the Config/, /^Connectors/, /^Realm defaults prod/, /^Space defaults shared/, /^Stack defaults services/, /^Set for this cell/]);
   await expect(sources.getByRole("link", { name: "shared-name" })).toHaveAttribute("href", /#\/configs\/prod\/shared\/services\/shared-name/);
@@ -3642,7 +3643,7 @@ test("an Assignments preview or Apply that ends after the person went to another
 for (const { form, path, failed, created, open } of [
   { form: "New Cell from a Config", path: "/api/cells/from-config/create", failed: "Cell creation not confirmed: shared-name", created: /started\./, open: async page => {
     const { starts } = await mockTargets(page);
-    return { starts, button: page.getByRole("button", { name: "Create Cell", exact: true }) };
+    return { starts, button: page.getByRole("button", { name: "Create cell", exact: true }) };
   } },
   { form: "manual New Cell", path: "/api/cells/manual/create", failed: "Cell creation not confirmed: alpine-1", created: /started\./, open: async page => {
     const { starts } = await mockShell(page);
@@ -3650,7 +3651,7 @@ for (const { form, path, failed, created, open } of [
     await newPath(page, "Shell").getByRole("combobox", { name: /^Image/ }).selectOption({ label: "Alpine" });
     await newPath(page, "Shell").getByRole("link", { name: "Full specification" }).click();
     await expect(page.getByLabel("Cell name *")).toHaveValue("alpine-1");
-    return { starts, button: page.getByRole("button", { name: "Create Cell", exact: true }) };
+    return { starts, button: page.getByRole("button", { name: "Create cell", exact: true }) };
   } },
   { form: "Team agent", path: "/api/cells/from-config/create", failed: "Cell creation not confirmed: web-pm-claude", created: /started\./, open: async page => {
     const { starts } = await mockTeamAgents(page);
@@ -3718,7 +3719,7 @@ test("a Standalone agent create that gets no answer does not say the agent was n
   await next(region);
   await create(region).click();
   await expect(region.getByRole("alert")).toContainText("could not be confirmed");
-  await expect(region.getByRole("alert").locator("strong")).toHaveText("Agent creation not confirmed");
+  await expect(region.getByRole("alert").locator(".notice-title")).toHaveText("Agent creation not confirmed");
 });
 
 test("a Standalone agent whose cell does not start after the person left names the stored Config in a toast", async ({ page }) => {
@@ -4050,7 +4051,8 @@ test("New realm, New space and New stack create the scope and open its page, and
     await heading.getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`#/new-${kind}$`));
     await expect(heading.locator("h1")).toHaveText(`New ${kind}`);
-    await expect(heading.getByRole("link")).toHaveCount(0);
+    // The create page's heading holds only its Back link (#1953).
+    await expect(heading.getByRole("link")).toHaveText([/^← Back to /]);
     await expect(nav(page).getByRole("link", { name: `${title}s`, exact: true })).toHaveAttribute("aria-current", "page");
     const form = page.getByRole("form", { name: `New ${kind}` });
     const create = form.getByRole("button", { name: `Create ${kind}` });
@@ -4452,9 +4454,9 @@ test("create-and-start reports through one toast that links to cellRead without 
   await page.goto(`${server.url}#/configs/prod/shared/services/shared-name`);
   await page.getByRole("link", { name: "Create cell from this config" }).click();
   await page.getByLabel("Cell name (optional)").fill("new-cell");
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   // Start and attach are the defaults (#1603).
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect(page).toHaveURL(/#\/workspace\/prod\/shared\/services\/new-cell$/);
   await expect.poll(() => started).toBe(true);
   await expect(toasts(page)).toHaveCount(1);
@@ -5005,7 +5007,7 @@ test("operator density: compact rows and header, quiet row actions, icon termina
   // Stop is neutral; red is for the confirmation step (#1951).
   await expect(row.getByRole("button", { name: "Stop", exact: true })).not.toHaveClass(/danger/);
   await moreActions(page).click();
-  for (const name of ["Kill cell…", "Delete cell…", "Purge cell…"]) await expect(page.getByRole("button", { name })).toHaveClass(/danger-action/);
+  for (const name of ["Kill cell…", "Delete cell…", "Purge cell…"]) await expect(page.getByRole("button", { name })).toHaveClass(/is-danger/);
 
   const tokens = () => page.evaluate(() => ["success", "neutral", "warning", "danger", "info"].map(tone => getComputedStyle(document.documentElement).getPropertyValue(`--color-${tone}`).trim()));
   expect((await tokens()).every(Boolean)).toBe(true);
@@ -5514,7 +5516,7 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
   const wizardTypes = page.getByRole("group", { name: "What do you want to add?" });
   await expect(wizardTypes.getByRole("group")).toHaveText([/^Example/]);
   await wizardTypes.getByRole("link", { name: /^token/ }).click();
-  await expect(page.getByRole("region", { name: "New identity wizard" }).locator(".panel-heading h2")).toHaveText("Example · token");
+  await expect(page.getByRole("region", { name: "New identity wizard" }).locator(".wizard-heading h2")).toHaveText("Example · token");
   const create = page.getByRole("form", { name: "New Example identity" });
   await expect(page.getByLabel("Identity realm")).toHaveValue("dev");
   await expect(create.getByLabel("Secret type")).toHaveCount(0);
@@ -5549,7 +5551,7 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
   // Rotate, from the identity's page: its own page with the same form, the name fixed and the readable fields
   // kept; it replaces the value.
   await table.getByRole("link", { name: "example-new", exact: true }).click();
-  await expect(page.locator("dl[aria-label='Fields']")).toContainText("accountgamma");
+  await expect(page.getByRole("group", { name: "Fields" })).toContainText("accountgamma");
   await page.goto(`${server.url}#/identities?connector=example-token`);
   await table.getByRole("link", { name: "example-default", exact: true }).click();
   await page.getByRole("link", { name: "Rotate Example identity example-default — dev", exact: true }).click();
@@ -5573,15 +5575,14 @@ test("the Daemon page's Connectors tab lists the read-only catalog, and Identiti
 
   // Delete, from the identity's page, goes through the existing secret delete route, after the same confirmation.
   await table.getByRole("link", { name: "example-other", exact: true }).click();
-  const deleteOther = page.getByRole("button", { name: "Delete Example identity example-other — dev / shared / services", exact: true });
-  await deleteOther.click();
+  await openMoreAction(page, "Delete…");
   const dialog = page.getByRole("dialog", { name: "Delete secret" });
   await expect(dialog.locator(".fact-list code")).toHaveText("dev / shared / services / example-other");
   await expect(dialog.getByRole("button", { name: "Delete secret" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   expect(world.requests.at(-1).path).not.toContain("/delete");
-  await deleteOther.click();
+  await openMoreAction(page, "Delete…");
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Delete secret" }).click();
   await expect(toasts(page).filter({ hasText: "Example identity example-other deleted." })).toBeVisible();
@@ -5614,9 +5615,9 @@ test("an identity form follows the connector's secret types and field types", as
   await expect(create.getByLabel("allowedSignersRef")).toHaveCount(0);
   await expect(create.getByRole("textbox", { name: /^Password or token/ })).toHaveAttribute("type", "password");
   // SSH key shows every field, including the ones limited to it.
-  await page.getByRole("link", { name: "← Back", exact: true }).click();
+  await page.locator(".wizard-heading").getByRole("link", { name: "Back", exact: true }).click();
   await repo.getByRole("link", { name: /^SSH key/ }).click();
-  await expect(page.getByRole("region", { name: "New identity wizard" }).locator(".panel-heading h2")).toHaveText("Repo · SSH key");
+  await expect(page.getByRole("region", { name: "New identity wizard" }).locator(".wizard-heading h2")).toHaveText("Repo · SSH key");
   await expect(create.getByRole("group", { name: "Secret type" })).toHaveCount(0);
   await expect(author.getByText("Name", { exact: true })).toBeVisible();
   await expect(authorEmail).toHaveAttribute("type", "email");
@@ -5668,8 +5669,8 @@ test("an identity form follows the connector's secret types and field types", as
   await expect(page.getByRole("table", { name: "Demo identities" }).getByRole("row").filter({ hasText: "demo-personal" })).toContainText("login");
   // The login method has no default: Demo's one row on the Defaults tab is its key method.
   await page.goto(`${server.url}#/identities/defaults`);
-  await expect(page.getByRole("table", { name: "Demo defaults" }).locator("tbody tr")).toHaveCount(1);
-  await expect(page.getByRole("table", { name: "Demo defaults" }).getByRole("row", { name: "Demo key" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Defaults by connector" }).locator("tbody tr").filter({ hasText: "Demo" })).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Defaults by connector" }).getByRole("row", { name: "Demo key" })).toBeVisible();
 });
 
 // Issue #1568, item F: a connector page is headed by the connector's title and labels what each scope picker is for.
@@ -5855,9 +5856,9 @@ test("a Realm default naming a Secret that is not stored is marked Secret missin
   world.defaults.dev = { ...(world.defaults.dev ?? {}), "example-token:token": { name: "gone", realm: "dev" } };
   await page.goto(`${server.url}#/identities/defaults?connector=example-token`);
   const defaults = page.getByRole("region", { name: "Defaults" });
-  const row = defaults.getByRole("table", { name: "Example defaults" }).getByRole("row", { name: "Example token", exact: true });
+  const row = defaults.getByRole("table", { name: "Defaults by connector" }).getByRole("row", { name: "Example token", exact: true });
   await expect(row).toContainText("gone");
-  await expect(row.locator(".needs-connector")).toHaveText("Secret missing");
+  await expect(row.locator(".state-badge")).toHaveText("Secret missing");
   const effective = defaults.getByRole("group", { name: "Example token default" }).locator(".connector-effective");
   await expect(effective).toHaveClass(/is-unresolved/);
   await expect(effective).toContainText("Secret missing");
@@ -5877,17 +5878,17 @@ test("a connector page shows its title with the slug as context, and its scope p
   await expect(heading.locator(".page-context")).toHaveText("Example");
   // The Defaults tab picks one scope for the page, in a group named for what it applies to (#1812).
   await page.goto(`${server.url}#/identities/defaults?connector=example-token`);
-  await expect(heading.locator("h1")).toHaveText("Defaults");
+  // Every tab of the page is titled Identities (#1953).
+  await expect(heading.locator("h1")).toHaveText("Identities");
   const defaults = page.getByRole("region", { name: "Defaults" });
   await expect(page.getByRole("region", { name: "Example identities" })).toHaveCount(0);
   const scope = defaults.getByRole("group", { name: "Which cells?" });
   await expect(scope).toContainText("to see the identity its cells get when they pick none");
   await expect(scope.getByLabel("Default realm")).toHaveValue("dev");
   await expect(scope.getByRole("combobox")).toHaveCount(3);
-  // One row per connector × method that takes an identity — Demo's login method has none — linked on a
-  // connector with its rows first and its first row's editor open.
-  await expect(defaults.locator(".defaults-connector > h3")).toHaveText(["Example", "Demo", "Repo"]);
-  await expect(defaults.locator(".defaults-connector > .table-scroll > table > tbody > tr:not(.defaults-editor)")).toHaveCount(3);
+  // One table grouped by connector (#1953), a row per connector × method that takes an identity — Demo's login
+  // method has none — linked on a connector with its rows first and its first row's editor open.
+  await expect(defaults.getByRole("table", { name: "Defaults by connector" }).locator("tbody tr")).toHaveText([/^Example/, /^Demo/, /^Repo/]);
   await expect(defaults.getByRole("row", { name: "Demo key", exact: true })).toContainText("No default resolves in this scope");
   await expect(defaults.getByRole("button", { name: "Change Demo key default" })).toHaveAttribute("aria-expanded", "false");
   const method = defaults.getByRole("group", { name: "Example token default" });
@@ -5936,13 +5937,13 @@ test("the old #/connectors hashes open the Daemon Connectors tab and the identit
   // The historical "Set a default" links — a connector page, or Identities filtered on a connector, opened on
   // a scope — open the Defaults tab on that scope, with that connector's rows first (#1812).
   await page.goto(`${server.url}#/connectors/example-token?scope=${encodeURIComponent(JSON.stringify(["dev", "shared"]))}`);
-  await expect(heading).toHaveText("Defaults");
+  await expect(heading).toHaveText("Identities");
   await expect(page.getByRole("region", { name: "Defaults" }).getByLabel("Default space")).toHaveValue("shared");
-  await expect(page.getByRole("region", { name: "Defaults" }).locator(".defaults-connector > h3").first()).toHaveText("Example");
+  await expect(page.getByRole("table", { name: "Defaults by connector" }).locator("tbody tr").first()).toContainText("Example");
   await page.goto(`${server.url}#/identities?connector=repo&scope=${encodeURIComponent(JSON.stringify(["dev", "shared", "services"]))}`);
   await expect(page.getByRole("navigation", { name: "Identities sections" }).getByRole("link", { name: "Defaults" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Defaults" }).getByLabel("Default stack")).toHaveValue("services");
-  await expect(page.getByRole("region", { name: "Defaults" }).locator(".defaults-connector > h3").first()).toHaveText("Repo");
+  await expect(page.getByRole("region", { name: "Defaults" }).getByRole("table", { name: "Defaults by connector" }).locator("tbody tr").first()).toHaveText(/^Repo/);
 });
 
 // #1745: a connector's identities are deleted in one batch; Rotate is on each identity's page (#1805).
@@ -6011,7 +6012,7 @@ test("a git-delivered connector imports its identity from the server's host", as
   await page.goto(`${server.url}#/identities?connector=repo`);
   await expect(panel.getByRole("table", { name: "Repo identities" }).getByRole("row", { name: /git-ssh/ })).toContainText("ssh-key");
   await page.goto(`${server.url}#/identities/defaults?connector=repo&scope=${encodeURIComponent(JSON.stringify(["dev"]))}`);
-  await expect(page.getByRole("table", { name: "Repo defaults" }).getByRole("row", { name: "Repo", exact: true })).toContainText("git-ssh");
+  await expect(page.getByRole("table", { name: "Defaults by connector" }).getByRole("row", { name: "Repo", exact: true })).toContainText("git-ssh");
   await expect(page.getByRole("group", { name: "Repo default" }).locator(".connector-effective")).toContainText("git-ssh");
 
   // Other connectors have no import.
@@ -6120,12 +6121,12 @@ test("the git New identity wizard offers its import, its Secret types and the to
   await types.getByRole("link", { name: /^Import from this machine/ }).click();
   await expect(page.getByRole("form", { name: "Import Repo identity from host" })).toBeVisible();
   await expect(page.getByRole("form", { name: "New Repo identity" })).toHaveCount(0);
-  await page.getByRole("link", { name: "← Back", exact: true }).click();
+  await page.locator(".wizard-heading").getByRole("link", { name: "Back", exact: true }).click();
   await types.getByRole("link", { name: /^SSH key/ }).click();
   await expect(page.getByRole("form", { name: "New Repo identity" })).toBeVisible();
   await expect(page.getByRole("form", { name: "Import Repo identity from host" })).toHaveCount(0);
   // The token card: the token connector's form, with git checked.
-  await page.getByRole("link", { name: "← Back", exact: true }).click();
+  await page.locator(".wizard-heading").getByRole("link", { name: "Back", exact: true }).click();
   await token.click();
   await expect(page).toHaveURL(new RegExp(`#\\/identities\\/new\\?connector=repo&type=${escapeRegExp(encodeURIComponent("forge/secret:token"))}$`));
   await expect(page.getByRole("form", { name: "New Forge identity" }).getByRole("checkbox", { name: /^Also use this token for git/ })).toBeChecked();
@@ -6202,17 +6203,20 @@ test("the New identity wizard builds its cards from the catalog, fixes the picke
   await page.getByRole("link", { name: "New identity" }).click();
   const types = page.getByRole("group", { name: "What do you want to add?" });
   const acme = types.getByRole("group", { name: "Acme" });
-  await expect(acme.locator(".identity-choice strong")).toHaveText(["Log in · manual", "subscription-key", "api-key"]);
+  // Each row is a plain name with its method in monospace beside it (#1953).
+  await expect(acme.locator(".identity-choice-title")).toHaveText(["Log inmanual", "Token or keysubscription-key", "Token or keyapi-key"]);
   await expect(acme.getByRole("link", { name: /^api-key/ })).toContainText("An API key, billed per token.");
   const steps = page.getByRole("list", { name: "Steps" });
-  await expect(steps.getByRole("button", { name: "1. Type" })).toHaveAttribute("aria-current", "step");
-  await expect(steps.getByRole("button", { name: "2. Configure" })).toBeDisabled();
+  await expect(steps.locator(".stepper-step", { hasText: "Type" })).toHaveAttribute("aria-current", "step");
+  await expect(steps.locator(".stepper-step", { hasText: "Configure" })).toHaveClass(/is-todo/);
+  await expect(steps.getByRole("button")).toHaveCount(0);
 
   // Step 2 of the api-key card: the method "Make this the default" applies to is the card's, so no Default
   // for select; the form has no heading of its own.
   await acme.getByRole("link", { name: /^api-key/ }).click();
-  await expect(steps.getByRole("button", { name: "2. Configure" })).toHaveAttribute("aria-current", "step");
-  await expect(page.getByRole("region", { name: "New identity wizard" }).locator(".panel-heading h2")).toHaveText("Acme · api-key");
+  await expect(steps.locator(".stepper-step", { hasText: "Configure" })).toHaveAttribute("aria-current", "step");
+  await expect(steps.locator(".stepper-step", { hasText: "Type" })).toHaveClass(/is-done/);
+  await expect(page.getByRole("region", { name: "New identity wizard" }).locator(".wizard-heading h2")).toHaveText("Acme · api-key");
   const create = page.getByRole("form", { name: "New Acme identity" });
   await expect(create.getByRole("heading")).toHaveCount(0);
   await expect(create.getByRole("combobox", { name: "Acme default method" })).toHaveCount(0);
@@ -6220,8 +6224,8 @@ test("the New identity wizard builds its cards from the catalog, fixes the picke
   await create.getByLabel("Identity name").fill("acme-key");
   await create.getByLabel("Value").fill(value);
   // Back returns to step 1, and nothing typed in step 2 is kept.
-  await page.getByRole("link", { name: "← Back", exact: true }).click();
-  await expect(steps.getByRole("button", { name: "1. Type" })).toHaveAttribute("aria-current", "step");
+  await page.locator(".wizard-heading").getByRole("link", { name: "Back", exact: true }).click();
+  await expect(steps.locator(".stepper-step", { hasText: "Type" })).toHaveAttribute("aria-current", "step");
   await expect(create).toHaveCount(0);
   expect(await page.content()).not.toContain(value);
   await acme.getByRole("link", { name: /^api-key/ }).click();
@@ -6248,7 +6252,7 @@ test("the New identity wizard builds its cards from the catalog, fixes the picke
   await expect(where.getByLabel("Identity space")).toHaveValue("shared");
   await expect(page.getByRole("form", { name: "New Example identity" })).toContainText("in dev / shared");
   await page.goto(`${server.url}#/identities/acme/new-identity`);
-  await expect(types.locator(".identity-choice strong")).toHaveText(["Log in · manual", "subscription-key", "api-key"]);
+  await expect(types.locator(".identity-choice-title")).toHaveText(["Log inmanual", "Token or keysubscription-key", "Token or keyapi-key"]);
   await page.goto(`${server.url}#/identities/acme/new-login?scope=${encodeURIComponent(JSON.stringify(["dev", "shared", "services"]))}`);
   const login = page.getByRole("form", { name: "New Acme login identity" });
   await expect(login.getByRole("radio", { name: "Only in one stack…" })).toBeChecked();
@@ -6297,7 +6301,7 @@ test("setting a Realm default clears the Needs connector badge of the Configs th
   await expect(defaults.locator(".connector-effective")).toContainText("example-default");
   await expect(defaults.locator(".connector-effective")).toContainText("Realm default — from the Realm — dev level");
   // The tab's row says the same: what resolves in the scope and the level it comes from.
-  await expect(defaults.getByRole("table", { name: "Example defaults" }).getByRole("row", { name: "Example token", exact: true }).getByRole("cell")).toHaveText(["token", "example-default dev", "Realm — dev", "Close"]);
+  await expect(defaults.getByRole("table", { name: "Defaults by connector" }).getByRole("row", { name: "Example token", exact: true }).getByRole("cell")).toHaveText(["Example", "token", "example-default dev", "Realm — dev", "Close"]);
   await expect(levelTable.getByRole("row", { name: /^realm/ })).toContainText("example-default");
   await expect(levelTable.getByRole("row", { name: /^realm/ })).toContainText("Effective");
   await expect(levelTable.getByText("Not set")).toHaveCount(2);
@@ -6422,7 +6426,7 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
   const table = panel.getByRole("table", { name: "Demo identities" });
   const row = name => table.getByRole("row").filter({ hasText: name });
   // Two login identities and the Demo Secret, in one table.
-  await expect(panel.locator(".panel-heading")).toContainText("3 stored");
+  await expect(panel.locator(".result-count")).toHaveText("3 results");
   await expect(row("demo-key-1").getByRole("cell").nth(3)).toHaveText("opaque");
   // A tagged Volume nothing uses, and the team's own state volume — listed before any cell tagged it.
   await expect(row("demo-personal").getByRole("cell").nth(1)).toHaveText("demo-personal");
@@ -6433,7 +6437,7 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
   await expect(row("demo-personal").getByRole("button", { name: "Log in: Demo identity demo-personal — dev" })).toBeVisible();
   await expect(row("kukeon-dev-demo-state")).toContainText("dev / shared / services");
   // Used by is a count; the Configs are listed on the identity's page (#1805).
-  await expect(row("kukeon-dev-demo-state").getByRole("cell").nth(6)).toHaveText("1 Config");
+  await expect(row("kukeon-dev-demo-state").getByRole("cell").nth(6)).toHaveText("1 (1 Config)");
   await expect(row("kukeon-dev-demo-state").getByRole("link", { name: "teams" })).toHaveCount(0);
   await expect(row("kukeon-dev-demo-state").getByText("Unused")).toHaveCount(0);
   // A name opens the identity's page (#1805).
@@ -6450,7 +6454,7 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
   await expect(page.getByRole("link", { name: "New login identity" })).toHaveCount(0);
   await page.getByRole("link", { name: "New identity" }).click();
   const types = page.getByRole("group", { name: "What do you want to add?" });
-  await expect(types.locator(".identity-choice strong")).toHaveText(["Log in · login", "key"]);
+  await expect(types.locator(".identity-choice strong")).toHaveText(["Log in", "Token or key"]);
   await expect(types.getByRole("link", { name: /^Log in · login/ })).toContainText("The login kept in the state volume.");
   await types.getByRole("link", { name: /^Log in · login/ }).click();
   await expect(page.locator(".page-heading h1")).toHaveText("New identity");
@@ -6497,7 +6501,7 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
 
   // A login identity is deleted like a Secret, from its page: its Volume, through the catalog delete route.
   await row("fresh").getByRole("link", { name: "fresh", exact: true }).click();
-  await page.getByRole("button", { name: "Delete Demo login identity fresh — dev" }).click();
+  await openMoreAction(page, "Delete…");
   const dialog = page.getByRole("dialog", { name: "Delete volume" });
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Delete volume" }).click();
@@ -6555,7 +6559,7 @@ test("Identities lists every Secret and login identity in one table, one line ea
   await expect(heading.getByRole("link")).toHaveAttribute("href", "#/identities/new");
   for (const tab of ["Assignments", "Defaults"]) {
     await page.getByRole("navigation", { name: "Identities sections" }).getByRole("link", { name: tab }).click();
-    await expect(heading.locator("h1")).toHaveText(tab);
+    await expect(heading.locator("h1")).toHaveText("Identities");
     await expect(heading.getByRole("link")).toHaveCount(0);
   }
   await page.getByRole("navigation", { name: "Identities sections" }).getByRole("link", { name: "Identities" }).click();
@@ -6575,14 +6579,18 @@ test("Identities lists every Secret and login identity in one table, one line ea
   // A login identity: its method, its status without a date, and a count of the Configs and teams using it.
   await expect(row("work-max").getByRole("cell").nth(3)).toHaveText("login");
   await expect(row("work-max").getByRole("cell").nth(5)).toHaveText("Logged in Standalone");
-  await expect(row("work-max").getByRole("cell").nth(6)).toHaveText("2 Configs · 2 teams");
+  // Used by is one number; its breakdown is the tooltip, and read out after it (#1953).
+  const usedBy = row("work-max").getByRole("cell").nth(6).locator(".used-by-count");
+  await expect(usedBy).toHaveText("2 (2 Configs · 2 teams)");
+  await expect(usedBy).toHaveAttribute("title", "2 Configs · 2 teams");
+  expect(await usedBy.evaluate(el => el.firstChild.textContent)).toBe("2");
   // No Config link, role badge or field badge in the table: one line per identity.
   await expect(table.locator('a[href^="#/configs/"]')).toHaveCount(0);
   await expect(table.locator(".label-badge")).toHaveCount(0);
   await expect(table).not.toContainText("kuke/majordomo");
   await expect(table).not.toContainText("account: acme");
   // The Secret a team picked counts its Config; one nothing uses — no Config, no default — is Unused.
-  await expect(row("example-team").getByRole("cell").nth(6)).toHaveText("1 Config");
+  await expect(row("example-team").getByRole("cell").nth(6)).toHaveText("1 (1 Config)");
   await expect(row("example-other").getByRole("cell").nth(6)).toHaveText("Unused");
   await expect(row("demo-personal").getByRole("cell").nth(6)).toHaveText("Unused");
   await expect(row("work-max").getByRole("cell").nth(6)).not.toContainText("Unused");
@@ -6604,7 +6612,7 @@ test("Identities lists every Secret and login identity in one table, one line ea
   await expect(page).toHaveURL(/#\/identities\/new$/);
   const types = page.getByRole("group", { name: "What do you want to add?" });
   await expect(types.getByRole("group")).toHaveText([/^Example/, /^Demo/, /^Repo/]);
-  await expect(types.locator(".identity-choice strong")).toHaveText(["token", "Log in · login", "key", "Import from this machine", "SSH key", "Username and password or token", "Author only"]);
+  await expect(types.locator(".identity-choice strong")).toHaveText(["Token or key", "Log in", "Token or key", "Import from this machine", "SSH key", "Username and password or token", "Author only"]);
   await types.getByRole("group", { name: "Demo" }).getByRole("link", { name: /^Log in · login/ }).click();
   await expect(page.getByRole("form", { name: "New Demo login identity" })).toBeVisible();
   // Opened from the full list, Cancel returns to it, not to a filtered one.
@@ -6620,30 +6628,23 @@ test("Identities pins a System default row per connector × method on a fresh re
   const host = onboardingHost({ initialized: true });
   await host.install(page);
   await page.goto(`${server.url}#/identities`);
-  const pinned = content(page).getByRole("table", { name: "Identities", exact: true }).locator("tbody.system-defaults tr");
+  const pinned = content(page).getByRole("table", { name: "Identities", exact: true }).locator("tbody tr.system-default");
   // Example token, Demo login, Demo key, Repo (git) and Forge token: Demo login has an identity and is a row;
-  // the four without one fold into one line that names them, collapsed (#1812).
-  await expect(pinned).toHaveCount(2);
+  // the four without one are one notice that names them and links to Defaults (#1812, #1953).
+  await expect(pinned).toHaveCount(1);
   await expect(pinned.locator(".system-default-badge")).toHaveText(["System default"]);
-  const folded = content(page).getByRole("button", { name: "4 methods have no system default: Example token, Demo key, Repo, Forge token" });
-  await expect(folded).toHaveAttribute("aria-expanded", "false");
+  const unset = content(page).locator(".notice").filter({ hasText: "4 methods have no system default: Example token, Demo key, Repo, Forge token" });
+  await expect(unset.getByRole("link", { name: "Open Defaults" })).toHaveAttribute("href", `#/identities/defaults?scope=${encodeURIComponent(JSON.stringify(["default"]))}`);
   await expect(content(page).getByRole("row", { name: "System default for Example token" })).toHaveCount(0);
   const login = content(page).getByRole("row", { name: "System default for Demo login" });
   await expect(login.getByRole("cell").nth(1)).toContainText("default-agent-demo-state");
   await expect(login.getByRole("cell").nth(3)).toHaveText("login");
   await expect(login.getByRole("cell").nth(4)).toHaveText("default / default / default");
-  await expect(login.getByRole("cell").nth(5)).toHaveText("Empty Standalone");
+  // Its Volume does not exist yet: Not created yet is its status (#1953).
+  await expect(login.getByRole("cell").nth(5)).toHaveText("Not created yet Standalone");
   // An identity pinned as a System default is listed once: not again below the pinned rows (#1805).
-  const below = content(page).getByRole("table", { name: "Identities", exact: true }).locator("tbody:not(.system-defaults)");
+  const below = content(page).getByRole("table", { name: "Identities", exact: true }).locator("tbody tr:not(.system-default)");
   await expect(below).not.toContainText("default-agent-demo-state");
-  // Expanded, they are the rows of before, each with Create one, which opens the wizard at step 2.
-  await folded.click();
-  await expect(pinned).toHaveCount(6);
-  await expect(pinned.locator(".system-default-badge")).toHaveText(Array(5).fill("System default"));
-  const token = content(page).getByRole("row", { name: "System default for Example token" });
-  await expect(token.getByRole("cell").nth(1)).toContainText("Not set up");
-  await expect(token.getByRole("link", { name: "Set up the System default for Example token" })).toHaveAttribute("href", `#/identities/new?type=${encodeURIComponent("example-token/secret:token")}&scope=${encodeURIComponent(JSON.stringify(["default"]))}`);
-  await expect(content(page).getByRole("row", { name: "System default for Demo key" }).getByRole("cell").nth(1)).toContainText("Not set up");
   // Log in from the row: the identity cell's terminal, and the row follows when the login ends.
   await login.getByRole("button", { name: /^Log in: Demo identity default-agent-demo-state/ }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
@@ -6657,7 +6658,9 @@ test("Identities pins a System default row per connector × method on a fresh re
   host.secrets.push({ metadata: { name: "example-shared", realm: "default" }, spec: { connector: "example-token", type: "opaque", identity: { account: "acme" } } });
   host.realmDefaults = [{ connector: "example-token", method: "token", component: "example-token", delivery: "env", slot: "EXAMPLE_TOKEN", levels: { realm: { name: "example-shared", realm: "default" } } }];
   await page.getByRole("button", { name: "Refresh" }).click();
+  const token = content(page).getByRole("row", { name: "System default for Example token" });
   await expect(token.getByRole("cell").nth(1)).toContainText("example-shared");
+  await expect(content(page).locator(".notice").filter({ hasText: "no system default" })).toContainText("3 methods have no system default: Demo key, Repo, Forge token");
   await expect(token.getByRole("link", { name: "example-shared", exact: true })).toHaveAttribute("href", `#/identities/example-token/identity?identity=${encodeURIComponent(JSON.stringify(["default", "example-shared"]))}`);
   await expect(below).not.toContainText("example-shared");
   // Its page names the System default in Used by's Default for row: pinned, it is not Unused (#1918).
@@ -6675,7 +6678,8 @@ test("Identities searches the rows by name, pages more than 25, and bulk-deletes
   await page.goto(`${server.url}#/identities?connector=example-token`);
   const panel = page.getByRole("region", { name: "Example identities" });
   const table = panel.getByRole("table", { name: "Example identities" });
-  await expect(panel.locator(".result-count")).toHaveText("33 results");
+  // A paged list states its total in the pagination, not as a result count (#1952).
+  await expect(panel.locator(".result-count")).toHaveCount(0);
   await expect(table.locator("tbody tr")).toHaveCount(25);
   await expect(panel.locator(".pagination")).toContainText("1–25 of 33");
   await panel.getByRole("button", { name: "Next" }).click();
@@ -6690,7 +6694,7 @@ test("Identities searches the rows by name, pages more than 25, and bulk-deletes
   await expect(table.getByRole("link", { name: "bulk-10", exact: true })).toBeVisible();
   await expect(table.getByRole("link", { name: "example-default", exact: true })).toHaveCount(0);
   await search.fill("nothing-matches");
-  await expect(panel.getByRole("heading", { name: "No matching identities" })).toBeVisible();
+  await expect(panel.locator(".collection-state.is-no-results")).toHaveText(/No identities match/);
   // Select all takes the matching rows, on every page, and bulk delete deletes them.
   await search.fill("bulk-2");
   await panel.getByRole("checkbox", { name: "Select all 10 identities" }).check();
@@ -6728,11 +6732,14 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   // The name appears once, as the page title; the connector is in the breadcrumb, linked to the list on it.
   await expect(page.getByRole("heading", { name: "example-default", exact: true })).toHaveCount(1);
   await expect(page.getByRole("navigation", { name: "Resource scope" }).getByRole("link", { name: /Example$/ })).toHaveAttribute("href", "#/identities?connector=example-token");
-  // Header actions (#1918): Back, Rotate, Delete last; none inside a panel. Rotate is plain on a Ready Secret.
-  const actions = page.locator(".detail-actions");
-  await expect(actions.locator("a, button")).toHaveText(["← Back to Identities", "Rotate", "Delete"]);
-  await expect(actions.getByRole("link", { name: "Rotate Example identity example-default — dev" })).not.toHaveClass(/primary-action/);
-  await expect(actions.getByRole("button", { name: "Delete Example identity example-default — dev" })).toHaveClass(/danger-action/);
+  // Header actions (#1918): Back, Rotate, then Delete in More actions (#1953); none inside a panel. Rotate is
+  // plain on a Ready Secret.
+  const actions = page.locator("main .page-heading");
+  expect(await headingActionNames(page)).toEqual(["← Back to Identities", "Rotate Example identity example-default — dev", "More actions"]);
+  await expect(actions.getByRole("link", { name: "Rotate Example identity example-default — dev" })).not.toHaveClass(/button-primary/);
+  await actions.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete…" })).toHaveClass(/is-danger/);
+  await page.keyboard.press("Escape");
   const details = page.getByRole("region", { name: "Example identity example-default — dev" });
   await expect(details.locator("a, button").filter({ hasText: /^(Rotate|Delete|Log in|Assignments)/ })).toHaveCount(0);
   // The card: no heading or heading badges, a state zone in the state's tone, then the facts.
@@ -6752,7 +6759,7 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   expect(await stored.evaluate(link => getComputedStyle(link).color !== getComputedStyle(link.closest("dd")).color)).toBe(true);
   // The readable fields are under Fields in the card, not a panel of their own.
   await expect(details.getByRole("heading", { name: "Fields" })).toBeVisible();
-  await expect(details.locator("dl[aria-label='Fields']")).toContainText("accountacme");
+  await expect(details.getByRole("group", { name: "Fields" })).toContainText("accountacme");
   await expect(page.getByRole("region", { name: "Fields" })).toHaveCount(0);
   await expect(details.locator(".identity-privacy")).toHaveText("Only the readable fields are shown, never the value.");
   // No Roles or Defaults panel (#1812, #1918): the roles are in Used by's Role column, the defaults in its Default for row.
@@ -6788,7 +6795,7 @@ test("an identity page shows a Secret's fields, roles and Configs in pages of 25
   await expect(otherUsed.locator(".panel-body")).toHaveText("No Config and no default uses this identity. It can be deleted.");
   await expect(otherUsed.locator(".panel-heading .badge")).toHaveCount(0);
   await expect(otherUsed.getByRole("table")).toHaveCount(0);
-  await page.locator(".detail-actions").getByRole("button", { name: "Delete Example identity example-other — dev / shared / services" }).click();
+  await openMoreAction(page, "Delete…");
   const dialog = page.getByRole("dialog", { name: "Delete secret" });
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Delete secret" }).click();
@@ -6814,7 +6821,7 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   await page.goto(`${server.url}${identityHref("demo", "identity", ["dev", "demo-personal"])}`);
   const secretPage = page.getByRole("region", { name: "Demo identity demo-personal — dev" });
   await expect(secretPage.getByRole("definition").nth(0)).toHaveText("opaque");
-  await expect(page.locator(".detail-actions").getByRole("link", { name: /^Rotate / })).toBeVisible();
+  await expect(page.locator("main .page-heading").getByRole("link", { name: /^Rotate / })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Log in/ })).toHaveCount(0);
   await page.goto(`${server.url}${identityHref("demo", "login", ["dev", "demo-personal"])}`);
   const loginPage = page.getByRole("region", { name: "Demo login identity demo-personal — dev" });
@@ -6826,8 +6833,8 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   await expect(loginPage.locator(".identity-state-word")).toHaveText("Empty");
   await expect(loginPage.locator(".identity-card-state .badge")).toHaveText(["Standalone"]);
   await expect(loginPage.locator(".identity-privacy")).toHaveText("Only whether a login is present is shown, never the login itself.");
-  await expect(page.locator(".detail-actions").locator("a, button")).toHaveText(["← Back to Identities", "Log in", "Delete"]);
-  await expect(page.getByRole("button", { name: "Log in: Demo identity demo-personal — dev" })).toHaveClass(/primary-action/);
+  expect(await headingActionNames(page)).toEqual(["← Back to Identities", "Log in: Demo identity demo-personal — dev", "More actions"]);
+  await expect(page.getByRole("button", { name: "Log in: Demo identity demo-personal — dev" })).toHaveClass(/button-primary/);
   await expect(loginPage.getByRole("link", { name: "Volume demo-personal" })).toHaveAttribute("href", "#/volumes/dev/demo-personal");
   await expect(page.getByRole("link", { name: /^Rotate / })).toHaveCount(0);
 
@@ -6840,7 +6847,7 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   await expect(solo.locator(".identity-card-state")).toContainText("Log in, or the first cell start of a Config using it, creates the Volume solo-state.");
   await expect(solo.getByRole("definition").nth(3)).toHaveText("Not created yet");
   await expect(page.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
-  await expect(page.locator(".detail-actions").locator("a, button")).toHaveText(["← Back to Identities", "Log in"]);
+  expect(await headingActionNames(page)).toEqual(["← Back to Identities", "Log in: Demo identity solo-state — dev"]);
   await expect(page.getByRole("region", { name: "Roles" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Configs using this identity" })).toContainText("kukeon/qa");
   await expect(page.getByRole("region", { name: "Used by" }).getByRole("link", { name: "solo" })).toHaveAttribute("href", "#/configs/dev/shared/services/solo");
@@ -6855,7 +6862,7 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   // While a login session runs the state zone is pending, and the first action opens the session.
   await expect(loginPage).toHaveClass(/tone-pending/);
   await expect(loginPage.locator(".identity-card-state .badge")).toHaveText(["Standalone", "Login running"]);
-  await expect(page.getByRole("button", { name: "Open login session: Demo identity demo-personal — dev" })).toHaveClass(/primary-action/);
+  await expect(page.getByRole("button", { name: "Open login session: Demo identity demo-personal — dev" })).toHaveClass(/button-primary/);
   world.sessions = {};
   world.volumes.find(volume => volume.name === "demo-personal").state = "logged in";
   await expect(loginPage.locator(".identity-state-word")).toHaveText("Logged in", { timeout: 10000 });
@@ -6863,12 +6870,12 @@ test("a login identity has a page, one not created yet too, apart from a Secret 
   await expect(loginPage.locator(".identity-card-state")).not.toContainText("Login running");
   // Logged in, Log in again is a plain button.
   await expect(page.getByRole("button", { name: "Log in again: Demo identity demo-personal — dev" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Log in again: Demo identity demo-personal — dev" })).not.toHaveClass(/primary-action/);
+  await expect(page.getByRole("button", { name: "Log in again: Demo identity demo-personal — dev" })).not.toHaveClass(/button-primary/);
   await expect(page.getByRole("region", { name: "Used by" }).getByRole("link", { name: "Assignments" })).toHaveAttribute("href", "#/identities/assignments");
   await expect(page.getByRole("region", { name: "Used by" }).getByRole("link", { name: "Set as a default" })).toHaveCount(0);
 
   // Deleting a login identity from its page deletes its Volume.
-  await page.locator(".detail-actions").getByRole("button", { name: "Delete Demo login identity demo-personal — dev" }).click();
+  await openMoreAction(page, "Delete…");
   const dialog = page.getByRole("dialog", { name: "Delete volume" });
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Delete volume" }).click();
@@ -6894,11 +6901,11 @@ test("an identity page leads with its state, names the defaults using it, and st
   await expect(card).toHaveClass(/tone-warning/);
   await expect(card.locator(".identity-state-word")).toHaveText("Incomplete");
   await expect(card.locator(".identity-card-state")).toContainText("Missing account. Set it with Rotate.");
-  await expect(page.locator(".detail-actions").getByRole("link", { name: "Rotate Example identity example-bare — dev" })).toHaveClass(/primary-action/);
+  await expect(page.locator("main .page-heading").getByRole("link", { name: "Rotate Example identity example-bare — dev" })).toHaveClass(/button-primary/);
   const used = page.getByRole("region", { name: "Used by" });
   await expect(used.locator(".identity-defaults")).toContainText("Default for");
   await expect(used.locator(".identity-defaults li")).toHaveText([/^Realm dev · slot /, /^Space dev \/ shared · slot /]);
-  await expect(used.locator(".panel-heading .badge")).toHaveText("0 Configs · 0 teams");
+  await expect(used.locator(".panel-heading .count")).toHaveText("0 Configs · 0 teams");
   await expect(used.locator(".panel-body")).toHaveText("No Config uses this identity.");
   await expect(used.getByRole("table")).toHaveCount(0);
   const beside = async () => {
@@ -6998,7 +7005,7 @@ test("New Cell picks a login identity for one cell, and a token method chooses p
   const panel = newCellSection(page, "Connectors");
   const demo = panel.getByRole("listitem", { name: "Demo connector" });
   const review = previewPanel(page).getByRole("table", { name: "Connectors", exact: true });
-  const previewButton = page.getByRole("button", { name: /^(Preview Cell|Refresh preview)$/ });
+  const previewButton = page.getByRole("button", { name: /^(Preview cell|Refresh preview)$/ });
   await page.goto(`${server.url}${newCellFor("teams")}`);
   await openNewCellSection(page, "Connectors");
 
@@ -7051,7 +7058,7 @@ test("New Cell warns when a picked login identity is another role's, and still c
 
   await page.getByLabel("Cell name (optional)").fill("shared-cell");
   await demo.getByRole("combobox", { name: "Demo login identity" }).selectOption({ label: "majordomo-login — dev — standalone, Empty" });
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect.poll(() => world.posts("/api/cells/from-config/preview").length).toBe(1);
   const warning = demo.getByRole("note");
   await expect(warning).toContainText("volume dev/majordomo-login is also the login identity of role kuke/majordomo; role kukeon/dev shares it at the operator's risk");
@@ -7059,7 +7066,7 @@ test("New Cell warns when a picked login identity is another role's, and still c
 
   // The warning does not block: the cell is created, and its notice names both roles.
   await page.getByLabel("Start the cell").uncheck();
-  const createButton = page.getByRole("button", { name: "Create Cell", exact: true });
+  const createButton = page.getByRole("button", { name: "Create cell", exact: true });
   await expect(createButton).toBeEnabled();
   await createButton.click();
   await expect(page).toHaveURL(/#\/resource\/dev\/shared\/services\/shared-cell$/);
@@ -7074,8 +7081,8 @@ test("New Cell warns when a picked login identity is another role's, and still c
 test("New Cell pre-selects each connector's effective identity, sends only changed picks and keeps Create disabled while one is unresolved", async ({ page }) => {
   const world = await mockConnectors(page);
   const previews = () => world.posts("/api/cells/from-config/preview");
-  const previewButton = page.getByRole("button", { name: /^(Preview Cell|Refresh preview)$/ });
-  const createButton = page.getByRole("button", { name: "Create Cell", exact: true });
+  const previewButton = page.getByRole("button", { name: /^(Preview cell|Refresh preview)$/ });
+  const createButton = page.getByRole("button", { name: "Create cell", exact: true });
   const panel = connectorsPanel(page);
   const item = panel.getByRole("listitem", { name: "Example connector" });
   const picker = panel.getByRole("combobox", { name: /^Example identity/ });
@@ -7123,7 +7130,7 @@ test("New Cell pre-selects each connector's effective identity, sends only chang
   await expect(panel.getByLabel("Example identity secret realm")).toHaveValue("dev");
   await panel.getByLabel("Example identity secret name").fill("untagged");
   await previewButton.click();
-  await expect(content(page).locator(".creation-layout > .error")).toContainText('not an identity of connector "example-token"');
+  await expect(content(page).getByRole("alert").filter({ hasText: 'not an identity of connector "example-token"' })).toBeVisible();
   expect(previews()[3].body.connectors).toEqual({ "example-token": { name: "untagged", realm: "dev" } });
 
   // The override travels with the create, bound to the reviewed preview.
@@ -7149,7 +7156,7 @@ test("New Cell pre-selects each connector's effective identity, sends only chang
   await page.goto(`${server.url}${newCellFor("mine")}`);
   await expect(newCellSection(page, "Connectors").locator("details")).toHaveAttribute("open");
   await expect(item.getByRole("alert")).toContainText("Example has no usable identity");
-  await expect(panel.locator(".panel-heading .needs-connector")).toHaveText("Needs connector: Example");
+  await expect(panel.locator(".panel-heading .state-badge")).toHaveText("Needs connector: Example");
   await expect(picker.locator("option:checked")).toHaveText("No identity — required");
   await expect(createButton).toBeDisabled();
   await expect(previewButton).toBeDisabled();
@@ -7185,7 +7192,7 @@ test("New Cell pre-selects each connector's effective identity, sends only chang
 test("New Cell picks another method of a connector for this cell only and sends it with that method's identity", async ({ page }) => {
   const world = await mockConnectors(page);
   const previews = () => world.posts("/api/cells/from-config/preview");
-  const previewButton = page.getByRole("button", { name: /^(Preview Cell|Refresh preview)$/ });
+  const previewButton = page.getByRole("button", { name: /^(Preview cell|Refresh preview)$/ });
   const panel = connectorsPanel(page);
   const demo = panel.getByRole("listitem", { name: "Demo connector" });
   const method = panel.getByRole("combobox", { name: "Demo method" });
@@ -7265,7 +7272,7 @@ test("New Config offers one method per group and an identity picker per connecto
   await expect(examplePicker.getByRole("option")).toHaveText(["Default: example-default — dev (Realm default)", "example-default — dev (opaque)", "example-team — dev (opaque)", "example-other — dev / shared / services (opaque)", "Name a secret…"]);
   await expect(examplePicker).toHaveValue("");
   // Choosing Default sends no fill: the Config keeps inheriting.
-  await page.getByRole("button", { name: "Preview Config", exact: true }).click();
+  await page.getByRole("button", { name: "Preview config", exact: true }).click();
   await expect(review.getByRole("row", { name: /^Example/ })).toContainText("Realm default");
   expect(previews()).toHaveLength(1);
   expect(previews()[0].body).toEqual({ config: { name: "fresh", realm: "dev", space: "shared", stack: "services" }, mode: "interactive", spec: { blueprint: { name: "demo", realm: "dev" }, components: ["example-token", "demo-login"] } });
@@ -7279,7 +7286,7 @@ test("New Config offers one method per group and an identity picker per connecto
   await openSection(page, "repo");
   await expect(repoPicker.getByRole("option")).toHaveText(["No default", "repo-key — dev (ssh-key)", "Name a secret…"]);
   await repoPicker.selectOption({ label: "repo-key — dev (ssh-key)" });
-  await page.getByRole("button", { name: "Preview Config", exact: true }).click();
+  await page.getByRole("button", { name: "Preview config", exact: true }).click();
   await expect(review.getByRole("row", { name: /^Example/ })).toContainText("picked for this Config");
   await expect(review.getByRole("row", { name: /^Repo/ })).toContainText("repo-key");
   expect(previews()[1].body.spec).toEqual({
@@ -7287,7 +7294,7 @@ test("New Config offers one method per group and an identity picker per connecto
     secrets: { "demo-key": { secretRef: { name: "demo-key-1", realm: "dev" } }, "example-token": { secretRef: exampleOther } },
     git: { identityRef: { name: "repo-key", realm: "dev" } },
   });
-  await page.getByRole("button", { name: "Create Config", exact: true }).click();
+  await page.getByRole("button", { name: "Create config", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Config created" })).toBeVisible();
   expect(world.configs.at(-1).spec.components).toEqual(["example-token", "demo-key", "repo"]);
 });
@@ -8054,6 +8061,13 @@ const wizard = page => page.getByRole("region", { name: /New team wizard|Edit te
 // The header row of a team's or a Source's page: Back, then its actions.
 // A page's actions: the shared heading's (#1952), or the .detail-actions row of a page not moved to it yet.
 const pageActions = page => page.locator(".detail-actions, main .page-heading");
+// The header row's actions by accessible name, in order: Back, the page's own actions, then More actions (#1953).
+const headingActionNames = page => page.locator("main .page-heading").locator(".page-heading-back a, .page-heading-actions > a, .page-heading-actions > button, .page-heading-actions > .menu > button").evaluateAll(items => items.map(item => item.getAttribute("aria-label") || item.textContent.trim()));
+// openMoreAction picks an action from the header's More actions menu (#1953).
+const openMoreAction = async (page, name) => {
+  await page.locator("main .page-heading").getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name }).click();
+};
 const lastPost = (world, path) => world.requests.filter(item => item.path === path && item.body).at(-1)?.body;
 
 test("New team reads a repository with a git identity, walks the steps, previews and adds the team, asking before a replace", async ({ page }) => {
@@ -8139,7 +8153,7 @@ test("New team from a pasted file shows a conflicting source until it is stored 
 
 // The team page is built around its roles (#1920): Team overview, Roles, Tasks, then Connectors and Sources and
 // harnesses collapsed behind a one-line digest.
-const teamPanels = page => content(page).locator("section.panel").evaluateAll(panels => panels.map(panel => panel.getAttribute("aria-label")));
+const teamPanels = page => content(page).locator("section.panel, section.section").evaluateAll(panels => panels.map(panel => panel.getAttribute("aria-label")));
 const roleRow = (page, role) => page.getByRole("table", { name: "Team roles" }).locator("tbody tr").filter({ has: page.locator(".team-role-name", { hasText: new RegExp(`^${role}$`) }) });
 const taskRow = (page, label) => page.getByRole("table", { name: "Team tasks" }).locator("tbody tr").filter({ has: page.locator(".team-role-name", { hasText: label }) });
 const openDisclosure = async (page, name) => {
@@ -8156,22 +8170,23 @@ test("a team page shows its project, roles and tasks, the connectors and sources
   await expect(page.getByRole("textbox", { name: "Team declaration YAML" })).toHaveCount(0);
   const panels = await teamPanels(page);
   expect(panels.slice(panels.indexOf("Team overview"))).toEqual(["Team overview", "Roles", "Tasks", "Connectors", "Sources and harnesses"]);
-  // Team overview has no heading: its facts, label above value, then Reapply's description.
+  // Team overview is the Overview section: its facts, label above value, then Reapply's description.
   const overview = page.getByRole("region", { name: "Team overview" });
-  await expect(overview.getByRole("heading")).toHaveCount(0);
+  await expect(overview.getByRole("heading")).toHaveText(["Overview"]);
   await expect(overview.locator(".team-facts dt")).toHaveText(["Project", "Ref", "Realm", "Configs"]);
   await expect(overview.locator(".team-facts dd")).toHaveText(["web example.test/web", "branch main", "default", "2"]);
   await expect(overview.getByRole("link", { name: "web" })).toHaveAttribute("href", "#/sources/web");
 
   const roles = page.getByRole("region", { name: "Roles" });
-  await expect(roles.locator(".panel-heading .team-origin")).toHaveText("declared");
-  await expect(roles.getByRole("table", { name: "Team roles" }).locator("thead th")).toHaveText(["Role", "From", "Harness", "Tasks", "Connectors", "Configs"]);
+  await expect(roles.locator(".section-heading .team-origin")).toHaveText("declared here");
+  await expect(roles.getByRole("table", { name: "Team roles" }).locator("thead th")).toHaveText(["Role", "Harness", "Tasks", "Connectors", "Configs"]);
   const dev = roleRow(page, "dev");
-  await expect(dev.locator("td")).toHaveText(["devneeds go", "agentsdev", "claudeinherited from the defaults", "all it declares", "—", "web-dev-claude"]);
+  // Where the role comes from is its second line (#1953).
+  await expect(dev.locator("td")).toHaveText(["devagents · devneeds go", "claudeinherited from the defaults", "all it declares", "—", "web-dev-claude"]);
   await expect(dev.getByRole("link", { name: "web-dev-claude" })).toHaveAttribute("href", "#/configs/default/web/default/web-dev-claude");
 
   const tasks = page.getByRole("region", { name: "Tasks" });
-  await expect(tasks.locator(".panel-heading .badge")).toHaveText("1");
+  await expect(tasks.locator(".section-heading .count")).toHaveText("1");
   const task = taskRow(page, "dev / health-sweep");
   await expect(task.locator("td").nth(0)).toHaveText("dev / health-sweep");
   await expect(task.locator("td").nth(1)).toHaveText("Suspended");
@@ -8188,39 +8203,41 @@ test("a team page shows its project, roles and tasks, the connectors and sources
   const connectors = page.getByRole("region", { name: "Connectors", exact: true });
   await expect(connectors.locator("details")).not.toHaveAttribute("open", "");
   await expect(connectors.locator(".disclosure-summary")).toHaveText("No Config reports its connectors yet");
-  await expect(connectors.locator("summary .team-origin")).toHaveText("inherited");
+  await expect(connectors.locator("summary .team-origin")).toHaveText("inherited from defaults");
   const sources = page.getByRole("region", { name: "Sources and harnesses" });
   await expect(sources.locator("details")).not.toHaveAttribute("open", "");
   await expect(sources.locator(".disclosure-summary")).toHaveText("project web, 1 more source; harness claude");
   await openDisclosure(page, "Sources and harnesses");
   const rows = sources.getByRole("table", { name: "Team sources" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator(".badge")).toHaveText("project");
+  await expect(rows.nth(0).locator(".tag")).toHaveText("project");
   await expect(rows.nth(0).getByRole("link", { name: "web" })).toHaveAttribute("href", "#/sources/web");
   await expect(rows.nth(0)).toContainText("git-ssh");
   await expect(rows.nth(1).getByRole("link", { name: "agents" })).toHaveAttribute("href", "#/sources/agents");
   await expect(rows.nth(1)).toContainText("(stored, not listed)");
   await expect(sources.locator(".team-subhead h3")).toHaveText(["Sources", "Harnesses"]);
-  await expect(sources.locator(".team-subhead .team-origin")).toHaveText(["inherited", "inherited"]);
+  await expect(sources.locator(".team-subhead .team-origin")).toHaveText(["inherited from defaults", "inherited from defaults"]);
   await expect(sources.getByRole("list", { name: "Team harnesses" })).toContainText("claude");
   await page.reload();
   await expect(sources.locator("details")).toHaveAttribute("open", "");
   await expect(connectors.locator("details")).not.toHaveAttribute("open", "");
 
-  await expect(pageActions(page).locator("a, button")).toHaveText(["← Back to teams", "Edit", "Export", "Reapply", "Update", "Delete"]);
+  // Delete is last, in More actions (#1953).
+  expect(await headingActionNames(page)).toEqual(["← Back to teams", "Edit", "Export", "Reapply", "Update", "More actions"]);
   await expect(pageActions(page).getByRole("link", { name: "Edit" })).toHaveAttribute("href", "#/teams/web/edit");
   await expect(pageActions(page).getByRole("link", { name: "Export" })).toHaveAttribute("href", "#/teams/web/export");
   await pageActions(page).getByRole("button", { name: "Reapply" }).click();
   await expect(page.getByRole("status").filter({ hasText: "applied: 4 resources" })).toBeVisible();
   expect(lastPost(world, "/api/teams/web/reapply")).toEqual({});
 
-  await pageActions(page).getByRole("button", { name: "Delete" }).click();
+  await pageActions(page).getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete team" });
   await dialog.getByRole("checkbox").check();
   // The team's next read answers 404, and the result stays.
   world.teams = world.teams.filter(team => team.name !== "web");
   const reread = page.waitForResponse(response => new URL(response.url()).pathname === "/api/teams/web" && response.status() === 404);
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete team", exact: true }).click();
   await reread;
   const deleted = page.getByRole("region", { name: "Deleted team" });
   await expect(deleted).toContainText("CellConfig web-dev-claude");
@@ -8267,13 +8284,13 @@ test("Update reviews every change in a panel on the team page and writes only on
   await expect(panel.getByRole("list", { name: "Other Configs that use a changed blueprint" })).toHaveText("claude-root: api-dev (team api)");
   await expect(panel.getByRole("list", { name: "Notes" })).toContainText("the team keeps branch main");
 
-  // Apply is the panel's bottom right control, with Cancel beside it.
+  // Apply leads the panel's bottom action row, with Cancel after it (#1953).
   const apply = panel.getByRole("button", { name: "Apply" });
   const cancel = panel.getByRole("button", { name: "Cancel" });
   const [box, beside, all] = [await apply.boundingBox(), await cancel.boundingBox(), await panel.boundingBox()];
   expect(Math.abs(box.y - beside.y)).toBeLessThan(2);
-  expect(beside.x + beside.width).toBeLessThanOrEqual(box.x);
-  expect(all.x + all.width - (box.x + box.width)).toBeLessThan(30);
+  expect(box.x + box.width).toBeLessThanOrEqual(beside.x);
+  expect(box.x - all.x).toBeLessThan(40);
   expect(all.y + all.height - (box.y + box.height)).toBeLessThan(30);
 
   // Cancel writes nothing and gives the focus back.
@@ -8433,7 +8450,7 @@ test("an edit that moves the project ref offers Update, and a system team has no
   for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Next" }).click();
   await steps.getByRole("button", { name: "Apply" }).click();
   await expect(page).toHaveURL(/#\/teams\/web$/);
-  const offer = page.getByRole("note").filter({ hasText: "The project ref changed" });
+  const offer = page.locator(".notice").filter({ hasText: "The project ref changed" });
   await offer.getByRole("button", { name: "Preview update" }).click();
   await expect(updatePanel(page)).toBeVisible();
   await expect(offer).toHaveCount(0);
@@ -8538,7 +8555,7 @@ test("Edit team switches a task's schedule on for one harness of a two-harness r
 test("Edit as YAML edits the whole declaration with a preview before apply", async ({ page }) => {
   const world = await mockTeams(page);
   await page.goto(`${server.url}#/teams/web/edit`);
-  await page.getByRole("navigation", { name: "Edit team" }).getByRole("link", { name: "Edit as YAML" }).click();
+  await page.getByRole("navigation", { name: "Edit team" }).getByRole("button", { name: "Edit as YAML" }).click();
   const declaration = page.getByRole("region", { name: "Team declaration" });
   await expect(declaration.getByRole("button", { name: "Apply" })).toBeDisabled();
   const yaml = "apiVersion: v1beta1\nkind: Team\nmetadata:\n  name: web\nspec:\n  roles: []\n";
@@ -8596,9 +8613,9 @@ test("the Teams list searches, and its rows open, edit and delete a team", async
   await expect(rows).toHaveCount(1);
   await expect(list.locator(".result-count")).toHaveText("1 result");
   await search.fill("nothing");
-  await expect(list.getByRole("heading", { name: "No matching teams" })).toBeVisible();
+  await expect(list.locator(".collection-state.is-no-results")).toHaveText(/No teams match/);
   await expect(list.locator("table")).toHaveCount(0);
-  await expect(list.locator(".result-count")).toHaveText("0 results");
+  await expect(list.locator(".result-count")).toHaveCount(0);
   await search.fill("");
 
   await web.getByRole("button", { name: "Delete team web" }).click();
@@ -8607,10 +8624,10 @@ test("the Teams list searches, and its rows open, edit and delete a team", async
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(lastPost(world, "/api/teams/web/delete")).toBeUndefined();
   await web.getByRole("button", { name: "Delete team web" }).click();
-  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Delete team", exact: true })).toBeDisabled();
   await dialog.getByRole("checkbox").check();
   world.teams = world.teams.filter(team => team.name !== "web");
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete team", exact: true }).click();
   await expect(page.getByRole("region", { name: "Deleted team" })).toContainText("default/web/default/web-dev-claude-state");
   expect(lastPost(world, "/api/teams/web/delete")).toEqual({});
   await expect(rows).toHaveCount(1);
@@ -8709,7 +8726,7 @@ test("a refused team delete from its row is shown above the list", async ({ page
   await page.getByRole("button", { name: "Delete team web" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete team" });
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Confirm Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete team", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(content(page).locator(".error[role=alert]")).toContainText("kukeond refused");
   await expect(page.getByRole("region", { name: "Teams list" }).locator("tbody tr")).toHaveCount(2);
@@ -8731,10 +8748,10 @@ test("the Teams list keeps each team on one line at 1024 and stacks it into four
   const list = page.getByRole("region", { name: "Teams list" });
   const rows = list.locator("tbody tr");
   await expect(rows).toHaveCount(3);
-  const inherited = rows.filter({ hasText: "default" }).first().locator('td[data-label="Roles"] .badge');
-  await expect(inherited).toHaveText("inherited");
-  await expect(inherited).toHaveClass("badge team-origin team-origin-inherited");
-  await expect(list).not.toContainText("defaults");
+  // An inherited list is a Tag that says where it comes from (#1953).
+  const inherited = rows.filter({ hasText: "default" }).first().locator('td[data-label="Roles"] .tag');
+  await expect(inherited).toHaveText("inherited from defaults");
+  await expect(inherited).toHaveClass(/team-origin team-origin-inherited/);
   const kukeon = rows.filter({ hasText: "kukeon" });
   await expect(kukeon.locator('td[data-label="Project"]')).toHaveText("github.com/eminwux/kukeon main");
   await expect(kukeon.locator('td[data-label="Roles"]')).toHaveText("pm, dev, rev");
@@ -9074,14 +9091,14 @@ test("New secret creates an untagged Secret of each type in a chosen scope, refu
   await expect(form.getByRole("option")).toHaveText(["opaque", "basic-auth", "ssh-key"]);
   await form.getByLabel("Name").fill("token");
   await form.getByLabel("Value").fill(value);
-  await form.getByRole("button", { name: "Create Secret" }).click();
+  await form.getByRole("button", { name: "Create secret" }).click();
   await expect(form.getByRole("alert")).toContainText("Choose where the Secret is stored.");
   expect(writes).toHaveLength(0);
   await page.getByLabel("Secret scope realm").selectOption("prod");
   await page.getByLabel("Secret scope space").selectOption("shared");
   await form.getByLabel("Name").fill("token");
   await form.getByLabel("Value").fill(value);
-  await form.getByRole("button", { name: "Create Secret" }).click();
+  await form.getByRole("button", { name: "Create secret" }).click();
   await expect(page).toHaveURL(/#\/secrets\/prod\/shared\/token$/);
   await expect(toasts(page).filter({ hasText: "Secret token created in prod / shared." })).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/catalog/secrets/token?realm=prod&space=shared", body: { type: "opaque", value } });
@@ -9093,7 +9110,7 @@ test("New secret creates an untagged Secret of each type in a chosen scope, refu
   await expect(form.getByLabel("Password or token")).toHaveAttribute("type", "password");
   await form.getByLabel("Username").fill("bot");
   await form.getByLabel("Password or token").fill(value);
-  await form.getByRole("button", { name: "Create Secret" }).click();
+  await form.getByRole("button", { name: "Create secret" }).click();
   await expect(page).toHaveURL(/#\/secrets\/dev\/login$/);
   expect(writes[1]).toEqual({ path: "/api/catalog/secrets/login?realm=dev", body: { type: "basic-auth", username: "bot", password: value } });
 
@@ -9108,7 +9125,7 @@ test("New secret creates an untagged Secret of each type in a chosen scope, refu
   const sshKey = ["-----BEGIN OPENSSH", "PRIVATE KEY-----\n" + value + "\n-----END OPENSSH PRIVATE KEY-----"].join(" ");
   await form.getByLabel("Private key").fill(sshKey);
   await form.getByLabel("Known hosts").fill("example.com ssh-ed25519 AAAA");
-  await form.getByRole("button", { name: "Create Secret" }).click();
+  await form.getByRole("button", { name: "Create secret" }).click();
   await expect(page).toHaveURL(/#\/secrets\/dev\/shared\/services\/deploy$/);
   expect(writes[2].path).toBe("/api/catalog/secrets/deploy?realm=dev&space=shared&stack=services");
   expect(writes[2].body).toEqual({ type: "ssh-key", privateKey: sshKey, knownHosts: "example.com ssh-ed25519 AAAA" });
@@ -9118,7 +9135,7 @@ test("New secret creates an untagged Secret of each type in a chosen scope, refu
   await page.getByLabel("Secret scope realm").selectOption("dev");
   await form.getByLabel("Name").fill("taken");
   await form.getByLabel("Value").fill(value);
-  await form.getByRole("button", { name: "Create Secret" }).click();
+  await form.getByRole("button", { name: "Create secret" }).click();
   const alert = form.getByRole("alert");
   await expect(alert).toContainText("Secret already exists");
   await expect(alert.getByRole("link", { name: "Open it" })).toHaveAttribute("href", "#/secrets/dev/taken");
@@ -9391,11 +9408,12 @@ test("each route family shows its view's sidebar and side of the switch", async 
     const isWorkbench = workbench.includes(hash);
     const isSettings = settings.includes(hash);
     await page.goto(`${server.url}${hash}`);
-    await expect(page.locator("#cell-sidebar"), hash).toHaveAttribute("aria-label", isWorkbench ? "Cell sidebar" : isSettings ? "Settings sidebar" : "Manage sidebar");
+    await expect(page.locator("#cell-sidebar"), hash).toHaveAttribute("aria-label", isWorkbench ? "Cell sidebar" : "Manage sidebar");
     // On a settings route neither side of the switch is current.
     if (isSettings) await expect(switchSide(page), hash).toHaveCount(0);
     else await expect(switchSide(page), hash).toHaveText(isWorkbench ? "Workbench" : "Manage");
-    await expect(page.getByRole("navigation", { name: "Manage navigation" }), hash).toHaveCount(isWorkbench || isSettings ? 0 : 1);
+    // Settings keeps the Manage sidebar, with the Settings navigation below it (#1953).
+    await expect(page.getByRole("navigation", { name: "Manage navigation" }), hash).toHaveCount(isWorkbench ? 0 : 1);
     await expect(page.getByRole("navigation", { name: "Cell navigation" }), hash).toHaveCount(isWorkbench ? 1 : 0);
     await expect(settingsNav(page), hash).toHaveCount(isSettings ? 1 : 0);
     if (isSettings) {
@@ -9476,7 +9494,7 @@ test("Back and Forward across a view switch restore the page and its sidebar", a
   await page.goForward();
   await page.goForward();
   await expect(page).toHaveURL(/#\/settings$/);
-  await expect(page.getByRole("complementary", { name: "Settings sidebar" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Manage sidebar" })).toBeVisible();
   await expect(settingsNav(page).locator('[aria-current="page"]')).toHaveText("Profile");
   await expect(settingsPage(page).getByRole("heading", { name: "Profile", level: 2 })).toBeVisible();
   await expect(page.locator(".page-heading h1")).toBeFocused();
@@ -10047,10 +10065,10 @@ test("Profile shows every setting in its groups with their defaults; each applie
   expect(await page.evaluate(stored => stored.map(key => localStorage.getItem(key)), Object.values(keys))).toEqual(Object.keys(keys).map(name => String(!switches[name])));
 });
 
-test("at 390×844 the drawer shows the Settings navigation, and its collapsed rail has no cell dots", async ({ page }) => {
+test("at 390×844 the drawer shows the Manage and Settings navigation, and its collapsed rail has no cell dots", async ({ page }) => {
   await mock(page);
   await page.goto(`${server.url}#/settings`);
-  const sidebar = page.getByRole("complementary", { name: "Settings sidebar" });
+  const sidebar = page.getByRole("complementary", { name: "Manage sidebar" });
   await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
   await expect(sidebar.getByRole("navigation", { name: "Cell shortcuts" })).toHaveCount(0);
@@ -10065,7 +10083,7 @@ test("at 390×844 the drawer shows the Settings navigation, and its collapsed ra
   await expect(sidebar).toBeVisible();
   await expect(settingsNav(page).getByRole("link")).toHaveText(["Profile"]);
   await expect(sidebar.getByRole("navigation", { name: "Cell navigation" })).toHaveCount(0);
-  await expect(sidebar.getByRole("navigation", { name: "Manage navigation" })).toHaveCount(0);
+  await expect(sidebar.getByRole("navigation", { name: "Manage navigation" })).toBeVisible();
   await settingsNav(page).getByRole("link", { name: "Profile" }).click();
   await expect(sidebar).toBeHidden();
   await expect(settingsPage(page).getByRole("heading", { name: "Profile", level: 2 })).toBeVisible();
@@ -10408,7 +10426,7 @@ test("Assignments opens on an Overview of each harness, and sets the default for
   await page.goto(`${server.url}#/identities`);
   await page.getByRole("navigation", { name: "Identities sections" }).getByRole("link", { name: "Assignments" }).click();
   await expect(page).toHaveURL(/#\/identities\/assignments$/);
-  await expect(page.locator(".page-heading h1")).toHaveText("Assignments");
+  await expect(page.locator(".page-heading h1")).toHaveText("Identities");
   // How it works: the three levels, as a picture with a text alternative, collapsible and remembered.
   const howto = page.locator(".assignments-howto");
   await expect(howto.getByRole("img", { name: /^All teams, then Team, then Role/ })).toBeVisible();
@@ -10424,7 +10442,7 @@ test("Assignments opens on an Overview of each harness, and sets the default for
   // Change opens Edit on the harness, in the route; the default lists the System default first among the shared logins.
   await card.getByRole("button", { name: "Change" }).click();
   await expect(page).toHaveURL(/#\/identities\/assignments\?harness=claude&step=edit$/);
-  await expect(page.getByRole("list", { name: "Steps" }).locator('[aria-current="step"]')).toHaveText("2. Edit Claude");
+  await expect(page.getByRole("list", { name: "Steps" }).locator('[aria-current="step"]')).toContainText("Edit Claude");
   const choice = editRegion(page).getByRole("combobox", { name: "Claude default for every agent" });
   expect(await choice.locator("optgroup").evaluateAll(groups => groups.map(group => [group.label, [...group.querySelectorAll("option")].map(option => option.textContent)]))).toEqual([
     ["Shared", ["default-agent-claude-state (System default) — empty", "work-max — logged in"]],
@@ -10478,7 +10496,7 @@ test("Assignments adds a team's shared login and a role's own login as exception
   await add.getByRole("combobox", { name: "Exception identity" }).selectOption({ label: "work-max — logged in" });
   await add.getByRole("button", { name: "Add", exact: true }).click();
   const team = edit.getByRole("listitem", { name: "Team web" });
-  await expect(team.locator(".assignment-pending")).toHaveText("New");
+  await expect(team.locator(".state-badge")).toHaveText("New");
   await edit.getByRole("button", { name: "Review changes (1 role)" }).click();
   const review = reviewRegion(page);
   await expect(review.getByRole("table", { name: "Changes" }).getByRole("row").filter({ hasText: "web / dev" })).toContainText(/web-dev-claude-state.*work-max/);
@@ -10769,7 +10787,7 @@ test("Edit team switches off the defaults and starts from the default roles and 
   expect(sent.form.roles).toEqual({ inherit: false, items: [lead] });
   expect(sent.form.connectors).toEqual({ inherit: false, items: world.sources.defaultForm.connectors });
   // Switching the connector choices back on sends an inherited list.
-  await steps.getByRole("button", { name: "4. Credentials" }).click();
+  await steps.locator(".stepper").getByRole("button", { name: /^Credentials/ }).click();
   await steps.getByRole("checkbox", { name: "Use the defaults' connector choices" }).check();
   await steps.getByRole("button", { name: "Next" }).click();
   await expect(steps.getByRole("region", { name: "Preview" })).toBeVisible();
@@ -10811,7 +10829,7 @@ test("a role whose Config needs an identity shows it on its Roles row, and a res
   await expect(roleRow(page, "pm").locator('td[data-label="Tasks"]')).toHaveText("groom");
   const connectors = page.getByRole("region", { name: "Connectors", exact: true });
   await expect(connectors.locator(".disclosure-summary")).toHaveText("1 of 4 needs an identity");
-  await expect(connectors.locator("summary .team-origin")).toHaveText("declared");
+  await expect(connectors.locator("summary .team-origin")).toHaveText("declared here");
   await openDisclosure(page, "Connectors");
   await expect(connectors.locator(".team-choices")).toHaveText("The team's choices: github token, identity from the scope defaults");
 
@@ -10821,7 +10839,7 @@ test("a role whose Config needs an identity shows it on its Roles row, and a res
   await expect(roleRow(page, "dev").locator('td[data-label="Connectors"]')).toHaveText("1 connector, resolved");
 });
 
-test("a task's last error is a line under its row, and a scheduled task shows its next fire (#1920)", async ({ page }) => {
+test("a task's last error is a line in its row, and a scheduled task shows its next fire (#1920)", async ({ page }) => {
   const world = await mockTeams(page);
   const error = "create cell web-dev-claude-health-sweep-1: pull kukeon.internal/claude:1: unauthorized";
   world.webView.tasks = [
@@ -10830,18 +10848,19 @@ test("a task's last error is a line under its row, and a scheduled task shows it
   ];
   await page.goto(`${server.url}#/teams/web`);
   const rows = page.getByRole("table", { name: "Team tasks" }).locator("tbody tr");
-  await expect(rows).toHaveCount(3);
+  // The last error is a line of the task's own cell, so the table stacks cleanly (#1953).
+  await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator('td[data-label="State"]')).toHaveText("Scheduled");
   await expect(rows.nth(0).locator('td[data-label="State"] .state-badge')).toHaveClass(/tone-ok/);
   await expect(rows.nth(0).locator('td[data-label="Schedule"]')).toHaveText("30 * * * * (Europe/Madrid)");
   await expect(rows.nth(0).locator('td[data-label="Next fire"] time')).toHaveAttribute("datetime", "2026-11-01T04:30:00Z");
-  await expect(rows.nth(1)).toHaveClass("team-task-error");
-  await expect(rows.nth(1).locator(".health-last-error")).toHaveText(`Last error: ${error}`);
+  await expect(rows.nth(0)).toHaveClass(/team-task-failed/);
+  await expect(rows.nth(0).locator(".health-last-error")).toHaveText(`Last error: ${error}`);
   // A task with no schedule runs by hand.
-  await expect(rows.nth(2).locator('td[data-label="State"]')).toHaveText("By hand");
-  await expect(rows.nth(2).locator('td[data-label="Schedule"]')).toHaveText("—");
-  await expect(rows.nth(2).locator('td[data-label="Next fire"]')).toHaveText("—");
-  await expect(page.getByRole("region", { name: "Tasks" }).locator(".panel-heading .badge")).toHaveText("2");
+  await expect(rows.nth(1).locator('td[data-label="State"]')).toHaveText("By hand");
+  await expect(rows.nth(1).locator('td[data-label="Schedule"]')).toHaveText("—");
+  await expect(rows.nth(1).locator('td[data-label="Next fire"]')).toHaveText("—");
+  await expect(page.getByRole("region", { name: "Tasks" }).locator(".section-heading .count")).toHaveText("2");
 });
 
 test("a team with no task Config has no Tasks panel, and its role's Tasks say none (#1920)", async ({ page }) => {
@@ -11255,7 +11274,7 @@ test("New agent sends only the picked Sources still stored: one deleted since it
   await expect(form.getByLabel(/^Name/)).toHaveValue("codex-1");
   // sbsh is deleted meanwhile: back on the Sources step it shows unpicked, and the request leaves it out.
   world.sources = world.sources.filter(source => source.name !== "sbsh");
-  await form.locator(".wizard-steps").getByRole("button", { name: "2. Sources" }).click();
+  await form.locator(".stepper").getByRole("button", { name: /^Sources/ }).click();
   await expect(form.getByRole("checkbox")).toHaveCount(1);
   await expect(form.getByRole("checkbox", { name: /agents/ })).toBeChecked();
   await expect(form.getByLabel(/^Project/)).toHaveValue("");
@@ -11343,8 +11362,8 @@ test("New agent says when no template exists, and names the step that failed aft
   await none.install(page);
   await page.goto(`${server.url}#/agents/new`);
   const form = page.getByRole("region", { name: "Standalone agent" });
-  await expect(form.getByRole("note")).toContainText("No agent templates");
-  await expect(form.getByRole("note").getByRole("link", { name: "Teams" })).toHaveAttribute("href", "#/teams");
+  await expect(form.locator(".new-agent-missing")).toContainText("No agent templates");
+  await expect(form.locator(".new-agent-missing").getByRole("link", { name: "Teams" })).toHaveAttribute("href", "#/teams");
   await expect(form.getByRole("button", { name: "Create" })).toHaveCount(0);
   await expect(form.getByRole("radio")).toHaveCount(2);
   for (const radio of await form.getByRole("radio").all()) await expect(radio).toBeDisabled();
@@ -11567,11 +11586,11 @@ test("Initialize replaces the kuke team init empty states and stores the system 
   await page.goto(`${server.url}#/sources`);
   await expect(content(page).getByRole("region", { name: "Sources list" }).getByRole("button", { name: "Initialize" })).toBeVisible();
   await page.goto(`${server.url}#/agents/new`);
-  await expect(page.getByRole("region", { name: "Standalone agent" }).getByRole("note").getByRole("button", { name: "Initialize" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Standalone agent" }).locator(".new-agent-missing").getByRole("button", { name: "Initialize" })).toBeVisible();
 
   await page.goto(`${server.url}#/teams`);
   const list = content(page).getByRole("region", { name: "Teams list" });
-  await expect(list.getByRole("heading", { name: "No team is stored" })).toBeVisible();
+  await expect(list.locator(".collection-state.is-empty")).toBeVisible();
   const initialize = list.getByRole("button", { name: "Initialize" });
   await expect(initialize).toBeEnabled();
   await expect(list.locator(".initialize-cli")).toContainText("kuke team init");
@@ -11582,7 +11601,7 @@ test("Initialize replaces the kuke team init empty states and stores the system 
   host.gate = new Promise(resolve => { release = resolve; });
   await initialize.click();
   // While the server fetches the kukeon source every prompt on screen says so, the sidebar's included.
-  await expect(list.getByRole("status")).toHaveText("Initializing… fetching kukeon source");
+  await expect(list.getByRole("status").filter({ hasText: "Initializing…" }).last()).toHaveText("Initializing… fetching kukeon source");
   await expect(initialize).toBeDisabled();
   await expect(page.getByRole("region", { name: "Majordomo", exact: true }).getByRole("button", { name: "Initialize", exact: true })).toBeDisabled();
   release();
@@ -11610,7 +11629,7 @@ test("a second Initialize is answered with a reapply offer, and a host without g
   await expect(alert).toContainText("git is not installed");
   await expect(alert).toContainText("install git on the host running kuke serve");
   // Nothing was stored, and the button is there to try again.
-  await expect(list.getByRole("heading", { name: "No team is stored" })).toBeVisible();
+  await expect(list.locator(".collection-state.is-empty")).toBeVisible();
   await expect(list.getByRole("button", { name: "Initialize" })).toBeEnabled();
 
   // Another session initialized the host meanwhile: the 409 becomes the reapply offer.
@@ -11645,14 +11664,14 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(startedStep(page, "initialize")).toHaveAttribute("aria-current", "step");
   // Only the next step's row is open (#1921); the others show their title and state.
   await expect.poll(() => openSteps(page)).toEqual(["initialize"]);
-  await expect(startedStep(page, "initialize").getByRole("button", { name: "Initialize" })).toHaveClass("primary-action initialize-button");
+  await expect(startedStep(page, "initialize").getByRole("button", { name: "Initialize" })).toHaveClass("button button-primary button-md initialize-button");
   // Recommended and optional steps link to their targets, one click away.
   await toggleStep(page, "git-identity");
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo");
-  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveClass("header-action");
+  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveClass("button button-secondary button-md");
   await toggleStep(page, "agent");
   await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/new/standalone");
-  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveClass("header-action");
+  await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveClass("button button-secondary button-md");
   await expect.poll(() => openSteps(page)).toEqual(["initialize", "git-identity", "agent"]);
   await markPage(page);
 
@@ -11672,7 +11691,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   const demo = startedStep(page, "login").getByRole("group", { name: "Demo" });
   await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toHaveAttribute("href", "#/identities?connector=demo");
   await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toHaveClass("text-link");
-  await expect(demo.getByRole("button", { name: /^Log in: Demo identity/ })).not.toHaveClass(/subtle-button/);
+  await expect(demo.getByRole("button", { name: /^Log in: Demo identity/ })).toHaveClass(/button-md/);
   await demo.getByRole("button", { name: "Log in: Demo identity default-agent-demo-state — default / default / default" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   expect(JSON.parse(host.posts("/api/connectors/demo/login")[0].body)).toEqual({ name: "default-agent-demo-state", scope: { realm: "default", space: "default", stack: "default" }, method: "login" });
@@ -11695,7 +11714,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await toggleStep(page, "login");
   await expect(demo.locator(".get-started-harness-state")).toHaveText("Logged in");
   await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toBeVisible();
-  await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toHaveClass("subtle-button");
+  await expect(demo.getByRole("button", { name: /^Log in again: Demo identity/ })).toHaveClass(/button-sm/);
   await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toBeVisible();
   await expect(page.locator("#cell-sidebar")).toBeVisible();
   await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
@@ -12824,7 +12843,7 @@ test("Standalone agent fills in the lowest unused name, follows the harness unti
   await world.install(page);
   await page.goto(`${server.url}#/new/standalone`);
   const form = newPath(page, "Standalone agent");
-  await expect(form.locator(".wizard-steps button")).toHaveText(["1. Harness", "2. Sources", "3. Name"]);
+  await expect(form.locator(".stepper .stepper-step")).toHaveText([/Harness/, /Sources/, /Name/]);
   await next(form);
   await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("claude-2");
@@ -12936,7 +12955,7 @@ test("Team agent narrows team, role and harness to one Config and creates, start
     return !!options && !!button && !!(options.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
   })).toBe(true);
   await form.getByLabel("Cell name (optional)").fill("My cell");
-  await expect(form.getByRole("alert")).toContainText("lowercase letters");
+  await expect(form.locator(".field-error")).toContainText("lowercase letters");
   await expect(create(form)).toBeDisabled();
   await form.getByLabel("Cell name (optional)").fill("");
   await create(form).click();
@@ -13010,13 +13029,13 @@ test("Team agent's More options sends target, environment and Advanced overrides
   await section("Advanced").getByLabel("Ignore disk pressure for this creation").check();
   await expect(more.locator("summary").first()).toContainText("3 overrides");
   // A preview shows in place, and the create that follows sends its token.
-  await more.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await more.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(more.getByRole("region", { name: "Preview", exact: true })).toContainText("dev / team / work");
   expect(calls.previews).toEqual([{ config: { name: "web-pm-claude", realm: "dev" }, name: "", env: ["FOO=bar"], ignoreDiskPressure: true, targetSpace: "team", targetStack: "work" }]);
   // Changing a value drops the preview, as it does on the From Config form.
   await form.getByLabel("Cell name (optional)").fill("pm-1");
   await expect(more.getByRole("region", { name: "Preview", exact: true })).toHaveCount(0);
-  await more.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await more.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(more.getByRole("region", { name: "Preview", exact: true })).toBeVisible();
   await create(form).click();
   await expect.poll(() => calls.creates.length).toBe(1);
@@ -13031,9 +13050,9 @@ test("Team agent's More options sends target, environment and Advanced overrides
   await newCellSection(page, "Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
   await openNewCellSection(page, "Advanced");
   await page.getByLabel("Ignore disk pressure for this creation").check();
-  await page.getByRole("button", { name: "Preview Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Preview cell", exact: true }).click();
   await expect(previewPanel(page)).toBeVisible();
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect.poll(() => calls.creates.length).toBe(2);
   expect(calls.creates[1]).toEqual(team);
   expect(calls.previews[2]).toEqual(calls.previews[1]);
@@ -13128,7 +13147,7 @@ test("Shell offers common, realm and typed images, prefills command and name, an
   await next(form); await next(form);
   await expect(form.getByLabel(/^Name/)).toHaveValue("my-app-1");
   // A typed reference is required before the next step.
-  await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
+  await form.locator(".stepper").getByRole("button", { name: /^Image/ }).click();
   await image.selectOption("other");
   await expect(form.getByRole("button", { name: "Next" })).toBeDisabled();
   await form.getByLabel("Image reference").fill("ghcr.io/acme/web:3");
@@ -13171,7 +13190,7 @@ test("Full specification opens the Manual form with the Shell's values", async (
   await expect(page.getByLabel("Attachable terminal")).toBeChecked();
   // The Manual form says it creates a cell without a Config (#1917).
   await expect(page.getByRole("note").filter({ hasText: "creates a cell without a Config" })).toBeVisible();
-  await page.getByRole("button", { name: "Create Cell", exact: true }).click();
+  await page.getByRole("button", { name: "Create cell", exact: true }).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/alpine-1$/);
   expect(host.manual[0]).toMatchObject({ name: "alpine-1", realm: "dev", space: "shared", stack: "services" });
   expect(host.creates).toEqual([]);
@@ -13252,7 +13271,7 @@ test("Shell never follows or starts another client's Pending cell when its own c
   await expect(screen).toHaveCount(0);
   lose();
   await expect(form.getByRole("alert")).toContainText("could not be confirmed");
-  await expect(form.getByRole("alert").locator("strong")).toHaveText("Cell creation not confirmed");
+  await expect(form.getByRole("alert").locator(".notice-title")).toHaveText("Cell creation not confirmed");
   await expect(form.getByRole("alert").getByRole("link")).toHaveCount(0);
   // Nor is it started once it has left Pending.
   host.cell = { ...host.cell, status: { state: "Stopped" } };
@@ -13273,7 +13292,7 @@ test("Shell does not start another client's cell that answers its create request
   await next(form); await next(form); await next(form);
   await create(form).click();
   await expect(form.getByRole("alert")).toContainText("Another client created cell debian-1 at the same time.");
-  await expect(form.getByRole("alert").locator("strong")).toHaveText("Cell not created");
+  await expect(form.getByRole("alert").locator(".notice-title")).toHaveText("Cell not created");
   // The name is taken now, so the next default is offered.
   await expect(form.getByLabel(/^Name/)).toHaveValue("debian-2");
   await expect(page).toHaveURL(/#\/new\/shell$/);
@@ -13290,7 +13309,7 @@ test("Shell reports the stored Config and the step that failed, with a link to i
   await next(form); await next(form); await next(form);
   await create(form).click();
   const alert = form.getByRole("alert");
-  await expect(alert.locator("strong")).toHaveText("Shell stored, but not started");
+  await expect(alert.locator(".notice-title")).toHaveText("Shell stored, but not started");
   await expect(alert).toContainText("was stored; creating its cell failed:");
   await expect(alert.getByRole("link", { name: "shell-1a2b3c" })).toHaveAttribute("href", "#/configs/dev/shared/services/shell-1a2b3c");
   await expect(page).toHaveURL(/#\/new\/shell$/);
@@ -13306,11 +13325,11 @@ test("Shell's Sources step picks the Sources to clone, and says when the image h
   await next(form); await next(form);
   const note = form.getByRole("note").filter({ hasText: "has no git" });
   await expect(note).toContainText("Debian (slim) has no git: Sources cannot be cloned in it.");
-  await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
+  await form.locator(".stepper").getByRole("button", { name: /^Image/ }).click();
   await image.selectOption({ label: "Alpine" });
   await next(form); await next(form);
   await expect(note).toContainText("Alpine has no git");
-  await form.locator(".wizard-steps").getByRole("button", { name: "1. Image" }).click();
+  await form.locator(".stepper").getByRole("button", { name: /^Image/ }).click();
   await image.selectOption({ label: "Ubuntu" });
   await next(form); await next(form);
   await expect(note).toHaveCount(0);
@@ -13336,7 +13355,7 @@ test("Shell sends only the picked Sources still stored: one deleted since it was
   await next(form);
   // agents is deleted meanwhile: back on the Sources step it shows unpicked, and the request leaves it out.
   host.sources = host.sources.filter(source => source.name !== "agents");
-  await form.locator(".wizard-steps").getByRole("button", { name: "3. Sources" }).click();
+  await form.locator(".stepper").getByRole("button", { name: /^Sources/ }).click();
   await expect(form.getByRole("checkbox", { name: /sbsh/ })).toBeChecked();
   await expect(form.getByRole("checkbox")).toHaveCount(1);
   await expect(form.getByLabel(/^Project/)).toHaveValue("");
@@ -13357,7 +13376,7 @@ test("Shell says why a pull failed, links the failed cell and moves on to the ne
   await next(form); await next(form); await next(form);
   await create(form).click();
   // The Config is kept and linked, beside the failed cell.
-  await expect(form.getByRole("alert").locator("strong")).toHaveText("Shell stored, but not started");
+  await expect(form.getByRole("alert").locator(".notice-title")).toHaveText("Shell stored, but not started");
   await expect(form.getByRole("alert").getByRole("link", { name: "shell-1a2b3c" })).toBeVisible();
   await expect(form.getByRole("alert")).toContainText("stable-slim: not found");
   await expect(form.getByRole("alert")).not.toContainText("could not be confirmed");
@@ -13486,18 +13505,20 @@ test("login identities say host or standalone; a host one shows its warning, and
   await expect(row("default-agent-demo-state")).toContainText("Standalone");
   await row("host-demo").getByRole("link", { name: "host-demo", exact: true }).click();
   const identity = content(page).getByRole("region", { name: /^Demo login identity host-demo/ });
-  await expect(identity.getByRole("note").filter({ hasText: "can read and change this folder" })).toBeVisible();
+  await expect(identity.locator(".host-access-warning").filter({ hasText: "can read and change this folder" })).toBeVisible();
   await expect(identity).toContainText("/home/me/.demo");
   // The state zone says it is this host's folder; the card shows the warning and the folder's path.
   await expect(identity.locator(".identity-card-state .badge")).toHaveText(["Host"]);
   await expect(identity.locator(".identity-card-state")).toContainText("This host's own Demo login folder, shared with you and every cell that uses it.");
   await expect(identity.getByRole("definition").nth(3)).toContainText("Host folder /home/me/.demo");
-  const remove = content(page).locator(".detail-actions").getByRole("button", { name: /^Delete Demo login identity/ });
-  await expect(remove).toHaveText("Delete kukeon's record");
+  await page.locator("main .page-heading").getByRole("button", { name: "More actions" }).click();
+  const remove = page.getByRole("menuitem", { name: /^Delete kukeon's record/ });
+  await expect(remove).toHaveText("Delete kukeon's record…");
   await expect(remove).toHaveAttribute("title", "Removes kukeon's record of the folder only: the folder and its login stay on this host.");
   // On a phone the card's longest lines (the warning, the folder path) wrap: nothing overflows sideways.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(identity.getByRole("note")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(identity.locator(".host-access-warning")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -13530,7 +13551,7 @@ test("New identity offers Use this host's login under a connector that allows on
     await page.goto(`${server.url}#/identities/new`);
     await expect(hostCard).toHaveCount(1);
     await hostCard.click();
-    await expect(wizard.locator(".panel-heading h2")).toHaveText("Demo · Use this host's login");
+    await expect(wizard.locator(".wizard-heading h2")).toHaveText("Demo · Use this host's login");
   };
 
   // Step 1: the card is under Demo alone, though nothing was found; git's import card is still there.
@@ -14056,4 +14077,80 @@ test("a row's link is reached by keyboard and its focus ring stays inside its ro
   });
   expect(ring.top).toBeGreaterThanOrEqual(row.top - 0.5);
   expect(ring.bottom).toBeLessThanOrEqual(row.bottom + 0.5);
+});
+
+// #1953: Identities, teams and forms share one look. The page is titled Identities on each tab, and a phone shows each
+// row's name, status and action without a sideways scroll; badges never wrap.
+test("Identities is titled Identities on every tab and fits a phone with each row's name, status and action in view (#1953)", async ({ page }) => {
+  await mockConnectors(page);
+  const tabs = ["#/identities", "#/identities/defaults", "#/identities/assignments"];
+  for (const hash of tabs) {
+    await page.goto(`${server.url}${hash}`);
+    await expect(page.locator(".page-heading h1"), hash).toHaveText("Identities");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const hash of tabs) {
+    await page.goto(`${server.url}${hash}`);
+    await expect(page.locator(".page-heading h1"), hash).toHaveText("Identities");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), hash).toBe(true);
+  }
+  await page.goto(`${server.url}#/identities`);
+  const row = page.getByRole("table", { name: "Identities", exact: true }).locator("tbody tr").filter({ has: page.locator(".identity-status") }).first();
+  for (const part of [row.getByRole("link").first(), row.locator(".identity-status"), row.getByRole("button").last()]) {
+    const box = await part.boundingBox();
+    expect(box.x >= 0 && box.x + box.width <= 390).toBe(true);
+  }
+  const wrapping = await content(page).locator(".badge:visible, .tag:visible").evaluateAll(els => els.filter(el => getComputedStyle(el).whiteSpace !== "nowrap").length);
+  expect(wrapping).toBe(0);
+});
+
+// #1953: a create form has one filled button, its submit, leading the action row with Cancel after it; no field is
+// wider than --form-max, and every checkbox and radio is the shared one, at least 24px to hit.
+test("every create form has exactly one filled button, its submit first, and fields no wider than 640px (#1953)", async ({ page }) => {
+  await mock(page);
+  await mockCatalog(page);
+  for (const [hash, submit] of [["#/new-volume", "Create volume"], ["#/new-secret", "Create secret"], ["#/new-realm", "Create realm"], ["#/new-space", "Create space"], ["#/new-stack", "Create stack"]]) {
+    await page.goto(`${server.url}${hash}`);
+    await expect(content(page).locator(".button-primary:visible"), hash).toHaveText([submit]);
+    const actions = content(page).locator(".form-actions").first();
+    await expect(actions.getByRole("button").first(), hash).toHaveText(submit);
+    await expect(actions.getByRole("button", { name: "Cancel" }), hash).not.toHaveClass(/button-primary/);
+    const widths = await content(page).locator("input:visible:not([type=checkbox]):not([type=radio]), select:visible, textarea:visible").evaluateAll(els => els.map(el => el.getBoundingClientRect().width));
+    for (const width of widths) expect(width, hash).toBeLessThanOrEqual(640);
+    const choices = await content(page).locator("input[type=checkbox]:visible, input[type=radio]:visible").evaluateAll(els => els.map(el => { const label = el.closest("label.choice"); return label ? label.getBoundingClientRect().height : 0; }));
+    for (const height of choices) expect(height, hash).toBeGreaterThanOrEqual(24);
+  }
+  // A Space waits for a realm, and says so.
+  await page.goto(`${server.url}#/new-stack`);
+  const disabled = content(page).locator("select:disabled");
+  if (await disabled.count()) await expect(content(page)).toContainText(/Pick a (realm|space) first\./);
+});
+
+// #1953: the team wizard's Stepper shows each step done, current or to do; Next (primary) and Back (secondary) are one
+// size, and the steps can be walked from the keyboard.
+test("New team's Stepper marks steps done, current and to do, with Next and Back one size, from the keyboard (#1953)", async ({ page }) => {
+  await mockTeams(page);
+  await page.goto(`${server.url}#/new-team`);
+  const steps = wizard(page);
+  const stepper = steps.locator(".stepper");
+  await expect(stepper.locator(".stepper-step.is-current")).toHaveCount(1);
+  await expect(stepper.locator(".stepper-step.is-done")).toHaveCount(0);
+  await steps.getByRole("textbox", { name: /^Repository address/ }).fill("github.com/acme/web");
+  await steps.getByRole("button", { name: "Read repository" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(steps.getByRole("status", { name: "Repository read" })).toBeVisible();
+  const next = steps.getByRole("button", { name: "Next" });
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expect(steps.getByRole("heading", { name: "Other sources" })).toBeVisible();
+  await expect(stepper.locator(".stepper-step.is-done")).toHaveCount(1);
+  await expect(stepper.locator(".stepper-step.is-current")).toContainText("Other sources");
+  expect(await stepper.locator(".stepper-step.is-todo").count()).toBeGreaterThan(0);
+  await expect(steps.locator(".wizard-actions .button-primary")).toHaveText(["Next"]);
+  const back = steps.getByRole("button", { name: "Back", exact: true });
+  const size = locator => locator.evaluate(el => [Math.round(el.getBoundingClientRect().height), getComputedStyle(el).fontSize]);
+  expect(await size(back)).toEqual(await size(next));
+  await back.focus();
+  await page.keyboard.press("Enter");
+  await expect(stepper.locator(".stepper-step.is-done")).toHaveCount(0);
 });

@@ -373,8 +373,8 @@ function MajordomoLogin({ status, asking = false, busy = false, onContinue, onCh
   return <div className={`majordomo-login${prompt ? " is-asking" : ""}`} role={prompt ? "group" : undefined} aria-label={prompt ? "Log in first" : undefined}>
     <p role="status" aria-label={`${title} login`}><span className={`state-dot tone-${state === loginLoggedIn ? "ok" : "stopped"}`} aria-hidden="true" />{title}: {state === loginLoggedIn ? "logged in" : "not logged in"}</p>
     {prompt && <p className="majordomo-login-ask">Majordomo starts without a login, and {title} then asks for one in its terminal. Log in first, or continue.</p>}
-    {state === loginEmpty && status.volumeRef && <button type="button" className="text-button" disabled={pending || busy} aria-label={`Log in to ${title} for majordomo`} onClick={() => void logIn()}>{pending ? "Starting…" : watching ? "Open login session" : "Log in"}</button>}
-    {prompt && <button type="button" className="text-button" disabled={busy} onClick={onContinue}>Continue anyway</button>}
+    {state === loginEmpty && status.volumeRef && <button type="button" className="link-button" disabled={pending || busy} aria-label={`Log in to ${title} for majordomo`} onClick={() => void logIn()}>{pending ? "Starting…" : watching ? "Open login session" : "Log in"}</button>}
+    {prompt && <button type="button" className="link-button" disabled={busy} onClick={onContinue}>Continue anyway</button>}
     {failure && <p className="error" role="alert">{failure}</p>}
   </div>;
 }
@@ -567,11 +567,11 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
     <p>Add a cell to the side panel. It stays open beside every page, and its cell screen keeps its own terminal.</p>
     <label>Cell<select value={pickKey} onChange={event => setPick(event.target.value)}>{major.candidates.map(row => { const id = cellId(row.scope); return <option key={id} value={id}>{row.scope.join(" / ")}</option>; })}</select></label>
     <button type="button" className="majordomo-primary" disabled={!pickKey} onClick={addPicked}>Add to panel</button>
-    <button type="button" className="text-button" onClick={() => setPicking(false)}>Cancel</button>
+    <button type="button" className="link-button" onClick={() => setPicking(false)}>Cancel</button>
   </div> : adding ? <div className="majordomo-setup majordomo-add" role="group" aria-label="Add majordomo">
     {major.cells.length ? form("Add another majordomo with a different harness. Each runs in its own cell, in its own tab.", `Creates and starts a cell named after the selected config.`)
       : form(intro, `Creates and starts one cell named ${cellName} from the selected config.`)}
-    <button type="button" className="text-button" disabled={!!pending} onClick={() => setAdding(false)}>Cancel</button>
+    <button type="button" className="link-button" disabled={!!pending} onClick={() => setAdding(false)}>Cancel</button>
   </div> : setupShown ? <div className="majordomo-setup">
     {major.configs.loading && !major.configs.data ? <p role="status">Looking for majordomo configs…</p>
       : major.configs.error && !major.configs.data ? <ErrorNotice error={major.configs.error} kind="Configs" />
@@ -602,7 +602,7 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
       </div>
     </header>
     {showTabs && <PanelTabs major={major} />}
-    {dock.question && <p className="majordomo-question" role="status"><strong>Waiting to paste:</strong> {dock.question} <button type="button" className="text-button" onClick={dock.clearQuestion}>Discard</button></p>}
+    {dock.question && <p className="majordomo-question" role="status"><strong>Waiting to paste:</strong> {dock.question} <button type="button" className="link-button" onClick={dock.clearQuestion}>Discard</button></p>}
     {login && <MajordomoLogin key={`${login.connector}/${JSON.stringify(login.volumeRef ?? null)}`} status={login} asking={askLogin} busy={!!pending} onContinue={() => void enable(true)} onChanged={onChanged} />}
     {failure && <div className="error" role="alert"><strong>{scope && !adding ? activeMajordomo ? "Majordomo did not start" : "The cell did not start" : major.cells.length ? "Majordomo could not be added" : "Majordomo could not be enabled"}</strong><p>{failure}</p></div>}
     {content}

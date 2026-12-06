@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { Disclosure } from "@kukeon/ui";
+import { Button, Disclosure, Notice } from "@kukeon/ui";
+import { HeadingActions } from "./page-heading";
 import { ScopeGroup, ScopePicker, sendJSON, toFailure } from "./connector-ui";
 import { scopeLevels, scopeParts } from "./connectors.mjs";
 import type { Scope } from "./connectors.mjs";
@@ -52,21 +53,21 @@ export function NewScopePage({ depth, parent, inventory, onChanged }: { depth: n
 
   const list = listLink(depth, parent);
   return <>
-    <div className="detail-actions"><a href={list}>← Back to {titles[depth].toLowerCase()}</a></div>
-    <section className="panel" aria-label={`New ${kind}`}><div className="panel-body">
+    <HeadingActions back={<a className="page-back" href={list}>← Back to {titles[depth].toLowerCase()}</a>} />
+    <section className="create-page" aria-label={`New ${kind}`}><div>
       <form className="creation-form" aria-label={`New ${kind}`} autoComplete="off" aria-busy={pending} onSubmit={submit}>
         {depth > 0 && <ScopeGroup title="Created in" description={parentHelp[depth]}>
           <ScopePicker label="Parent" inventory={inventory} levels={[scopeLevels[depth - 1]]} value={scope} disabled={pending} onChange={next => { setScope(next); clear(); }} />
         </ScopeGroup>}
-        <label className="schema-field"><span>Name<b aria-label="required"> *</b></span><input value={name} disabled={pending} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => { setName(event.target.value); clear(); }} /><small>Lower-case letters and digits, with - only between them. The name cannot be changed later.</small></label>
-        {depth === 0 && <Disclosure title="Advanced" level={3} open={advanced} onToggle={setAdvanced}><div className="panel-body creation-form">
-          <label className="schema-field"><span>Containerd namespace</span><input value={namespace} disabled={pending} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => { setNamespace(event.target.value); clear(); }} /><small>Leave empty for the realm name plus this instance's suffix, such as <code>.kukeon.io</code>. Another realm's namespace is refused. Deleting or purging the realm removes every container and image in its namespace.</small></label>
+        <label className="schema-field"><span>Name<b aria-label="required"> *</b></span><input className="input" value={name} disabled={pending} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => { setName(event.target.value); clear(); }} /><small>Lower-case letters and digits, with - only between them. The name cannot be changed later.</small></label>
+        {depth === 0 && <Disclosure title="Advanced" level={3} open={advanced} onToggle={setAdvanced}><div className="disclosure-content creation-form">
+          <label className="schema-field"><span>Containerd namespace</span><input className="input" value={namespace} disabled={pending} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={event => { setNamespace(event.target.value); clear(); }} /><small>Leave empty for the realm name plus this instance's suffix, such as <code>.kukeon.io</code>. Another realm's namespace is refused. Deleting or purging the realm removes every container and image in its namespace.</small></label>
         </div></Disclosure>}
-        <div className="connector-actions">
-          <button type="submit" disabled={pending}>{pending ? "Creating…" : `Create ${kind}`}</button>
-          <button type="button" className="subtle-button" disabled={pending} onClick={() => { navigate(list); }}>Cancel</button>
+        <div className="form-actions">
+          <Button type="submit" variant="primary" busy={pending}>{pending ? "Creating…" : `Create ${kind}`}</Button>
+          <Button disabled={pending} onClick={() => { navigate(list); }}>Cancel</Button>
         </div>
-        {taken ? <div className="error" role="alert"><strong>{title(kind)} already exists</strong><p>A {title(kind)} named <code>{taken.at(-1)}</code> already exists{taken.length > 1 && ` in ${taken.slice(0, -1).join(" / ")}`}. Nothing was written. <a href={resourceLink(taken)}>Open it</a>.</p></div>
+        {taken ? <Notice tone="danger" title={`${title(kind)} already exists`}><p>A {title(kind)} named <code>{taken.at(-1)}</code> already exists{taken.length > 1 && ` in ${taken.slice(0, -1).join(" / ")}`}. Nothing was written. <a className="text-link" href={resourceLink(taken)}>Open it</a>.</p></Notice>
           : error && <ErrorNotice error={error} kind={title(kinds[Math.max(depth - 1, 0)])} />}
       </form>
     </div></section>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { ErrorNotice, toFailure, type Failure } from "./request";
 import { apiPath } from "./routes";
 import { rememberFocus, useModalDialog } from "@kukeon/ui";
-import { Icon } from "@kukeon/ui";
+import { Icon, buttonClass } from "@kukeon/ui";
 import { TerminalSession, sessionId, type Session, type TerminalState } from "./terminal";
 import { apiFetch } from "@kukeon/api-client";
 
@@ -39,7 +39,7 @@ function RootConfirmation({ target, onCancel, onConfirm }: { target: string; onC
       <dl className="cell-action-target"><dt>Container</dt><dd><code>{target}</code></dd></dl>
       <div className="cell-action-dialog-buttons">
         <button type="button" onClick={onCancel}>Cancel</button>
-        <button className="danger-action" type="submit">Run as root</button>
+        <button className={buttonClass({ variant: "danger" })} type="submit">Run as root</button>
       </div>
     </form>
   </dialog>;
@@ -149,7 +149,7 @@ export function ExecPanel({ scope, container, visible, expanded, onClose }: { sc
         <label htmlFor={`${id}-command`}>Command <span className="exec-hint">one line, run as <code>sh -c</code>{asRoot ? " as root" : ""}</span></label>
         <div className="exec-run-line">
           <input ref={commandInput} id={`${id}-command`} className="mono-id" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="id -u" value={command} onChange={event => setCommand(event.target.value)} />
-          <button type="submit" className="primary-action" disabled={running || !command.trim()}>{running ? "Running…" : "Run"}</button>
+          <button type="submit" className={buttonClass({ variant: "primary" })} disabled={running || !command.trim()}>{running ? "Running…" : "Run"}</button>
         </div>
       </form>
       {failure && <ErrorNotice error={failure} kind="Container" />}

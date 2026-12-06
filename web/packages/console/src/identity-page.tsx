@@ -1,4 +1,7 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
+import { DataTable, FactList, Menu, Notice, ScopePath, Tag, buttonClass } from "@kukeon/ui";
+import { HeadingActions } from "./page-heading";
+import { ListPagination, pageRows, shownPage } from "./list-parts";
 import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
 import { CatalogDeleteConfirmation } from "./catalog";
@@ -8,7 +11,7 @@ import { defaultTargets, deliveryText, hostAccessWarning, loginStateText, refLab
 import type { Connector } from "./connectors.mjs";
 import { hereLink, navigate, routeHref } from "./router";
 import { catalogPageLink, configPageLink } from "./routes";
-import { identityNeedsAction, identityTone, identityUnused, kindLogin, pageOf, scopeLabel, secretReady, usedByCount } from "./identities.mjs";
+import { identityNeedsAction, identityTone, identityUnused, kindLogin, secretReady, usedByCount } from "./identities.mjs";
 import type { DefaultUse, IdentityRow, IdentityUser, SystemDefault } from "./identities.mjs";
 
 // The identity page (#1805, #1812, #1918): one identity of the Identities list — a Secret tagged with a
@@ -50,7 +53,7 @@ function IdentityState({ row }: { row: IdentityRow }) {
       : ready ? "Stored and complete. The value is never read back, so this does not check that it still works."
       : `Missing ${missing.join(", ")}. Set ${missing.length > 1 ? "them" : "it"} with Rotate.`;
   return <div className="identity-card-state">
-    <p className="identity-state-line"><strong className="identity-state-word"><span className="state-dot" aria-hidden="true" />{word}</strong>{login && <IdentityModeBadge identity={row} />}{qualifier && <span className="badge">{qualifier}</span>}</p>
+    <p className="identity-state-line"><strong className="identity-state-word"><span className="state-dot" aria-hidden="true" />{word}</strong>{login && <IdentityModeBadge identity={row} />}{qualifier && <span className="badge identity-qualifier">{qualifier}</span>}</p>
     {detail && <p>{detail}</p>}
     {meaning && <p>{meaning}</p>}
   </div>;
@@ -65,18 +68,18 @@ function IdentityCard({ connector, row, label }: { connector: Connector | undefi
   return <section className={`panel identity-card${tone ? ` tone-${tone}` : ""}`} aria-label={label}>
     <IdentityState row={row} />
     <div className="panel-body">
-      {row.host && <p className="scope-action-warning host-access-warning" role="note">{hostAccessWarning}</p>}
-      <dl className="details-grid" aria-label="Identity details">
-        <dt>{login ? "Method" : "Secret type"}</dt><dd><code>{login ? row.method || "—" : row.type}</code></dd>
-        <dt>Scope</dt><dd className="scope-cell">{scopeLabel(row)}</dd>
-        <dt>Delivered as</dt><dd>{deliveries(connector, row).map(item => <div key={item.method || "-"}>{!login && item.method && <><code>{item.method}</code>: </>}{item.text}</div>)}</dd>
-        <dt>Stored in</dt><dd>{row.host ? <>Host folder <code>{row.hostPath}</code> (Volume <a className="identity-link" href={volumeLink(row.ref)}><code>{row.ref.name}</code></a>)</>
+      {row.host && <div className="host-access-warning"><Notice tone="warning"><p>{hostAccessWarning}</p></Notice></div>}
+      <div aria-label="Identity details" role="group"><FactList className="identity-facts" facts={[
+        { term: login ? "Method" : "Secret type", value: <code>{login ? row.method || "—" : row.type}</code> },
+        { term: "Scope", value: <span className="scope-cell">{row.scope.join(" / ")}</span> },
+        { term: "Delivered as", value: deliveries(connector, row).map(item => <div key={item.method || "-"}>{!login && item.method && <><code>{item.method}</code>: </>}{item.text}</div>) },
+        { term: "Stored in", value: row.host ? <>Host folder <code>{row.hostPath}</code> (Volume <a className="identity-link" href={volumeLink(row.ref)}><code>{row.ref.name}</code></a>)</>
           : login ? row.exists ? <a className="identity-link" href={volumeLink(row.ref)}>Volume <code>{row.ref.name}</code></a> : <span className="identity-muted">Not created yet</span>
-          : <a className="identity-link" href={catalogPageLink("secrets", [...refScope(row.ref), row.ref.name])}>Secret <code>{row.ref.name}</code></a>}</dd>
-      </dl>
+          : <a className="identity-link" href={catalogPageLink("secrets", [...refScope(row.ref), row.ref.name])}>Secret <code>{row.ref.name}</code></a> },
+      ]} /></div>
       {fields.length > 0 && <>
         <h3>Fields</h3>
-        <dl className="details-grid" aria-label="Fields">{fields.map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd><code>{value}</code></dd></Fragment>)}</dl>
+        <div aria-label="Fields" role="group"><FactList className="identity-facts" facts={fields.map(([name, value]) => ({ term: name, value: <code>{value}</code> }))} /></div>
       </>}
       <p className="identity-privacy">{login ? "Only whether a login is present is shown, never the login itself." : "Only the readable fields are shown, never the value."}</p>
     </div>
@@ -94,34 +97,32 @@ function defaultNote(item: DefaultUse) {
 function UsedBy({ connector, row, pinned }: { connector: Connector | undefined; row: IdentityRow; pinned: SystemDefault[] }) {
   const [page, setPage] = useState(0);
   const { configs, teams } = usedByCount(row);
-  const shown = pageOf(row.usedBy, page);
+  const current = shownPage(page, row.usedBy.length);
   const unused = identityUnused(row, pinned);
   const settable = row.kind !== kindLogin && defaultTargets(connector).length > 0;
   return <section className="panel identity-used" aria-label="Used by">
     <div className="panel-heading">
-      <h2>Used by{!unused && <span className="badge">{configs} {configs === 1 ? "Config" : "Configs"} · {teams.length} {teams.length === 1 ? "team" : "teams"}</span>}</h2>
+      <h2>Used by{!unused && <span className="count">{configs} {configs === 1 ? "Config" : "Configs"} · {teams.length} {teams.length === 1 ? "team" : "teams"}</span>}</h2>
       <div className="identity-used-links">
-        {settable && <a className="document-action" href={defaultsLink(row.connector, scopeFromParts(row.scope))}>Set as a default</a>}
-        <a className="document-action" href={routeHref("/identities/assignments")}>Assignments</a>
+        {settable && <a className={buttonClass({ size: "sm" })} href={defaultsLink(row.connector, scopeFromParts(row.scope))}>Set as a default</a>}
+        <a className={buttonClass({ size: "sm" })} href={routeHref("/identities/assignments")}>Assignments</a>
       </div>
     </div>
     {unused ? <div className="panel-body"><p className="identity-unused-line">No Config and no default uses this identity. It can be deleted.</p></div> : <>
       {(pinned.length > 0 || row.defaults.length > 0) && <div className="identity-defaults">
         <span className="identity-defaults-label">Default for</span>
         <ul aria-label="Defaults naming this identity">
-          {pinned.map(item => <li key={item.key}><span className="badge system-default-badge">System default</span> {item.title}{item.method && <> <code>{item.method}</code></>}</li>)}
+          {pinned.map(item => <li key={item.key}><Tag className="system-default-badge">System default</Tag> {item.title}{item.method && <> <code>{item.method}</code></>}</li>)}
           {row.defaults.map(item => <li key={`${item.level}:${item.scope.join("/")}:${item.slot}`}>{item.level ? item.level[0].toUpperCase() + item.level.slice(1) : "Scope"} <span className="scope-cell">{item.scope.join(" / ")}</span>{defaultNote(item)}</li>)}
         </ul>
       </div>}
       {configs ? <>
-        <div className="table-scroll"><table aria-label="Configs using this identity"><thead><tr><th scope="col">Config</th><th scope="col">Role</th><th scope="col">Scope</th></tr></thead>
-          <tbody>{shown.items.map(user => <tr key={[...userScope(user), user.name].join("/")}>
-            <td><a className="resource-name" href={configPageLink(userScope(user), user.name)}>{user.name}</a></td>
-            <td>{user.role ? <code>{user.role}</code> : <span className="description">—</span>}</td>
-            <td className="scope-cell">{userScope(user).join(" / ")}</td>
-          </tr>)}</tbody>
-        </table></div>
-        {shown.total > 25 && <div className="pagination"><span>{`${shown.first}–${shown.end} of ${shown.total}`}</span><button type="button" disabled={!shown.page} onClick={() => setPage(shown.page - 1)}>Previous</button><button type="button" disabled={shown.page >= shown.last} onClick={() => setPage(shown.page + 1)}>Next</button></div>}
+        <DataTable label="Configs using this identity" rows={pageRows(row.usedBy, current)} rowKey={user => [...userScope(user), user.name].join("/")} columns={[
+          { key: "config", header: "Config", cell: user => <a className="resource-name" href={configPageLink(userScope(user), user.name)}>{user.name}</a> },
+          { key: "role", header: "Role", cell: user => user.role ? <code>{user.role}</code> : <span className="description">—</span> },
+          { key: "scope", header: "Scope", className: "scope-cell", cell: user => <ScopePath parts={userScope(user)} /> },
+        ]} />
+        <ListPagination page={current} count={row.usedBy.length} label="Configs using this identity, pages" onPage={setPage} />
       </> : <div className="panel-body"><p className="identity-unused-line">No Config uses this identity.</p></div>}
     </>}
   </section>;
@@ -147,15 +148,15 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
     if (loading) return <p role="status">Loading identity…</p>;
     const name = wanted?.at(-1);
     return <>
-      <div className="detail-actions"><a href={back}>← Back to Identities</a></div>
-      <div className="error" role="alert"><strong>Identity not found</strong><p>No {connector?.title || connector?.name || ""} identity {name ? <code>{name}</code> : ""} is stored{wanted && wanted.length > 1 ? <> in {wanted.slice(0, -1).join(" / ")}</> : ""}. <a href={back}>Back to Identities</a></p></div>
+      <HeadingActions back={<a className="page-back" href={back}>← Back to Identities</a>} />
+      <Notice tone="danger" title="Identity not found"><p>No {connector?.title || connector?.name || ""} identity {name ? <code>{name}</code> : ""} is stored{wanted && wanted.length > 1 ? <> in {wanted.slice(0, -1).join(" / ")}</> : ""}. <a className="text-link" href={back}>Back to Identities</a></p></Notice>
     </>;
   }
   const login = row.kind === kindLogin;
   const noun = `${row.title} ${login ? "login identity" : "identity"}`;
   const label = `${noun} ${refLabel(row.ref)}`;
   // The first action is the primary one when the identity needs it (#1918), otherwise a plain button.
-  const first = identityNeedsAction(row) ? "primary-action" : "";
+  const first = identityNeedsAction(row) ? "primary" : "secondary";
   async function remove() {
     if (!row || pending) return;
     setPending(true); setError("");
@@ -170,12 +171,13 @@ export function IdentityDetailPage({ connector, row, pinned, loading, wanted, re
   // Header actions keep the guideline's order (docs/web-ui-design.md § Read): Back, the kind-specific action,
   // Delete last.
   return <>
-    <div className="detail-actions"><a href={back}>← Back to Identities</a><div>
-      {login ? <LoginButton connector={row.connector} title={row.title} volume={row.ref} state={row.status} running={!!row.session} method={row.method || undefined} className={first} returnTo={hereLink()} onStarted={onChanged} />
-        : <a className={`identity-header-action${first ? ` ${first}` : ""}`} href={rotateIdentityLink(row.connector, row.ref)} aria-label={`Rotate ${label}`}>Rotate</a>}
-      {row.exists && <button type="button" className="danger-action" aria-label={`Delete ${label}`} title={row.host ? "Removes kukeon's record of the folder only: the folder and its login stay on this host." : undefined} disabled={pending} onClick={() => setConfirming(true)}>{pending ? "Deleting…" : row.host ? "Delete kukeon's record" : "Delete"}</button>}
-    </div></div>
-    {error && <div className="error" role="alert"><strong>Delete failed: {label}</strong><p>{error}</p></div>}
+    <HeadingActions back={<a className="page-back" href={back}>← Back to Identities</a>}>
+      {login ? <LoginButton connector={row.connector} title={row.title} volume={row.ref} state={row.status} running={!!row.session} method={row.method || undefined} variant={first} size="md" returnTo={hereLink()} onStarted={onChanged} />
+        : <a className={buttonClass({ variant: first })} href={rotateIdentityLink(row.connector, row.ref)} aria-label={`Rotate ${label}`}>Rotate</a>}
+      {row.exists && <Menu label="More actions" icon="more" items={[{ label: pending ? "Deleting…" : row.host ? "Delete kukeon's record…" : "Delete…", danger: true, disabled: pending,
+        title: row.host ? "Removes kukeon's record of the folder only: the folder and its login stay on this host." : undefined, onSelect: () => setConfirming(true) }]} />}
+    </HeadingActions>
+    {error && <Notice tone="danger" title={`Delete failed: ${label}`}><p>{error}</p></Notice>}
     <div className="identity-page-body"><div className="identity-layout">
       <IdentityCard connector={connector} row={row} label={label} />
       <UsedBy connector={connector} row={row} pinned={pinned} />

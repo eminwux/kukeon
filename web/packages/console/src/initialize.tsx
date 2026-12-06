@@ -1,3 +1,4 @@
+import { buttonClass } from "@kukeon/ui";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { Failure } from "./request";
 import { useNotify } from "./notifications";
@@ -101,11 +102,11 @@ export function InitializePrompt({ onChanged, compact = false, subject = "the ku
   const conflict = phase === "conflict" || phase === "reapplying";
   const notes = result ? [...result.notes, ...result.teams.flatMap(team => [...team.missingSecrets, ...team.notes])] : [];
   return <div className={`initialize-prompt${compact ? " is-compact" : ""}`}>
-    {!conflict && phase !== "done" && <button type="button" className={secondary ? "initialize-button" : "primary-action initialize-button"} disabled={phase === "pending"} aria-busy={phase === "pending" || undefined} title={`Runs kuke team init: stores ${subject}`} onClick={() => void run()}>Initialize</button>}
+    {!conflict && phase !== "done" && <button type="button" className={buttonClass({ variant: secondary ? "secondary" : "primary", className: "initialize-button" })} disabled={phase === "pending"} aria-busy={phase === "pending" || undefined} title={`Runs kuke team init: stores ${subject}`} onClick={() => void run()}>Initialize</button>}
     {phase === "pending" && <p className="initialize-status" role="status">Initializing… fetching kukeon source</p>}
     {conflict && <div className="initialize-conflict" role="group" aria-label="Already initialized">
       <p><strong>Already initialized.</strong> The kuke team is stored; reapply recomposes it from its stored declaration.</p>
-      <button type="button" className="initialize-button" disabled={phase === "reapplying"} aria-busy={phase === "reapplying" || undefined} onClick={() => void again()}>{phase === "reapplying" ? "Reapplying…" : "Reapply"}</button>
+      <button type="button" className={buttonClass({ className: "initialize-button" })} disabled={phase === "reapplying"} aria-busy={phase === "reapplying" || undefined} onClick={() => void again()}>{phase === "reapplying" ? "Reapplying…" : "Reapply"}</button>
     </div>}
     {phase === "done" && <p className="initialize-status" role="status">{result ? `Initialized. ${initSummary(result)}` : `Team ${systemTeam} reapplied.`}</p>}
     {phase === "done" && !compact && notes.length > 0 && <ul className="initialize-notes">{notes.map(note => <li key={note}>{note}</li>)}</ul>}

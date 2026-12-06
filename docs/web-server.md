@@ -45,7 +45,7 @@ button.
 
 The UI has two main views that share one top bar. **Workbench** is where the
 operator works in cell terminals: the terminal grid, a cell's screen (terminal
-and details), its container pages, **New** and the full New Cell form. **Manage** is everything
+and details), its container pages, **New** and the full New cell form. **Manage** is everything
 else: the Overview and every resource and administration page. The view
 follows the URL and is never stored, so Back and Forward restore it with the
 page. The top bar's **Workbench | Manage** switch marks the current side with
@@ -407,13 +407,13 @@ A cell page's **Resource overview** has:
   for a cell without a Config, that it cannot be changed.
 
 The toolbar's **New** button opens a chooser with **Standalone agent**, **Team
-agent** and **Shell** (see [New](#new)). The full form behind it, **New Cell**
-(`#/new-cell`), has **From Config** and **Manual** methods.
+agent** and **Shell** (see [New](#new)). The full form behind it, **New cell**
+(`#/new-cell`), has **From Config** and **Manual** methods, a segmented switch.
 Config creation uses the selected CellConfig and its referenced Blueprint;
 manual creation exposes Cell and Container authorable fields in Basic and
-Advanced sections. Both methods end in one action row at the bottom right:
-**Start the cell** and **Attach a terminal** (both ticked by default), **Preview
-Cell** and **Create Cell**, the one primary action. Create needs no preview.
+Advanced sections. Both methods end with **Start the cell** and **Attach a
+terminal** (both ticked by default), then one action row: **Create cell**, the
+one primary action, then **Preview cell**. Create needs no preview.
 A preview is optional and opens in its own **Preview** panel, marked _Not
 created yet_, with a summary (name, scope, containers, images, connectors) and
 the complete Cell document in a collapsed **Full preview (JSON)** disclosure;
@@ -1491,7 +1491,7 @@ Elsewhere in the UI:
   empty keeps the state volume named in the form), and a token method of a
   harness connector a **Harness state** choice, `persistent` or `ephemeral`,
   saved as `spec.state`.
-- **New Cell** starts each connector on the method and identity the Config
+- **New cell** starts each connector on the method and identity the Config
   resolves to. A connector with several methods offers a **Method** picker, and
   picking another method shows that method's identity picker — for a login, the
   **login identity** picker, with the Config's own preselected. A token method
@@ -2146,7 +2146,7 @@ curl -H "Authorization: Bearer $PASSWORD" http://127.0.0.1:5129/api/realms
 
 The sidebar holds the kukeon brand (a link to the Workbench grid), the
 majordomo entry, the view's own list (the cells in Workbench, the Manage
-navigation in Manage, the Settings navigation on the Settings page), and daemon connection and version information. The
+navigation in Manage, and on the Settings page the Manage navigation with the Settings navigation below it), and daemon connection and version information. The
 toolbar holds the **Workbench | Manage** switch, **New**, **Majordomo**,
 **Refresh**, and the user menu; its breadcrumb starts at **Workbench** or
 **Overview** for the current view. Existing `#/dashboard`, `#/health`,
@@ -2162,8 +2162,10 @@ closes it; focus returns to the avatar.
 
 **Settings** is a page, not a dialog: `#/settings` is its **General** section
 and `#/settings/profile` its **Profile** section; an unknown section shows
-General. On it the sidebar shows the **Settings navigation** with one link per
-section, and the collapsed rail carries no cell dots. Opening it closes no
+General. On it the sidebar keeps the Manage navigation, with the **Settings
+navigation** below it, one link per section; the collapsed rail carries no cell
+dots. Each setting is a row: its label and note lead, and its control — a
+switch, a select or radio choices — sits at the row's end. Opening it closes no
 terminal session, and Back and Forward restore it like any other page.
 
 Settings are per-browser preferences, applied at once and stored in this
@@ -2412,7 +2414,7 @@ risk ([Sharing login volumes across roles](site/concepts/connectors.md#sharing-l
 The daemon then warns and names both roles, and the web UI shows that warning.
 It does not block anything. For a cell, the preview's connector status carries
 it as `warning`. A connector with a warning shows it next to its picker on
-**New Cell** and in the preview's Connectors table. The response of
+**New cell** and in the preview's Connectors table. The response of
 `/api/cells/from-config/create` is the created Cell plus `warnings`, and the
 created-cell notice repeats them. A Config saved by **Pick for this Config** or
 by `/api/configs/from-blueprint/create` returns the daemon's `warnings` beside
@@ -2678,8 +2680,8 @@ refuses to start a cell that carries another request's ID.
 
 ### Create a Cell
 
-The full form, **New Cell** (`#/new-cell`), is the advanced page behind the
-Shell's **Full specification** and **Create Cell from this Config**. **From Config** offers a searchable, fully scoped CellConfig selector;
+The full form, **New cell** (`#/new-cell`), is the advanced page behind the
+Shell's **Full specification** and **Create cell from this config**. **From Config** offers a searchable, fully scoped CellConfig selector;
 opened from a Config page it shows a one-line summary of the Config and its
 Blueprint instead, with **Change** to pick another. Only the Cell name and the
 target are open by default: the Realm is the Config's, and **Target space** and
@@ -2801,7 +2803,7 @@ when one was created, `cell` to the error body.
 ### Create a Config from a Blueprint
 
 Choose **New config** on the Configs list, **New config from this blueprint** on
-a Blueprint's row, or **Create Config from this Blueprint** on its page, to open a form generated entirely from the
+a Blueprint's row, or **Create config from this blueprint** on its page, to open a form generated entirely from the
 Blueprint document — the web server has no knowledge of any particular
 blueprint. A Blueprint is the form and the CellConfig is the answers (see
 [Blueprint contract](site/concepts/blueprint-contract.md)):
@@ -2830,7 +2832,7 @@ blueprint. A Blueprint is the form and the CellConfig is the answers (see
 - The **Config** section (name, prefix, scope) is always open. Every other
   section is a disclosure whose row counts the answers set in it. Sections that
   hold a required answer come first and open by themselves while one is
-  missing. **Preview Config** with a required answer still missing sends
+  missing. **Preview config** with a required answer still missing sends
   nothing: it opens each section that holds one and focuses the first field.
 
 **Preview** renders a cell from the unsaved Config through the daemon — the same
@@ -2839,7 +2841,7 @@ the merge explanation, including, per repository, the effective author,
 committer, credential and signing key and the level each came from (realm,
 space, stack, config). Secret material never appears: only secret names, types
 and origins. **Create** saves the Config through the daemon's create-config
-path; it does not create a cell. The From Config preview of **New Cell** shows
+path; it does not create a cell. The From Config preview of **New cell** shows
 the same per-repository identity block.
 
 The JSON POST endpoints `/api/configs/from-blueprint/preview` and

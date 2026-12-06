@@ -9,11 +9,14 @@ export const tabularNums = "tabular-nums";
 // className is added to the column's cells and header; a column without a label keeps its stacked cell unlabelled
 // when label is "".
 export type Column<T> = { key: string; header: ReactNode; label?: string; cell: (row: T) => ReactNode; kind?: "text" | "mono" | "numeric"; className?: string };
-export function DataTable<T>({ label, columns, rows, rowKey, selected, onSelect, actions, stack = true, className = "" }: {
+export function DataTable<T>({ label, columns, rows, rowKey, rowLabel, rowClass, selected, onSelect, actions, stack = true, className = "" }: {
   label: string;
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
+  // rowLabel names a row that needs a name of its own (a pinned row); rowClass marks it for the stylesheet.
+  rowLabel?: (row: T) => string | undefined;
+  rowClass?: (row: T) => string | undefined;
   // With selected and onSelect, the first column holds a checkbox per row and one for every row; each sits in a
   // label the size of a hit target.
   selected?: ReadonlySet<string>;
@@ -33,7 +36,7 @@ export function DataTable<T>({ label, columns, rows, rowKey, selected, onSelect,
         {columns.map(column => <th key={column.key} className={cellClass(column) || undefined}>{column.header}</th>)}
         {actions && <th><span className="sr-only">Actions</span></th>}
       </tr></thead>
-      <tbody>{rows.map((row, i) => <tr key={keys[i]}>
+      <tbody>{rows.map((row, i) => <tr key={keys[i]} aria-label={rowLabel?.(row)} className={rowClass?.(row)}>
         {selectable && <td className="bulk-column" data-label="Select"><label className="table-check"><input type="checkbox" aria-label={`Select row ${keys[i]}`} checked={selected.has(keys[i])} onChange={event => toggle(keys[i], event.currentTarget.checked)} /></label></td>}
         {columns.map(column => <td key={column.key} className={[column.kind === "mono" ? "mono-id" : "", cellClass(column)].filter(Boolean).join(" ") || undefined} data-label={column.label === "" ? undefined : column.label ?? (typeof column.header === "string" ? column.header : column.key)}>{column.cell(row)}</td>)}
         {actions && <td className="row-actions">{actions(row)}</td>}
@@ -67,8 +70,8 @@ const toneClass: Record<Tone, StatusTone> = { success: "ok", neutral: "neutral",
 export function Badge({ tone, state, children }: { tone?: Tone; state?: string; children?: ReactNode }) {
   return <span className={`state-badge badge-state tone-${tone ? toneClass[tone] : stateTone(state)}`}><span className="state-dot" aria-hidden="true" />{children ?? state ?? "Not reported"}</span>;
 }
-export function Tag({ children, title }: { children: ReactNode; title?: string }) {
-  return <span className="tag" title={title}>{children}</span>;
+export function Tag({ children, title, className = "" }: { children: ReactNode; title?: string; className?: string }) {
+  return <span className={`tag ${className}`.trim()} title={title}>{children}</span>;
 }
 export function Count({ value, label }: { value: number; label?: string }) {
   return <span className={`count ${tabularNums}`}>{value}{label && <span className="sr-only"> {label}</span>}</span>;
