@@ -35,7 +35,9 @@ then `make fmt-check` and `make goconst-check` over the whole tree. Hooks that p
 with one exception: [`goconst`](#goconst-and-the-new-lines-filter).
 
 CI runs `make web-ui-test` with four Playwright workers (it sets `CI`); a local
-run uses one. To reproduce a CI-only failure, run `CI=1 make web-ui-test`.
+run uses half the host's CPUs. `KUKE_WEB_WORKERS` sets the local count, as a
+number or a percentage (`KUKE_WEB_WORKERS=1 make web-ui-test` runs one test at
+a time). To reproduce a CI-only failure, run `CI=1 make web-ui-test`.
 
 The same workflow also runs every night, with the `Onboarding e2e` job alone:
 it is the one job that depends on things no commit changes.

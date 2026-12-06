@@ -4,7 +4,10 @@ import { startServer, connectorWorld, mockConnectorAPI, signIn, testTokenConnect
 
 let server;
 test.beforeEach(async ({ page }) => { server = await startServer(); await signIn(page); });
-test.afterEach(async () => { await server?.stop(); });
+// Close the page's context before stopping the server: a connection Chromium
+// opened but never sent a request on holds kuke serve's graceful shutdown for
+// five seconds, and Playwright would close the context only after this hook.
+test.afterEach(async ({ page }) => { await page.context().close(); await server?.stop(); });
 const kinds = ["Realm", "Space", "Stack", "Cell", "Container"];
 function doc(scope) {
   return { apiVersion: "v1beta1", kind: kinds[scope.length - 1], metadata: { name: scope.at(-1), labels: { team: "platform" } }, spec: { scope, futureField: { nested: true } }, status: { state: scope[0] === "prod" ? "Running" : "Ready" } };
