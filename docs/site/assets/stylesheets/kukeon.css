@@ -1,0 +1,110 @@
+/*
+ * kukeon.io's colours and fonts, on every page.
+ *
+ * The site is dark only, like the web console (#1950): mkdocs.yml sets
+ * Material's "slate" scheme with `primary: custom` and `accent: custom`, and
+ * this file supplies the custom values. Every value is one of the console's
+ * design tokens (web/packages/console/src/tokens.css), named beside it, so the
+ * site and the product it documents look like one thing.
+ *
+ * Every rule hangs from [data-md-color-scheme="slate"], the attribute Material
+ * puts on <body>. No rule changes layout, and admonitions keep Material's own
+ * colours.
+ */
+
+[data-md-color-scheme="slate"] {
+  /* The console's tokens. */
+  --kk-bg-well: #0f1014; /* --color-bg-well */
+  --kk-bg: #15161b; /* --color-bg */
+  --kk-surface: #1c1d24; /* --color-surface */
+  --kk-border: #2e303b; /* --color-border */
+  --kk-border-strong: #787c90; /* --color-border-strong: borders and icons, never text */
+  --kk-text: #dfe1e8; /* --color-text */
+  --kk-text-muted: #a9adbc; /* --color-text-muted */
+  --kk-text-subtle: #979bad; /* --color-text-subtle */
+  --kk-accent: #b1a6ff; /* --color-accent */
+  --kk-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif; /* --font-sans */
+  --kk-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; /* --font-mono */
+
+  color-scheme: dark;
+
+  /* Fonts: the console's system stacks. mkdocs.yml sets `font: false`, so
+     Material loads no web font and reads these two instead. */
+  --md-text-font: var(--kk-font-sans);
+  --md-code-font: var(--kk-font-mono);
+
+  /* The page and its text. The -light, -lighter and -lightest backgrounds are
+     the page colour at Material's own opacities (overlays and fades). */
+  --md-default-bg-color: var(--kk-bg);
+  --md-default-bg-color--light: #15161b8a;
+  --md-default-bg-color--lighter: #15161b42;
+  --md-default-bg-color--lightest: #15161b12;
+  --md-default-fg-color: var(--kk-text);
+  --md-default-fg-color--light: var(--kk-text-muted);
+  --md-default-fg-color--lighter: var(--kk-border-strong);
+  --md-default-fg-color--lightest: var(--kk-border);
+
+  /* The header, the tabs and the navigation drawer's title: the page colour
+     with the page's text, in place of a coloured bar. */
+  --md-primary-fg-color: var(--kk-bg);
+  --md-primary-fg-color--light: var(--kk-surface);
+  --md-primary-fg-color--dark: var(--kk-bg-well);
+  --md-primary-bg-color: var(--kk-text);
+  --md-primary-bg-color--light: var(--kk-text-muted);
+
+  /* Links, the active navigation entry, hover and focus. */
+  --md-accent-fg-color: var(--kk-accent);
+  --md-accent-fg-color--transparent: #b1a6ff1a;
+  --md-accent-bg-color: var(--kk-bg);
+  --md-accent-bg-color--light: #15161bb3;
+  --md-typeset-a-color: var(--kk-accent);
+
+  /* Code. The -light and -lighter backgrounds fade a scrolled line out. */
+  --md-code-fg-color: var(--kk-text);
+  --md-code-bg-color: var(--kk-surface);
+  --md-code-bg-color--light: #1c1d24e6;
+  --md-code-bg-color--lighter: #1c1d248a;
+
+  /* Table borders and the footer. */
+  --md-typeset-table-color: var(--kk-border);
+  --md-footer-fg-color: var(--kk-text);
+  --md-footer-fg-color--light: var(--kk-text-muted);
+  --md-footer-fg-color--lighter: var(--kk-text-subtle);
+  --md-footer-bg-color: var(--kk-bg-well);
+  --md-footer-bg-color--dark: var(--kk-bg-well);
+}
+
+/* A hairline under the header, in place of Material's drop shadow. */
+[data-md-color-scheme="slate"] .md-header,
+[data-md-color-scheme="slate"] .md-header--shadow {
+  box-shadow: 0 1px 0 var(--kk-border);
+}
+
+[data-md-color-scheme="slate"] .md-tabs {
+  box-shadow: inset 0 -1px 0 var(--kk-border);
+}
+
+/* Where the tabs sit under the header, the hairline is theirs. The header
+   takes it back once the tabs have scrolled away. */
+@media screen and (min-width: 76.25em) {
+  [data-md-color-scheme="slate"] .md-header:not(.md-header--shadow) {
+    box-shadow: none;
+  }
+}
+
+[data-md-color-scheme="slate"] .md-footer {
+  box-shadow: 0 -1px 0 var(--kk-border);
+}
+
+/* Material draws an outlined button in the primary colour, which is now the
+   page colour. */
+[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) {
+  color: var(--kk-accent);
+  border-color: var(--kk-accent);
+}
+
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary {
+  background-color: var(--kk-text);
+  border-color: var(--kk-text);
+  color: var(--kk-bg);
+}

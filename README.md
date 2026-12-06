@@ -8,7 +8,7 @@ Kukeon is an open-source, terminal-native and agent-native Linux workbench that 
 [![Latest release](https://img.shields.io/github/v/release/eminwux/kukeon)](https://github.com/eminwux/kukeon/releases/latest)
 [![Edge Build](https://github.com/eminwux/kukeon/actions/workflows/edge.yaml/badge.svg?branch=main)](https://github.com/eminwux/kukeon/actions/workflows/edge.yaml)
 
-[![The Kukeon Workbench in the web UI: a Claude agent and a Codex agent at work above two shell terminals, Debian and kubectl, with the list of cells in the sidebar](docs/site/assets/screenshots/workbench.png)](https://kukeon.io)
+<p align="center"><a href="https://kukeon.io"><img src="docs/site/assets/screenshots/workbench.png" width="688" alt="The Kukeon Workbench in the web UI: four cells side by side, a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal"></a></p>
 
 **[Website](https://kukeon.io)** · **[Documentation](https://kukeon.io/getting-started/)** · **[Discord](https://discord.gg/MHrq9wZqj3)**
 
@@ -33,8 +33,8 @@ For the stable channel, a check-only run, or a manual or air-gapped install, see
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/site/assets/screenshots/cell-terminal-shell.png" alt="A Shell cell's terminal in the web UI: a Debian prompt showing the kernel version and installed packages"></td>
-    <td width="50%"><img src="docs/site/assets/screenshots/cell-terminal-agent.png" alt="A Claude agent's terminal in the web UI: the agent has read, edited and test-run a release script"></td>
+    <td width="50%"><img src="docs/site/assets/screenshots/cell-terminal-shell.png" alt="A Debian Shell's terminal in the web UI: the kernel version, the OS release, the bash and apt versions and a listing of /usr/bin"></td>
+    <td width="50%"><img src="docs/site/assets/screenshots/cell-terminal-claude.png" alt="A Claude Code agent's terminal in the web UI: it shows the test script it wrote for a word-count script and the test's output, PASS, above its input box"></td>
   </tr>
   <tr>
     <td align="center">A terminal</td>

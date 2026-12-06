@@ -14,19 +14,19 @@ site_dir: build
 theme:
   name: material
   custom_dir: overrides
+  # The console's system font stacks (docs/site/assets/stylesheets/kukeon.css):
+  # no font is loaded from a third party.
+  font: false
+  # kukeon's icon, copied from the console by `make docs-icon`.
+  favicon: assets/images/kukeon.svg
+  logo: assets/images/kukeon.svg
+  # Dark only, like the console (#1950). A single mapping, not a one-item
+  # list: Material then renders no toggle and leaves out the script that
+  # restores a visitor's stored palette. kukeon.css supplies the colours.
   palette:
-    - scheme: default
-      primary: blue
-      accent: blue
-      toggle:
-        icon: material/brightness-7
-        name: Switch to dark mode
-    - scheme: slate
-      primary: blue
-      accent: blue
-      toggle:
-        icon: material/brightness-4
-        name: Switch to light mode
+    scheme: slate
+    primary: custom
+    accent: custom
   features:
     - navigation.tabs
     - navigation.sections
@@ -38,6 +38,11 @@ theme:
     - content.code.copy
   icon:
     repo: fontawesome/brands/github
+
+# The landing page's footer links are written in overrides/home.html, where
+# mkdocs doesn't check them: this hook fails the build when one is broken.
+hooks:
+  - overrides/hooks/footer_links.py
 
 markdown_extensions:
   - pymdownx.highlight:
@@ -171,6 +176,7 @@ extra:
     provider: mike
 
 extra_css:
+  - assets/stylesheets/kukeon.css
   - assets/stylesheets/landing.css
 
 plugins:

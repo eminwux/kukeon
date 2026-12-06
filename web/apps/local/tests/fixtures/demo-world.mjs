@@ -43,17 +43,13 @@ const config = (name, { labels: own, annotations, blueprint, values, schedule, s
   ...(status ? { status } : {}),
 });
 
-// A Cell document. containers are the cell's attachable containers; attachers counts the clients attached
-// to the first one's terminal (system-notices.mjs reads it).
-function cell(name, { labels: own, annotations, provenance, image, container = "shell", state = "Ready", createdAt = minutesAgo(90), attachers } = {}) {
+// A Cell document. containers are the cell's attachable containers.
+function cell(name, { labels: own, annotations, provenance, image, container = "shell", state = "Ready", createdAt = minutesAgo(90) } = {}) {
   return {
     apiVersion: "v1beta1", kind: "Cell",
     metadata: { name, ...(own ? { labels: own } : {}), ...(annotations ? { annotations } : {}) },
     spec: { realmId: scope.realm, spaceId: scope.space, stackId: scope.stack, containers: [{ id: container, image, attachable: true }], ...(provenance ? { provenance } : {}) },
-    status: {
-      state, createdAt,
-      ...(attachers ? { containers: [{ name: container, startTime: createdAt, supervisor: { terminals: [{ attachers: Array.from({ length: attachers }, (_, i) => ({ id: `client-${i + 1}` })) }] } }] } : {}),
-    },
+    status: { state, createdAt },
   };
 }
 const agentCell = (name, configName, harness) => cell(name, {
@@ -105,44 +101,11 @@ export const terminals = {
     "> ",
   ],
 };
-// The longer session of the shared-attach shot: the terminal two clients look at.
-const sharedSession = [
-  `${prompt}ls -l /`,
-  "total 56",
-  "lrwxrwxrwx   1 root root    7 Nov 17 00:00 bin -> usr/bin",
-  "drwxr-xr-x   2 root root 4096 Nov 17 00:00 boot",
-  "drwxr-xr-x   5 root root  360 Dec  1 08:48 dev",
-  "drwxr-xr-x   1 root root 4096 Dec  1 08:48 etc",
-  "drwxr-xr-x   2 root root 4096 Nov 17 00:00 home",
-  "lrwxrwxrwx   1 root root    7 Nov 17 00:00 lib -> usr/lib",
-  "drwxr-xr-x   2 root root 4096 Nov 17 00:00 media",
-  "drwxr-xr-x   2 root root 4096 Nov 17 00:00 mnt",
-  "drwxr-xr-x   2 root root 4096 Nov 17 00:00 opt",
-  "dr-xr-xr-x 212 root root    0 Dec  1 08:48 proc",
-  "drwx------   1 root root 4096 Dec  1 09:12 root",
-  "drwxr-xr-x   1 root root 4096 Dec  1 08:48 run",
-  "lrwxrwxrwx   1 root root    8 Nov 17 00:00 sbin -> usr/sbin",
-  "drwxr-xr-x   2 root root 4096 Nov 17 00:00 srv",
-  "dr-xr-xr-x  13 root root    0 Dec  1 08:48 sys",
-  "drwxrwxrwt   1 root root 4096 Dec  1 09:20 tmp",
-  "drwxr-xr-x   1 root root 4096 Nov 17 00:00 usr",
-  "drwxr-xr-x   1 root root 4096 Nov 17 00:00 var",
-  `${prompt}df -h /`,
-  "Filesystem      Size  Used Avail Use% Mounted on",
-  "overlay          50G  9.1G   39G  19% /",
-  `${prompt}free -h`,
-  "               total        used        free      shared  buff/cache   available",
-  "Mem:           7.7Gi       1.2Gi       5.3Gi        12Mi       1.4Gi       6.5Gi",
-  "Swap:             0B          0B          0B",
-  `${prompt}cat /etc/debian_version`,
-  "13.2",
-  prompt,
-];
 const terminalOf = name => name.startsWith("default-agent-claude") ? terminals.claude : name.startsWith("default-agent-codex") ? terminals.codex : terminals[name];
 
 // demoWorld is the daemon state the API answers from. onboarding picks the host's first-run state:
 // "done" (every required Get started step done) or "login" (initialized, no harness logged in, no agent).
-export function demoWorld({ onboarding = "done", attachers, session } = {}) {
+export function demoWorld({ onboarding = "done" } = {}) {
   const done = onboarding === "done";
   const world = {
     connectors: [harnessConnector("claude", "Claude"), harnessConnector("codex", "Codex"), gitConnector],
@@ -183,7 +146,7 @@ export function demoWorld({ onboarding = "done", attachers, session } = {}) {
       }),
     );
     world.cells.push(
-      cell("debian-1", { image: "docker.io/library/debian:stable-slim", createdAt: minutesAgo(42), attachers }),
+      cell("debian-1", { image: "docker.io/library/debian:stable-slim", createdAt: minutesAgo(42) }),
       cell("kubectl-1", { image: "bitnami/kubectl:latest", createdAt: minutesAgo(35) }),
       agentCell("default-agent-claude-7f3a2c-1a2b3c", "default-agent-claude-7f3a2c", "claude"),
       agentCell("default-agent-codex-4b9e1d-5d6e7f", "default-agent-codex-4b9e1d", "codex"),
@@ -207,38 +170,8 @@ export function demoWorld({ onboarding = "done", attachers, session } = {}) {
       { name: "docs-writer-claude-link-check", scope: scopeParts, role: "writer", task: "link-check" },
     ],
   };
-  world.terminalOf = name => session === "shared" && name === "debian-1" ? sharedSession : terminalOf(name);
-  // setAttachers changes how many clients the inventory reports on a cell's terminal.
-  world.setAttachers = (name, count) => {
-    const found = world.cells.find(item => item.metadata.name === name);
-    const fresh = cell(name, { image: found.spec.containers[0].image, createdAt: found.status.createdAt, attachers: count });
-    Object.assign(found, { status: fresh.status });
-  };
+  world.terminalOf = terminalOf;
   return world;
-}
-
-// recording is the Replay view's recording of debian-1's shell (GET …/recording and its one segment, live
-// and uncompressed): the session of the terminal shot typed out over a minute, with an idle stretch.
-export function recording() {
-  const header = { version: 2, width: 80, height: 24, timestamp: Math.floor(now.getTime() / 1000) - 600 };
-  const lines = terminals["debian-1"];
-  const events = [];
-  let at = 0.5;
-  for (const [index, line] of lines.entries()) {
-    events.push([Number(at.toFixed(2)), "o", line + (index < lines.length - 1 ? "\r\n" : "")]);
-    at += index === 1 ? 40 : 1.5;
-  }
-  const bytes = Buffer.from([header, ...events].map(item => JSON.stringify(item) + "\n").join(""));
-  return {
-    index: { format: "asciicast", segments: [{ seq: 0, size: bytes.length, compressed: false, live: true }] },
-    segment(seq, params) {
-      if (seq !== 0) return { status: 404, json: { error: { code: "segment_gone", message: "gone" } } };
-      const offset = Number(params.get("offset") ?? 0);
-      const data = bytes.subarray(offset, offset + Number(params.get("maxBytes") ?? 64 << 10));
-      const next = offset + data.length;
-      return { data: data.length ? data.toString("base64") : null, start: offset, next, size: bytes.length, more: next < bytes.length, compressed: false, live: true };
-    },
-  };
 }
 
 const json = value => ({ json: value });
@@ -274,8 +207,7 @@ export async function mockDemoAPI(page, world) {
     const tail = parts.slice(8);
     if (tail[0] === "screenshot") { const lines = world.terminalOf(found.metadata.name); return route.fulfill(lines ? json(screenOf(lines)) : { status: 404, json: { error: { code: "screen_unavailable", message: "no screen" } } }); }
     if (tail[0] === "containers" && tail.length === 1) return route.fulfill(json(found.spec.containers.map(item => ({ id: item.id, attachable: true, image: item.image }))));
-    if (tail.at(-1) === "recording") return route.fulfill(world.recording ? json(world.recording.index) : json({ format: "asciicast", segments: [] }));
-    if (tail.at(-2) === "segments" && world.recording) { const reply = world.recording.segment(Number(tail.at(-1)), url.searchParams); return route.fulfill(reply.status ? reply : json(reply)); }
+    if (tail.at(-1) === "recording") return route.fulfill(json({ format: "asciicast", segments: [] }));
     if (tail.at(-1) === "log") return route.fulfill({ status: 404, json: { error: { code: "log_unavailable", message: "container log stream unavailable" } } });
     return route.fulfill(json(ready(parts.at(-1))));
   });

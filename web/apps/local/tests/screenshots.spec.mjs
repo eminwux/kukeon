@@ -1,5 +1,5 @@
-// Docs screenshots (#1965): one test per image of docs/site/assets/screenshots. Each test serves the
-// packaged console with `kuke serve` against a missing daemon socket, answers the API from the fake demo
+// Docs screenshots (#1965): one test per fake-data image of docs/site/assets/screenshots. Each test serves
+// the packaged console with `kuke serve` against a missing daemon socket, answers the API from the fake demo
 // world (fixtures/demo-world.mjs), drives the page to one screen and writes <name>.png, overwriting the old
 // file. Nothing reaches a daemon and no terminal session is real.
 //
@@ -7,11 +7,17 @@
 // SHOTS="<name> …" to rewrite only those images. Each title starts with its shot name in brackets, so
 // `--grep "\[new\]"` matches new.png and not new-shell.png. The fonts are the host's (the console ships
 // none), so a full run belongs in the fixed environment only: a kukeon dev role cell (#1965).
+//
+// This spec writes 8 of the directory's 16 images: sign-in, get-started, majordomo, new, new-shell, configs,
+// config-document and team, the screens a real host can't show without account details, other people's
+// cells or a change to the host. The other 8 are the live shots (#1974): workbench, the four cell-terminal-*
+// images, new-agent, replay and shared-attach. They show a real kukeon host, are taken by
+// live-screenshots.spec.mjs against a running kukeond, and are never written here.
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startServer, signIn, demoWorld, mockDemoAPI, attachTerminals, recording, now, scope } from "./fixtures/demo-world.mjs";
+import { startServer, signIn, demoWorld, mockDemoAPI, attachTerminals, now, scope } from "./fixtures/demo-world.mjs";
 
 const outDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../docs/site/assets/screenshots");
 mkdirSync(outDir, { recursive: true });
@@ -43,8 +49,9 @@ async function open(page, hash, options = {}) {
   return world;
 }
 
-// The union of the locators' boxes, grown by pad and kept inside the page; height caps it from its top.
-async function regionOf(page, locators, { pad = 16, height } = {}) {
+// The union of the locators' boxes, grown by pad and kept inside the page. It takes no height: a shot is
+// never cut, so a terminal in a shot is whole (#1974).
+async function regionOf(page, locators, { pad = 16 } = {}) {
   const boxes = [];
   for (const locator of locators) {
     const box = await locator.boundingBox();
@@ -55,8 +62,7 @@ async function regionOf(page, locators, { pad = 16, height } = {}) {
   const x = Math.max(0, Math.min(...boxes.map(box => box.x)) - pad);
   const y = Math.max(0, Math.min(...boxes.map(box => box.y)) - pad);
   const right = Math.min(viewport.width, Math.max(...boxes.map(box => box.x + box.width)) + pad);
-  let bottom = Math.min(viewport.height, Math.max(...boxes.map(box => box.y + box.height)) + pad);
-  if (height) bottom = Math.min(bottom, y + height);
+  const bottom = Math.min(viewport.height, Math.max(...boxes.map(box => box.y + box.height)) + pad);
   return { x: Math.round(x), y: Math.round(y), width: Math.round(right - x), height: Math.round(bottom - y) };
 }
 
@@ -92,33 +98,6 @@ test("[get-started] Workbench with the Get started card: Initialize done, the ne
   await shoot(page, "get-started", [page.locator(".page-heading"), card]);
 });
 
-test("[workbench] Workbench: shell cells and agents side by side", async ({ page }) => {
-  // The host is set up and the Get started card dismissed.
-  await open(page, "#/", { settings: { "kukeon-get-started": "false" } });
-  const grid = page.getByRole("region", { name: "Cell terminals" });
-  await expect(grid.getByRole("region", { name: "Claude agent agent" })).toBeVisible();
-  await expect(grid.getByRole("region", { name: "Codex agent agent" })).toBeVisible();
-  await expect(grid.getByRole("region", { name: "Other cells" })).toBeVisible();
-  await expect(grid.locator("pre.cell-tile-screen")).toHaveCount(4);
-  await expect(grid.locator(".cell-tile").filter({ hasText: "debian-1" }).locator("pre")).toContainText("uname -sr");
-  await shoot(page, "workbench");
-});
-
-test("[cell-terminal-shell] Cell terminal of the Debian (slim) Shell", async ({ page }) => {
-  await open(page, cellPath("debian-1"));
-  await expect(terminalState(page)).toHaveText("Attached");
-  await expect(page.locator("#cell-terminal .xterm-rows")).toContainText("apt list --installed");
-  await shoot(page, "cell-terminal-shell", [page.locator(".cell-page-title-row"), page.locator("#cell-terminal")], { height: 360 });
-});
-
-test("[cell-terminal-agent] Cell terminal of a Standalone agent cell", async ({ page }) => {
-  await open(page, cellPath("default-agent-claude-7f3a2c-1a2b3c"));
-  await expect(terminalState(page)).toHaveText("Attached");
-  await expect(page.locator(".cell-page-title-row h1")).toHaveText("Claude agent #1");
-  await expect(page.locator("#cell-terminal .xterm-rows")).toContainText("--dry-run");
-  await shoot(page, "cell-terminal-agent", [page.locator(".cell-page-title-row"), page.locator("#cell-terminal")], { height: 360 });
-});
-
 test("[majordomo] Majordomo panel open beside a cell", async ({ page }) => {
   await open(page, cellPath("debian-1"));
   await expect(terminalState(page)).toHaveText("Attached");
@@ -126,7 +105,8 @@ test("[majordomo] Majordomo panel open beside a cell", async ({ page }) => {
   const panel = page.getByRole("complementary", { name: "Majordomo panel" });
   await expect(panel).toContainText("Majordomo is kukeon's own assistant: ask it for help, and it changes things only when you ask.");
   await expect(panel.getByRole("button", { name: "Enable majordomo" })).toBeEnabled();
-  await shoot(page, "majordomo", [content(page), panel], { pad: 0, height: 560 });
+  // The whole page content: the panel, and beside it the whole terminal of the cell.
+  await shoot(page, "majordomo", [content(page), panel], { pad: 0 });
 });
 
 test("[new] New: what to start", async ({ page }) => {
@@ -134,13 +114,6 @@ test("[new] New: what to start", async ({ page }) => {
   const options = content(page).getByRole("link", { name: /^(Standalone agent|Team agent|Shell)/ });
   await expect(options).toHaveCount(3);
   await shoot(page, "new", [page.locator(".page-heading"), options.last()]);
-});
-
-test("[new-agent] New agent: the Standalone agent's Harness step", async ({ page }) => {
-  await open(page, "#/new/standalone");
-  const form = page.getByRole("region", { name: "Standalone agent" });
-  await expect(form.locator(".agent-card")).toHaveText([/Claude.*Template ready/, /Codex.*Template ready/]);
-  await shoot(page, "new-agent", [page.locator(".page-heading"), form]);
 });
 
 test("[new-shell] New Shell: the Image step", async ({ page }) => {
@@ -176,33 +149,4 @@ test("[team] A team's Roles and Tasks", async ({ page }) => {
   await expect(tasks.locator("tbody tr").first()).toContainText("link-check");
   const panel = table => content(page).locator("section").filter({ has: table }).last();
   await shoot(page, "team", [panel(roles), panel(tasks)]);
-});
-
-test("[replay] Replay of a recorded session", async ({ page }) => {
-  const world = await open(page, cellPath("debian-1"));
-  world.recording = recording();
-  await expect(terminalState(page)).toHaveText("Attached");
-  await page.locator(".cell-terminal-tools").getByRole("button", { name: "Replay" }).click();
-  const panel = page.getByRole("group", { name: "Replay of shell" });
-  await expect(panel.getByLabel("Position")).toBeEnabled();
-  await panel.getByLabel("Position").focus();
-  await page.keyboard.press("End");
-  await expect(panel.locator(".xterm-rows")).toContainText("apt list --installed");
-  await panel.getByLabel("Position").blur();
-  await shoot(page, "replay", [page.locator(".cell-page-title-row"), panel], { height: 560 });
-});
-
-test("[shared-attach] Two clients on one terminal", async ({ page }) => {
-  const world = await open(page, cellPath("debian-1"), { attachers: 1, session: "shared" });
-  await expect(terminalState(page)).toHaveText("Attached");
-  await expect(page.locator("#cell-terminal .xterm-rows")).toContainText("Mounted on");
-  // A refresh while attached records this browser's session; on the next, another client has attached.
-  const refresh = page.locator(".toolbar").getByRole("button", { name: "Refresh" });
-  await refresh.click();
-  await expect(refresh).not.toHaveAttribute("aria-busy", "true");
-  world.setAttachers("debian-1", 2);
-  await refresh.click();
-  const toast = page.getByRole("region", { name: "Notifications" }).locator(".toast").filter({ hasText: "another client attached · 2 attached" });
-  await expect(toast).toBeVisible();
-  await shoot(page, "shared-attach", [content(page), toast], { pad: 0 });
 });
