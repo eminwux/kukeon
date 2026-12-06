@@ -127,12 +127,12 @@ function AdvancedCellActions({
         </section>}
         <section aria-labelledby="cell-advanced-operations">
           <h2 id="cell-advanced-operations">Operations</h2>
-          <button className="danger-action" type="button" disabled={pending} onClick={() => request("kill")}>Kill cell…</button>
+          <button className="is-danger" type="button" disabled={pending} onClick={() => request("kill")}>Kill cell…</button>
         </section>
         <section className="cell-destructive-actions" aria-labelledby="cell-destructive-actions-title">
           <h2 id="cell-destructive-actions-title">Destructive actions</h2>
-          <button className="danger-action" type="button" disabled={pending} onClick={() => request("delete")}>Delete cell…</button>
-          <button className="danger-action" type="button" disabled={pending} onClick={() => request("purge")}>Purge cell…</button>
+          <button className="is-danger" type="button" disabled={pending} onClick={() => request("delete")}>Delete cell…</button>
+          <button className="is-danger" type="button" disabled={pending} onClick={() => request("purge")}>Purge cell…</button>
         </section>
       </div>
     </details>

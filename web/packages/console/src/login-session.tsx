@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { apiFetch } from "@kukeon/api-client";
+import { Notice, buttonClass } from "@kukeon/ui";
 import { apiPath } from "./routes";
 import type { Doc } from "./inventory";
 import { failLogin, markLoginSeen, type LoginRecord } from "./login-return";
@@ -78,13 +79,10 @@ export function useLoginSession(record: LoginRecord | undefined, onScreen: boole
 // LoginStartPanel takes the cell screen's place while the login cell is not
 // listed yet, and when it failed to start.
 export function LoginStartPanel({ record }: { record: LoginRecord }) {
-  return <section className="panel login-start" aria-label={`${record.title} login`}>
-    <div className="panel-heading"><h2>Log in to {record.title}</h2></div>
-    <div className="panel-body">
-      {record.error
-        ? <div className="error" role="alert"><strong>The login cell did not start</strong><p>{record.error}</p></div>
-        : <p role="status">Creating the login cell…</p>}
-      {record.error && <p><a className="document-action" href={record.returnTo}>Back</a></p>}
-    </div>
+  return <section className="login-start" aria-label={`${record.title} login`}>
+    <h2>Log in to {record.title}</h2>
+    {record.error
+      ? <Notice tone="danger" title="The login cell did not start" action={<a className={buttonClass({ size: "sm" })} href={record.returnTo}>Back</a>}><p>{record.error}</p></Notice>
+      : <p role="status">Creating the login cell…</p>}
   </section>;
 }

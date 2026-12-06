@@ -7,7 +7,7 @@ import type { Field } from "./creation-schema.mjs";
 import { defaultTarget, initialTarget, optionCount, shellContainer, type ManualSeed } from "./new-entry.mjs";
 import { SourceGroups, SourceIdentities, type RenderedValue } from "./merged-values";
 import { groupGitValues } from "./config-form.mjs";
-import { Disclosure } from "@kukeon/ui";
+import { Badge, Button, Checkbox, Disclosure, FactList, Notice, Section, Segmented, Tag, buttonClass } from "@kukeon/ui";
 import { catalogAPI, referenceScope } from "./catalog-url.mjs";
 import { ConnectorFixes, ConnectorStateBadge, ConnectorWarning, IdentitySelect, LoginIdentitySelect, StatusIdentity } from "./connector-ui";
 import { blocksCells, changedMethods, changedPicks, connectorStatuses, connectorTitle, harnessEphemeral, harnessPersistent, harnessStates, cleanSkillsDefault, cleanSkillsParam, cleanSkillsWarning, hostSupport, identitiesFor, keepsLogin, loginIdentitiesFor, refKey, methodChoices, methodStatuses, responseWarnings, sharedLoginNote, stateResolved, statusIdentity, takesIdentity, teamOf, unresolvedConnectors } from "./connectors.mjs";
@@ -55,13 +55,13 @@ function fieldErrors(value: FormValue, fields: Field[], prefix: string): Record<
 function PreviewSummary({ document, connectors }: { document: CellDoc; connectors?: ConnectorStatus[] }) {
   const containers = document.spec.containers ?? [];
   const images = [...new Set(containers.map(container => container.image).filter((image): image is string => !!image))];
-  return <dl className="details-grid creation-summary">
-    <dt>Name</dt><dd>{document.metadata.name}</dd>
-    <dt>Scope</dt><dd className="mono-id">{scopeLabel([document.spec.realmId, document.spec.spaceId, document.spec.stackId])}</dd>
-    <dt>Containers</dt><dd>{containers.length ? `${containers.length} (${containers.map(container => container.id).join(", ")})` : "None declared"}</dd>
-    <dt>Images</dt><dd>{images.length ? images.map(image => <code className="creation-summary-image" key={image}>{image}</code>) : "None declared"}</dd>
-    <dt>Connectors</dt><dd>{connectors?.length ? connectors.map(status => `${connectorTitle(status)}${status.method ? ` (${status.method})` : ""}`).join(", ") : "None"}</dd>
-  </dl>;
+  return <FactList className="creation-summary" facts={[
+    { term: "Name", value: document.metadata.name },
+    { term: "Scope", value: scopeLabel([document.spec.realmId, document.spec.spaceId, document.spec.stackId]), mono: true },
+    { term: "Containers", value: containers.length ? `${containers.length} (${containers.map(container => container.id).join(", ")})` : "None declared" },
+    { term: "Images", value: images.length ? images.map(image => <code className="creation-summary-image" key={image}>{image}</code>) : "None declared" },
+    { term: "Connectors", value: connectors?.length ? connectors.map(status => `${connectorTitle(status)}${status.method ? ` (${status.method})` : ""}`).join(", ") : "None" },
+  ]} />;
 }
 function PreviewDocument({ document, label }: { document: CellDoc; label: string }) {
   return <details className="creation-json"><summary>Full preview (JSON)</summary><pre tabIndex={0} aria-label={label}>{JSON.stringify(document, null, 2)}</pre></details>;
@@ -83,29 +83,34 @@ export type CreatedOptions = { start: boolean; attach: boolean; shown: boolean; 
 // PreviewPanel holds only preview output, set apart from the form (#1603): its own heading, a "Not created
 // yet" badge and an accent border, and a control to hide it. Hiding it makes Create render afresh.
 const PreviewPanel = ({ review, onHide, children }: { review: RefObject<HTMLElement | null>; onHide: () => void; children: ReactNode }) =>
-  <section className="panel preview-panel" aria-label="Preview" ref={review}>
-    <div className="panel-heading"><h2>Preview</h2><span className="badge">Not created yet</span><button type="button" className="subtle-button" onClick={onHide}>Hide preview</button></div>
-    <div className="panel-body creation-review">{children}</div>
+  <section className="section preview-panel" aria-label="Preview" ref={review}>
+    <div className="section-heading"><h2>Preview</h2><div className="section-actions"><Badge tone="neutral">Not created yet</Badge><Button size="sm" onClick={onHide}>Hide preview</Button></div></div>
+    <div className="section-body creation-review">{children}</div>
   </section>;
 
-// CreationActions is the one action row at the end of a New Cell form (#1603): what happens after creation,
-// then Preview (secondary) and Create (the primary action). Create needs no preview.
+// CreationActions is the end of a New cell form (#1603): what happens after creation, then the one action row,
+// Create cell (the primary action) leading and Preview (secondary) after it, as every create form has them
+// (#1953). Create needs no preview.
 function CreationActions({ start, attach, onStart, onAttach, pending, hasPreview, previewLabel, canPreview, canCreate, onPreview, onCreate }: {
   start: boolean; attach: boolean; onStart: (value: boolean) => void; onAttach: (value: boolean) => void; pending: boolean;
   hasPreview: boolean; previewLabel: string; canPreview: boolean; canCreate: boolean; onPreview: () => void; onCreate: () => void;
 }) {
-  return <div className="form-actions">
-    <label className="schema-check"><input type="checkbox" checked={start} disabled={pending} onChange={event => onStart(event.target.checked)} /> Start the cell</label>
-    <label className="schema-check"><input type="checkbox" checked={start && attach} disabled={pending || !start} onChange={event => onAttach(event.target.checked)} /> Attach a terminal</label>
-    <button type="button" disabled={!canPreview} onClick={onPreview}>{hasPreview ? "Refresh preview" : previewLabel}</button>
-    <button type="button" className="primary-action" disabled={!canCreate} onClick={onCreate}>Create Cell</button>
+  return <div className="creation-actions">
+    <div className="creation-options" role="group" aria-label="After creation">
+      <Checkbox checked={start} disabled={pending} onChange={event => onStart(event.target.checked)} label="Start the cell" />
+      <Checkbox checked={start && attach} disabled={pending || !start} onChange={event => onAttach(event.target.checked)} label="Attach a terminal" hint={start ? undefined : "Start the cell to attach a terminal."} />
+    </div>
+    <div className="form-actions">
+      <Button variant="primary" disabled={!canCreate} onClick={onCreate}>Create cell</Button>
+      <Button disabled={!canPreview} onClick={onPreview}>{hasPreview ? "Refresh preview" : previewLabel}</Button>
+    </div>
   </div>;
 }
 
 // TargetSelect picks the space or stack a cell lands in. A coordinate the Config pins is shown, disabled.
 function TargetSelect({ label, value, options, pinned, disabled, onChange }: { label: string; value: string; options: string[]; pinned: boolean; disabled: boolean; onChange: (value: string) => void }) {
   const choices = options.includes(value) ? options : [value, ...options];
-  return <label className="schema-field">{label}<select value={value} disabled={disabled || pinned} onChange={event => onChange(event.target.value)}>{choices.map(option => <option key={option} value={option}>{option}</option>)}</select>{pinned && <small>Set by the Config's scope.</small>}</label>;
+  return <label className="schema-field"><span>{label}</span><select className="select" value={value} disabled={disabled || pinned} onChange={event => onChange(event.target.value)}>{choices.map(option => <option key={option} value={option}>{option}</option>)}</select>{pinned && <small>Set by the Config's scope.</small>}</label>;
 }
 
 function FieldEditor({ field, value, onChange, path, errors, disabled = false }: { field: Field; value: unknown; onChange: (value: unknown) => void; path: string; errors: Record<string, string>; disabled?: boolean }) {
@@ -114,14 +119,14 @@ function FieldEditor({ field, value, onChange, path, errors, disabled = false }:
   const helpId = field.help ? `${id}-help` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [helpId, errorId].filter(Boolean).join(" ") || undefined;
-  if (field.kind === "boolean") return <label className="schema-check"><input id={id} type="checkbox" checked={value === true} disabled={disabled} onChange={event => onChange(event.target.checked)} aria-describedby={describedBy} />{field.label}{field.help && <small id={helpId}>{field.help}</small>}{error && <small className="field-error" id={errorId}>{error}</small>}</label>;
+  if (field.kind === "boolean") return <Checkbox id={id} checked={value === true} disabled={disabled} onChange={event => onChange(event.target.checked)} label={field.label} hint={field.help || error ? <>{field.help}{error && <span className="field-error"> {error}</span>}</> : undefined} />;
   if (field.kind === "object") {
     const object = value && typeof value === "object" ? value as FormValue : undefined;
-    return <fieldset className="schema-object"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{!object ? <button type="button" disabled={disabled} onClick={() => onChange(emptyObject(field.fields ?? []))}>Add {field.label.toLowerCase()}</button> : <><div className="schema-fields">{(field.fields ?? []).map(child => <FieldEditor key={`${path}.${child.key}`} field={child} value={object[child.key]} path={`${path}.${child.key}`} errors={errors} disabled={disabled} onChange={next => onChange(setAt(object, child.key, next))} />)}</div><button type="button" className="subtle-button" disabled={disabled} onClick={() => onChange(undefined)}>Remove {field.label.toLowerCase()}</button></>}</fieldset>;
+    return <fieldset className="schema-object"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{!object ? <button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange(emptyObject(field.fields ?? []))}>Add {field.label.toLowerCase()}</button> : <><div className="schema-fields">{(field.fields ?? []).map(child => <FieldEditor key={`${path}.${child.key}`} field={child} value={object[child.key]} path={`${path}.${child.key}`} errors={errors} disabled={disabled} onChange={next => onChange(setAt(object, child.key, next))} />)}</div><button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange(undefined)}>Remove {field.label.toLowerCase()}</button></>}</fieldset>;
   }
   if (field.kind === "objects") {
     const items = Array.isArray(value) ? value as FormValue[] : [];
-    return <fieldset className="schema-array"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{items.map((item, index) => <section className="schema-array-item" key={`${path}.${index}`}><div className="schema-array-heading"><h4>{field.itemLabel ?? field.label.slice(0, -1)} {index + 1}</h4><button type="button" className="subtle-button" disabled={disabled} onClick={() => onChange(items.filter((_, current) => current !== index))}>Remove</button></div>{field.sourcePicker && <RepositorySourcePicker label={`${field.itemLabel ?? "Item"} ${index + 1}`} disabled={disabled} onPick={source => { const patch = repositoryFromSource(source); onChange(items.map((current, n) => n === index ? { ...current, ...patch } : current)); }} />}<div className="schema-fields">{(field.fields ?? []).map(child => <FieldEditor key={`${path}.${index}.${child.key}`} field={child} value={item[child.key]} path={`${path}.${index}.${child.key}`} errors={errors} disabled={disabled} onChange={next => onChange(items.map((current, n) => n === index ? setAt(current, child.key, next) : current))} />)}</div></section>)}<button type="button" disabled={disabled} onClick={() => onChange([...items, emptyObject(field.fields ?? [])])}>Add {field.itemLabel?.toLowerCase() ?? "item"}</button></fieldset>;
+    return <fieldset className="schema-array"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{items.map((item, index) => <section className="schema-array-item" key={`${path}.${index}`}><div className="schema-array-heading"><h4>{field.itemLabel ?? field.label.slice(0, -1)} {index + 1}</h4><button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange(items.filter((_, current) => current !== index))}>Remove</button></div>{field.sourcePicker && <RepositorySourcePicker label={`${field.itemLabel ?? "Item"} ${index + 1}`} disabled={disabled} onPick={source => { const patch = repositoryFromSource(source); onChange(items.map((current, n) => n === index ? { ...current, ...patch } : current)); }} />}<div className="schema-fields">{(field.fields ?? []).map(child => <FieldEditor key={`${path}.${index}.${child.key}`} field={child} value={item[child.key]} path={`${path}.${index}.${child.key}`} errors={errors} disabled={disabled} onChange={next => onChange(items.map((current, n) => n === index ? setAt(current, child.key, next) : current))} />)}</div></section>)}<button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange([...items, emptyObject(field.fields ?? [])])}>Add {field.itemLabel?.toLowerCase() ?? "item"}</button></fieldset>;
   }
   if (field.kind === "map") {
     const entries = Object.entries((value && typeof value === "object" ? value : {}) as Record<string, string>);
@@ -132,16 +137,16 @@ function FieldEditor({ field, value, onChange, path, errors, disabled = false }:
       if (key.trim()) result[key] = next;
       onChange(result);
     };
-    return <fieldset className="schema-array"><legend>{field.label}</legend>{entries.map(([key, item], index) => <div className="map-entry" key={`${path}.${index}`}><label>Key<input value={key} disabled={disabled} onChange={event => changeEntry(index, event.target.value, item)} /></label><label>Value<input value={item} disabled={disabled} onChange={event => changeEntry(index, key, event.target.value)} /></label><button type="button" className="subtle-button" disabled={disabled} onClick={() => onChange(Object.fromEntries(entries.filter((_, n) => n !== index)))}>Remove</button></div>)}<button type="button" disabled={disabled} onClick={() => onChange({ ...Object.fromEntries(entries), [`key-${entries.length + 1}`]: "" })}>Add key/value</button></fieldset>;
+    return <fieldset className="schema-array"><legend>{field.label}</legend>{entries.map(([key, item], index) => <div className="map-entry" key={`${path}.${index}`}><label>Key<input className="input" value={key} disabled={disabled} onChange={event => changeEntry(index, event.target.value, item)} /></label><label>Value<input className="input" value={item} disabled={disabled} onChange={event => changeEntry(index, key, event.target.value)} /></label><button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange(Object.fromEntries(entries.filter((_, n) => n !== index)))}>Remove</button></div>)}<button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange({ ...Object.fromEntries(entries), [`key-${entries.length + 1}`]: "" })}>Add key/value</button></fieldset>;
   }
   if (field.kind === "strings" || field.kind === "env") {
     const items = Array.isArray(value) ? value as string[] : [];
     const update = (index: number, next: string) => onChange(items.map((entry, n) => n === index ? next : entry));
-    if (field.kind === "env") return <fieldset className="schema-array"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{items.map((entry, index) => { const [key, ...parts] = entry.split("="); const itemValue = parts.join("="); return <div className="map-entry" key={`${path}.${index}`}><label>Variable<input value={key} disabled={disabled} onChange={event => update(index, `${event.target.value}=${itemValue}`)} /></label><label>Value<input value={itemValue} disabled={disabled} onChange={event => update(index, `${key}=${event.target.value}`)} /></label><button type="button" className="subtle-button" disabled={disabled} onClick={() => onChange(items.filter((_, n) => n !== index))}>Remove</button></div>; })}<button type="button" disabled={disabled} onClick={() => onChange([...items, "="])}>Add environment variable</button></fieldset>;
-    return <fieldset className="schema-array"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{items.map((item, index) => <div className="string-entry" key={`${path}.${index}`}><input aria-label={`${field.label} ${index + 1}`} value={item} disabled={disabled} onChange={event => update(index, event.target.value)} /><button type="button" className="subtle-button" disabled={disabled} onClick={() => onChange(items.filter((_, n) => n !== index))}>Remove</button></div>)}<button type="button" disabled={disabled} onClick={() => onChange([...items, ""])}>Add {field.label.toLowerCase().replace(/s$/, "")}</button></fieldset>;
+    if (field.kind === "env") return <fieldset className="schema-array"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{items.map((entry, index) => { const [key, ...parts] = entry.split("="); const itemValue = parts.join("="); return <div className="map-entry" key={`${path}.${index}`}><label>Variable<input className="input" value={key} disabled={disabled} onChange={event => update(index, `${event.target.value}=${itemValue}`)} /></label><label>Value<input className="input" value={itemValue} disabled={disabled} onChange={event => update(index, `${key}=${event.target.value}`)} /></label><button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange(items.filter((_, n) => n !== index))}>Remove</button></div>; })}<button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange([...items, "="])}>Add environment variable</button></fieldset>;
+    return <fieldset className="schema-array"><legend>{field.label}</legend>{field.help && <p className="description">{field.help}</p>}{items.map((item, index) => <div className="string-entry" key={`${path}.${index}`}><input className="input" aria-label={`${field.label} ${index + 1}`} value={item} disabled={disabled} onChange={event => update(index, event.target.value)} /><button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange(items.filter((_, n) => n !== index))}>Remove</button></div>)}<button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange([...items, ""])}>Add {field.label.toLowerCase().replace(/s$/, "")}</button></fieldset>;
   }
-  const input = field.kind === "enum" ? <select id={id} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={event => onChange(event.target.value)} aria-invalid={!!error} aria-describedby={describedBy}><option value="">Select…</option>{(field.options ?? []).filter(option => option !== "").map(option => <option key={option}>{option}</option>)}</select>
-    : <input id={id} type={field.kind === "number" ? "number" : "text"} min={field.kind === "number" ? 0 : undefined} value={value === undefined || value === null ? "" : String(value)} disabled={disabled} aria-invalid={!!error} aria-describedby={describedBy} onChange={event => onChange(field.kind === "number" ? event.target.value === "" ? undefined : Number(event.target.value) : event.target.value)} />;
+  const input = field.kind === "enum" ? <select className="select" id={id} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={event => onChange(event.target.value)} aria-invalid={!!error} aria-describedby={describedBy}><option value="">Select…</option>{(field.options ?? []).filter(option => option !== "").map(option => <option key={option}>{option}</option>)}</select>
+    : <input className="input" id={id} type={field.kind === "number" ? "number" : "text"} min={field.kind === "number" ? 0 : undefined} value={value === undefined || value === null ? "" : String(value)} disabled={disabled} aria-invalid={!!error} aria-describedby={describedBy} onChange={event => onChange(field.kind === "number" ? event.target.value === "" ? undefined : Number(event.target.value) : event.target.value)} />;
   return <label className="schema-field" htmlFor={id}><span>{field.label}{field.required && <b aria-label="required"> *</b>}</span>{input}{field.help && <small id={helpId}>{field.help}</small>}{error && <small className="field-error" id={errorId}>{error}</small>}</label>;
 }
 
@@ -270,7 +275,7 @@ export async function requestConfigCell(create: boolean, body: unknown, onConnec
 // BlueprintStatus says when the Config's Blueprint reference is missing, incomplete or unreadable.
 export function BlueprintStatus({ options }: { options: ConfigOptions }) {
   const { blueprintRef, blueprintValid, blueprint, blueprintScope } = options;
-  return !blueprintRef ? <p className="error" role="alert">This config does not contain a Blueprint reference.</p> : !blueprintValid ? <p className="error" role="alert">The Blueprint reference is incomplete: {scopeLabel(blueprintScope)}</p> : blueprint.loading ? <p role="status">Checking referenced Blueprint…</p> : blueprint.error ? <div className="error" role="alert"><strong>{blueprint.error.code === "not_found" ? "Blueprint reference is missing" : "Blueprint could not be loaded"}</strong><p>{blueprint.error.message}</p><p>Reference: {scopeLabel(blueprintScope)}</p></div> : null;
+  return !blueprintRef ? <Notice tone="danger"><p>This config does not contain a Blueprint reference.</p></Notice> : !blueprintValid ? <Notice tone="danger"><p>The Blueprint reference is incomplete: {scopeLabel(blueprintScope)}</p></Notice> : blueprint.loading ? <p role="status">Checking referenced Blueprint…</p> : blueprint.error ? <Notice tone="danger" title={blueprint.error.code === "not_found" ? "Blueprint reference is missing" : "Blueprint could not be loaded"}><p>{blueprint.error.message}</p><p>Reference: {scopeLabel(blueprintScope)}</p></Notice> : null;
 }
 
 // TargetFields picks where the cell lands: the Config's realm and a space and stack.
@@ -278,12 +283,12 @@ export function TargetFields({ options, inventory, pending }: { options: ConfigO
   const { ownRealm, ownSpace, ownStack, targetSpace, targetStack, spaceOptions, stackOptions, setPickedSpace, setPickedStack, stackMissing, changed } = options;
   return <>
     <div className="schema-fields">
-      <p className="schema-field">Realm<strong>{ownRealm}</strong></p>
+      <p className="schema-field"><span>Realm</span><strong>{ownRealm}</strong></p>
       <TargetSelect label="Target space" value={targetSpace} options={spaceOptions} pinned={!!ownSpace} disabled={pending} onChange={value => { setPickedSpace(value); setPickedStack(undefined); changed(); }} />
       <TargetSelect label="Target stack" value={targetStack} options={stackOptions} pinned={!!ownStack} disabled={pending} onChange={value => { setPickedStack(value); changed(); }} />
     </div>
-    {stackMissing && <p className="error" role="alert">The target Stack is not present in the loaded inventory.</p>}
-    {inventory.data?.failures.length ? <p className="stale">Inventory is incomplete. Target scope may be unavailable.</p> : null}
+    {stackMissing && <Notice tone="danger"><p>The target Stack is not present in the loaded inventory.</p></Notice>}
+    {inventory.data?.failures.length ? <Notice tone="warning"><p className="stale">Inventory is incomplete. Target scope may be unavailable.</p></Notice> : null}
   </>;
 }
 
@@ -291,9 +296,9 @@ export function TargetFields({ options, inventory, pending }: { options: ConfigO
 export function ConnectorSection({ options, pending }: { options: ConfigOptions; pending: boolean }) {
   const { metadata, detail, statuses, unresolved, pickedCount, team, secrets, overrides, methods, configStatuses, connectors, picks, setPicks, setMethodPicks, logins, setSaved, changed, previewStatus, offersState, stateChoice, setStateChoice, configState, state, keepsLoginNow, connectorsOpen, setConnectorsOpen } = options;
   if (!metadata || !detail.data || statuses.length === 0) return null;
-  return <Disclosure className="cell-connectors" label="Connectors" title="Connectors" open={connectorsOpen} onToggle={setConnectorsOpen}
+  return <Disclosure className="cell-connectors" label="Connectors" title="Connectors" level={3} open={connectorsOpen} onToggle={setConnectorsOpen}
     summary={unresolved.length ? undefined : `${statuses.length} resolved${pickedCount ? `, ${pickedCount} picked for this cell` : ""}`}
-    badge={unresolved.length ? <span className="badge needs-connector">Needs connector: {[...new Set(unresolved.map(connectorTitle))].join(", ")}</span> : undefined}><div className="panel-body">
+    badge={unresolved.length ? <Badge tone="warning">Needs connector: {[...new Set(unresolved.map(connectorTitle))].join(", ")}</Badge> : undefined}><div className="disclosure-content">
     <p className="description">A method or identity picked here applies to this cell only.</p>
     {team && <p className="connector-team" role="note">This Config's identities are set by team <code>{team}</code>. A pick here still applies to this cell only.</p>}
     {secrets.error && <p className="stale">Identities could not be listed: {secrets.error.message}. Name a secret by hand instead.</p>}
@@ -305,31 +310,31 @@ export function ConnectorSection({ options, pending }: { options: ConfigOptions;
       const choices = configStatus.method ? methodChoices(connectors.data?.find(item => item.name === status.connector)) : [];
       const flagged = unresolved.includes(status);
       return <li key={`${status.connector}:${status.component}`} aria-label={`${title} connector`}><div className="connector-status">
-        <div><strong>{title}</strong> <span className="badge">{status.connector}</span>{status.method && <> <span className="badge">{status.method}</span></>} {picked || methodPicked ? <span className="badge">Picked for this cell</span> : <ConnectorStateBadge status={status} />}</div>
-        {choices.length > 0 && <label className="schema-field">Method<select aria-label={`${title} method`} value={methodPicked ?? configStatus.method} disabled={pending} onChange={event => { const next = event.target.value; setMethodPicks(old => ({ ...old, [status.connector]: next === configStatus.method ? undefined : next })); setPicks(old => ({ ...old, [status.connector]: undefined })); changed(); }}>{choices.map(method => <option key={method.name} value={method.name}>{method.name}{method.name === configStatus.method ? " (the Config's)" : ""}</option>)}</select><small>{methodPicked ? `${choices.find(method => method.name === methodPicked)?.description ?? ""} Used for this cell only; the Config uses ${configStatus.method}.` : choices.find(method => method.name === configStatus.method)?.description}</small></label>}
+        <div className="connector-status-heading"><strong>{title}</strong> <Tag>{status.connector}</Tag>{status.method && <> <Tag className="mono-id">{status.method}</Tag></>} {picked || methodPicked ? <Badge tone="info">Picked for this cell</Badge> : <ConnectorStateBadge status={status} />}</div>
+        {choices.length > 0 && <label className="schema-field"><span>Method</span><select className="select" aria-label={`${title} method`} value={methodPicked ?? configStatus.method} disabled={pending} onChange={event => { const next = event.target.value; setMethodPicks(old => ({ ...old, [status.connector]: next === configStatus.method ? undefined : next })); setPicks(old => ({ ...old, [status.connector]: undefined })); changed(); }}>{choices.map(method => <option key={method.name} value={method.name}>{method.name}{method.name === configStatus.method ? " (the Config's)" : ""}</option>)}</select><small>{methodPicked ? `${choices.find(method => method.name === methodPicked)?.description ?? ""} Used for this cell only; the Config uses ${configStatus.method}.` : choices.find(method => method.name === configStatus.method)?.description}</small></label>}
         {takesIdentity(status.delivery) ? <IdentitySelect label={`${title} identity`} identities={identitiesFor(secrets.data, status.connector)} value={picks[status.connector] ?? status.identity} extra={[status.identity]} emptyLabel={methodPicked ? "Use the default identity for this method" : status.identity ? "Use the Config's identity" : status.required ? "No identity — required" : "No identity"} disabled={pending} required={status.required} realm={metadata.realm} onChange={ref => { setPicks(old => ({ ...old, [status.connector]: ref })); changed(); }} help={methodPicked ? <>The {methodPicked} method resolves its identity from the Realm, Space or Stack defaults unless one is picked here; the preview shows which.</> : <>The Config resolves to: <StatusIdentity status={status} team={team} /></>} /> : keepsLogin(status) ? <LoginIdentitySelect label={`${title} login identity`} identities={loginIdentitiesFor(logins.data, status.connector)} value={picks[status.connector] ?? statusIdentity(status)} extra={[statusIdentity(status)]} emptyLabel="Use the Config's login identity" disabled={pending} host={hostSupport(metadata.labels)} onChange={ref => { setPicks(old => ({ ...old, [status.connector]: ref })); changed(); }} help={<>The Config resolves to: <StatusIdentity status={status} team={team} />. A login identity picked here becomes this cell's state volume. {sharedLoginNote}</>} /> : <p className="description"><StatusIdentity status={status} team={team} /></p>}
         <ConnectorWarning warning={previewStatus(status)?.warning} />
         {flagged && <p className="field-error" role="alert">{title} has no usable identity{status.message ? `: ${status.message}` : ""}. Pick one for this cell above, set a default, or pick one for the Config.</p>}
         {!methodPicked && status.state !== stateResolved && <ConnectorFixes status={status} connector={connectors.data?.find(item => item.name === status.connector)} config={detail.data!.metadata} identities={identitiesFor(secrets.data, status.connector)} logins={loginIdentitiesFor(logins.data, status.connector)} secrets={secrets.data} onChanged={() => { setSaved(value => value + 1); changed(); }} />}
       </div></li>;
     })}</ul>
-    {offersState && <label className="schema-field">Harness state<select aria-label="Harness state" value={stateChoice || configState} disabled={pending} onChange={event => { setStateChoice(event.target.value); changed(); }}>{harnessStates.map(item => <option key={item} value={item}>{item}{item === configState ? " (the Config's)" : ""}</option>)}</select><small>{(stateChoice || configState) === harnessEphemeral ? "Ephemeral: this cell mounts no state volume; the harness state directory lives and dies with the cell, and the cell authenticates from its Secret." : "Persistent: this cell mounts the Config's state volume, so sessions and settings survive the cell."}{state ? ` Used for this cell only; the Config uses ${configState || harnessPersistent}.` : ""}</small></label>}
+    {offersState && <label className="schema-field"><span>Harness state</span><select className="select" aria-label="Harness state" value={stateChoice || configState} disabled={pending} onChange={event => { setStateChoice(event.target.value); changed(); }}>{harnessStates.map(item => <option key={item} value={item}>{item}{item === configState ? " (the Config's)" : ""}</option>)}</select><small>{(stateChoice || configState) === harnessEphemeral ? "Ephemeral: this cell mounts no state volume; the harness state directory lives and dies with the cell, and the cell authenticates from its Secret." : "Persistent: this cell mounts the Config's state volume, so sessions and settings survive the cell."}{state ? ` Used for this cell only; the Config uses ${configState || harnessPersistent}.` : ""}</small></label>}
     {!!configState && keepsLoginNow && <p className="description">Harness state is persistent: a method that keeps its login in the state volume cannot use ephemeral state.</p>}
   </div></Disclosure>;
 }
 
 export function EnvironmentSection({ options, pending }: { options: ConfigOptions; pending: boolean }) {
   const { env, setEnv, envCount, envOpen, setEnvOpen, changed } = options;
-  return <Disclosure title="Environment overrides" level={3} summary={envCount ? `${envCount} set` : "None"} open={envOpen} onToggle={setEnvOpen}><div className="panel-body creation-form">
-    <label>Environment overrides<textarea value={env} disabled={pending} placeholder="KEY=VALUE, one per line" onChange={event => { setEnv(event.target.value); changed(); }} /><small>Values are redacted in the preview.</small></label>
+  return <Disclosure title="Environment overrides" level={3} summary={envCount ? `${envCount} set` : "None"} open={envOpen} onToggle={setEnvOpen}><div className="disclosure-content creation-form">
+    <label className="schema-field"><span>Environment overrides</span><textarea className="textarea" value={env} disabled={pending} placeholder="KEY=VALUE, one per line" onChange={event => { setEnv(event.target.value); changed(); }} /><small>Values are redacted in the preview.</small></label>
   </div></Disclosure>;
 }
 
 export function AdvancedSection({ options, pending }: { options: ConfigOptions; pending: boolean }) {
   const { ignoreDiskPressure, setIgnoreDiskPressure, offersCleanSkills, cleanSkills, setCleanSkills, derivedCleanSkills, hostLogin, loginItem, advancedOpen, setAdvancedOpen, changed } = options;
-  return <Disclosure title="Advanced" level={3} summary={[ignoreDiskPressure ? "Ignoring disk pressure" : "", offersCleanSkills && cleanSkills ? `CLEAN_SKILLS=${cleanSkills}` : ""].filter(Boolean).join(" · ") || "Defaults"} open={advancedOpen} onToggle={setAdvancedOpen}><div className="panel-body creation-form">
-    <label className="schema-check"><input type="checkbox" checked={ignoreDiskPressure} disabled={pending} onChange={event => { setIgnoreDiskPressure(event.target.checked); changed(); }} /> Ignore disk pressure for this creation</label>
-    {offersCleanSkills && <label className="schema-field">Clean kuke-* skills (CLEAN_SKILLS)<select aria-label="CLEAN_SKILLS" value={cleanSkills} disabled={pending} onChange={event => { setCleanSkills(event.target.value); changed(); }}>
+  return <Disclosure title="Advanced" level={3} summary={[ignoreDiskPressure ? "Ignoring disk pressure" : "", offersCleanSkills && cleanSkills ? `CLEAN_SKILLS=${cleanSkills}` : ""].filter(Boolean).join(" · ") || "Defaults"} open={advancedOpen} onToggle={setAdvancedOpen}><div className="disclosure-content creation-form">
+    <Checkbox checked={ignoreDiskPressure} disabled={pending} onChange={event => { setIgnoreDiskPressure(event.target.checked); changed(); }} label="Ignore disk pressure for this creation" />
+    {offersCleanSkills && <label className="schema-field"><span>Clean kuke-* skills (CLEAN_SKILLS)</span><select className="select" aria-label="CLEAN_SKILLS" value={cleanSkills} disabled={pending} onChange={event => { setCleanSkills(event.target.value); changed(); }}>
       <option value="">Default ({derivedCleanSkills})</option>
       <option value="true">true</option>
       <option value="false">false</option>
@@ -351,7 +356,7 @@ export function ConfigPreview({ options }: { options: ConfigOptions }) {
       config: <a className="resource-name" href={catalogLink("configs", scope, true)}>{metadata.name}</a>,
       realm: preview.document.spec.realmId, space: preview.document.spec.spaceId, stack: preview.document.spec.stackId,
     }} />
-    {(git.repos.length > 0 || git.defaults.length > 0) && <Disclosure title="Git identity per repository" level={3} open={gitOpen} onToggle={setGitOpen}><div className="panel-body"><SourceIdentities values={preview.values ?? []} /></div></Disclosure>}
+    {(git.repos.length > 0 || git.defaults.length > 0) && <Disclosure title="Git identity per repository" level={3} open={gitOpen} onToggle={setGitOpen}><div className="disclosure-content"><SourceIdentities values={preview.values ?? []} /></div></Disclosure>}
     <PreviewDocument document={preview.document} label="Complete Cell preview" />
     {preview.digest && <p className="description">Render digest: <code>{preview.digest}</code></p>}
   </PreviewPanel>;
@@ -396,31 +401,31 @@ function ConfigCreation({ revision, inventory, configScope, onCreated }: { revis
   }
   const canCreate = !pending && ready && !previewBlocked;
   return <div className="creation-layout">
-    <section className="panel" aria-label="Config"><div className="panel-heading"><h2>Config</h2>{config && !showChooser && <button type="button" className="subtle-button" onClick={() => setChoosing(true)}>Change</button>}</div><div className="panel-body creation-form">
+    <Section title="Config" label="Config" actions={config && !showChooser && <Button size="sm" onClick={() => setChoosing(true)}>Change</Button>}><div className="creation-form">
       {showChooser ? <>
-        {configs.loading && <p role="status">Loading CellConfigs…</p>}{configs.error && <div className="error" role="alert"><strong>CellConfigs unavailable</strong><p>{configs.error.message}</p></div>}{configs.error && configs.data && <p className="stale">Showing stale CellConfigs.</p>}
-        <label>Search CellConfigs<input type="search" value={query} placeholder="Name or full scope" onChange={event => setQuery(event.target.value)} /></label>
-        <label>CellConfig<select value={selected} onChange={event => { setSelected(event.target.value); options.reset(); setError(""); }}><option value="">Select a CellConfig…</option>{filtered.map(row => <option key={JSON.stringify(row.scope)} value={JSON.stringify(row.scope)}>{row.doc.metadata.name} — {scopeLabel(row.scope.slice(0, -1))}</option>)}</select></label>
+        {configs.loading && <p role="status">Loading CellConfigs…</p>}{configs.error && <Notice tone="danger" title="CellConfigs unavailable"><p>{configs.error.message}</p>{configs.data && <p className="stale">Showing stale CellConfigs.</p>}</Notice>}
+        <label className="schema-field"><span>Search CellConfigs</span><input className="input" type="search" value={query} placeholder="Name or full scope" onChange={event => setQuery(event.target.value)} /></label>
+        <label className="schema-field"><span>CellConfig</span><select className="select" value={selected} onChange={event => { setSelected(event.target.value); options.reset(); setError(""); }}><option value="">Select a CellConfig…</option>{filtered.map(row => <option key={JSON.stringify(row.scope)} value={JSON.stringify(row.scope)}>{row.doc.metadata.name} — {scopeLabel(row.scope.slice(0, -1))}</option>)}</select></label>
         {!configs.loading && !configs.error && !configRows.length && <p className="description">No CellConfigs are available.</p>}
       </> : !config ? <p role="status">Loading CellConfigs…</p> : null}
       {config && <>
-        {detail.loading && <p role="status">{detail.data ? "Refreshing CellConfig details…" : "Loading CellConfig details…"}</p>}{detail.error && <div className="error" role="alert"><strong>CellConfig details unavailable</strong><p>{detail.error.message}</p></div>}{detail.error && detail.data && <p className="stale">Showing stale CellConfig details.</p>}
+        {detail.loading && <p role="status">{detail.data ? "Refreshing CellConfig details…" : "Loading CellConfig details…"}</p>}{detail.error && <Notice tone="danger" title="CellConfig details unavailable"><p>{detail.error.message}</p>{detail.data && <p className="stale">Showing stale CellConfig details.</p>}</Notice>}
         {detail.data && <p className="config-summary">Config <a className="resource-name" href={catalogLink("configs", config.scope, true)}>{detail.data.metadata.name}</a> <span className="description">{scopeLabel(config.scope.slice(0, -1))}</span>{blueprint.data && blueprintValid && <> · Blueprint <a className="resource-name" href={catalogLink("blueprints", blueprintScope)}>{blueprint.data.metadata.name}</a> <span className="description">{scopeLabel(blueprintScope.slice(0, -1))}</span></>}</p>}
         {detail.data && <BlueprintStatus options={options} />}
       </>}
-    </div></section>
+    </div></Section>
     {config && <>
-      <section className="panel" aria-label="Cell"><div className="panel-heading"><h2>Cell</h2></div><form className="panel-body creation-form" onSubmit={event => { event.preventDefault(); if (ready) void submit(false); }}>
-        <label>Cell name (optional)<input value={name} disabled={pending} onChange={event => { setName(event.target.value); changed(); }} /><small>Leave blank to let kukeon pick a name.</small></label>
+      <Section title="Cell" label="Cell"><form className="creation-form" onSubmit={event => { event.preventDefault(); if (ready) void submit(false); }}>
+        <label className="schema-field"><span>Cell name (optional)</span><input className="input" value={name} disabled={pending} onChange={event => { setName(event.target.value); changed(); }} /><small>Leave blank to let kukeon pick a name.</small></label>
         <TargetFields options={options} inventory={inventory} pending={pending} />
-      </form></section>
+      </form></Section>
       <ConnectorSection options={options} pending={pending} />
       <EnvironmentSection options={options} pending={pending} />
       <AdvancedSection options={options} pending={pending} />
-      {error && <p className="error" role="alert">{error}</p>}{pending && <p role="status">{stage === "create" ? "Creating Cell…" : "Preparing preview…"}</p>}
+      {error && <Notice tone="danger"><p>{error}</p></Notice>}{pending && <p role="status">{stage === "create" ? "Creating cell…" : "Preparing preview…"}</p>}
       <ConfigPreview options={options} />
-      {unresolved.length > 0 && <p className="field-error" role="alert">Create is disabled until every required connector resolves: {[...new Set(unresolved.map(connectorTitle))].join(", ")}.</p>}
-      <CreationActions start={start} attach={attach} onStart={setStart} onAttach={setAttach} pending={pending} hasPreview={!!preview} previewLabel="Preview Cell" canPreview={!pending && ready} canCreate={canCreate} onPreview={() => void submit(false)} onCreate={() => void submit(true)} />
+      {unresolved.length > 0 && <Notice tone="warning"><p className="field-error">Create is disabled until every required connector resolves: {[...new Set(unresolved.map(connectorTitle))].join(", ")}.</p></Notice>}
+      <CreationActions start={start} attach={attach} onStart={setStart} onAttach={setAttach} pending={pending} hasPreview={!!preview} previewLabel="Preview cell" canPreview={!pending && ready} canCreate={canCreate} onPreview={() => void submit(false)} onCreate={() => void submit(true)} />
     </>}
   </div>;
 }
@@ -486,30 +491,33 @@ function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryRe
   }
   const review = useReviewScroll(preview);
   return <div className="creation-layout">
-    <section className="panel"><div className="panel-heading"><h2>Build a Cell specification</h2><span className="badge">No Config or Blueprint</span></div><form className="panel-body creation-form" onSubmit={event => { event.preventDefault(); void submit(false); }}>
+    <section className="section" aria-labelledby="manual-cell-title"><div className="section-heading"><h2 id="manual-cell-title">Build a cell specification</h2><div className="section-actions"><Tag>No Config or Blueprint</Tag></div></div><form className="section-body creation-form" onSubmit={event => { event.preventDefault(); void submit(false); }}>
       <p className="description manual-no-config" role="note">This form creates a cell without a Config: nothing stores its specification to edit or create it again. New → Shell creates a cell from a Config of its own.</p>
-      <div className="schema-section"><h3>Basic Cell configuration</h3><div className="schema-fields">
+      <div className="schema-section"><h3>Basic cell configuration</h3><div className="schema-fields">
         <label className="schema-field" htmlFor="manual-name"><span>Cell name <b aria-label="required"> *</b></span><input id="manual-name" value={String(model.name)} disabled={pending} aria-invalid={!!errors["cell.name"]} aria-describedby={errors["cell.name"] ? "manual-name-error" : undefined} onChange={event => changeRoot("name", event.target.value)} />{errors["cell.name"] && <small id="manual-name-error" className="field-error">{errors["cell.name"]}</small>}</label>
-        <label className="schema-field"><span>Realm <b aria-label="required"> *</b></span><select value={realm} disabled={pending} onChange={event => { changeRoot("realm", event.target.value); changeRoot("space", ""); changeRoot("stack", ""); }}><option value="">Select a Realm…</option>{realms.map(row => <option key={row.scope[0]}>{row.scope[0]}</option>)}</select>{errors["cell.realm"] && <small className="field-error">{errors["cell.realm"]}</small>}</label>
-        <label className="schema-field"><span>Space <b aria-label="required"> *</b></span><select value={space} disabled={pending || !realm} onChange={event => { changeRoot("space", event.target.value); changeRoot("stack", ""); }}><option value="">Select a Space…</option>{spaces.map(row => <option key={row.scope[1]}>{row.scope[1]}</option>)}</select>{errors["cell.space"] && <small className="field-error">{errors["cell.space"]}</small>}</label>
-        <label className="schema-field"><span>Stack <b aria-label="required"> *</b></span><select value={String(model.stack ?? "")} disabled={pending || !space} onChange={event => changeRoot("stack", event.target.value)}><option value="">Select a Stack…</option>{stacks.map(row => <option key={row.scope[2]}>{row.scope[2]}</option>)}</select>{errors["cell.stack"] && <small className="field-error">{errors["cell.stack"]}</small>}</label>
+        {/* Realm, Space and Stack on one row (#1953); a level that waits for the one above says so. */}
+        <div className="scope-row">
+        <label className="schema-field"><span>Realm <b aria-label="required"> *</b></span><select className="select" value={realm} disabled={pending} onChange={event => { changeRoot("realm", event.target.value); changeRoot("space", ""); changeRoot("stack", ""); }}><option value="">Select a Realm…</option>{realms.map(row => <option key={row.scope[0]}>{row.scope[0]}</option>)}</select>{errors["cell.realm"] && <small className="field-error">{errors["cell.realm"]}</small>}</label>
+        <label className="schema-field"><span>Space <b aria-label="required"> *</b></span><select className="select" value={space} disabled={pending || !realm} onChange={event => { changeRoot("space", event.target.value); changeRoot("stack", ""); }}><option value="">Select a Space…</option>{spaces.map(row => <option key={row.scope[1]}>{row.scope[1]}</option>)}</select>{!realm && <small>Pick a realm first.</small>}{errors["cell.space"] && <small className="field-error">{errors["cell.space"]}</small>}</label>
+        <label className="schema-field"><span>Stack <b aria-label="required"> *</b></span><select className="select" value={String(model.stack ?? "")} disabled={pending || !space} onChange={event => changeRoot("stack", event.target.value)}><option value="">Select a Stack…</option>{stacks.map(row => <option key={row.scope[2]}>{row.scope[2]}</option>)}</select>{!space && <small>Pick a space first.</small>}{errors["cell.stack"] && <small className="field-error">{errors["cell.stack"]}</small>}</label>
+        </div>
       </div></div>
       <div className="schema-section"><h3>Metadata</h3><div className="schema-fields">{(["labels", "annotations"] as const).map(key => <FieldEditor key={key} field={{ key, label: key === "labels" ? "Labels" : "Annotations", kind: "map" }} value={model[key]} path={`cell.${key}`} errors={errors} disabled={pending} onChange={value => changeRoot(key, value)} />)}</div></div>
-      <div className="schema-section"><div className="schema-section-heading"><h3>Workload containers</h3><button type="button" disabled={pending} onClick={() => changeSpec("containers", [...containers, emptyObject(containerFields)])}>Add container</button></div><p className="description">Define workload containers only; kukeon adds its default root container unless one is marked as root.</p>
+      <div className="schema-section"><div className="schema-section-heading"><h3>Workload containers</h3><button type="button" className={buttonClass({ size: "sm" })} disabled={pending} onClick={() => changeSpec("containers", [...containers, emptyObject(containerFields)])}>Add container</button></div><p className="description">Define workload containers only; kukeon adds its default root container unless one is marked as root.</p>
         {!containers.length && <p className="empty-state compact-empty">No workload containers added. kukeon will add its default root container when the Cell is created.</p>}
-        {containers.map((container, index) => <section className="container-editor" key={index}><div className="schema-array-heading"><h4>Container {index + 1}{container.id ? ` · ${String(container.id)}` : ""}</h4><button type="button" className="subtle-button" disabled={pending} onClick={() => changeSpec("containers", containers.filter((_, current) => current !== index))}>Remove container</button></div><div className="schema-fields">{containerFields.filter(field => !field.advanced).map(field => <FieldEditor key={field.key} field={field} value={container[field.key]} path={`cell.spec.containers.${index}.${field.key}`} errors={errors} disabled={pending} onChange={value => changeContainer(index, field.key, value)} />)}</div><Disclosure title="Advanced container fields" level={3} className="advanced-disclosure" summary={setSummary(advancedContainerFields, container)} open={!!containerAdvanced[index]} onToggle={open => setContainerAdvanced(old => ({ ...old, [index]: open }))}>{containerAdvanced[index] && <div className="panel-body schema-fields">{advancedContainerFields.map(field => <FieldEditor key={field.key} field={field} value={container[field.key]} path={`cell.spec.containers.${index}.${field.key}`} errors={errors} disabled={pending} onChange={value => changeContainer(index, field.key, value)} />)}</div>}</Disclosure></section>)}
+        {containers.map((container, index) => <section className="container-editor" key={index}><div className="schema-array-heading"><h4>Container {index + 1}{container.id ? ` · ${String(container.id)}` : ""}</h4><button type="button" className={buttonClass({ size: "sm" })} disabled={pending} onClick={() => changeSpec("containers", containers.filter((_, current) => current !== index))}>Remove container</button></div><div className="schema-fields">{containerFields.filter(field => !field.advanced).map(field => <FieldEditor key={field.key} field={field} value={container[field.key]} path={`cell.spec.containers.${index}.${field.key}`} errors={errors} disabled={pending} onChange={value => changeContainer(index, field.key, value)} />)}</div><Disclosure title="Advanced container fields" level={3} className="advanced-disclosure" summary={setSummary(advancedContainerFields, container)} open={!!containerAdvanced[index]} onToggle={open => setContainerAdvanced(old => ({ ...old, [index]: open }))}>{containerAdvanced[index] && <div className="disclosure-content schema-fields">{advancedContainerFields.map(field => <FieldEditor key={field.key} field={field} value={container[field.key]} path={`cell.spec.containers.${index}.${field.key}`} errors={errors} disabled={pending} onChange={value => changeContainer(index, field.key, value)} />)}</div>}</Disclosure></section>)}
       </div>
-      <Disclosure title="Advanced Cell configuration" level={3} className="advanced-disclosure" summary={setSummary(manualCellAdvanced, spec)} open={advanced} onToggle={setAdvanced}>{advanced && <div className="panel-body schema-fields">{manualCellAdvanced.map(field => <FieldEditor key={field.key} field={field} value={spec[field.key]} path={`cell.spec.${field.key}`} errors={errors} disabled={pending} onChange={value => changeSpec(field.key, value)} />)}</div>}</Disclosure>
-      {inventory.error && <p className="error" role="alert">Scope inventory could not be loaded: {inventory.error.message}</p>}{!!inventory.data?.failures.length && <p className="stale">Scope inventory is incomplete. Verify the selected target resources before creating.</p>}
-      {Object.keys(errors).length > 0 && <p className="field-error" role="alert">Fix the highlighted fields before previewing or creating.</p>}
+      <Disclosure title="Advanced Cell configuration" level={3} className="advanced-disclosure" summary={setSummary(manualCellAdvanced, spec)} open={advanced} onToggle={setAdvanced}>{advanced && <div className="disclosure-content schema-fields">{manualCellAdvanced.map(field => <FieldEditor key={field.key} field={field} value={spec[field.key]} path={`cell.spec.${field.key}`} errors={errors} disabled={pending} onChange={value => changeSpec(field.key, value)} />)}</div>}</Disclosure>
+      {inventory.error && <Notice tone="danger"><p>Scope inventory could not be loaded: {inventory.error.message}</p></Notice>}{!!inventory.data?.failures.length && <Notice tone="warning"><p className="stale">Scope inventory is incomplete. Verify the selected target resources before creating.</p></Notice>}
+      {Object.keys(errors).length > 0 && <Notice tone="danger"><p className="field-error">Fix the highlighted fields before previewing or creating.</p></Notice>}
     </form></section>
-    {error && <p className="error" role="alert">{error}</p>}{pending && <p role="status">{stage === "create" ? "Creating Cell…" : "Validating and preparing preview…"}</p>}
+    {error && <Notice tone="danger"><p>{error}</p></Notice>}{pending && <p role="status">{stage === "create" ? "Creating cell…" : "Validating and preparing preview…"}</p>}
     {preview && <PreviewPanel review={review} onHide={() => setPreview(undefined)}>
       <PreviewSummary document={preview.document} />
       <p className="description">kukeon adds its default root container on creation unless one is defined; the created Cell shows the final specification.</p>
       <PreviewDocument document={preview.document} label="Complete manual Cell preview" />
     </PreviewPanel>}
-    <CreationActions start={start} attach={attach} onStart={setStart} onAttach={setAttach} pending={pending} hasPreview={!!preview} previewLabel="Validate and preview Cell" canPreview={!pending} canCreate={!pending} onPreview={() => void submit(false)} onCreate={() => void submit(true)} />
+    <CreationActions start={start} attach={attach} onStart={setStart} onAttach={setAttach} pending={pending} hasPreview={!!preview} previewLabel="Validate and preview cell" canPreview={!pending} canCreate={!pending} onPreview={() => void submit(false)} onCreate={() => void submit(true)} />
   </div>;
 }
 
@@ -517,7 +525,7 @@ function ManualCreation({ inventory, seed, onCreated }: { inventory: InventoryRe
 export function NewCellPage({ revision, inventory, configScope, manual, onCreated }: { revision: number; inventory: InventoryResource; configScope?: string[]; manual?: ManualSeed; onCreated: (cell: CellDoc, options: CreatedOptions) => void }) {
   const [method, setMethod] = useState<"config" | "manual">(manual && !configScope ? "manual" : "config");
   return <>
-    <div className="creation-method-switch" role="group" aria-label="Cell creation method"><button type="button" aria-pressed={method === "config"} onClick={() => setMethod("config")}>From Config</button><button type="button" aria-pressed={method === "manual"} onClick={() => setMethod("manual")}>Manual</button></div>
+    <div className="creation-method-switch"><Segmented label="Cell creation method" value={method} onChange={setMethod} options={[{ value: "config", label: "From Config" }, { value: "manual", label: "Manual" }]} /></div>
     {method === "config" ? <ConfigCreation key={JSON.stringify(configScope ?? [])} revision={revision} inventory={inventory} configScope={configScope} onCreated={onCreated} /> : <ManualCreation inventory={inventory} seed={manual} onCreated={onCreated} />}
   </>;
 }

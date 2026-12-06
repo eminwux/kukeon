@@ -36,7 +36,9 @@
 .choice input { margin-top: var(--space-1); }
 .choice-text { display: grid; gap: var(--space-1); }
 .choice:has(input:disabled) { cursor: not-allowed; color: var(--color-text-muted); }
-.switch { display: inline-flex; align-items: center; gap: var(--space-4); }
+/* A Switch is a row: its label and hint lead, the control sits at the row's end (#1953). */
+.switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); width: 100%; }
+.switch-label { display: grid; gap: var(--space-1); min-width: 0; }
 .switch [role="switch"] { display: inline-flex; align-items: center; gap: var(--space-3); min-height: var(--target-min); padding: 0 var(--space-3); }
 
 /* Tabs: underlined page tabs. */

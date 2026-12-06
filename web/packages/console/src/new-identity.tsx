@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Button, Checkbox, FactList, Notice, Stepper, Tag, buttonClass } from "@kukeon/ui";
+import { HeadingActions } from "./page-heading";
 import { ErrorNotice, useResource, type Failure } from "./request";
 import { useFailureReport, useNotify } from "./notifications";
 import type { InventoryResource } from "./inventory";
@@ -7,7 +9,7 @@ import {
   connectorLevels, defaultScopeName, importPayload, loginBody, loginIdentitiesFor, loginMethods, loginNameError, refKey, scopeAt, scopeFromParts, scopeLevel, scopeLevels, scopeParts, sharedLoginNote,
 } from "./connectors.mjs";
 import type { Connector, ImportForm, ImportResult, Scope } from "./connectors.mjs";
-import { kindHost, kindImport, kindLogin, wizardStart } from "./identity-types.mjs";
+import { kindHost, kindImport, kindLogin, kindSecret, kindType, wizardStart } from "./identity-types.mjs";
 import type { TypeCard } from "./identity-types.mjs";
 import { navigate } from "./router";
 import { HostLinkOffer } from "./host-login";
@@ -69,17 +71,17 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
       <label className="schema-field"><span>Identity name</span><input value={form.name} placeholder="git-ssh, or git-author without a key" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ name: event.target.value })} /></label>
       <label className="schema-field"><span>Key</span><input value={form.key} placeholder=".ssh/id_ed25519" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ key: event.target.value })} /><small>A file in the server account's home directory. Empty: the key git signs with, else id_ed25519, id_ecdsa, id_rsa.</small></label>
       <label className="schema-field"><span>Passphrase file</span><input value={form.passphraseFile} placeholder=".ssh/passphrase" disabled={pending} autoComplete="off" spellCheck={false} onChange={event => set({ passphraseFile: event.target.value })} /><small>For a passphrase-protected key: a file in the server account's home directory.</small></label>
-      <label className="schema-check"><input type="checkbox" checked={form.makeDefault !== false} disabled={pending} onChange={event => set({ makeDefault: event.target.checked })} />Make it the Realm default</label>
+      <Checkbox checked={form.makeDefault !== false} disabled={pending} onChange={event => set({ makeDefault: event.target.checked })} label="Make it the Realm default" />
     </div>
-    <div className="connector-actions"><button type="submit" disabled={pending || !scope.realm}>{pending ? "Importing…" : "Import identity"}</button></div>
+    <div className="form-actions"><Button type="submit" variant="primary" disabled={!scope.realm} busy={pending}>{pending ? "Importing…" : "Import identity"}</Button></div>
     {error && <ErrorNotice error={error} kind="Identity" />}
     {result && <div className="connector-import-result" role="status" aria-label="Imported identity">
-      <dl className="details-grid">
-        <dt>Identity</dt><dd><a className="resource-name" href={identityPageLink(connector.name, "identity", { name: result.name, realm: result.realm })}><code>{result.name}</code></a> <span className="description">{result.realm}</span> <span className="badge">{result.type}</span></dd>
-        <dt>Read from</dt><dd>{result.home}{result.keyPath ? <> — key <code>{result.keyPath}</code></> : <> — no SSH key: author-only</>}</dd>
-        {Object.keys(result.identity).length > 0 && <><dt>Fields</dt><dd>{Object.entries(result.identity).map(([name, value]) => <span className="badge label-badge" key={name}>{name}: {value}</span>)}</dd></>}
-        {result.default && <><dt>Realm default</dt><dd>{result.default.identity?.name}{result.default.previous && result.default.previous.name !== result.default.identity?.name && <> (replaces <code>{result.default.previous.name}</code>)</>}</dd></>}
-      </dl>
+      <FactList facts={[
+        { term: "Identity", value: <><a className="resource-name" href={identityPageLink(connector.name, "identity", { name: result.name, realm: result.realm })}><code>{result.name}</code></a> <span className="description">{result.realm}</span> <Tag>{result.type}</Tag></> },
+        { term: "Read from", value: <>{result.home}{result.keyPath ? <> — key <code>{result.keyPath}</code></> : <> — no SSH key: author-only</>}</> },
+        ...Object.keys(result.identity).length > 0 ? [{ term: "Fields", value: <span className="tag-list">{Object.entries(result.identity).map(([name, value]) => <Tag className="label-badge" key={name}>{name}: {value}</Tag>)}</span> }] : [],
+        ...result.default ? [{ term: "Realm default", value: <>{result.default.identity?.name}{result.default.previous && result.default.previous.name !== result.default.identity?.name && <> (replaces <code>{result.default.previous.name}</code>)</>}</> }] : [],
+      ]} />
       {!!result.notes?.length && <ul className="description">{result.notes.map(note => <li key={note}>{note}</li>)}</ul>}
     </div>}
   </form>;
@@ -110,7 +112,7 @@ function HostLoginStep({ connector, logins, back, onChanged }: { connector: Conn
   const found = hostLoginFor(detected.data?.logins, connector);
   const linked = entry?.identity ? loginIdentitiesFor(logins, connector.name).find(item => item.host === true && item.volume.name === entry.identity) : undefined;
   let body;
-  if (detected.error) body = <div className="error" role="alert"><strong>This host's {title} login could not be checked</strong><p className="error-message">{detected.error.message}</p></div>;
+  if (detected.error) body = <Notice tone="danger" title={`This host's ${title} login could not be checked`}><p className="error-message">{detected.error.message}</p></Notice>;
   else if (!detected.data) body = <p className="description" role="status">Looking for this host's {title} login…</p>;
   else if (linked) body = <div className="host-login-choice host-link-offer" role="group" aria-label={`This host's ${title} login`}>
     <p className="description">This host's {title} login{linked.hostPath ? <> in <code>{linked.hostPath}</code></> : ""} is already linked as the login identity <a className="resource-name" href={identityPageLink(connector.name, kindLogin, linked.volume)}><code>{linked.volume.name}</code></a>.</p>
@@ -123,7 +125,7 @@ function HostLoginStep({ connector, logins, back, onChanged }: { connector: Conn
   return <>
     <p className="description">A host login identity is the login folder this host keeps for {title}, shared with you and every cell that uses it; kukeon keeps no copy. Only a role that declares <code>spec.hostIdentity</code> can use it.</p>
     {body}
-    <div className="connector-actions"><a className="subtle-button" href={back}>Cancel</a></div>
+    <div className="form-actions"><a className={buttonClass({})} href={back}>Cancel</a></div>
   </>;
 }
 
@@ -171,12 +173,12 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={scope} disabled={!!pending} onChange={setScope} />
     <div className="schema-fields">
       <label className="schema-field"><span>Login identity name<b aria-label="required"> *</b></span><input value={name} placeholder="personal" disabled={!!pending} autoComplete="off" spellCheck={false} aria-invalid={(!!name && !!problem) || undefined} onChange={event => { setName(event.target.value); setError(undefined); }} /><small>{taken ? "A login identity of this name already exists here: logging in logs in to it again." : "The Volume's name. It is created retained, so it outlives a purge of its scope."}</small></label>
-      {methods.length > 1 && <label className="schema-field"><span>Login method</span><select aria-label={`${title} login method`} value={method} disabled={!!pending} onChange={event => setMethod(event.target.value)}>{methods.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}
+      {methods.length > 1 && <label className="schema-field"><span>Login method</span><select className="select" aria-label={`${title} login method`} value={method} disabled={!!pending} onChange={event => setMethod(event.target.value)}>{methods.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}
     </div>
-    <div className="connector-actions">
-      <button type="button" disabled={!!pending || !scope.realm || !name.trim()} onClick={event => void create(event, true)}>{pending === "login" ? "Starting…" : "Create and log in"}</button>
-      <button type="submit" className="subtle-button" disabled={!!pending || !scope.realm || !name.trim()}>{pending === "create" ? "Creating…" : "Create without logging in"}</button>
-      <a className="subtle-button" href={back}>Cancel</a>
+    <div className="form-actions">
+      <Button variant="primary" disabled={(!!pending && pending !== "login") || !scope.realm || !name.trim()} busy={pending === "login"} onClick={event => void create(event, true)}>{pending === "login" ? "Starting…" : "Create and log in"}</Button>
+      <Button type="submit" disabled={(!!pending && pending !== "create") || !scope.realm || !name.trim()} busy={pending === "create"}>{pending === "create" ? "Creating…" : "Create without logging in"}</Button>
+      <a className={buttonClass({})} href={back}>Cancel</a>
     </div>
     {error && <ErrorNotice error={error} kind="Identity" />}
   </form>;
@@ -227,31 +229,41 @@ export function NewIdentityWizard({ connectors, filter, type, action, target, lo
   const card = start.step === 2 ? start.card : undefined;
   const connector = card ? connectors.find(item => item.name === card.connector) : undefined;
   const title = connector ? connector.title || connector.name : "";
-  const steps = <ol className="wizard-steps" aria-label="Steps">
-    <li><button type="button" className="text-button" aria-current={card ? undefined : "step"} onClick={() => { if (card) navigate(stepOne); }}>1. Type</button></li>
-    <li><button type="button" className="text-button" aria-current={card ? "step" : undefined} disabled={!card}>2. Configure</button></li>
-  </ol>;
+  // Step 1 is done once a type is picked, and can be revisited (#1953).
+  const steps = <Stepper label="Steps" steps={[
+    { label: "Type", state: card ? "done" : "current", onSelect: card ? () => navigate(stepOne) : undefined },
+    { label: "Configure", state: card ? "current" : "todo" },
+  ]} />;
   return <>
-    <div className="detail-actions"><a href={back}>← Back to Identities</a></div>
-    <section className="panel new-identity-wizard" aria-label="New identity wizard">
-      <div className="panel-heading"><h2>{card ? `${title} · ${card.heading}` : "What do you want to add?"}</h2><span className="badge">Step {card ? 2 : 1} of 2</span>{card && <a className="subtle-button" href={stepOne}>← Back</a>}</div>
-      <div className="panel-body creation-form">
-        {steps}
+    <HeadingActions back={<a className="page-back" href={back}>← Back to Identities</a>} />
+    <section className="wizard new-identity-wizard" aria-label="New identity wizard">
+      {steps}
+      <div className="wizard-heading"><h2>{card ? `${title} · ${card.heading}` : "What do you want to add?"}</h2>{card && <a className={buttonClass({})} href={stepOne}>Back</a>}</div>
+      <div className="wizard-body creation-form">
         {card && connector ? <>
           {card.description && <p className="description">{card.description}{card.note && <> — {card.note}.</>}</p>}
           <Configure key={card.id} card={card} connector={connector} target={scope} logins={logins} secrets={secrets} inventory={inventory} back={back} onChanged={onChanged} />
         </> : start.groups.length ? <div className="identity-types" role="group" aria-label="What do you want to add?">
+          {/* A list grouped by connector: each row a plain name, its method in monospace beside it (#1953). */}
           {start.groups.map(group => <div key={group.connector} className="identity-type-group" role="group" aria-label={group.title}>
             <h3>{group.title}</h3>
-            <div className="identity-choices">{group.cards.map(item => <a key={item.id} className="identity-choice" href={pick(item)}>
-              <strong>{item.heading}</strong>
+            <ul className="identity-choices">{group.cards.map(item => <li key={item.id}><a className="identity-choice" href={pick(item)} aria-label={`${item.heading}${item.description ? ` ${item.description}` : ""}`}>
+              <span className="identity-choice-title"><strong>{cardName(item)}</strong>{cardMethod(item) && <code>{cardMethod(item)}</code>}</span>
               {item.description && <span className="description">{item.description}</span>}
               {item.note && <span className="description identity-choice-note">{item.note}</span>}
-            </a>)}</div>
+            </a></li>)}</ul>
           </div>)}
-        </div> : <div className="error" role="alert"><strong>Nothing to add</strong><p>{filter && !known ? <>No connector named {filter} is defined. </> : <>No connector takes an identity. </>}<a href={identitiesLink()}>Back to Identities</a></p></div>}
-        {!card && <div className="connector-actions"><a className="subtle-button" href={back}>Cancel</a></div>}
+        </div> : <Notice tone="danger" title="Nothing to add"><p>{filter && !known ? <>No connector named {filter} is defined. </> : <>No connector takes an identity. </>}<a className="text-link" href={identitiesLink()}>Back to Identities</a></p></Notice>}
+        {!card && <div className="form-actions"><a className={buttonClass({})} href={back}>Cancel</a></div>}
       </div>
     </section>
   </>;
+}
+
+// cardName is a step 1 row's plain name, and cardMethod the method shown in monospace beside it.
+function cardName(card: TypeCard): string {
+  return card.kind === kindLogin ? "Log in" : card.kind === kindSecret ? "Token or key" : card.heading;
+}
+function cardMethod(card: TypeCard): string {
+  return card.kind === kindLogin || card.kind === kindSecret ? card.method ?? "" : card.kind === kindType ? card.secretType ?? "" : "";
 }

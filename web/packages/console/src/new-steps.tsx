@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { Button, Radio, Stepper, buttonClass } from "@kukeon/ui";
 import { newLink } from "./routes";
 
 // The step frame every path of the New page (#1854) uses: the step bar, the step's fields, and one action
@@ -30,11 +31,12 @@ export function StepFrame({ label, intro, steps, step, onStep, pending, pendingL
   const current = Math.min(step, open);
   const last = current === steps.length - 1;
   const form = useId();
-  return <section className="panel new-path" aria-label={label}>
-    <div className="panel-heading"><h2>{label}</h2><span className="badge">Step {current + 1} of {steps.length}</span></div>
-    <div className="panel-body creation-form">
-      <p className="description">{intro}</p>
-      <ol className="wizard-steps" aria-label="Steps">{steps.map((item, i) => <li key={item.title}><button type="button" className="text-button" aria-current={i === current ? "step" : undefined} disabled={pending || i > open} onClick={() => onStep(i)}>{i + 1}. {item.title}</button></li>)}</ol>
+  // The steps as a Stepper (#1953): done before the current one, to do after it. An open step can be revisited.
+  return <section className="wizard new-path" aria-label={label}>
+    <p className="description">{intro}</p>
+    <Stepper label="Steps" steps={steps.map((item, i) => ({ label: item.title, state: i === current ? "current" : i < current ? "done" : "todo", onSelect: pending || i > open ? undefined : () => onStep(i) }))} />
+    <div className="wizard-heading"><h2>{steps[current].title}</h2></div>
+    <div className="wizard-body creation-form">
       <form id={form} className="new-path-form" onSubmit={event => {
         event.preventDefault();
         if (pending || !steps[current].ready) return;
@@ -43,10 +45,11 @@ export function StepFrame({ label, intro, steps, step, onStep, pending, pendingL
         {steps[current].content}
       </form>
       {last && options}
-      <div className="form-actions">
-        {current > 0 ? <button type="button" disabled={pending} onClick={() => onStep(current - 1)}>Back</button> : <a className="document-action" href={newLink()}>Back</a>}
-        <button type="submit" form={form} className="primary-action" disabled={pending || !steps[current].ready}>{!last ? "Next" : pending ? pendingLabel : "Create"}</button>
+      {/* Next or Create (primary) leads, Back (secondary) follows, one size (#1953). */}
+      <div className="form-actions wizard-actions">
+        <Button type="submit" form={form} variant="primary" disabled={!steps[current].ready || (pending && !last)} busy={pending && last}>{!last ? "Next" : pending ? pendingLabel : "Create"}</Button>
         {last && actions}
+        {current > 0 ? <Button disabled={pending} onClick={() => onStep(current - 1)}>Back</Button> : <a className={buttonClass({})} href={newLink()}>Back</a>}
       </div>
       {children}
     </div>
@@ -62,16 +65,12 @@ export function ChoiceCards({ legend, name, options, value, disabled, onChange }
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  return <fieldset className="agent-harnesses" disabled={disabled}>
+  return <fieldset className="agent-harnesses choice-list" disabled={disabled}>
     <legend>{legend}</legend>
     <div className="agent-cards">{options.map(option => {
       const selected = !option.missing && option.value === value;
-      return <label key={option.value} className={`agent-card panel${selected ? " is-selected" : ""}${option.missing ? " is-missing" : ""}`}>
-        <input type="radio" name={name} value={option.value} checked={selected} disabled={option.missing} onChange={() => onChange(option.value)} />
-        <strong>{option.title}</strong>
-        {option.detail && <span className="description mono-id">{option.detail}</span>}
-        {option.badge}
-      </label>;
+      return <Radio key={option.value} className={`agent-card${selected ? " is-selected" : ""}${option.missing ? " is-missing" : ""}`} name={name} value={option.value} checked={selected} disabled={option.missing} onChange={() => onChange(option.value)}
+        label={<><strong>{option.title}</strong>{option.badge}</>} hint={option.detail && <span className="mono-id">{option.detail}</span>} />;
     })}</div>
   </fieldset>;
 }

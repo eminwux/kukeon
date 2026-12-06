@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Checkbox } from "@kukeon/ui";
 import { pickedSources, samePicks, toggleSource, type SourcePicks } from "./new-entry.mjs";
 import { ErrorNotice, useResource } from "./request";
 import { sourcesLink } from "./routes";
@@ -28,15 +29,11 @@ export function SourcePicker({ value, disabled, revision, onChange }: {
       <legend>Sources</legend>
       <div className="agent-cards">{stored.map(source => {
         const picked = picks.sources.includes(source.name);
-        return <label key={source.name} className={`agent-card panel${picked ? " is-selected" : ""}`}>
-          <input type="checkbox" checked={picked} onChange={() => onChange(toggleSource(picks.sources, picks.project, source.name))} />
-          <strong>{source.name}</strong>
-          <span className="description mono-id">{source.url}</span>
-          <span className="description">{refLabel(source)}</span>
-        </label>;
+        return <Checkbox key={source.name} className={`agent-card${picked ? " is-selected" : ""}`} checked={picked} onChange={() => onChange(toggleSource(picks.sources, picks.project, source.name))}
+          label={<strong>{source.name}</strong>} hint={<><span className="mono-id">{source.url}</span> {refLabel(source)}</>} />;
       })}</div>
     </fieldset>}
-    {picks.sources.length > 0 && <label>Project<select value={picks.project} disabled={disabled} onChange={event => onChange({ ...picks, project: event.target.value })}>
+    {picks.sources.length > 0 && <label>Project<select className="select" value={picks.project} disabled={disabled} onChange={event => onChange({ ...picks, project: event.target.value })}>
       <option value="">None: start in the home directory</option>
       {picks.sources.map(name => <option key={name} value={name}>{name}</option>)}
     </select><small>The project's checkout is where the cell starts. Each Source is cloned at /home/user/&lt;name&gt;.</small></label>}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Disclosure } from "@kukeon/ui";
+import { Button, Checkbox, Disclosure, Notice } from "@kukeon/ui";
 import { sendJSON, toFailure } from "./connector-ui";
 import { ManifestDiffGrid, ManifestDiffToolbar, useManifestDiff } from "./manifest-diff-view";
 import { useNotify } from "./notifications";
@@ -49,7 +49,7 @@ function FileChoice({ preview, choosing, disabled, onChoose }: { preview: Update
   const { recorded, used, found } = preview.file;
   if (recorded) return <p className="description">{used ? <>This team uses its repository's <code>kuketeam.yaml</code>.</> : <>This team does not use its repository's <code>kuketeam.yaml</code>: an update only moves its source versions.</>}</p>;
   if (!found) return <p className="description">The repository has no <code>kuketeam.yaml</code>: this update only moves the team's source versions.</p>;
-  return <label className="schema-check"><input type="checkbox" checked={choosing ?? used} disabled={disabled} onChange={event => onChoose(event.target.checked)} /><span>Use the repository's <code>kuketeam.yaml</code>. One was found, and whether this team uses it is not recorded. Applying with this on records it.</span></label>;
+  return <Checkbox checked={choosing ?? used} disabled={disabled} onChange={event => onChoose(event.target.checked)} label={<>Use the repository's <code>kuketeam.yaml</code></>} hint="One was found, and whether this team uses it is not recorded. Applying with this on records it." />;
 }
 
 function Preview({ preview }: { preview: UpdatePreview }) {
@@ -124,19 +124,19 @@ export function TeamUpdatePanel({ name, onClose, onApplied }: { name: string; on
   const outOfDate = error?.code === codeOutOfDate;
   const applying = pending === "apply";
   const nothing = preview && updateState(preview) === "up-to-date";
-  return <section className="panel team-update" aria-label="Update" aria-busy={!!pending} ref={panel} tabIndex={-1}>
-    <div className="panel-heading"><h2>Update</h2></div>
-    <div className="panel-body team-update-body">
+  return <section className="section team-update" aria-label="Update" aria-busy={!!pending} ref={panel} tabIndex={-1}>
+    <div className="section-heading"><h2>Update</h2></div>
+    <div className="section-body team-update-body">
       <p className="description">Compares the stored team with what its source refs point to now, and with its repository's <code>kuketeam.yaml</code> when the team uses it. Apply replaces the stored team, including the edits shown as removed, and creates the declared cells that are missing. It changes no running cell. Sensitive values are masked.</p>
       {pending === "preview" && <p role="status">Reading the team's sources…</p>}
       {preview && <FileChoice preview={preview} choosing={choosing} disabled={applying || outOfDate} onChoose={use => { setChoosing(use); void load(use, true); }} />}
       {preview && <Preview preview={preview} />}
-      {outOfDate && <div className="error" role="alert"><strong>This preview is out of date</strong><p>The team, or something its result depends on, changed since the preview was made. Nothing was written. Load a new preview to review the update again.</p></div>}
+      {outOfDate && <Notice tone="danger" title="This preview is out of date"><p>The team, or something its result depends on, changed since the preview was made. Nothing was written. Load a new preview to review the update again.</p></Notice>}
       {error && !outOfDate && <ErrorNotice error={error} kind="Team" />}
       <div className="team-update-actions">
-        <button type="button" disabled={applying} onClick={onClose}>{nothing ? "Close" : "Cancel"}</button>
-        {(outOfDate || (error && !preview)) && <button type="button" onClick={() => void load(chosen)}>{outOfDate ? "Load a new preview" : "Try again"}</button>}
-        {preview && !nothing && !outOfDate && <button type="button" className="primary-action" disabled={!!pending} onClick={() => void apply()}>{applying ? "Applying…" : "Apply"}</button>}
+        {preview && !nothing && !outOfDate && <Button variant="primary" disabled={!!pending && !applying} busy={applying} onClick={() => void apply()}>{applying ? "Applying…" : "Apply"}</Button>}
+        {(outOfDate || (error && !preview)) && <Button onClick={() => void load(chosen)}>{outOfDate ? "Load a new preview" : "Try again"}</Button>}
+        <Button disabled={applying} onClick={onClose}>{nothing ? "Close" : "Cancel"}</Button>
       </div>
     </div>
   </section>;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Disclosure } from "@kukeon/ui";
+import { Badge, Button, Disclosure, Field, Input, Notice, Select } from "@kukeon/ui";
 import { blockingConnectors, connectorTitle, responseWarnings } from "./connectors.mjs";
 import { createFailureTitle, newRequestId, postCell, postShell, readCreated, readInterval, settledCell, type Coordinates, type CreateFailure, type Creation, type ShellFailure } from "./create-cell";
 import type { RealmImage } from "./images";
@@ -22,15 +22,20 @@ import { StartingScreen } from "./starting-screen";
 
 type OnCellCreated = (cell: Doc, options: CreatedOptions) => void;
 
-const options: { option: NewOption; title: string; description: string }[] = [
-  { option: "standalone", title: "Standalone agent", description: "An agent of its own, with no team, cloning the Sources you pick." },
-  { option: "team", title: "Team agent", description: "An agent in a role of one of your teams." },
-  { option: "shell", title: "Shell", description: "A plain interactive container from any image, cloning the Sources you pick." },
+const options: { option: NewOption; title: string; description: string; creates: string }[] = [
+  { option: "standalone", title: "Standalone agent", description: "An agent of its own, with no team, cloning the Sources you pick.", creates: "Creates a Config copied from the harness's template, and its first cell." },
+  { option: "team", title: "Team agent", description: "An agent in a role of one of your teams.", creates: "Creates a cell from the role's Config." },
+  { option: "shell", title: "Shell", description: "A plain interactive container from any image, cloning the Sources you pick.", creates: "Creates a Config of its own, and its cell." },
 ];
 
+// The chooser (#1953): three full-width rows, each its title, one sentence, and what it creates.
 function Chooser() {
-  return <nav className="agent-cards new-options" aria-label="What to start">{options.map(item =>
-    <a key={item.option} className="agent-card new-option panel" href={newLink(item.option)}><strong>{item.title}</strong><span className="description">{item.description}</span></a>)}</nav>;
+  return <nav className="new-options" aria-label="What to start"><ul>{options.map(item =>
+    <li key={item.option}><a className="new-option" href={newLink(item.option)}>
+      <strong className="new-option-title">{item.title}</strong>
+      <span className="description">{item.description}</span>
+      <span className="new-option-creates">{item.creates}</span>
+    </a></li>)}</ul></nav>;
 }
 
 type TeamAnswers = { step: number; team: string; role: string; harness: string; name: string };
@@ -98,38 +103,39 @@ function TeamAgent({ revision, inventory, answers, onAnswers, onCreated, onChang
   const connectorFailure = failure?.code === "connector_unresolved" || failure?.code === "connector_invalid";
   const { detail } = options;
   const more = meta && <Disclosure className="new-path-options" label="More options" title="More options" level={3} open={moreOpen} onToggle={setMoreOpen} summary={optionSummary(options.setCount)}
-    badge={blocked ? <span className="badge needs-connector">Needs connector: {blocking.join(", ")}</span> : undefined}><div className="panel-body creation-form">
+    badge={blocked ? <Badge tone="warning">Needs connector: {blocking.join(", ")}</Badge> : undefined}><div className="disclosure-content creation-form">
     <p className="description">What the From Config form offers for Config <code>{meta.name}</code>, for this cell only.</p>
     {detail.loading && !detail.data && <p role="status">Loading CellConfig details…</p>}
-    {detail.error && <div className="error" role="alert"><strong>CellConfig details unavailable</strong><p>{detail.error.message}</p></div>}
+    {detail.error && <Notice tone="danger" title="CellConfig details unavailable"><p>{detail.error.message}</p></Notice>}
     {detail.data && <BlueprintStatus options={options} />}
     <TargetFields options={options} inventory={inventory} pending={busy} />
     <div ref={connectorPicks}><ConnectorSection options={options} pending={busy} /></div>
     <EnvironmentSection options={options} pending={busy} />
     <AdvancedSection options={options} pending={busy} />
-    {previewError && <p className="error" role="alert">{previewError}</p>}{previewing && <p role="status">Preparing preview…</p>}
+    {previewError && <Notice tone="danger" title="Preview failed"><p>{previewError}</p></Notice>}{previewing && <p role="status">Preparing preview…</p>}
     <ConfigPreview options={options} />
-    <div className="form-actions"><button type="button" disabled={busy || !options.ready} onClick={() => void preview()}>{options.preview ? "Refresh preview" : "Preview Cell"}</button></div>
+    <div className="form-actions"><Button disabled={(busy && !previewing) || !options.ready} busy={previewing} onClick={() => void preview()}>{options.preview ? "Refresh preview" : "Preview cell"}</Button></div>
   </div></Disclosure>;
   const steps = [
     { title: "Team", ready: !!picked.team, content: <>
       {configs.loading && !configs.data && <p role="status">Loading teams…</p>}
       {configs.error && <ErrorNotice error={configs.error} kind="Config" />}
-      {configs.data && !tree.length && <div className="empty-state" role="note"><h3>No team agents</h3><p>No team has an agent to start. Create or apply a team on the <a href={teamsLink()}>Teams</a> page.</p></div>}
+      {configs.data && !tree.length && <Notice title="No team agents"><p>No team has an agent to start. Create or apply a team on the <a className="text-link" href={teamsLink()}>Teams</a> page.</p></Notice>}
       {tree.length > 0 && <ChoiceCards legend="Team" name="new-team-name" value={picked.team} disabled={busy} onChange={team => answer({ team })} options={tree.map(item => ({ value: item.team, title: item.team }))} />}
     </> },
     { title: "Role", ready: !!picked.role, content: <ChoiceCards legend="Role" name="new-team-role" value={picked.role} disabled={busy} onChange={role => answer({ role })} options={picked.roles.map(item => ({ value: item.role, title: item.role }))} /> },
     { title: "Harness", ready: !!config, content: <ChoiceCards legend="Harness" name="new-team-harness" value={picked.harness} disabled={busy} onChange={harness => answer({ harness })} options={picked.harnesses.map(item => ({ value: item.harness, title: item.harness, detail: item.config.metadata.name }))} /> },
     { title: "Name", ready: !nameError && !blocked && !!rows && optionsReady, content: <>
       <p className="config-summary">Config <code>{meta?.name}</code></p>
-      <label>Cell name (optional)<input type="text" value={answers.name} disabled={busy} aria-invalid={!!nameError} onChange={event => answer({ name: event.target.value })} /><small>Leave blank to let kukeon pick a name.</small></label>
-      {nameError && <p className="field-error" role="alert">{nameError}</p>}
+      <Field label="Cell name (optional)" hint="Leave blank to let kukeon pick a name." error={nameError || undefined}>
+        <Input type="text" value={answers.name} disabled={busy} onChange={event => answer({ name: event.target.value })} />
+      </Field>
       {blocked && <p className="field-error" role="alert">This agent needs a connector that does not resolve: {blocking.join(", ")}. Pick an identity for it under More options.</p>}
     </> },
   ];
   return <StepFrame label="Team agent" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={busy} onCreate={() => void create()} options={more}
     intro="An agent in a role of one of your teams, created with its Config's defaults unless More options changes them.">
-    {failure && <div className="error" role="alert"><strong>{connectorFailure ? "A connector does not resolve" : createFailureTitle(failure.unconfirmed)}</strong><p>{failure.message}</p>{connectorFailure && <p>Pick an identity for it under More options.</p>}</div>}
+    {failure && <Notice tone="danger" title={connectorFailure ? "A connector does not resolve" : createFailureTitle(failure.unconfirmed)}><p>{failure.message}</p>{connectorFailure && <p>Pick an identity for it under More options.</p>}</Notice>}
   </StepFrame>;
 }
 
@@ -226,30 +232,31 @@ function Shell({ revision, inventory, answers, onAnswers, onCreated, onChanged }
   const known = commonImages.some(item => item.image === answers.source) || inRealm.some(item => item.image === answers.source);
   const steps = [
     { title: "Image", ready: !!image && !inRealm.some(item => item.image === image && item.disabled), content: <>
-      <label>Image<select value={answers.source} disabled={pending} onChange={event => answer({ source: event.target.value, command: undefined })}>
+      <Field label="Image" hint={answers.source !== otherImage ? <span className="mono-id">{image}</span> : undefined}><Select value={answers.source} disabled={pending} onChange={event => answer({ source: event.target.value, command: undefined })}>
         <optgroup label="Common images">{commonImages.map(item => <option key={item.image} value={item.image}>{item.label}</option>)}</optgroup>
         <optgroup label={realm ? `Images in realm ${realm}` : "Images in this realm"}>
           {inRealm.filter(item => !commonImages.some(common => common.image === item.image)).map(item => <option key={item.image} value={item.image} disabled={item.disabled}>{item.label}</option>)}
           {answers.source !== otherImage && !known && <option value={answers.source}>{answers.source}</option>}
         </optgroup>
         <optgroup label="Another image"><option value={otherImage}>Type a reference…</option></optgroup>
-      </select>{answers.source !== otherImage && <small className="mono-id">{image}</small>}</label>
-      {answers.source === otherImage && <label>Image reference<input type="text" value={answers.typed} disabled={pending} placeholder="ghcr.io/example/app:latest" onChange={event => answer({ typed: event.target.value })} /></label>}
-      {(declared.error || stored.error) && <p className="stale">Some images of realm {realm} could not be listed: {(stored.error ?? declared.error)?.message}</p>}
-      <small className="description">An image that is not stored yet is pulled when the cell is created.</small>
+      </Select></Field>
+      {answers.source === otherImage && <Field label="Image reference"><Input type="text" value={answers.typed} disabled={pending} placeholder="ghcr.io/example/app:latest" onChange={event => answer({ typed: event.target.value })} /></Field>}
+      {(declared.error || stored.error) && <Notice tone="warning"><p className="stale">Some images of realm {realm} could not be listed: {(stored.error ?? declared.error)?.message}</p></Notice>}
+      <p className="description">An image that is not stored yet is pulled when the cell is created.</p>
     </> },
-    { title: "Command", ready: true, content: <label>Command<input type="text" value={command} disabled={pending} onChange={event => answer({ command: event.target.value })} /><small>The program to run, without arguments. Empty runs the image's own command. Full specification takes arguments.</small></label> },
+    { title: "Command", ready: true, content: <Field label="Command" hint="The program to run, without arguments. Empty runs the image's own command. Full specification takes arguments."><Input type="text" value={command} disabled={pending} onChange={event => answer({ command: event.target.value })} /></Field> },
     { title: "Sources", ready: true, content: <>
       {noGit && <p className="description new-shell-no-git" role="note">{commonImages.find(item => item.image === image)?.label ?? image} has no git: Sources cannot be cloned in it. Pick an image with git, or go on without Sources.</p>}
       <SourcePicker revision={revision} disabled={pending} value={{ sources: answers.sources ?? [], project: answers.project ?? "" }} onChange={picks => answer(picks)} />
     </> },
     { title: "Name", ready: placed && !nameError, content: <>
-      <label>Name<input type="text" value={rows ? name : ""} placeholder={rows ? defaultName : undefined} disabled={pending || !rows} aria-invalid={!!nameError} onChange={event => answer({ name: event.target.value })} />{rows && <small>Empty uses <code>{defaultName}</code>.</small>}</label>
-      {nameError && <p className="field-error" role="alert">{nameError}</p>}
+      <Field label="Name" hint={rows ? <>Empty uses <code>{defaultName}</code>.</> : undefined} error={nameError || undefined}>
+        <Input type="text" value={rows ? name : ""} placeholder={rows ? defaultName : undefined} disabled={pending || !rows} onChange={event => answer({ name: event.target.value })} />
+      </Field>
       {target && placed && <p className="description">Created in <span className="mono-id">{target.realm} / {target.space} / {target.stack}</span>.</p>}
       {!rows && !inventory.error && <p role="status">Loading the inventory…</p>}
       {inventory.error && !rows && <ErrorNotice error={inventory.error} />}
-      {rows && !placed && <p className="field-error" role="alert">There is no realm, space and stack to create the cell in.</p>}
+      {rows && !placed && <Notice tone="danger"><p>There is no realm, space and stack to create the cell in.</p></Notice>}
     </> },
   ];
   return <StepFrame label="Shell" steps={steps} step={answers.step} onStep={step => onAnswers({ step })} pending={pending} onCreate={() => void create()}
@@ -257,9 +264,9 @@ function Shell({ revision, inventory, answers, onAnswers, onCreated, onChanged }
     {creating && screen && (settings.attachScreens
       ? <StartingScreen scope={creating.scope} container={shellContainer} skipBoot={false} active onDone={() => setScreen(false)} />
       : <p role="status">kukeond is creating the cell. An image that is not stored yet is being pulled.</p>)}
-    {failure && <div className="error" role="alert"><strong>{shellFailureTitle(failure)}</strong>
+    {failure && <Notice tone="danger" title={shellFailureTitle(failure)}>
       <p>{failure.step && failure.config ? <>Config <a className="resource-name" href={catalogPageLink("configs", configScope(failure.config))}>{failure.config.name}</a> was stored; {shellStepText[failure.step] ?? failure.step} failed: {failure.message}</> : failure.message}</p>
-      {failure.cell && <p><a href={resourceLink(failure.cell)}>View cell {failure.cell.at(-1)}</a></p>}</div>}
+      {failure.cell && <p><a className="text-link" href={resourceLink(failure.cell)}>View cell {failure.cell.at(-1)}</a></p>}</Notice>}
     <p className="description new-path-more"><a href={manualCellLink({ image, command, name: cellName })}>Full specification</a>: every cell and container field, with these values, for a cell without a Config.</p>
   </StepFrame>;
 }

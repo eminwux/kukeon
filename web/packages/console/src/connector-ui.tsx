@@ -11,6 +11,7 @@ import {
 } from "./connectors.mjs";
 import type { ConfigMetadata, Connector, ConnectorStatus, DefaultBox, FormField, Identity, HostSupport, IdentityForm as IdentityFormState, LoginIdentity, LoginResult, Scope, SecretRef, TokenAccount, VolumeRef } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
+import { Button, Checkbox, Radio, buttonClass, type ButtonSize, type ButtonVariant } from "@kukeon/ui";
 import { navigate, routeHref } from "./router";
 import { recordLogin } from "./login-return";
 
@@ -157,7 +158,7 @@ export function loginToastKey(connector: string, volume: Partial<SecretRef>): st
 // LoginButton logs in to one login identity: "Log in", "Log in again" once it
 // holds a login, or "Open login session" while one is running. idle replaces
 // "Log in" where the page words the offer itself (New agent's "Log in first").
-export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", className = "subtle-button", returnTo, onStarted }: {
+export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", variant = "secondary", size = "sm", returnTo, onStarted }: {
   connector: string;
   title: string;
   volume: Partial<SecretRef>;
@@ -166,7 +167,9 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   method?: string;
   disabled?: boolean;
   idle?: string;
-  className?: string;
+  // A page whose main action is the login draws it primary (#1953); a row's is small and secondary.
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   // returnTo is the page to go back to when the login ends; omitted, the user stays on the cell.
   returnTo?: string;
   onStarted?: () => void;
@@ -184,7 +187,7 @@ export function LoginButton({ connector, title, volume, state, running = false, 
     finally { setPending(false); }
   }
   return <>
-    <button type="button" className={className} aria-label={`${label}: ${title} identity ${refLabel(volume)}`} disabled={disabled || pending} onClick={() => void run()}>{pending ? "Starting…" : label}</button>
+    <Button variant={variant} size={size} aria-label={`${label}: ${title} identity ${refLabel(volume)}`} disabled={disabled} busy={pending} onClick={() => void run()}>{pending ? "Starting…" : label}</Button>
     {error && <ErrorNotice error={error} kind="Identity" />}
   </>;
 }
@@ -271,7 +274,7 @@ export function IdentitySelect({ label, identities, value, onChange, emptyLabel,
 // page has one for where an identity is stored and one for whose defaults are shown.
 export function ScopeGroup({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
   const id = useId();
-  return <div className="connector-store" role="group" aria-labelledby={id}><h3 id={id}>{title}</h3><p className="description">{description}</p>{children}</div>;
+  return <div className="connector-store form-group" role="group" aria-labelledby={id}><h3 id={id}>{title}</h3><p className="description">{description}</p>{children}</div>;
 }
 
 // ScopePicker chooses a Realm, Space and Stack from the inventory, down to the
@@ -284,10 +287,11 @@ export function ScopePicker({ label, inventory, levels, value, onChange, disable
   const stacks = names(rows[2].filter(row => row.scope[0] === value.realm && row.scope[1] === value.space).map(row => row.scope[2]), value.stack);
   const [realmLevel, spaceLevel, stackLevel] = scopeLevels;
   const deeper = levels.includes(spaceLevel) || levels.includes(stackLevel);
-  return <div className="schema-fields scope-picker">
-    <label className="schema-field"><span>Realm</span><select aria-label={`${label} realm`} value={value.realm} disabled={disabled} onChange={event => onChange({ realm: event.target.value })}><option value="">Select a Realm…</option>{realms.map(name => <option key={name}>{name}</option>)}</select></label>
-    {deeper && <label className="schema-field"><span>Space</span><select aria-label={`${label} space`} value={value.space ?? ""} disabled={disabled || !value.realm} onChange={event => onChange({ realm: value.realm, ...(event.target.value ? { space: event.target.value } : {}) })}><option value="">{levels.includes(realmLevel) ? "Realm level" : "Select a Space…"}</option>{spaces.map(name => <option key={name}>{name}</option>)}</select></label>}
-    {levels.includes(stackLevel) && <label className="schema-field"><span>Stack</span><select aria-label={`${label} stack`} value={value.stack ?? ""} disabled={disabled || !value.space} onChange={event => onChange({ realm: value.realm, space: value.space, ...(event.target.value ? { stack: event.target.value } : {}) })}><option value="">{levels.includes(spaceLevel) ? "Space level" : "Select a Stack…"}</option>{stacks.map(name => <option key={name}>{name}</option>)}</select></label>}
+  // Realm, Space and Stack on one row (#1953); a level waiting for the one above says why in its hint.
+  return <div className="schema-fields scope-picker scope-row">
+    <label className="schema-field"><span>Realm</span><select className="select" aria-label={`${label} realm`} value={value.realm} disabled={disabled} onChange={event => onChange({ realm: event.target.value })}><option value="">Select a Realm…</option>{realms.map(name => <option key={name}>{name}</option>)}</select></label>
+    {deeper && <label className="schema-field"><span>Space</span><select className="select" aria-label={`${label} space`} value={value.space ?? ""} disabled={disabled || !value.realm} onChange={event => onChange({ realm: value.realm, ...(event.target.value ? { space: event.target.value } : {}) })}><option value="">{levels.includes(realmLevel) ? "Realm level" : "Select a Space…"}</option>{spaces.map(name => <option key={name}>{name}</option>)}</select>{!value.realm && <small>Pick a realm first.</small>}</label>}
+    {levels.includes(stackLevel) && <label className="schema-field"><span>Stack</span><select className="select" aria-label={`${label} stack`} value={value.stack ?? ""} disabled={disabled || !value.space} onChange={event => onChange({ realm: value.realm, space: value.space, ...(event.target.value ? { stack: event.target.value } : {}) })}><option value="">{levels.includes(spaceLevel) ? "Space level" : "Select a Stack…"}</option>{stacks.map(name => <option key={name}>{name}</option>)}</select>{!value.space && <small>Pick a space first.</small>}</label>}
   </div>;
 }
 
@@ -309,7 +313,7 @@ export function ScopeRadio({ label, connector, inventory, value, onChange, disab
     {realms.length > 1 && <label className="schema-field"><span>Realm</span><select aria-label={`${label} realm`} value={value.realm} onChange={event => onChange(scopeAtLevel({ realm: event.target.value }, level, spacesOf, stacksOf) ?? { realm: event.target.value })}><option value="">Select a Realm…</option>{realms.map(item => <option key={item}>{item}</option>)}</select></label>}
     {scopeChoices(connector, value.realm).map(choice => {
       const next = scopeAtLevel(value, choice.level, spacesOf, stacksOf);
-      return <label className="schema-check" key={choice.level}><input type="radio" name={name} checked={level === choice.level} disabled={!next} onChange={() => next && onChange(next)} /><span>{choice.label}{choice.recommended && <span className="description"> (recommended)</span>}{!next && value.realm && <span className="description"> — none in {value.realm}</span>}</span></label>;
+      return <Radio key={choice.level} name={name} checked={level === choice.level} disabled={!next} onChange={() => next && onChange(next)} label={<>{choice.label}{choice.recommended && <span className="description"> (recommended)</span>}</>} hint={!next && value.realm ? `None in ${value.realm}` : undefined} />;
     })}
     {level !== scopeLevels[0] && <div className="schema-fields scope-picker">
       <label className="schema-field"><span>Space</span><select aria-label={`${label} space`} value={value.space ?? ""} onChange={event => onChange(scopeAtLevel({ realm: value.realm, space: event.target.value }, level, spacesOf, stacksOf) ?? { realm: value.realm, space: event.target.value })}>{names(spacesOf(value.realm), value.space).map(item => <option key={item}>{item}</option>)}</select></label>
@@ -325,7 +329,7 @@ function SecretTypeChoice({ connector, value, onChange, disabled }: { connector:
   const name = useId();
   return <fieldset className="schema-field secret-type-choice" disabled={disabled}>
     <legend>Secret type</legend>
-    {secretTypeChoices(connector).map(choice => <label className="schema-check" key={choice.type}><input type="radio" name={name} value={choice.type} checked={value === choice.type} onChange={() => onChange(choice.type)} /><span>{choice.label} — {choice.description}</span></label>)}
+    {secretTypeChoices(connector).map(choice => <Radio key={choice.type} name={name} value={choice.type} checked={value === choice.type} onChange={() => onChange(choice.type)} label={`${choice.label} — ${choice.description}`} />)}
   </fieldset>;
 }
 
@@ -392,7 +396,7 @@ function IdentityFieldInput({ field, value, onChange, disabled, secrets, listId 
   const help = field.help && <small>{field.help}</small>;
   if (field.type === fieldList && field.enum.length) {
     const selected = value.split(",").map(item => item.trim()).filter(Boolean);
-    return <div className="schema-field" role="group" aria-label={field.name}>{label}{field.enum.map(option => <label className="schema-check" key={option}><input type="checkbox" checked={selected.includes(option)} disabled={disabled} onChange={event => onChange(field.enum.filter(item => item === option ? event.target.checked : selected.includes(item)).join(","))} />{option}</label>)}{help}</div>;
+    return <div className="schema-field" role="group" aria-label={field.name}>{label}{field.enum.map(option => <Checkbox key={option} label={option} checked={selected.includes(option)} disabled={disabled} onChange={event => onChange(field.enum.filter(item => item === option ? event.target.checked : selected.includes(item)).join(","))} />)}{help}</div>;
   }
   if (field.enum.length) return <label className="schema-field">{label}<select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}><option value="">{field.required ? "Select…" : "None"}</option>{field.enum.map(option => <option key={option}>{option}</option>)}</select>{help}</label>;
   if (field.type === fieldSecret) return <label className="schema-field">{label}<input value={value} list={listId} placeholder="name@realm[/space[/stack]]" disabled={disabled} autoComplete="off" spellCheck={false} onChange={event => onChange(event.target.value)} /><datalist id={listId}>{(secrets ?? []).map(doc => formatSecretReference((doc as { metadata?: SecretRef }).metadata)).filter(Boolean).map(reference => <option key={reference} value={reference} />)}</datalist>{help}</label>;
@@ -424,7 +428,7 @@ export function SecretMaterialFields({ type, form, set, pending, authorOnly = fa
 // it would replace.
 function DefaultChoice({ box, label, where, gives, pending, onChange }: { box: DefaultBox; label: string; where: string; gives: string; pending: boolean; onChange: (on: boolean) => void }) {
   return <>
-    <label className="schema-check"><input type="checkbox" checked={box.on} disabled={pending} onChange={event => onChange(event.target.checked)} />{label}{where && <> in {where}</>}</label>
+    <Checkbox checked={box.on} disabled={pending} onChange={event => onChange(event.target.checked)} label={<>{label}{where && <> in {where}</>}</>} />
     <small className="description">{box.on ? <>Cells here that pick no identity get {gives}.</> : <>Stored only: set a default later on the Defaults tab.</>}{box.current && <> Current default: <code>{box.current.name}</code>{box.on && <>, which this replaces</>}.</>}</small>
   </>;
 }
@@ -530,7 +534,7 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
     </div>
     <SecretMaterialFields type={form.type} form={form} set={set} pending={pending} authorOnly={storesNoValue(connector, form.type)} valueLabel={offer ? "Token" : "Value"} />
     {offer && form.type === secretOpaque && <div className="schema-fields token-for-git" role="group" aria-label="Use for git">
-      <label className="schema-check"><input type="checkbox" checked={git.git} disabled={pending} onChange={event => { setGit(old => ({ ...old, git: event.target.checked })); setError(undefined); }} />Also use this token for git on {hosts}</label>
+      <Checkbox checked={git.git} disabled={pending} onChange={event => { setGit(old => ({ ...old, git: event.target.checked })); setError(undefined); }} label={`Also use this token for git on ${hosts}`} />
       {git.git ? <>
         <p className="description">{linked ? <>Rotates the linked git identity <code>{linked.name}</code> too.</> : <>Also stored as the git identity <code>{offer.name}</code>: username and token, for HTTPS on {hosts} only.</>} Signing needs an SSH key: <a href={newIdentityLink(undefined, scope, `${offer.connector}/import`)}>Import from this machine</a>.</p>
         <PersonFields label="Commit author" name={git.gitAuthorName} email={git.gitAuthorEmail} disabled={pending}
@@ -549,9 +553,9 @@ export function IdentityForm({ connector, scope, existing, secrets, onSaved, onC
       {targets.length > 1 && <label className="schema-field"><span>Default for</span><select aria-label={`${title} default method`} value={target.method} disabled={pending || !boxes.own.on} onChange={event => { setMethod(event.target.value); setChosen(old => ({ ...old, own: undefined })); }}>{targets.map(item => <option key={item.method} value={item.method}>{item.method} method</option>)}</select></label>}
       {boxes.git && <DefaultChoice box={boxes.git} label="Make this the git default" where={where} pending={pending} onChange={value => setChosen(old => ({ ...old, git: value }))} gives="this token for git" />}
     </div>}
-    <div className="connector-actions">
-      <button type="submit" disabled={pending}>{pending ? "Saving…" : existing ? "Rotate identity" : "Create identity"}</button>
-      {onCancel && <button type="button" className="subtle-button" disabled={pending} onClick={onCancel}>Cancel</button>}
+    <div className="form-actions">
+      <Button type="submit" variant="primary" busy={pending}>{pending ? "Saving…" : existing ? "Rotate identity" : "Create identity"}</Button>
+      {onCancel && <Button disabled={pending} onClick={onCancel}>Cancel</Button>}
     </div>
     {error && <ErrorNotice error={error} kind="Identity" />}
   </form>;
@@ -596,9 +600,9 @@ function SetDefault({ status, connector, scope, identities, secrets, onChanged, 
       <IdentitySelect label={`${title} default identity`} identities={identities} value={choice} extra={[ref]} emptyLabel="Select an identity…" disabled={pending} realm={scope.realm} onChange={setChoice} />
     </div>
     <div className="connector-actions">
-      <button type="button" disabled={!ref || pending || !levels.length} onClick={() => void save()}>{pending ? "Saving…" : "Save default"}</button>
-      {connector && <button type="button" className="subtle-button" aria-expanded={creating} disabled={pending} onClick={() => setCreating(value => !value)}>{creating ? "Hide new identity" : "Create a new identity…"}</button>}
-      <button type="button" className="subtle-button" disabled={pending} onClick={onClose}>Cancel</button>
+      <Button size="sm" variant="primary" disabled={!ref || !levels.length} busy={pending} onClick={() => void save()}>{pending ? "Saving…" : "Save default"}</Button>
+      {connector && <Button size="sm" aria-expanded={creating} disabled={pending} onClick={() => setCreating(value => !value)}>{creating ? "Hide new identity" : "Create a new identity…"}</Button>}
+      <Button size="sm" disabled={pending} onClick={onClose}>Cancel</Button>
     </div>
     {creating && connector && <IdentityForm connector={connector} scope={target} secrets={secrets} offerDefault={false} onSaved={created => { setChoice(created); setCreating(false); onChanged(); }} onCancel={() => setCreating(false)} />}
     {error && <ErrorNotice error={error} kind="Scope" />}
@@ -634,9 +638,9 @@ function PickForConfig({ status, config, identities, logins = [], onChanged, onC
       ? <LoginIdentitySelect label={`${title} login identity for this Config`} identities={logins} value={choice} extra={[statusIdentity(status)]} emptyLabel="Select a login identity…" disabled={pending} onChange={setChoice} host={hostSupport(config.labels)} />
       : <IdentitySelect label={`${title} identity for this Config`} identities={identities} value={choice} extra={[status.identity]} emptyLabel="Select an identity…" disabled={pending} realm={config.realm} onChange={setChoice} />}</div>
     <div className="connector-actions">
-      <button type="button" disabled={!ref || pending || (login && sameRef(ref, statusIdentity(status)))} onClick={() => void save(ref ?? null)}>{pending ? "Saving…" : "Save for this Config"}</button>
-      {!login && status.origin === "config" && <button type="button" className="subtle-button" disabled={pending} onClick={() => void save(null)}>Use the default instead</button>}
-      <button type="button" className="subtle-button" disabled={pending} onClick={onClose}>Cancel</button>
+      <Button size="sm" variant="primary" disabled={!ref || (login && sameRef(ref, statusIdentity(status)))} busy={pending} onClick={() => void save(ref ?? null)}>{pending ? "Saving…" : "Save for this Config"}</Button>
+      {!login && status.origin === "config" && <Button size="sm" disabled={pending} onClick={() => void save(null)}>Use the default instead</Button>}
+      <Button size="sm" disabled={pending} onClick={onClose}>Cancel</Button>
     </div>
     {error && <ErrorNotice error={error} kind="Config" />}
   </div>;
@@ -665,8 +669,8 @@ export function ConnectorFixes({ status, connector, config, identities, logins =
     return <div className="connector-fixes">
       <div className="connector-actions">
         {identity && <LoginButton connector={status.connector} title={title} volume={identity} state={known?.state ?? status.login?.state} running={!!known?.session} method={status.method} onStarted={onChanged} />}
-        {!team && <button type="button" aria-expanded={open === "pick"} aria-label={`Pick ${title} login identity for this Config`} onClick={() => setOpen(open === "pick" ? "" : "pick")}>Pick a login identity</button>}
-        <a className="document-action" href={identitiesLink(status.connector)}>Manage {title} login identities</a>
+        {!team && <Button size="sm" aria-expanded={open === "pick"} aria-label={`Pick ${title} login identity for this Config`} onClick={() => setOpen(open === "pick" ? "" : "pick")}>Pick a login identity</Button>}
+        <a className={buttonClass({ size: "sm" })} href={identitiesLink(status.connector)}>Manage {title} login identities</a>
       </div>
       {open === "pick" && !team && <PickForConfig status={status} config={config} identities={identities} logins={logins} onChanged={onChanged} onClose={() => setOpen("")} />}
     </div>;
@@ -674,8 +678,8 @@ export function ConnectorFixes({ status, connector, config, identities, logins =
   if (!takesIdentity(status.delivery)) return null;
   return <div className="connector-fixes">
     <div className="connector-actions">
-      <button type="button" aria-expanded={open === "default"} aria-label={`Set default for ${title}`} onClick={() => setOpen(open === "default" ? "" : "default")}>Set default</button>
-      {!team && <button type="button" aria-expanded={open === "pick"} aria-label={`Pick ${title} identity for this Config`} onClick={() => setOpen(open === "pick" ? "" : "pick")}>Pick for this Config</button>}
+      <Button size="sm" aria-expanded={open === "default"} aria-label={`Set default for ${title}`} onClick={() => setOpen(open === "default" ? "" : "default")}>Set default</Button>
+      {!team && <Button size="sm" aria-expanded={open === "pick"} aria-label={`Pick ${title} identity for this Config`} onClick={() => setOpen(open === "pick" ? "" : "pick")}>Pick for this Config</Button>}
     </div>
     {open === "default" && <SetDefault status={status} connector={connector} scope={targetScope(config)} identities={identities} secrets={secrets} onChanged={onChanged} onClose={() => setOpen("")} />}
     {open === "pick" && !team && <PickForConfig status={status} config={config} identities={identities} onChanged={onChanged} onClose={() => setOpen("")} />}

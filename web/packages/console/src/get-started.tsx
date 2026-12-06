@@ -1,3 +1,4 @@
+import { Button, buttonClass } from "@kukeon/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginButton, identitiesLink, newIdentityLink } from "./connector-ui";
 import { loginLoggedIn } from "./connectors.mjs";
@@ -97,14 +98,14 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
   const count = progress(items);
   // The count is of the required steps only (#1921), and says so.
   const badge = <span className="badge">{count.done} of {count.total} required</span>;
-  const dismiss = <button type="button" className="subtle-button" onClick={() => set("showGetStarted", false)}>Dismiss</button>;
+  const dismiss = <Button size="sm" onClick={() => set("showGetStarted", false)}>Dismiss</Button>;
   const left = items.filter(item => item.kind !== "required" && !item.done).length;
   const doneNote = <p className="get-started-complete" role="status">You are set up.{left ? ` ${left} more ${left === 1 ? "step is" : "steps are"} recommended or optional.` : ""}</p>;
   if (complete && !expanded) return <section ref={card} className="panel get-started is-strip" aria-label="Get started">
-    <div className="panel-heading"><h2>Get started</h2>{badge}{doneNote}<button type="button" className="subtle-button" aria-expanded={false} onClick={() => setExpanded(true)}>Show steps</button>{dismiss}</div>
+    <div className="panel-heading"><h2>Get started</h2>{badge}{doneNote}<Button size="sm" aria-expanded={false} onClick={() => setExpanded(true)}>Show steps</Button>{dismiss}</div>
   </section>;
   return <section ref={card} className="panel get-started" aria-label="Get started">
-    <div className="panel-heading"><h2>Get started</h2>{badge}{complete && <button type="button" className="subtle-button" aria-expanded onClick={() => setExpanded(false)}>Hide steps</button>}{dismiss}</div>
+    <div className="panel-heading"><h2>Get started</h2>{badge}{complete && <Button size="sm" aria-expanded onClick={() => setExpanded(false)}>Hide steps</Button>}{dismiss}</div>
     {complete && doneNote}
     <ol className="get-started-list">
       {row(stepInitialize, <div className="get-started-actions"><InitializePrompt onChanged={onChanged} /></div>)}
@@ -118,21 +119,21 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
           : state === "token" ? <span className="state-badge tone-ok get-started-harness-state"><span className="state-dot" aria-hidden="true" />Token</span>
           : state === "unknown" ? <span className="state-badge tone-unknown get-started-harness-state"><span className="state-dot" aria-hidden="true" />Unknown</span>
           : null;
-        // The step's main action is a bordered button; a harness already logged in keeps Log in again subtle.
+        // The step's main action is a bordered button; a harness already logged in keeps Log in again small.
         const again = identity?.state === loginLoggedIn && !identity.session;
         return <div className="get-started-harness" key={connector.name} role="group" aria-label={title}>
           <span className="get-started-harness-name">{title}{badge && <> {badge}</>}</span>
           {usesHostLogin(entry) || choosing ? <HostLoginChoice connector={connector.name} title={title} login={found} using={usesHostLogin(entry)} path={identity?.hostPath} warning={hostWarning} onChanged={onChanged}
               onSeparate={() => setSeparate(value => ({ ...value, [connector.name]: true }))} />
             : <div className="get-started-actions">
-              {identity ? <LoginButton connector={connector.name} title={title} volume={identity.volume} state={identity.state} running={!!identity.session} method={identity.method || undefined} className={again ? "subtle-button" : ""} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
+              {identity ? <LoginButton connector={connector.name} title={title} volume={identity.volume} state={identity.state} running={!!identity.session} method={identity.method || undefined} size={again ? "sm" : "md"} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
               <a className="text-link" href={identitiesLink(connector.name)} aria-label={`Use a token for ${title}`}>Use a token</a>
             </div>}
         </div>;
       })}</div>, { keepActions: true, glance })}
-      {row(stepGit, <div className="get-started-actions">{git ? <a className="header-action" href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className="header-action" href={identitiesLink()}>Identities</a>}</div>)}
-      {row(stepMajordomo, <div className="get-started-actions"><button type="button" onClick={onOpenMajordomo}>Enable majordomo</button></div>)}
-      {row(stepAgent, <div className="get-started-actions"><a className="header-action" href={newAgentLink()}>New agent</a></div>)}
+      {row(stepGit, <div className="get-started-actions">{git ? <a className={buttonClass({})} href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className={buttonClass({})} href={identitiesLink()}>Identities</a>}</div>)}
+      {row(stepMajordomo, <div className="get-started-actions"><Button onClick={onOpenMajordomo}>Enable majordomo</Button></div>)}
+      {row(stepAgent, <div className="get-started-actions"><a className={buttonClass({})} href={newAgentLink()}>New agent</a></div>)}
     </ol>
   </section>;
 }

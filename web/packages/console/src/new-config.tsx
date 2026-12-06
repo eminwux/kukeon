@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { InventoryResource } from "./inventory";
 import { ErrorNotice, useResource } from "./request";
-import { Disclosure } from "@kukeon/ui";
+import { Button, Checkbox, Disclosure, Notice, Section, Tag, buttonClass } from "@kukeon/ui";
 import { InitializePrompt } from "./initialize";
 import { newCellLink } from "./routes";
 import { MergedValues } from "./merged-values";
@@ -48,7 +48,7 @@ function SecretPicker({ label, value, onChange, choices, disabled, required, hel
   const [manual, setManual] = useState(!!current && !listed);
   const id = fieldId("secret", label);
   return <div className="schema-field secret-picker"><label htmlFor={id}><span>{label}{required && <b aria-label="required"> *</b>}</span></label>
-    <select id={id} value={manual ? "manual" : current} disabled={disabled} aria-invalid={invalid || undefined} onChange={event => {
+    <select className="select" id={id} value={manual ? "manual" : current} disabled={disabled} aria-invalid={invalid || undefined} onChange={event => {
       if (event.target.value === "manual") { setManual(true); onChange({ name: "", realm: "default" }); return; }
       setManual(false);
       const choice = choices.find(item => choiceKey(item) === event.target.value);
@@ -58,27 +58,27 @@ function SecretPicker({ label, value, onChange, choices, disabled, required, hel
       {choices.map(choice => <option key={choiceKey(choice)} value={choiceKey(choice)}>{choice.name} — {[choice.realm, choice.space, choice.stack, choice.cell].filter(Boolean).join(" / ")} ({choice.type})</option>)}
       <option value="manual">Name a secret…</option>
     </select>
-    {manual && <div className="map-entry"><label>Secret name<input value={value?.name ?? ""} disabled={disabled} onChange={event => onChange({ ...value, name: event.target.value })} /></label><label>Realm<input value={value?.realm ?? ""} disabled={disabled} onChange={event => onChange({ ...value, realm: event.target.value })} /></label></div>}
+    {manual && <div className="map-entry"><label>Secret name<input className="input" value={value?.name ?? ""} disabled={disabled} onChange={event => onChange({ ...value, name: event.target.value })} /></label><label>Realm<input className="input" value={value?.realm ?? ""} disabled={disabled} onChange={event => onChange({ ...value, realm: event.target.value })} /></label></div>}
     {help && <small>{help}</small>}
     {invalid && <small className="field-error">{requiredMessage}</small>}
   </div>;
 }
 
 function IdentityFields({ label, value, onChange, disabled }: { label: string; value: Identity | undefined; onChange: (value: Identity) => void; disabled: boolean }) {
-  return <><label className="schema-field"><span>{label} name</span><input value={value?.name ?? ""} disabled={disabled} onChange={event => onChange({ ...value, name: event.target.value })} /></label>
-    <label className="schema-field"><span>{label} email</span><input type="email" value={value?.email ?? ""} disabled={disabled} onChange={event => onChange({ ...value, email: event.target.value })} /></label></>;
+  return <><label className="schema-field"><span>{label} name</span><input className="input" value={value?.name ?? ""} disabled={disabled} onChange={event => onChange({ ...value, name: event.target.value })} /></label>
+    <label className="schema-field"><span>{label} email</span><input className="input" type="email" value={value?.email ?? ""} disabled={disabled} onChange={event => onChange({ ...value, email: event.target.value })} /></label></>;
 }
 
 function CredentialOptions({ value, onChange, disabled }: { value: CredentialAnswer | undefined; onChange: (value: CredentialAnswer) => void; disabled: boolean }) {
-  return <><label className="schema-field"><span>SSH user</span><input value={value?.user ?? ""} placeholder="git" disabled={disabled} onChange={event => onChange({ ...value, user: event.target.value })} /></label>
-    <label className="schema-field"><span>SSH port</span><input type="number" min={1} max={65535} value={value?.port ?? ""} placeholder="22" disabled={disabled} onChange={event => onChange({ ...value, port: event.target.value })} /></label>
-    <label className="schema-field"><span>Host key policy</span><select value={value?.hostKeyPolicy ?? ""} disabled={disabled} onChange={event => onChange({ ...value, hostKeyPolicy: event.target.value })}><option value="">Strict (pinned or built-in host keys)</option><option value="accept-new">Accept new host keys</option></select></label></>;
+  return <><label className="schema-field"><span>SSH user</span><input className="input" value={value?.user ?? ""} placeholder="git" disabled={disabled} onChange={event => onChange({ ...value, user: event.target.value })} /></label>
+    <label className="schema-field"><span>SSH port</span><input className="input" type="number" min={1} max={65535} value={value?.port ?? ""} placeholder="22" disabled={disabled} onChange={event => onChange({ ...value, port: event.target.value })} /></label>
+    <label className="schema-field"><span>Host key policy</span><select className="select" value={value?.hostKeyPolicy ?? ""} disabled={disabled} onChange={event => onChange({ ...value, hostKeyPolicy: event.target.value })}><option value="">Strict (pinned or built-in host keys)</option><option value="accept-new">Accept new host keys</option></select></label></>;
 }
 
 function SigningFields({ value, sign, onChange, secrets, disabled }: { value: SigningAnswer | undefined; sign: string[] | undefined; onChange: (signing: SigningAnswer | undefined, sign: string[]) => void; secrets: unknown[] | undefined; disabled: boolean }) {
   const selected = sign ?? [];
   return <><SecretPicker label="Signing key secret" value={value?.secretRef} choices={secretChoices(secrets, signingTypes)} disabled={disabled} help="An ssh-key secret. Commits and tags are signed with SSH signing." onChange={ref => onChange(ref ? { ...value, secretRef: ref } : undefined, selected)} />
-    {value?.secretRef && <div className="schema-field"><span>Sign</span>{["commits", "tags"].map(kind => <label className="schema-check" key={kind}><input type="checkbox" checked={!selected.length || selected.includes(kind)} disabled={disabled} onChange={event => { const all = selected.length ? selected : ["commits", "tags"]; onChange(value, event.target.checked ? [...new Set([...all, kind])] : all.filter(item => item !== kind)); }} />{kind}</label>)}<small>With neither selected, both are signed.</small></div>}</>;
+    {value?.secretRef && <div className="schema-field"><span>Sign</span>{["commits", "tags"].map(kind => <Checkbox key={kind} checked={!selected.length || selected.includes(kind)} disabled={disabled} onChange={event => { const all = selected.length ? selected : ["commits", "tags"]; onChange(value, event.target.checked ? [...new Set([...all, kind])] : all.filter(item => item !== kind)); }} label={kind} />)}<small>With neither selected, both are signed.</small></div>}</>;
 }
 
 function ParameterField({ item, value, onChange, disabled, images, required, invalid }: { item: Parameter; value: string | boolean | undefined; onChange: (value: string | boolean) => void; disabled: boolean; images: InventoryImage[] | undefined; required: string[]; invalid?: boolean }) {
@@ -86,15 +86,15 @@ function ParameterField({ item, value, onChange, disabled, images, required, inv
   const helpId = `${id}-help`;
   const must = item.required && !item.hasDefault;
   const help = <><small id={helpId}>{item.description}{item.description && " "}{item.hasDefault && item.type !== "bool" && <>Default: <code>{item.default || "(empty)"}</code></>}</small>{invalid && <small className="field-error">{requiredMessage}</small>}</>;
-  if (item.type === "bool") return <label className="schema-check"><input id={id} type="checkbox" checked={typeof value === "boolean" ? value : item.default === "true"} disabled={disabled} aria-describedby={helpId} onChange={event => onChange(event.target.checked)} />{item.name}{help}</label>;
+  if (item.type === "bool") return <Checkbox id={id} checked={typeof value === "boolean" ? value : item.default === "true"} disabled={disabled} onChange={event => onChange(event.target.checked)} label={item.name} hint={item.description || invalid ? <>{item.description}{invalid && <span className="field-error"> {requiredMessage}</span>}</> : undefined} />;
   const text = typeof value === "string" ? value : "";
-  if (item.type === "enum") return <label className="schema-field" htmlFor={id}><span>{item.name}{must && <b aria-label="required"> *</b>}</span><select id={id} value={text} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={helpId} onChange={event => onChange(event.target.value)}><option value="">{item.hasDefault ? `Default (${item.default})` : "Select…"}</option>{item.enum.map(option => <option key={option}>{option}</option>)}</select>{help}</label>;
+  if (item.type === "enum") return <label className="schema-field" htmlFor={id}><span>{item.name}{must && <b aria-label="required"> *</b>}</span><select className="select" id={id} value={text} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={helpId} onChange={event => onChange(event.target.value)}><option value="">{item.hasDefault ? `Default (${item.default})` : "Select…"}</option>{item.enum.map(option => <option key={option}>{option}</option>)}</select>{help}</label>;
   if (item.type === "image") {
     const choices = imageChoices(images, required);
     const status = imageStatus(images, text || item.default, required);
     return <div className="schema-field image-parameter"><label htmlFor={id}><span>{item.name}{must && <b aria-label="required"> *</b>}</span></label>
-      <input id={id} value={text} placeholder={item.default} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={helpId} onChange={event => onChange(event.target.value)} />
-      <select aria-label={`${item.name} from realm images`} value={choices.some(choice => choice.name === text) ? text : ""} disabled={disabled || !choices.length} onChange={event => { if (event.target.value) onChange(event.target.value); }}>
+      <input className="input" id={id} value={text} placeholder={item.default} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={helpId} onChange={event => onChange(event.target.value)} />
+      <select className="select" aria-label={`${item.name} from realm images`} value={choices.some(choice => choice.name === text) ? text : ""} disabled={disabled || !choices.length} onChange={event => { if (event.target.value) onChange(event.target.value); }}>
         <option value="">{choices.length ? "Choose from the realm's images…" : "No image in this realm provides the required capabilities"}</option>
         {choices.map(choice => <option key={choice.name} value={choice.name}>{choice.name}{choice.status === "unknown" ? " — capabilities unknown" : ""}</option>)}
       </select>
@@ -104,7 +104,7 @@ function ParameterField({ item, value, onChange, disabled, images, required, inv
       {status.status === "unknown" && <small>This image declares no capabilities; the daemon cannot check it.</small>}
     </div>;
   }
-  return <label className="schema-field" htmlFor={id}><span>{item.name}{must && <b aria-label="required"> *</b>}</span><input id={id} value={text} placeholder={item.default} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={helpId} onChange={event => onChange(event.target.value)} />{help}</label>;
+  return <label className="schema-field" htmlFor={id}><span>{item.name}{must && <b aria-label="required"> *</b>}</span><input className="input" id={id} value={text} placeholder={item.default} disabled={disabled} aria-invalid={invalid || undefined} aria-describedby={helpId} onChange={event => onChange(event.target.value)} />{help}</label>;
 }
 
 function RepoSlotEditor({ slot, value, onChange, secrets, disabled, invalid }: { slot: RepoSlot; value: RepoAnswer | undefined; onChange: (value: RepoAnswer) => void; secrets: unknown[] | undefined; disabled: boolean; invalid?: boolean }) {
@@ -115,10 +115,10 @@ function RepoSlotEditor({ slot, value, onChange, secrets, disabled, invalid }: {
   return <fieldset className="schema-object"><legend>Repository: {slot.name}{slot.required && <b aria-label="required"> *</b>}</legend>
     <p className="description">{slot.required ? "Required." : "Optional — left blank, the repository is not cloned."}{slot.target && <> Cloned to <code>{slot.target}</code>.</>}</p>
     <div className="schema-fields">
-      <label className="schema-field"><span>{slot.name} URL{slot.required && <b aria-label="required"> *</b>}</span><input id={fieldId("repo", slot.name, "url")} value={answer.url ?? ""} placeholder="git@github.com:owner/repo.git or https://…" disabled={disabled} aria-invalid={invalid || undefined} onChange={event => onChange({ ...answer, url: event.target.value })} /><small>The transport — SSH or HTTPS — follows the credential bound to this repository.</small>{invalid && <small className="field-error">{requiredMessage}</small>}</label>
-      <div className="schema-field"><label htmlFor={fieldId("repo", slot.name, "revision")}><span>{slot.name} revision</span></label><div className="map-entry"><select id={fieldId("repo", slot.name, "revision")} value={revision} disabled={disabled} onChange={event => onChange({ ...answer, revision: event.target.value === "ref" ? "ref" : "branch" })}><option value="branch">Branch</option><option value="ref">Tag or commit</option></select><input aria-label={`${slot.name} ${revision === "ref" ? "tag or commit" : "branch"}`} value={(revision === "ref" ? answer.ref : answer.branch) ?? ""} placeholder={revision === "ref" ? "v1.2.3 or a full commit SHA" : "Remote default branch"} disabled={disabled} onChange={event => onChange(revision === "ref" ? { ...answer, ref: event.target.value } : { ...answer, branch: event.target.value })} /></div></div>
+      <label className="schema-field"><span>{slot.name} URL{slot.required && <b aria-label="required"> *</b>}</span><input className="input" id={fieldId("repo", slot.name, "url")} value={answer.url ?? ""} placeholder="git@github.com:owner/repo.git or https://…" disabled={disabled} aria-invalid={invalid || undefined} onChange={event => onChange({ ...answer, url: event.target.value })} /><small>The transport — SSH or HTTPS — follows the credential bound to this repository.</small>{invalid && <small className="field-error">{requiredMessage}</small>}</label>
+      <div className="schema-field"><label htmlFor={fieldId("repo", slot.name, "revision")}><span>{slot.name} revision</span></label><div className="map-entry"><select className="select" id={fieldId("repo", slot.name, "revision")} value={revision} disabled={disabled} onChange={event => onChange({ ...answer, revision: event.target.value === "ref" ? "ref" : "branch" })}><option value="branch">Branch</option><option value="ref">Tag or commit</option></select><input className="input" aria-label={`${slot.name} ${revision === "ref" ? "tag or commit" : "branch"}`} value={(revision === "ref" ? answer.ref : answer.branch) ?? ""} placeholder={revision === "ref" ? "v1.2.3 or a full commit SHA" : "Remote default branch"} disabled={disabled} onChange={event => onChange(revision === "ref" ? { ...answer, ref: event.target.value } : { ...answer, branch: event.target.value })} /></div></div>
     </div>
-    <label className="schema-check"><input type="checkbox" checked={git.enabled === true} disabled={disabled} onChange={event => setGit({ ...git, enabled: event.target.checked })} />{slot.name} uses its own git identity<small>Otherwise it uses the default identity inherited from the Realm, Space, Stack or this Config. Unset fields below fall back to that default.</small></label>
+    <Checkbox checked={git.enabled === true} disabled={disabled} onChange={event => setGit({ ...git, enabled: event.target.checked })} label={<>{slot.name} uses its own git identity</>} hint="Otherwise it uses the default identity inherited from the Realm, Space, Stack or this Config. Unset fields below fall back to that default." />
     {git.enabled && <div className="schema-fields advanced-fields">
       <IdentityFields label="Author" value={git.author} disabled={disabled} onChange={author => setGit({ ...git, author })} />
       <IdentityFields label="Committer" value={git.committer} disabled={disabled} onChange={committer => setGit({ ...git, committer })} />
@@ -134,18 +134,18 @@ function DefaultGitEditor({ value, onChange, secrets, disabled }: { value: Defau
   const credentials = git.credentials ?? [];
   return <fieldset className="schema-object"><legend>Default git identity</legend>
     <p className="description">Cells inherit their git identity, credentials and signing from the Realm, Space and Stack defaults. Override them here only when this Config needs something different: identity and signing replace the inherited value, credentials merge by host.</p>
-    <label className="schema-check"><input type="checkbox" checked={git.enabled === true} disabled={disabled} onChange={event => onChange({ ...git, enabled: event.target.checked })} />Override the inherited default identity</label>
+    <Checkbox checked={git.enabled === true} disabled={disabled} onChange={event => onChange({ ...git, enabled: event.target.checked })} label="Override the inherited default identity" />
     {git.enabled && <><div className="schema-fields advanced-fields">
       <IdentityFields label="Default author" value={git.author} disabled={disabled} onChange={author => onChange({ ...git, author })} />
       <IdentityFields label="Default committer" value={git.committer} disabled={disabled} onChange={committer => onChange({ ...git, committer })} />
       <SigningFields value={git.signing} sign={git.sign} secrets={secrets} disabled={disabled} onChange={(signing, sign) => onChange({ ...git, signing, sign })} />
     </div>
-    {credentials.map((credential, index) => <section className="schema-array-item" key={index}><div className="schema-array-heading"><h4>Credential {index + 1}</h4><button type="button" className="subtle-button" disabled={disabled} onClick={() => onChange({ ...git, credentials: credentials.filter((_, current) => current !== index) })}>Remove</button></div><div className="schema-fields">
-      <label className="schema-field"><span>Host</span><input value={credential.host ?? ""} placeholder="github.com or github.com/owner" disabled={disabled} onChange={event => onChange({ ...git, credentials: credentials.map((item, current) => current === index ? { ...item, host: event.target.value } : item) })} /></label>
+    {credentials.map((credential, index) => <section className="schema-array-item" key={index}><div className="schema-array-heading"><h4>Credential {index + 1}</h4><button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange({ ...git, credentials: credentials.filter((_, current) => current !== index) })}>Remove</button></div><div className="schema-fields">
+      <label className="schema-field"><span>Host</span><input className="input" value={credential.host ?? ""} placeholder="github.com or github.com/owner" disabled={disabled} onChange={event => onChange({ ...git, credentials: credentials.map((item, current) => current === index ? { ...item, host: event.target.value } : item) })} /></label>
       <SecretPicker label={`Credential ${index + 1} secret`} value={credential.secretRef} choices={secretChoices(secrets, gitTypes)} disabled={disabled} onChange={ref => onChange({ ...git, credentials: credentials.map((item, current) => current === index ? { ...item, secretRef: ref } : item) })} />
       <CredentialOptions value={credential} disabled={disabled} onChange={next => onChange({ ...git, credentials: credentials.map((item, current) => current === index ? { ...item, ...next } : item) })} />
     </div></section>)}
-    <button type="button" disabled={disabled} onClick={() => onChange({ ...git, credentials: [...credentials, { host: "" }] })}>Add credential</button></>}
+    <button type="button" className={buttonClass({ size: "sm" })} disabled={disabled} onClick={() => onChange({ ...git, credentials: [...credentials, { host: "" }] })}>Add credential</button></>}
   </fieldset>;
 }
 
@@ -258,15 +258,15 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
         const chosen = members.find(member => member.name === groupChoice(form, effective, group));
         const titles = [...new Set(members.map(member => member.connector?.title || member.connector?.name || ""))];
         const label = `${titles.length === 1 && titles[0] ? titles[0] : group} method`;
-        return <label className="schema-field" key={group}><span>{label}<b aria-label="required"> *</b></span><select aria-label={label} value={chosen?.name ?? ""} disabled={pending} onChange={event => change({ groups: { ...answers.groups, [group]: event.target.value } })}>{members.map(member => <option key={member.name} value={member.name}>{member.connector?.method || member.name}</option>)}</select><small>{chosen?.description}{chosen?.description && " "}The methods of the <code>{group}</code> group are alternatives: a Config enables exactly one.</small></label>;
+        return <label className="schema-field" key={group}><span>{label}<b aria-label="required"> *</b></span><select className="select" aria-label={label} value={chosen?.name ?? ""} disabled={pending} onChange={event => change({ groups: { ...answers.groups, [group]: event.target.value } })}>{members.map(member => <option key={member.name} value={member.name}>{member.connector?.method || member.name}</option>)}</select><small>{chosen?.description}{chosen?.description && " "}The methods of the <code>{group}</code> group are alternatives: a Config enables exactly one.</small></label>;
       })}</div>}
-      {optional.map(component => <label className="schema-check" key={component.name}><input type="checkbox" checked={answers.components.includes(component.name)} disabled={pending} onChange={event => change({ components: event.target.checked ? [...answers.components, component.name] : answers.components.filter(item => item !== component.name) })} /><span>{component.name} <span className="badge">{component.kind}</span></span><small>{component.description}{component.requires.length > 0 && <> Requires: {component.requires.join(", ")}.</>}</small></label>)}</> });
+      {optional.map(component => <Checkbox key={component.name} checked={answers.components.includes(component.name)} disabled={pending} onChange={event => change({ components: event.target.checked ? [...answers.components, component.name] : answers.components.filter(item => item !== component.name) })} label={<>{component.name} <span className="tag">{component.kind}</span></>} hint={<>{component.description}{component.requires.length > 0 && <> Requires: {component.requires.join(", ")}.</>}</>} />)}</> });
   if (form.modes.length > 0) blocks.push({ key: "modes", title: "Modes", essential: false, invalid: [], warning: false, set: (enabledModes.length < form.modes.length ? 1 : 0) + (answers.modes.default ? 1 : 0),
     body: <><p className="description">A harness mode is picked per cell at create time, so one Config serves both an attached session and a dispatched run. Choose which modes this Config allows and its default.</p>
-      {form.modes.map(item => <label className="schema-check" key={item}><input type="checkbox" checked={enabledModes.includes(item)} disabled={pending || (enabledModes.length === 1 && enabledModes[0] === item)} onChange={event => change({ modes: { ...answers.modes, enabled: form.modes.filter(candidate => candidate === item ? event.target.checked : enabledModes.includes(candidate)) } })} />Allow {item} mode</label>)}
+      {form.modes.map(item => <Checkbox key={item} checked={enabledModes.includes(item)} disabled={pending || (enabledModes.length === 1 && enabledModes[0] === item)} onChange={event => change({ modes: { ...answers.modes, enabled: form.modes.filter(candidate => candidate === item ? event.target.checked : enabledModes.includes(candidate)) } })} label={`Allow ${item} mode`} />)}
       <div className="schema-fields">
-        <label className="schema-field"><span>Default mode</span><select value={enabledModes.includes(answers.modes.default) ? answers.modes.default : ""} disabled={pending} onChange={event => change({ modes: { ...answers.modes, default: event.target.value } })}><option value="">Blueprint default</option>{enabledModes.map(item => <option key={item}>{item}</option>)}</select></label>
-        <label className="schema-field"><span>Preview as mode</span><select value={mode} disabled={pending} onChange={event => { setRequestedMode(event.target.value); reviewChanged(); }}>{enabledModes.map(item => <option key={item}>{item}</option>)}</select><small>Shows that mode's own parameters and secrets and renders the preview cell in it.</small></label>
+        <label className="schema-field"><span>Default mode</span><select className="select" value={enabledModes.includes(answers.modes.default) ? answers.modes.default : ""} disabled={pending} onChange={event => change({ modes: { ...answers.modes, default: event.target.value } })}><option value="">Blueprint default</option>{enabledModes.map(item => <option key={item}>{item}</option>)}</select></label>
+        <label className="schema-field"><span>Preview as mode</span><select className="select" value={mode} disabled={pending} onChange={event => { setRequestedMode(event.target.value); reviewChanged(); }}>{enabledModes.map(item => <option key={item}>{item}</option>)}</select><small>Shows that mode's own parameters and secrets and renders the preview cell in it.</small></label>
       </div></> });
   for (const section of sections) {
     const identity = takesPick(section);
@@ -299,14 +299,14 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
           return <LoginIdentitySelect key={`login:${component}`} label={`${title} login identity`} identities={loginIdentitiesFor(logins.data, connector.name)} value={answers.connectors[component]} emptyLabel="The state volume named in this form" disabled={pending} host={hostSupport(undefined)} onChange={ref => { const next = { ...answers.connectors }; if (ref) next[component] = ref; else delete next[component]; change({ connectors: next }); }}
             help={<>The login is kept in a login identity — a Volume mounted as the harness state directory. {picked ? <>Cells of this Config keep their state in <code>{refLabel(picked)}</code>; the state volume values below are set from it.</> : <>Pick one to reuse a login, or leave it and name a state volume of the Config's own below.</>} {sharedLoginNote} <a href={identitiesLink(connector.name)}>Create or log in to a {title} login identity</a>.</>} />;
         })()}
-        {section.connector && section.connector.harness && section.connector.delivery !== deliveryStateVolume && offersState(form, effective) && <label className="schema-field"><span>Harness state</span><select aria-label={`${section.connector.title || section.connector.name} harness state`} value={stateChoice(form, effective) || harnessPersistent} disabled={pending} onChange={event => change({ state: event.target.value === harnessEphemeral ? harnessEphemeral : "" })}>{harnessStates.map(item => <option key={item} value={item}>{item}{item === harnessPersistent ? " (default)" : ""}</option>)}</select><small>{stateChoice(form, effective) === harnessEphemeral ? "Ephemeral: cells mount no state volume; the harness state directory lives and dies with each cell, which authenticates from its Secret." : "Persistent: cells mount the state volume named in this form, so sessions and settings survive a cell."}</small></label>}
+        {section.connector && section.connector.harness && section.connector.delivery !== deliveryStateVolume && offersState(form, effective) && <label className="schema-field"><span>Harness state</span><select className="select" aria-label={`${section.connector.title || section.connector.name} harness state`} value={stateChoice(form, effective) || harnessPersistent} disabled={pending} onChange={event => change({ state: event.target.value === harnessEphemeral ? harnessEphemeral : "" })}>{harnessStates.map(item => <option key={item} value={item}>{item}{item === harnessPersistent ? " (default)" : ""}</option>)}</select><small>{stateChoice(form, effective) === harnessEphemeral ? "Ephemeral: cells mount no state volume; the harness state directory lives and dies with each cell, which authenticates from its Secret." : "Persistent: cells mount the state volume named in this form, so sessions and settings survive a cell."}</small></label>}
         {!(section.connector && takesIdentity(section.connector.delivery)) && section.secrets.map((slot: SecretSlot) => <SecretPicker key={slot.name} label={`${slot.name} secret`} invalid={flagged(fieldId("secret", `${slot.name} secret`))} required={slot.required} value={answers.secrets[slot.name]} choices={secretChoices(secrets.data, ["opaque"])} disabled={pending} help={slot.envName ? `Delivered as ${slot.envName}.` : undefined} onChange={ref => { const next = { ...answers.secrets }; if (ref) next[slot.name] = ref; else delete next[slot.name]; change({ secrets: next }); }} />)}
       </div></>,
     });
   }
   blocks.push({ key: "capabilities", title: "Image capabilities", essential: false, invalid: [], warning: false, set: answers.requires.trim() ? 1 : 0,
-    body: <><div className="schema-fields"><label className="schema-field"><span>Additional required capabilities</span><input value={answers.requires} placeholder="go, node" disabled={pending} onChange={event => change({ requires: event.target.value })} /><small>Added to the blueprint's and the enabled components'. Currently required: {required.length ? required.join(", ") : "none"}.</small></label></div>
-      {images.error && <p className="stale">Realm images could not be loaded: {images.error.message}. Image references can still be typed.</p>}</> });
+    body: <><div className="schema-fields"><label className="schema-field"><span>Additional required capabilities</span><input className="input" value={answers.requires} placeholder="go, node" disabled={pending} onChange={event => change({ requires: event.target.value })} /><small>Added to the blueprint's and the enabled components'. Currently required: {required.length ? required.join(", ") : "none"}.</small></label></div>
+      {images.error && <Notice tone="warning"><p className="stale">Realm images could not be loaded: {images.error.message}. Image references can still be typed.</p></Notice>}</> });
   if (form.repoSlots.length > 0) blocks.push({ key: "repositories", title: "Repositories", essential: form.repoSlots.some(slot => slot.required), warning: false,
     invalid: repoInvalid,
     set: form.repoSlots.filter(slot => !!answers.repos[slot.name]?.url?.trim()).length,
@@ -345,42 +345,48 @@ function ConfigForm({ blueprint, blueprintScope, form, revision, inventory, onCr
     }
     void submit(false);
   }
-  if (created) return <section className="panel" aria-label="Config created"><div className="panel-heading"><h2>Config created</h2><span className="badge">{created.slice(0, -1).join(" / ")}</span></div><div className="panel-body creation-form">
+  if (created) return <Section title="Config created" label="Config created" actions={<Tag>{created.slice(0, -1).join(" / ")}</Tag>}><div className="creation-form">
     <p className="creation-success" role="status"><span>CellConfig <strong>{created.at(-1)}</strong> was saved. It answers the <strong>{blueprint.metadata.name}</strong> blueprint's form; no cell was created.</span></p>
     {warnings.map(warning => <ConnectorWarning key={warning} warning={warning} />)}
     <p><a className="resource-name" href={catalogLink("configs", created)}>Open Config {created.at(-1)}</a></p>
-    <a className="new-cell-action config-create-action" href={newCellLink(created)}>Create a Cell from it <span aria-hidden="true">→</span></a>
-    <button type="button" className="subtle-button" onClick={() => { setCreated(undefined); setName(""); }}>Create another Config from this Blueprint</button>
-  </div></section>;
-  return <section className="panel"><div className="panel-heading"><h2>Answer the {blueprint.metadata.name} form</h2><span className="badge">{blueprintScope.slice(0, -1).join(" / ")}</span></div><form className="panel-body creation-form" noValidate onSubmit={event => { event.preventDefault(); previewOrFocus(event.currentTarget); }}>
+    <div className="form-actions">
+      <a className={buttonClass({ variant: "primary", className: "config-create-action" })} href={newCellLink(created)}>Create a cell from it</a>
+      <Button onClick={() => { setCreated(undefined); setName(""); }}>Create another config from this blueprint</Button>
+    </div>
+  </div></Section>;
+  return <section className="section" aria-labelledby="config-form-title"><div className="section-heading"><h2 id="config-form-title">Answer the {blueprint.metadata.name} form</h2><div className="section-actions"><Tag>{blueprintScope.slice(0, -1).join(" / ")}</Tag></div></div><form className="section-body creation-form" noValidate onSubmit={event => { event.preventDefault(); previewOrFocus(event.currentTarget); }}>
     <p className="description">A blueprint is a form; a config is the answers. Every field below comes from the blueprint document — its parameters, components, modes and repository and secret slots. Security posture (root, host mounts) is fixed by the blueprint and cannot be changed here.</p>
     <div className="schema-section"><h3>Config</h3><div className="schema-fields">
-      <label className="schema-field" htmlFor="config-name"><span>Config name <b aria-label="required"> *</b></span><input id="config-name" value={name} disabled={pending} onChange={event => { setName(event.target.value); reviewChanged(); }} /></label>
-      <label className="schema-field"><span>Cell name prefix</span><input value={answers.prefix} placeholder={name || "Config name"} disabled={pending} onChange={event => change({ prefix: event.target.value })} /><small>Cells created without a name are called <code>&lt;prefix&gt;-&lt;6hex&gt;</code>.</small></label>
-      <label className="schema-field"><span>Realm <b aria-label="required"> *</b></span><select aria-label="Config realm" value={realm} disabled={pending} onChange={event => { setRealm(event.target.value); setSpace(""); setStack(""); reviewChanged(); }}><option value="">Select a Realm…</option>{realms.map(row => <option key={row.scope[0]}>{row.scope[0]}</option>)}</select></label>
-      <label className="schema-field"><span>Space</span><select aria-label="Config space" value={space} disabled={pending || !realm} onChange={event => { setSpace(event.target.value); setStack(""); reviewChanged(); }}><option value="">Realm-scoped</option>{spaces.map(row => <option key={row.scope[1]}>{row.scope[1]}</option>)}</select></label>
-      <label className="schema-field"><span>Stack</span><select aria-label="Config stack" value={stack} disabled={pending || !space} onChange={event => { setStack(event.target.value); reviewChanged(); }}><option value="">{space ? "Space-scoped" : "Realm-scoped"}</option>{stacks.map(row => <option key={row.scope[2]}>{row.scope[2]}</option>)}</select><small>Cells land in the Config's scope; an open coordinate means <code>default</code>.</small></label>
+      <label className="schema-field" htmlFor="config-name"><span>Config name <b aria-label="required"> *</b></span><input className="input" id="config-name" value={name} disabled={pending} onChange={event => { setName(event.target.value); reviewChanged(); }} /></label>
+      <label className="schema-field"><span>Cell name prefix</span><input className="input" value={answers.prefix} placeholder={name || "Config name"} disabled={pending} onChange={event => change({ prefix: event.target.value })} /><small>Cells created without a name are called <code>&lt;prefix&gt;-&lt;6hex&gt;</code>.</small></label>
+      {/* Realm, Space and Stack on one row (#1953); a level that waits for the one above says so. */}
+      <div className="scope-row">
+      <label className="schema-field"><span>Realm <b aria-label="required"> *</b></span><select className="select" aria-label="Config realm" value={realm} disabled={pending} onChange={event => { setRealm(event.target.value); setSpace(""); setStack(""); reviewChanged(); }}><option value="">Select a Realm…</option>{realms.map(row => <option key={row.scope[0]}>{row.scope[0]}</option>)}</select></label>
+      <label className="schema-field"><span>Space</span><select className="select" aria-label="Config space" value={space} disabled={pending || !realm} onChange={event => { setSpace(event.target.value); setStack(""); reviewChanged(); }}><option value="">Realm-scoped</option>{spaces.map(row => <option key={row.scope[1]}>{row.scope[1]}</option>)}</select>{!realm && <small>Pick a realm first.</small>}</label>
+      <label className="schema-field"><span>Stack</span><select className="select" aria-label="Config stack" value={stack} disabled={pending || !space} onChange={event => { setStack(event.target.value); reviewChanged(); }}><option value="">{space ? "Space-scoped" : "Realm-scoped"}</option>{stacks.map(row => <option key={row.scope[2]}>{row.scope[2]}</option>)}</select><small>{space ? <>Cells land in the Config's scope; an open coordinate means <code>default</code>.</> : "Pick a space first."}</small></label>
+      </div>
     </div></div>
 
     {ordered.map(block => <Disclosure key={block.key} level={3} className="schema-disclosure" title={block.title} open={opened[block.key] ?? false} onToggle={open => setOpened(old => ({ ...old, [block.key]: open }))}
-      badge={block.badge && <span className="badge">{block.badge}</span>}
+      badge={block.badge && <Tag>{block.badge}</Tag>}
       summary={<>{block.set ? `${block.set} set` : "Defaults"}{block.invalid.length > 0 && <span className="disclosure-required"> · {block.invalid.length} required</span>}</>}>
       <div className="schema-section" data-section={block.key}>{block.body}</div>
     </Disclosure>)}
 
-    {secrets.error && <p className="stale">Secrets could not be listed: {secrets.error.message}. Name a secret by hand instead.</p>}
-    {defaults.error && <p className="stale">Connector defaults could not be loaded for {scopeParts(target).join(" / ")}: {defaults.error.message}. A picker's Default still inherits whatever the scope sets.</p>}
+    {secrets.error && <Notice tone="warning"><p className="stale">Secrets could not be listed: {secrets.error.message}. Name a secret by hand instead.</p></Notice>}
+    {defaults.error && <Notice tone="warning"><p className="stale">Connector defaults could not be loaded for {scopeParts(target).join(" / ")}: {defaults.error.message}. A picker's Default still inherits whatever the scope sets.</p></Notice>}
 
     {missing.length > 0 && <p className="description" role="note">Still required: {missing.join(", ")}.</p>}
-    {error && <p className="error" role="alert">{error}</p>}{pending && <p role="status">{stage === "create" ? "Saving Config…" : "Preparing preview…"}</p>}
-    <button type="submit" className={preview ? undefined : "primary-action"} disabled={pending || !name.trim() || !realm}>{preview ? "Refresh preview" : "Preview Config"}</button>
-    {preview && <div className="creation-review" ref={review}><h3>Review Config</h3>
+    {error && <Notice tone="danger"><p>{error}</p></Notice>}{pending && <p role="status">{stage === "create" ? "Saving config…" : "Preparing preview…"}</p>}
+    {/* Until a preview exists Preview config is the form's one filled button; after it, Create config is. */}
+    <div className="form-actions"><Button type="submit" variant={preview ? "secondary" : "primary"} disabled={pending || !name.trim() || !realm}>{preview ? "Refresh preview" : "Preview config"}</Button></div>
+    {preview && <div className="creation-review" ref={review}><h3>Review config</h3>
       <p className="description">The daemon rendered a cell from these answers{mode && <> in <strong>{mode}</strong> mode</>} without saving anything. Creating saves the Config below; no cell is created.</p>
       {preview.connectors && <ConnectorIdentities statuses={preview.connectors} />}
       {preview.values && <MergedValues values={preview.values} digest={preview.digest} />}
       <h4>CellConfig to save</h4><pre tabIndex={0} aria-label="CellConfig to save">{JSON.stringify(preview.config, null, 2)}</pre>
       <details><summary>Cell this Config renders</summary><pre tabIndex={0} aria-label="Cell preview">{JSON.stringify(preview.document, null, 2)}</pre></details>
-      <button type="button" className="primary-action" disabled={pending} onClick={() => void submit(true)}>Create Config</button>
+      <div className="form-actions"><Button variant="primary" disabled={pending && stage !== "create"} busy={pending && stage === "create"} onClick={() => void submit(true)}>Create config</Button></div>
     </div>}
   </form></section>;
 }
@@ -397,16 +403,16 @@ export function NewConfigPage({ revision, inventory, blueprintScope, onCreated }
   const detail = useResource<CatalogDoc>(scope.length >= 2 ? catalogAPI("blueprints", scope) : null, revision);
   const form = useMemo(() => detail.data ? blueprintForm(detail.data) : undefined, [detail.data]);
   return <div className="creation-layout">
-    <section className="panel"><div className="panel-heading"><h2>Choose a Blueprint</h2><span className="badge">Form source</span></div><div className="panel-body creation-form">
+    <Section title="Choose a blueprint" label="Choose a blueprint" actions={<Tag>Form source</Tag>}><div className="creation-form">
       {blueprints.loading && <p role="status">Loading Blueprints…</p>}{blueprints.error && <ErrorNotice error={blueprints.error} kind="Blueprint" />}{blueprints.error && blueprints.data && <p className="stale">Showing stale Blueprints.</p>}
-      <label>Search Blueprints<input type="search" value={query} placeholder="Name or full scope" onChange={event => setQuery(event.target.value)} /></label>
-      <label>Blueprint<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Select a Blueprint…</option>{filtered.map(row => <option key={JSON.stringify(row.scope)} value={JSON.stringify(row.scope)}>{row.doc.metadata.name} — {row.scope.slice(0, -1).join(" / ")}</option>)}{selected && !rows.some(row => JSON.stringify(row.scope) === selected) && <option value={selected}>{scope.at(-1)} — {scope.slice(0, -1).join(" / ")}</option>}</select></label>
+      <label className="schema-field"><span>Search Blueprints</span><input className="input" type="search" value={query} placeholder="Name or full scope" onChange={event => setQuery(event.target.value)} /></label>
+      <label className="schema-field"><span>Blueprint</span><select className="select" value={selected} onChange={event => setSelected(event.target.value)}><option value="">Select a Blueprint…</option>{filtered.map(row => <option key={JSON.stringify(row.scope)} value={JSON.stringify(row.scope)}>{row.doc.metadata.name} — {row.scope.slice(0, -1).join(" / ")}</option>)}{selected && !rows.some(row => JSON.stringify(row.scope) === selected) && <option value={selected}>{scope.at(-1)} — {scope.slice(0, -1).join(" / ")}</option>}</select></label>
       {!blueprints.loading && !blueprints.error && !rows.length && <div className="initialize-empty" role="note"><p className="description">No Blueprints are available. Initialize stores the ones kukeon ships, or apply one with <code>kuke apply</code>.</p><InitializePrompt onChanged={onCreated} subject="the Blueprints and Configs of the kuke and default teams" /></div>}
       {scope.length >= 2 && detail.loading && !detail.data && <p role="status">Loading the Blueprint's form…</p>}
       {detail.error && <ErrorNotice error={detail.error} kind="Blueprint" />}
       {detail.data && <p className="description">Form of <a className="resource-name" href={catalogLink("blueprints", scope)}>{detail.data.metadata.name}</a>{form && <>: {form.parameters.length} parameters, {form.components.length} components, {form.repoSlots.length} repository slots.</>}</p>}
-      {inventory.data?.failures.length ? <p className="stale">Inventory is incomplete. Target scopes may be missing.</p> : null}
-    </div></section>
+      {inventory.data?.failures.length ? <Notice tone="warning"><p className="stale">Inventory is incomplete. Target scopes may be missing.</p></Notice> : null}
+    </div></Section>
     {detail.data && form && <ConfigForm key={selected} blueprint={detail.data} blueprintScope={scope} form={form} revision={revision} inventory={inventory} onCreated={onCreated} />}
   </div>;
 }

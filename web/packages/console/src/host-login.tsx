@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { useModalDialog } from "@kukeon/ui";
+import { Button, Checkbox, FactList, Notice, useModalDialog } from "@kukeon/ui";
 import { sendJSON, toFailure } from "./connector-ui";
 import type { Failure } from "./request";
 import { hostChoiceSummary, type HostLogin, type HostLoginResult } from "./onboarding.mjs";
@@ -33,18 +33,15 @@ export function HostAccessDialog({ title, login, warning, onCancel, onAccept, us
     onClick={event => { if (event.target === event.currentTarget) onCancel(); }}>
     <form onSubmit={event => { event.preventDefault(); if (accepted) onAccept(); }}>
       <h2 id="host-login-dialog-title">{heading ?? `Use this host's ${title} login`}</h2>
-      <dl className="cell-action-target">
-        <dt>Login folder</dt><dd><code>{login.path}</code></dd>
-        <dt>Used by</dt><dd>{usedBy ?? <>The default agent template and majordomo of {title}, through the login identity <code>{login.identity}</code>. Agents created before this keep their own login.</>}</dd>
-      </dl>
+      <FactList className="cell-action-target" facts={[
+        { term: "Login folder", value: <code>{login.path}</code> },
+        { term: "Used by", value: usedBy ?? <>The default agent template and majordomo of {title}, through the login identity <code>{login.identity}</code>. Agents created before this keep their own login.</> },
+      ]} />
       <p id="host-login-dialog-warning" className="scope-action-warning" role="note">{warning}</p>
-      <label className="cell-action-acknowledgment">
-        <input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} />
-        I accept that agents can read and change this folder.
-      </label>
+      <Checkbox className="cell-action-acknowledgment" checked={accepted} onChange={event => setAccepted(event.target.checked)} label="I accept that agents can read and change this folder." />
       <div className="cell-action-dialog-buttons">
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button type="submit" disabled={!accepted}>{action}</button>
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={!accepted}>{action}</Button>
       </div>
     </form>
   </dialog>;
@@ -72,8 +69,8 @@ export function HostLoginChoice({ connector, title, login, using, path, warning,
     {using ? <p className="description">Uses this host's login{path ? <> in <code>{path}</code></> : ""}.</p>
       : login && <p className="description">Found {login.login || "a login"} in <code>{login.path}</code>.</p>}
     <div className="host-login-actions">
-      {!using && login && <button type="button" disabled={pending} onClick={() => setConfirming(true)}>Use this host's login</button>}
-      <button type="button" className="subtle-button" disabled={pending} onClick={() => using ? void choose("standalone") : onSeparate()}>Log in separately</button>
+      {!using && login && <Button size="sm" disabled={pending} onClick={() => setConfirming(true)}>Use this host's login</Button>}
+      <Button size="sm" disabled={pending} onClick={() => using ? void choose("standalone") : onSeparate()}>Log in separately</Button>
     </div>
     <HostChoiceOutcome pending={pending} result={result} error={error} onRetry={() => void choose(last ?? "host")} />
     {confirming && login && <HostAccessDialog title={title} login={login} warning={warning} onCancel={() => setConfirming(false)}
@@ -101,16 +98,14 @@ function useHostChoice(connector: string, onChanged: () => void) {
 
 function HostChoiceOutcome({ pending, result, error, onRetry }: { pending: boolean; result?: HostLoginResult; error?: Failure; onRetry: () => void }) {
   if (pending) return <p className="description" role="status">Applying the default and kuke teams…</p>;
-  if (error) return <div className="error" role="alert"><strong>Login not changed</strong><p className="error-message">{error.message}</p></div>;
+  if (error) return <Notice tone="danger" title="Login not changed"><p className="error-message">{error.message}</p></Notice>;
   if (!result) return null;
   const summary = hostChoiceSummary(result);
   if (!summary.failed) return <p className="description" role="status">{summary.lines.join("; ")}.</p>;
-  return <div className="error host-login-partial" role="alert">
-    <strong>The choice reached only part of the teams</strong>
+  return <div className="host-login-partial"><Notice tone="danger" title="The choice reached only part of the teams" action={<Button size="sm" onClick={onRetry}>Retry</Button>}>
     <ul>{summary.lines.map(line => <li key={line}>{line}</li>)}</ul>
     {result.error && <p className="error-message">{result.error}</p>}
-    <button type="button" onClick={onRetry}>Retry</button>
-  </div>;
+  </Notice></div>;
 }
 
 // HostLinkOffer is New identity's offer of the login found on this host (#1878): it links the folder as the
@@ -136,8 +131,8 @@ export function HostLinkOffer({ connector, title, login, warning, linked, onLink
   }
   return <div className="host-login-choice host-link-offer" role="group" aria-label={`This host's ${title} login`}>
     <p className="description">Found {login.login || "a login"} in <code>{login.path}</code> on this host.{linked ? <> It is linked as <code>{login.identity}</code>.</> : " Link it instead of logging in again: cells that use it share this host's login."}</p>
-    {!linked && <div className="host-login-actions"><button type="button" disabled={pending} onClick={() => setConfirming(true)}>{pending ? "Linking…" : "Link this host's login"}</button></div>}
-    {error && <div className="error" role="alert"><strong>Not linked</strong><p className="error-message">{error.message}</p></div>}
+    {!linked && <div className="host-login-actions"><Button size="sm" busy={pending} onClick={() => setConfirming(true)}>{pending ? "Linking…" : "Link this host's login"}</Button></div>}
+    {error && <Notice tone="danger" title="Not linked"><p className="error-message">{error.message}</p></Notice>}
     {confirming && <HostAccessDialog title={title} login={login} warning={warning} heading={`Link this host's ${title} login`} action="Link this host's login"
       usedBy={<>Nothing yet: it becomes the login identity <code>{login.identity}</code>, which a team, a Config or a cell can select. Only a role that declares <code>spec.hostIdentity</code> can use it.</>}
       onCancel={() => setConfirming(false)} onAccept={() => { setConfirming(false); void link(); }} />}

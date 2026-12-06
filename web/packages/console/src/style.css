@@ -23,11 +23,8 @@ input[type="checkbox"]:checked::after { content: ""; width: var(--space-3); heig
 input[type="checkbox"]:indeterminate::after { content: ""; width: var(--space-3); height: 2px; background: var(--color-text-on-accent); }
 input[type="radio"]:checked::after { content: ""; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--color-text-on-accent); }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; opacity: .5; }
-/* Three button variants: secondary (default), .primary-action and .danger-action. */
-.primary-action { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); }
-.primary-action:hover:not(:disabled) { background: var(--color-accent); filter: brightness(.92); }
-/* Over button:hover, whose light background would hide the label. */
-.primary-action:disabled:hover, .button-primary:disabled:hover { background: var(--color-accent); }
+/* A disabled filled Button keeps its fill over button:hover, whose light background would hide the label. */
+.button-primary:disabled:hover { background: var(--color-accent); }
 .button-danger:disabled:hover { background: var(--color-danger); }
 code, .mono-id { font-family: var(--font-mono); font-size: inherit; }
 button:hover { background: var(--color-fill-hover); }
@@ -95,8 +92,6 @@ select { border: 1px solid var(--color-border-strong); background: var(--color-s
 .toolbar nav a { display: inline-flex; align-items: center; min-block-size: var(--target-min); overflow-wrap: anywhere; }
 .toolbar nav a[aria-current] { color: var(--color-text); }
 .toolbar-actions { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; flex-shrink: 0; }
-.header-action { display: inline-flex; align-items: center; justify-content: center; padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: var(--text-sm); white-space: nowrap; }
-.header-action:hover, .header-action[aria-current="page"] { color: var(--color-accent); border-color: var(--color-accent); background: var(--color-fill-selected); }
 .icon-button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; flex-shrink: 0; }
 /* Hover and focus tooltip for icon-only controls; the accessible name comes from aria-label. */
 [data-tooltip] { position: relative; }
@@ -120,7 +115,7 @@ h1 { font-size: var(--text-xl); line-height: 1.3; font-weight: var(--weight-stro
 .workspace-content > section.panel + section.panel { margin-top: var(--space-5); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--color-border); }
 h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-medium); }
-.badge { color: var(--color-text-muted); border: 1px solid var(--color-border); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+.badge { color: var(--color-text-muted); border: 1px solid var(--color-border); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-sm); white-space: nowrap; }
 pre { font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.8; margin: 0; padding: var(--space-6); background: var(--color-bg-well); overflow: auto; max-height: calc(100dvh - 290px); min-height: 260px; }
 .document > p { margin: var(--space-5) var(--space-6); }
 .empty-state { text-align: center; padding: calc(var(--space-8) * 2) var(--space-6); color: var(--color-text-muted); font-size: var(--text-md); }
@@ -156,6 +151,9 @@ td .drift-badge { margin-left: var(--space-2); }
 .panel-body > p:first-child { margin-top: 0; }
 .state-list li { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) 0; gap: var(--space-4); border-bottom: 1px solid var(--color-border); }
 .state-list li:last-child { border-bottom: 0; }
+/* A narrow screen moves the row's action under its name rather than past the screen's edge. */
+.connector-missing .state-list li { flex-wrap: wrap; }
+.connector-missing .state-list li > div { min-width: 0; }
 .state-badge { display: inline-flex; align-items: center; font-size: var(--text-sm); line-height: 1.4; color: var(--color-text-muted); background: var(--color-fill-hover); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 1px var(--space-3); white-space: nowrap; }
 .text-link, .resource-name { color: var(--color-accent); font-weight: var(--weight-medium); }
 .text-link { display: inline-block; margin-top: var(--space-5); }
@@ -193,15 +191,11 @@ tr:hover .row-action, li:hover .row-action, tr:focus-within .row-action, .row-ac
 .row-action.is-busy svg { animation: refresh-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .row-action.is-busy svg { animation: none; } }
 @media (hover: none) { .row-action { opacity: 1; } }
-.document-action { display: inline-block; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); white-space: nowrap; background: var(--color-surface); }
-.document-action:hover { border-color: var(--color-accent); color: var(--color-accent); }
 .pagination { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-5); font-size: var(--text-sm); color: var(--color-text-muted); }
 .pagination span { margin-right: auto; }
 button:disabled { cursor: default; opacity: .4; }
 .scope-filter { padding: 0 var(--space-5); font-size: var(--text-sm); color: var(--color-text-muted); }
 .scope-filter a { color: var(--color-accent); margin-left: var(--space-4); }
-.detail-actions { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); font-size: var(--text-sm); gap: var(--space-4); }
-.detail-actions > div { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3) var(--space-4); }
 .details-grid { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-3) var(--space-5); font-size: var(--text-md); }
 .details-grid dt { color: var(--color-text-muted); }
 .details-grid dd { margin: 0; overflow-wrap: anywhere; }
@@ -321,9 +315,9 @@ button:disabled { cursor: default; opacity: .4; }
 .cell-advanced-menu section { display: grid; gap: var(--space-3); }
 .cell-advanced-menu h2 { margin: 0 0 var(--space-1); color: var(--color-text-muted); font-size: var(--text-sm); }
 .cell-advanced-menu button { width: 100%; padding: var(--space-3) var(--space-3); text-align: left; font-size: var(--text-sm); }
+.cell-advanced-menu button.is-danger { color: var(--color-danger); border-color: var(--color-danger-border); }
+.cell-advanced-menu button.is-danger:hover:not(:disabled) { background: var(--color-danger-bg); }
 .cell-advanced-menu .cell-destructive-actions { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
-.danger-action { color: var(--color-danger); border-color: var(--color-danger-border); }
-.danger-action:hover:not(:disabled) { background: var(--color-danger-bg); }
 /* Reset what the row-actions cell (nowrap, right-aligned) would otherwise pass down to a row-opened dialog. */
 .cell-action-dialog { white-space: normal; text-align: left; width: min(560px, calc(100vw - 28px)); max-width: none; max-height: calc(100dvh - 28px); padding: 0; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-overlay); }
 .cell-action-dialog::backdrop { background: var(--color-scrim); backdrop-filter: blur(2px); }
@@ -340,7 +334,6 @@ button:disabled { cursor: default; opacity: .4; }
 .catalog-delete-dependents h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .cell-action-dialog-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
 .cell-action-dialog-buttons button { min-width: 104px; }
-.cell-action-dialog-buttons .danger-action:disabled { cursor: not-allowed; opacity: .55; }
 
 /* The cell list remains mounted across Workspace and Resources routes. */
 .new-cell-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-accent); color: var(--color-text-on-accent); font-weight: var(--weight-strong); font-size: var(--text-sm); }
@@ -476,9 +469,7 @@ button:disabled { cursor: default; opacity: .4; }
 }
 
 .config-create-action { margin: 0 0 var(--space-5); }
-.creation-method-switch { display: flex; gap: var(--space-2); margin: 0 0 var(--space-5); padding: var(--space-2); width: fit-content; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.creation-method-switch button { border: 0; background: transparent; color: var(--color-text-muted); font-size: var(--text-sm); }
-.creation-method-switch button[aria-pressed="true"] { color: var(--color-accent); background: var(--color-fill-selected); font-weight: var(--weight-strong); }
+.creation-method-switch { margin: 0 0 var(--space-5); }
 .creation-layout { display: grid; gap: var(--space-5); align-items: start; }
 .creation-form { display: grid; gap: var(--space-5); }
 .creation-form > label, .creation-form .schema-field { display: grid; gap: var(--space-2); font-size: var(--text-sm); }
@@ -510,7 +501,6 @@ table.is-resolving .resolves-to { opacity: 0.55; }
 .string-entry, .map-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--space-3); align-items: end; margin-bottom: var(--space-3); }
 .string-entry { grid-template-columns: minmax(0, 1fr) auto; }
 .map-entry label { display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
-.subtle-button { font-size: var(--text-sm); }
 .advanced-fields { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .schema-section { min-width: 0; }
 .schema-section > h3, .schema-section-heading h3 { margin: 0; font-size: var(--text-md); }
@@ -527,12 +517,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .creation-form > button[type="submit"] { justify-self: start; }
 /* New Cell (#1603): one action row at the end of the form, right-aligned, and a preview panel set apart
    from the form by an accent border. */
-.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3) var(--space-5); }
-.form-actions .schema-check { align-items: center; }
-.form-actions .schema-check input { margin: 0; }
+/* An action row leads with its one primary button; the secondary ones (Back, Cancel) follow (#1953). */
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--space-3); }
 .preview-panel { border-left: 3px solid var(--color-accent); }
-.preview-panel > .panel-heading { justify-content: flex-start; gap: var(--space-3); }
-.preview-panel > .panel-heading > button { margin-left: auto; }
 .preview-panel > .creation-review { padding-top: var(--space-5); border-top: 0; }
 .creation-summary { grid-template-columns: 110px minmax(0, 1fr); gap: var(--space-2) var(--space-5); }
 .creation-summary-image { display: block; overflow-wrap: anywhere; }
@@ -585,9 +572,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .terminal-workspace.is-empty .terminal-screens { flex: 0 0 0; }
 .creation-form select { width: 100%; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface); font-size: var(--text-md); }
 /* Administration → Daemon (issue #1386, steps 6 and 8). */
-.daemon-tabs { display: flex; gap: var(--space-1); margin-bottom: var(--space-4); border-bottom: 1px solid var(--color-border); }
-.daemon-tabs a { padding: var(--space-2) var(--space-4); color: var(--color-text-muted); font-size: var(--text-sm); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.daemon-tabs a[aria-current="page"] { color: var(--color-accent); border-bottom-color: var(--color-accent); }
 .daemon-details { margin-top: var(--space-5); }
 .connection-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 0 var(--space-3); }
 .connection-heading .status { margin: 0; min-width: 0; }
@@ -604,7 +588,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
    buttons: an error toast stays until it is dismissed, so it would keep them from being clicked. */
 .toast-stack { position: fixed; top: max(var(--toast-top, 60px), calc(env(safe-area-inset-top, 0px) + 8px)); right: 16px; z-index: var(--z-toast); display: grid; gap: var(--space-3); width: min(360px, calc(100vw - 32px)); pointer-events: none; }
 .toast-stack[hidden] { display: none; }
-.app-shell.cell-screen ~ .toast-stack, .app-shell:has(.detail-actions, .page-heading-actions > *) ~ .toast-stack { top: auto; bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
+.app-shell.cell-screen ~ .toast-stack, .app-shell:has(.page-heading-actions > *) ~ .toast-stack { top: auto; bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)); }
 .toast-stack > * { pointer-events: auto; }
 .toast { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-left-width: 3px; border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-raised); font-size: var(--text-sm); }
 .toast-icon { width: 8px; height: 8px; margin-top: var(--space-2); border-radius: var(--radius-full); background: currentColor; }
@@ -715,7 +699,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .majordomo-screens .terminal-screen { width: 100%; height: 100%; min-height: 0; flex: 1; }
 .app-shell.majordomo-open:not(.majordomo-overlay) .terminal-workspace.is-expanded { right: calc(var(--majordomo-width, 480px) + 12px); }
 .app-shell.majordomo-open:not(.majordomo-overlay) ~ .toast-stack { right: calc(var(--majordomo-width, 480px) + 16px); }
-.text-button { padding: var(--space-1) var(--space-2); border: 0; background: none; color: var(--color-accent); font-size: var(--text-sm); text-decoration: underline; }
 .ask-majordomo { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); white-space: nowrap; color: var(--color-text-muted); }
 .ask-majordomo:hover { color: var(--color-accent); border-color: var(--color-accent); }
 .ask-majordomo.is-prominent { color: var(--color-accent); border-color: var(--color-accent); background: var(--color-fill-selected); font-weight: var(--weight-strong); }
@@ -752,7 +735,6 @@ td .ask-majordomo { margin-left: var(--space-3); vertical-align: middle; }
 .connector-status-list li { align-items: start; }
 .connector-status { display: grid; gap: var(--space-3); min-width: 0; flex: 1 1 auto; }
 .connector-status > .description, .connector-status > .setup-error, .connector-status > .field-error { margin: 0; }
-.connector-status > .document-action { justify-self: start; }
 .connector-team { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); font-size: var(--text-sm); }
 .connector-fixes { display: grid; gap: var(--space-3); }
 .connector-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
@@ -775,39 +757,29 @@ td .ask-majordomo { margin-left: var(--space-3); vertical-align: middle; }
 .connector-default .connector-effective.is-unresolved { border-color: var(--color-warning-border); background: var(--color-warning-bg); }
 .connector-effective-name { font-size: var(--text-lg); overflow-wrap: anywhere; }
 .connector-default-levels.panel { margin: 0; background: var(--color-surface); }
-a.subtle-button { display: inline-flex; align-items: center; min-height: var(--target-min); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .identity-form .identity-key { grid-column: 1 / -1; }
 .identity-form textarea { font-family: var(--font-mono); font-size: var(--text-sm); }
 .identity-form .error, .connector-fix .error, .connector-default .error { margin: 0; }
 .connector-identities-preview .setup-error { margin: var(--space-2) 0 0; }
 .connector-warning { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-warning-border); border-radius: var(--radius-md); background: var(--color-warning-bg); color: var(--color-warning); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.connector-login { margin: 0; }
 /* New identity: the three ways to add a git identity, the scope radio and the described secret type (#1693). */
-.identity-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
+.identity-choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .identity-choice { display: grid; gap: var(--space-2); align-content: start; min-height: var(--target-min); padding: var(--space-4) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .identity-choice:hover { background: var(--color-fill-hover); }
 .identity-choice.is-selected { border-color: var(--color-accent); background: var(--color-fill-selected); }
 .identity-choice .description { font-size: var(--text-sm); }
 /* The Defaults tab (#1812): each connector's methods under its title, the editor of one row under it. */
-.defaults-connector + .defaults-connector { margin-top: var(--space-5); }
-.defaults-connector h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-md); }
 .defaults-editor td { background: var(--color-bg); }
-.defaults-connector .connector-missing { margin-top: var(--space-4); }
-.defaults-connector .connector-missing h4 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; font-size: var(--text-sm); }
 /* The pinned System defaults without an identity, folded into one line until expanded. */
-.system-default-unset .text-button { text-align: left; color: var(--color-text-muted); }
 /* The New identity wizard's step 1 (#1812): the cards of each connector under its title. */
 .identity-types { display: grid; gap: var(--space-5); }
 .identity-type-group h3 { margin: 0 0 var(--space-3); font-size: var(--text-md); }
 .identity-choice-note { font-style: italic; }
-.new-identity-wizard .panel-heading > a { margin-left: auto; }
 /* The Assignments grid (#1812): teams as header rows with their roles indented under them, each cell the
    result it resolves to with a Change button, one editor and one pending change at a time, and the
    pending change's actions kept in view while the grid scrolls. */
-.assignment-pending { color: var(--color-info); border-color: var(--color-info-border); background: var(--color-info-bg); }
 .assignment-state { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-6); font-size: var(--text-sm); color: var(--color-text-muted); }
 .assignment-state select { margin-left: 0; }
-.identity-assignments.panel { overflow: clip; }
 /* The Assignments screens: Overview cards, the How it works picture, Edit and Review. */
 .assignments-howto { margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
 .assignments-howto summary { cursor: pointer; font-weight: var(--weight-strong); }
@@ -860,12 +832,8 @@ fieldset.secret-type-choice legend { margin-bottom: var(--space-2); padding: 0; 
 .team-yaml textarea { min-height: 220px; font-family: var(--font-mono); font-size: var(--text-sm); }
 .team-picker { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
 .team-picker legend { padding: 0 var(--space-2); }
-.team-source { margin: var(--space-3) 0 var(--space-4); display: grid; gap: var(--space-3); }
 .team-plan h3 { margin: var(--space-4) 0 var(--space-2); }
 /* The team wizard, the team page and the export screen (#1644). */
-.wizard-steps { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); list-style: none; margin: 0 0 var(--space-4); padding: 0 0 var(--space-3); border-bottom: 1px solid var(--color-border); }
-.wizard-steps .text-button { text-decoration: none; color: var(--color-text-muted); }
-.wizard-steps .text-button[aria-current="step"] { color: var(--color-accent); font-weight: var(--weight-strong); text-decoration: underline; }
 .wizard-step { display: grid; gap: var(--space-4); }
 .wizard-choice { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 .wizard-choice legend { padding: 0 0 var(--space-2); }
@@ -938,19 +906,13 @@ fieldset.secret-type-choice legend { margin-bottom: var(--space-2); padding: 0; 
 /* The Settings page (#1686): General and Profile sections, each a panel of labelled controls. */
 .settings-page { display: grid; gap: var(--space-4); max-width: 720px; }
 .settings-storage { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
-.settings-section { display: grid; gap: var(--space-5); padding: var(--space-5) var(--space-5); }
-.settings-section h2 { margin: 0; font-size: var(--text-lg); }
 .settings-group { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .settings-group h3 { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .settings-choice { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--text-md); }
 .settings-choice legend { width: 100%; margin-bottom: var(--space-2); padding: 0; font-weight: var(--weight-strong); }
-.settings-choice label { display: inline-flex; align-items: center; gap: var(--space-2); }
-.settings-select { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); font-size: var(--text-md); }
-.settings-select select { min-width: 0; max-width: 100%; padding: var(--space-2) var(--space-3); }
+.settings-select { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.settings-select .select { width: auto; min-width: 10rem; }
 .settings-label { display: grid; gap: var(--space-1); min-width: 0; }
-.settings-note { color: var(--color-text-muted); font-size: var(--text-sm); }
-.settings-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); font-size: var(--text-md); }
-.settings-switch [role="switch"] { display: inline-flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
 .switch-track { position: relative; width: 30px; height: 16px; border-radius: var(--radius-md); background: var(--color-border); transition: background var(--motion-fast); }
 .switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--radius-full); background: var(--color-surface); transition: transform var(--motion-fast); }
 [role="switch"][aria-checked="true"] .switch-track { background: var(--color-accent); }
@@ -1038,9 +1000,7 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .rename-form .error { flex-basis: 100%; margin: 0; }
 .template-badge { white-space: nowrap; }
 /* The New page (#1854): the chooser's cards and the steps of a path. */
-.new-options, .new-path { max-width: 720px; }
-.agent-card.new-option { grid-template-columns: minmax(0, 1fr); align-content: start; color: inherit; text-decoration: none; }
-.agent-card.new-option:hover { border-color: var(--color-accent); }
+.new-path { max-width: var(--form-max); }
 .new-path .description { margin: 0; }
 .agent-harnesses { margin: 0; padding: 0; border: 0; min-width: 0; }
 .agent-harnesses legend { margin-bottom: var(--space-3); font-weight: var(--weight-strong); }
@@ -1169,7 +1129,7 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .drift-head .update-versions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-weight: var(--weight-regular); font-size: var(--text-sm); }
 .update-version { overflow-wrap: anywhere; }
 .update-heading-note { display: block; font-weight: var(--weight-regular); font-size: var(--text-sm); }
-.team-update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
+.team-update-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--space-3); }
 .team-ref-changed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); margin-top: var(--space-3); }
 .team-ref-changed p { margin: 0; }
 
@@ -1206,10 +1166,6 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .identity-page-body { container: identity-page / inline-size; }
 .identity-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
 @container identity-page (max-width: 760px) { .identity-layout { grid-template-columns: minmax(0, 1fr); } }
-/* Rotate is a link in the header row: it takes the buttons' shape, and .primary-action's colours when it leads. */
-.identity-header-action { display: inline-flex; align-items: center; min-height: var(--target-min); padding: var(--space-2) var(--space-4); border-width: 1px; border-style: solid; border-radius: var(--radius-md); }
-.identity-header-action:not(.primary-action) { border-color: var(--color-border); background: var(--color-surface); }
-.identity-header-action:not(.primary-action):hover { background: var(--color-fill-hover); }
 .identity-card { --tone-bg: var(--color-bg); --tone-line: var(--color-border); --tone-text: var(--color-text-muted); }
 .identity-card.tone-ok { --tone-bg: var(--color-success-bg); --tone-line: var(--color-success-border); --tone-text: var(--color-success); }
 .identity-card.tone-stopped { --tone-bg: var(--color-neutral-bg); --tone-line: var(--color-neutral-border); --tone-text: var(--color-neutral); }
@@ -1246,8 +1202,8 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
    above value; Roles is the lead table; Tasks has one row per task Config, its last error a line below it;
    Connectors and Sources and harnesses are collapsed. The panels stay direct children of workspace-content
    for the shared panel spacing. */
-.team-summary .panel-body { display: grid; gap: var(--space-3); }
-.team-summary .panel-body > .description { margin: 0; }
+.team-summary .section-body { display: grid; gap: var(--space-3); }
+.team-summary .section-body > .description { margin: 0; }
 .team-summary .team-ref-changed, .team-summary .error { margin: 0; }
 .team-facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); margin: 0; }
 .team-facts > div { min-width: 0; }
@@ -1260,18 +1216,12 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .team-config-links .resource-name { white-space: normal; overflow-wrap: anywhere; }
 .team-roster td, .team-schedule td, .team-sources td { vertical-align: top; padding-block: var(--space-3); }
 .team-roster .badge.needs-connector { display: inline-block; margin: 0 var(--space-2) var(--space-2) 0; }
-.team-task-failed td { border-bottom: 0; }
-.team-task-error td { padding-top: 0; font-size: var(--text-sm); }
 .team-panel-foot { margin: 0; padding: var(--space-3) var(--space-5); }
 .team-choices { margin: 0 0 var(--space-4); }
 .team-subhead { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 var(--space-3); }
 .team-subhead:first-child { margin-top: 0; }
 .team-subhead h3 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-medium); }
 .team-subhead .team-origin { margin-left: 0; }
-@container table-scroll (max-width: 640px) {
-  table.stackable tr.team-task-error { padding-top: 0; }
-  table.stackable tr.team-task-failed { border-bottom: 0; }
-}
 
 /* Shell, Workbench and cell screens (#1951). */
 
@@ -1460,3 +1410,65 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
   .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .daemon-details .version { white-space: normal; overflow-wrap: normal; }
 }
+
+/* Identities, teams and forms (#1953). */
+/* Description paragraphs stay readable: never wider than --prose-max. */
+p.description { max-width: var(--prose-max); }
+/* A text field, select or text area is never wider than --form-max. */
+.schema-field, .creation-form > label, .scope-picker { min-width: 0; max-width: var(--form-max); }
+.schema-field > span:first-child, .creation-form > label > span:first-child { color: var(--color-text); font-size: var(--text-md); font-weight: var(--weight-medium); }
+.schema-field b { color: var(--color-text-muted); font-weight: var(--weight-regular); }
+/* Realm, Space and Stack on one row; they stack on a narrow screen. */
+.scope-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); grid-column: 1 / -1; align-items: start; max-width: var(--form-max); }
+@media (max-width: 640px) { .scope-row { grid-template-columns: minmax(0, 1fr); } }
+.form-group { display: grid; gap: var(--space-3); }
+.form-group > h3, .form-group > .description { margin: 0; }
+/* A create page: its form sits on the page, in sections, with no box around a box. */
+.create-page { display: grid; gap: var(--space-5); max-width: var(--form-max); }
+.create-page > div { display: grid; gap: var(--space-5); }
+/* Wizards: the Stepper, the step's heading, its fields and one action row. */
+.wizard { display: grid; gap: var(--space-5); max-width: 960px; }
+.wizard > .description { margin: 0; }
+.wizard-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.wizard-heading h2 { margin: 0; font-size: var(--text-lg); }
+.wizard-body { display: grid; gap: var(--space-5); }
+.wizard-actions { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.wizard-add { align-items: end; }
+.choice-bare .choice-text { display: none; }
+.choice-list { display: grid; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-list > legend { margin-bottom: var(--space-2); padding: 0; font-weight: var(--weight-medium); }
+/* The New chooser: three full-width rows, each its title, one sentence and what it creates. */
+.new-options ul { display: grid; gap: var(--space-3); max-width: var(--form-max); margin: 0; padding: 0; list-style: none; }
+.new-option { display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: inherit; text-decoration: none; }
+.new-option:hover { border-color: var(--color-accent); background: var(--color-fill-hover); }
+.new-option-title { font-size: var(--text-md); }
+.new-option .description { margin: 0; }
+.new-option-creates { color: var(--color-text-muted); font-size: var(--text-sm); }
+/* New identity: one row per way to add, its plain name with the method in monospace beside it. */
+.identity-type-group { display: grid; gap: var(--space-3); }
+.identity-type-group h3 { margin: 0; font-size: var(--text-md); }
+.identity-choice-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
+.identity-choice-title code { color: var(--color-text-muted); }
+/* New cell: what happens after Create, then the action row. */
+.creation-actions { display: grid; gap: var(--space-4); }
+.creation-options { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.disclosure-content { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5); }
+.connector-status-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* Identities: the list's status never wraps, and Used by is one number. */
+.identity-status { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.tag { white-space: nowrap; }
+.explainer { max-width: var(--prose-max); }
+.explainer > summary { min-height: var(--target-min); color: var(--color-text); font-weight: var(--weight-medium); cursor: pointer; }
+.explainer > p, .explainer > ul { color: var(--color-text-muted); }
+.notice-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; list-style: none; }
+.assignments-body { display: grid; gap: var(--space-5); }
+.assignment-card-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
+.export-options { display: grid; gap: var(--space-2); }
+.team-plan-body { display: grid; gap: var(--space-3); }
+.team-plan-body h3 { margin: var(--space-3) 0 0; font-size: var(--text-md); }
+/* Settings: each row leads with its label and note; its control sits at the row's end. */
+.settings-row { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.settings-group h3 + .settings-row { border-top: 0; }
+.settings-choices { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+/* The Settings sidebar is the Manage sidebar with the Settings sections below it. */
+.manage-nav-stack { display: grid; gap: var(--space-5); }

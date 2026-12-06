@@ -52,8 +52,9 @@ export function SelectAllBox({ selection, matching, label }: { selection: Select
   return <label className="table-check"><input ref={box} type="checkbox" className="bulk-check" aria-label={label} checked={state === "all"} disabled={!matching.length} onChange={() => selection.toggleAll(matching)} /></label>;
 }
 
-export function SelectRowBox({ selection, rowKey, label }: { selection: Selection; rowKey: string; label: string }) {
-  return <label className="table-check"><input type="checkbox" className="bulk-check" aria-label={label} checked={selection.has(rowKey)} onChange={event => selection.toggle(rowKey, event.target.checked)} /></label>;
+// A row that cannot be selected keeps its checkbox, disabled, and says why in its tooltip (#1953).
+export function SelectRowBox({ selection, rowKey, label, unavailable = "" }: { selection: Selection; rowKey: string; label: string; unavailable?: string }) {
+  return <label className="table-check" title={unavailable || undefined}><input type="checkbox" className="bulk-check" aria-label={unavailable ? `${label} (${unavailable})` : label} checked={!unavailable && selection.has(rowKey)} disabled={!!unavailable} onChange={event => selection.toggle(rowKey, event.target.checked)} /></label>;
 }
 
 type Skipped<R> = { row: R; reason: string };
