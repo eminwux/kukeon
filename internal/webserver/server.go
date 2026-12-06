@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/eminwux/kukeon/cmd/config"
@@ -102,6 +103,7 @@ func Run(
 		WriteTimeout: writeTimeout,
 		BaseContext:  func(net.Listener) context.Context { return ctx },
 	}
+	server.RegisterOnShutdown(trackUnusedConns(server))
 	if _, err = fmt.Fprintf(out, "Listening on http://%s\n", net.JoinHostPort(target.host, actualPort)); err != nil {
 		return err
 	}
@@ -435,4 +437,31 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
+}
+
+// trackUnusedConns records the connections that have not sent a request yet
+// and returns a func that closes them, for Shutdown to run (issue #1960).
+// Shutdown counts such a connection as active until it is five seconds old
+// (golang/go#22682), and a browser keeps one open speculatively, so without
+// this an interrupt with a tab open waits five seconds. Closing them drops no
+// work: a request read after the interrupt gets the cancelled BaseContext.
+func trackUnusedConns(server *http.Server) func() {
+	var mu sync.Mutex
+	unused := map[net.Conn]struct{}{}
+	server.ConnState = func(conn net.Conn, state http.ConnState) {
+		mu.Lock()
+		defer mu.Unlock()
+		if state == http.StateNew {
+			unused[conn] = struct{}{}
+		} else {
+			delete(unused, conn)
+		}
+	}
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for conn := range unused {
+			_ = conn.Close()
+		}
+	}
 }
