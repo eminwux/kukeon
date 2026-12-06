@@ -7,7 +7,10 @@ import { startServer, signIn } from "./server.mjs";
 
 let server;
 test.beforeEach(async ({ page }) => { server = await startServer(); await signIn(page); });
-test.afterEach(async () => { await server?.stop(); });
+// Close the page's context before stopping the server: a connection Chromium
+// opened but never sent a request on holds kuke serve's graceful shutdown for
+// five seconds, and Playwright would close the context only after this hook.
+test.afterEach(async ({ page }) => { await page.context().close(); await server?.stop(); });
 
 const scope = ["default", "default", "default"];
 const majordomoLabels = { "kukeon.io/team": "kuke", "kukeon.io/role": "majordomo" };
