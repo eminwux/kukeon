@@ -28,14 +28,11 @@ import (
 
 // PurgeRealmResult reports what was purged during realm purging.
 type PurgeRealmResult struct {
+	PurgeOutcome
+
 	Realm            intmodel.Realm
-	RealmDeleted     bool     // Whether realm deletion succeeded
-	PurgeSucceeded   bool     // Whether comprehensive purge succeeded
-	NamespaceRemoved bool     // Whether the containerd namespace was actually removed
-	Force            bool     // Force flag that was used
-	Cascade          bool     // Cascade flag that was used
-	Deleted          []string // Resources that were deleted (standard cleanup)
-	Purged           []string // Additional resources purged (CNI, orphaned containers, etc.)
+	RealmDeleted     bool // Whether realm deletion succeeded (the same as MetadataDeleted)
+	NamespaceRemoved bool // Whether the containerd namespace was actually removed
 }
 
 // PurgeRealm purges a realm with comprehensive cleanup. If cascade is true, purges all spaces first.
@@ -86,51 +83,21 @@ func (b *Exec) PurgeRealm(realm intmodel.Realm, force, cascade bool) (PurgeRealm
 		}
 	}
 
-	// Initialize result with realm and flags
-	result = PurgeRealmResult{
-		Realm:   internalRealm,
-		Force:   force,
-		Cascade: cascade,
-		Deleted: []string{},
-		Purged:  []string{},
-	}
+	result.Realm = internalRealm
 
-	// Track deleted spaces for result building (list before deletion to know what will be deleted)
-	if cascade && metadataExists {
-		spaces, listErr := b.runner.ListSpaces(name)
-		if listErr != nil {
-			return result, fmt.Errorf("failed to list spaces: %w", listErr)
-		}
-		// Track spaces that will be deleted
-		for _, space := range spaces {
-			result.Deleted = append(result.Deleted, fmt.Sprintf("space:%s", space.Metadata.Name))
-		}
-	}
-
-	// Call private cascade method (handles cascade deletion, standard delete, and comprehensive purge)
-	namespaceRemoved, err := b.purgeRealmCascade(internalRealm, force, cascade, metadataExists)
-	result.NamespaceRemoved = namespaceRemoved
-	if err != nil {
-		result.Purged = append(result.Purged, fmt.Sprintf("purge-error:%v", err))
-		result.PurgeSucceeded = false
-		// If metadata exists and delete failed, mark as not deleted
-		if metadataExists {
-			result.RealmDeleted = false
-		}
-		return result, err
-	}
-
-	// Since private method succeeded, assume all operations succeeded
-	if metadataExists {
-		result.RealmDeleted = true
-		result.Deleted = append(result.Deleted, "metadata", "cgroup", "namespace")
-	} else {
-		result.RealmDeleted = false
-	}
-	result.Purged = append(result.Purged, "orphaned-containers", "cni-resources", "all-metadata")
-	result.PurgeSucceeded = true
-
-	return result, nil
+	// The private cascade method handles cascade deletion, standard delete and
+	// comprehensive purge. Without metadata no space is listed and nothing is
+	// reported deleted.
+	result.PurgeOutcome, err = purgeScope(b.spacesOf(name), force, cascade, metadataExists,
+		func() error {
+			var purgeErr error
+			result.NamespaceRemoved, purgeErr = b.purgeRealmCascade(internalRealm, force, cascade, metadataExists)
+			return purgeErr
+		},
+		[]string{"metadata", "cgroup", "namespace"},
+		[]string{"orphaned-containers", "cni-resources", "all-metadata"})
+	result.RealmDeleted = result.MetadataDeleted
+	return result, err
 }
 
 // purgeRealmCascade handles cascade deletion and purging logic using runner methods directly.
@@ -138,30 +105,26 @@ func (b *Exec) PurgeRealm(realm intmodel.Realm, force, cascade bool) (PurgeRealm
 // error if deletion/purging failed. metadataExists indicates whether realm
 // metadata exists (affects cascade and delete operations).
 func (b *Exec) purgeRealmCascade(realm intmodel.Realm, force, cascade, metadataExists bool) (bool, error) {
-	realmName := strings.TrimSpace(realm.Metadata.Name)
-
-	// If cascade is true, list and purge child resources (spaces) recursively (only if metadata exists)
-	if cascade && metadataExists {
-		spaces, err := b.runner.ListSpaces(realmName)
-		if err != nil {
-			return false, fmt.Errorf("failed to list spaces: %w", err)
-		}
-		for _, space := range spaces {
-			if err = b.purgeSpaceCascade(space, force, cascade); err != nil {
-				return false, fmt.Errorf("failed to purge space %q: %w", space.Metadata.Name, err)
-			}
-		}
-	} else if !force && metadataExists {
-		// Validate no child resources exist (only if metadata exists)
-		spaces, err := b.runner.ListSpaces(realmName)
-		if err != nil {
-			return false, fmt.Errorf("failed to list spaces: %w", err)
-		}
-		if len(spaces) > 0 {
-			return false, fmt.Errorf("%w: realm %q has %d space(s). Use --cascade to purge them or --force to skip validation",
-				errdefs.ErrResourceHasDependencies, realmName, len(spaces))
-		}
+	if !metadataExists {
+		// Without metadata there are no spaces to purge or validate.
+		return b.purgeRealmSelf(realm, force, cascade, metadataExists)
 	}
+	var namespaceRemoved bool
+	err := b.spacesOf(realm.Metadata.Name).cascade(verbPurge, force, cascade,
+		func(space intmodel.Space) error { return b.purgeSpaceCascade(space, force, cascade) },
+		func() error {
+			var selfErr error
+			namespaceRemoved, selfErr = b.purgeRealmSelf(realm, force, cascade, metadataExists)
+			return selfErr
+		})
+	return namespaceRemoved, err
+}
+
+// purgeRealmSelf removes the realm itself once its spaces are handled: the
+// standard delete when its metadata exists, then the runner's comprehensive
+// purge.
+func (b *Exec) purgeRealmSelf(realm intmodel.Realm, force, cascade, metadataExists bool) (bool, error) {
+	realmName := strings.TrimSpace(realm.Metadata.Name)
 
 	// Perform standard delete first (only if metadata exists, as deleteRealmCascade requires metadata).
 	// If it fails (e.g. DeleteNamespace can't remove a namespace whose snapshots

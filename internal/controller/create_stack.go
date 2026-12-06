@@ -17,7 +17,6 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -66,18 +65,10 @@ func (b *Exec) CreateStack(stack intmodel.Stack) (CreateStackResult, error) {
 	}
 
 	// Ensure default labels are set
-	if stack.Metadata.Labels == nil {
-		stack.Metadata.Labels = make(map[string]string)
-	}
-	if _, exists := stack.Metadata.Labels[consts.KukeonRealmLabelKey]; !exists {
-		stack.Metadata.Labels[consts.KukeonRealmLabelKey] = realm
-	}
-	if _, exists := stack.Metadata.Labels[consts.KukeonSpaceLabelKey]; !exists {
-		stack.Metadata.Labels[consts.KukeonSpaceLabelKey] = space
-	}
-	if _, exists := stack.Metadata.Labels[consts.KukeonStackLabelKey]; !exists {
-		stack.Metadata.Labels[consts.KukeonStackLabelKey] = name
-	}
+	stack.Metadata.Labels = withDefaultLabels(stack.Metadata.Labels,
+		consts.KukeonRealmLabelKey, realm,
+		consts.KukeonSpaceLabelKey, space,
+		consts.KukeonStackLabelKey, name)
 
 	// Ensure Spec.ID is set
 	if stack.Spec.ID == "" {
@@ -96,28 +87,23 @@ func (b *Exec) CreateStack(stack intmodel.Stack) (CreateStackResult, error) {
 	}
 
 	// Check if stack already exists
-	internalStackPre, err := b.runner.GetStack(lookupStack)
-	var resultStack intmodel.Stack
-	var wasCreated bool
-
+	internalStackPre, found, err := findScope(b.runner.GetStack, lookupStack,
+		errdefs.ErrStackNotFound, errdefs.ErrGetStack)
 	if err != nil {
-		// Stack not found, create new stack
-		if errors.Is(err, errdefs.ErrStackNotFound) {
-			res.MetadataExistsPre = false
-		} else {
-			return res, fmt.Errorf("%w: %w", errdefs.ErrGetStack, err)
-		}
+		return res, err
+	}
+	res.MetadataExistsPre = found
+	wasCreated := !found
+	var resultStack intmodel.Stack
 
-		// Create new stack
+	if wasCreated {
+		// Stack not found, create new stack
 		resultStack, err = b.runner.CreateStack(stack)
 		if err != nil {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateStack, err)
 		}
-
-		wasCreated = true
 	} else {
 		// Stack found, check pre-state for result reporting (EnsureStack will also check internally)
-		res.MetadataExistsPre = true
 		// Verify space exists before checking cgroup to provide better error message
 		verifySpace := intmodel.Space{
 			Metadata: intmodel.SpaceMetadata{
@@ -131,9 +117,8 @@ func (b *Exec) CreateStack(stack intmodel.Stack) (CreateStackResult, error) {
 		if spaceErr != nil {
 			return res, fmt.Errorf("space %q not found at run-path %q: %w", space, b.opts.RunPath, spaceErr)
 		}
-		res.CgroupExistsPre, err = b.runner.ExistsCgroup(internalStackPre)
-		if err != nil {
-			return res, fmt.Errorf("failed to check if stack cgroup exists: %w", err)
+		if res.CgroupExistsPre, err = b.cgroupExists("stack", internalStackPre); err != nil {
+			return res, err
 		}
 
 		// Ensure resources exist (EnsureStack checks/ensures internally)
@@ -141,8 +126,6 @@ func (b *Exec) CreateStack(stack intmodel.Stack) (CreateStackResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateStack, err)
 		}
-
-		wasCreated = false
 	}
 
 	// Set result fields

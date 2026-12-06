@@ -554,13 +554,15 @@ type PurgeRealmArgs struct {
 type PurgeRealmReply = Reply[PurgeRealmResult]
 
 type PurgeRealmResult struct {
-	Realm          v1beta1.RealmDoc
-	RealmDeleted   bool
-	PurgeSucceeded bool
-	Force          bool
-	Cascade        bool
-	Deleted        []string
-	Purged         []string
+	Realm           v1beta1.RealmDoc
+	MetadataDeleted bool
+	CgroupDeleted   bool
+	RealmDeleted    bool
+	PurgeSucceeded  bool
+	Force           bool
+	Cascade         bool
+	Deleted         []string
+	Purged          []string
 }
 
 type PurgeSpaceArgs struct {
@@ -592,9 +594,14 @@ type PurgeStackArgs struct {
 type PurgeStackReply = Reply[PurgeStackResult]
 
 type PurgeStackResult struct {
-	Stack   v1beta1.StackDoc
-	Deleted []string
-	Purged  []string
+	Stack           v1beta1.StackDoc
+	MetadataDeleted bool
+	CgroupDeleted   bool
+	PurgeSucceeded  bool
+	Force           bool
+	Cascade         bool
+	Deleted         []string
+	Purged          []string
 }
 
 type PurgeCellArgs struct {

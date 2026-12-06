@@ -54,68 +54,27 @@ func (b *Exec) DeleteRealm(realm intmodel.Realm, force, cascade bool) (DeleteRea
 		return res, err
 	}
 
-	res = DeleteRealmResult{
-		Realm:   getResult,
-		Deleted: []string{},
-	}
+	res.Realm = getResult
 
-	// Use private cascade method for deletion
-	// Track deleted spaces for result building (list before deletion to know what will be deleted)
-	if cascade {
-		spaces, listErr := b.runner.ListSpaces(name)
-		if listErr != nil {
-			return res, fmt.Errorf("failed to list spaces: %w", listErr)
-		}
-		// Track spaces that will be deleted
-		for _, space := range spaces {
-			res.Deleted = append(res.Deleted, fmt.Sprintf("space:%s", space.Metadata.Name))
-		}
-	}
-
-	// Delete the resource itself (private method handles cascade deletion)
-	if err = b.deleteRealmCascade(getResult, force, cascade); err != nil {
-		return res, fmt.Errorf("%w: %w", errdefs.ErrDeleteRealm, err)
+	// The private cascade method deletes the spaces and the realm itself.
+	res.Deleted, err = deleteScope(b.spacesOf(name), cascade,
+		func() error { return b.deleteRealmCascade(getResult, force, cascade) },
+		errdefs.ErrDeleteRealm, "metadata", "cgroup", "namespace")
+	if err != nil {
+		return res, err
 	}
 
 	// Since private method succeeded, all deletions succeeded (all-or-nothing behavior)
 	res.MetadataDeleted = true
 	res.CgroupDeleted = true
 	res.ContainerdNamespaceDeleted = true
-
-	res.Deleted = append(res.Deleted, "metadata", "cgroup", "namespace")
-
 	return res, nil
 }
 
 // deleteRealmCascade handles cascade deletion logic using runner methods directly.
 // It returns an error if deletion fails, but does not return result types.
 func (b *Exec) deleteRealmCascade(realm intmodel.Realm, force, cascade bool) error {
-	realmName := strings.TrimSpace(realm.Metadata.Name)
-
-	// If cascade is true, list and delete child resources (spaces)
-	if cascade {
-		spaces, listErr := b.runner.ListSpaces(realmName)
-		if listErr != nil {
-			return fmt.Errorf("failed to list spaces: %w", listErr)
-		}
-		for _, space := range spaces {
-			if delErr := b.deleteSpaceCascade(space, force, cascade); delErr != nil {
-				return fmt.Errorf("failed to delete space %q: %w", space.Metadata.Name, delErr)
-			}
-		}
-	} else if !force {
-		// Validate no child resources exist
-		spaces, listErr := b.runner.ListSpaces(realmName)
-		if listErr != nil {
-			return fmt.Errorf("failed to list spaces: %w", listErr)
-		}
-		if len(spaces) > 0 {
-			return fmt.Errorf("%w: realm %q has %d space(s). Use --cascade to delete them or --force to skip validation",
-				errdefs.ErrResourceHasDependencies, realmName, len(spaces))
-		}
-	}
-
-	// Delete the resource itself via runner
-	err := b.runner.DeleteRealm(realm)
-	return err
+	return b.spacesOf(realm.Metadata.Name).cascade(verbDelete, force, cascade,
+		func(space intmodel.Space) error { return b.deleteSpaceCascade(space, force, cascade) },
+		func() error { return b.runner.DeleteRealm(realm) })
 }

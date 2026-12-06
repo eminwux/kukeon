@@ -17,10 +17,6 @@
 package runner
 
 import (
-	"errors"
-	"fmt"
-	"strings"
-
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -30,100 +26,43 @@ import (
 
 // PurgeStack performs comprehensive cleanup of a stack, including CNI resources and orphaned containers.
 func (r *Exec) PurgeStack(stack intmodel.Stack) error {
-	stackName := strings.TrimSpace(stack.Metadata.Name)
-	if stackName == "" {
-		return errdefs.ErrStackNameRequired
-	}
-	realmName := strings.TrimSpace(stack.Spec.RealmName)
-	if realmName == "" {
-		return errdefs.ErrRealmNameRequired
-	}
-	spaceName := strings.TrimSpace(stack.Spec.SpaceName)
-	if spaceName == "" {
-		return errdefs.ErrSpaceNameRequired
-	}
-	if err := validateScopeNames(realmName, spaceName, stackName, ""); err != nil {
+	err := requireStackNames(stack)
+	if err != nil {
 		return err
 	}
 
 	// First, perform standard delete
-	if err := r.DeleteStack(stack); err != nil {
+	if err = r.DeleteStack(stack); err != nil {
 		r.logger.WarnContext(r.ctx, "delete failed, continuing with purge", "error", err)
 	}
 
-	// Get stack document via internal model to ensure metadata accuracy
-	internalStack, getStackErr := r.GetStack(stack)
-	stackForOps := stack
-	if getStackErr == nil {
-		stackForOps = internalStack
-	} else if !errors.Is(getStackErr, errdefs.ErrStackNotFound) {
-		return fmt.Errorf("%w: %w", errdefs.ErrGetStack, getStackErr)
-	}
-
-	// Get realm and space
-	lookupRealmForStack := intmodel.Realm{
-		Metadata: intmodel.RealmMetadata{
-			Name: stackForOps.Spec.RealmName,
-		},
-	}
-	internalRealmForStack, err := r.GetRealm(lookupRealmForStack)
+	// Get stack via internal model to ensure metadata accuracy, falling back
+	// to the provided stack when its metadata is gone.
+	stackForOps, err := getForPurge(r.GetStack, stack, errdefs.ErrStackNotFound, errdefs.ErrGetStack)
 	if err != nil {
-		r.logger.WarnContext(r.ctx, "failed to get realm for purge", "error", err)
-		return nil
+		return err
 	}
-	realmNamespace := internalRealmForStack.Spec.Namespace
 
-	lookupSpace := intmodel.Space{
-		Metadata: intmodel.SpaceMetadata{
-			Name: stackForOps.Spec.SpaceName,
-		},
-		Spec: intmodel.SpaceSpec{
-			RealmName: stackForOps.Spec.RealmName,
-		},
-	}
-	internalSpace, err := r.GetSpace(lookupSpace)
-	if err != nil {
-		r.logger.WarnContext(r.ctx, "failed to get space for purge", "error", err)
-		return nil
-	}
-	networkName, _ := r.getSpaceNetworkName(internalSpace)
-
-	// Find all containers in stack
-	if err = r.ensureClientConnected(); err == nil {
-		var prefix string
-		var containers []string
-		prefix, err = naming.BuildStackContainerdIDPrefix(stackForOps.Spec.SpaceName, stackForOps.Metadata.Name)
-		if err == nil {
-			containers, err = r.findContainersByPrefix(realmNamespace, prefix)
-		}
-		if err == nil {
-			for _, containerID := range containers {
-				netnsPath, _ := r.getContainerNetnsPath(realmNamespace, containerID)
-				_ = r.purgeCNIForContainer(containerID, netnsPath, networkName)
+	r.purgeScopeResources(scopePurge{
+		kind:      "stack",
+		realmName: stackForOps.Spec.RealmName,
+		// The stack's containers joined its space's network.
+		network: func() (string, bool) {
+			internalSpace, spaceErr := r.spaceByName(stackForOps.Spec.RealmName, stackForOps.Spec.SpaceName)
+			if spaceErr != nil {
+				r.logger.WarnContext(r.ctx, "failed to get space for purge", "error", spaceErr)
+				return "", false
 			}
-		}
-	}
-
-	// Force remove stack cgroup
-	spec := ctr.DefaultStackSpec(stackForOps)
-	if r.ctrClient != nil {
-		mountpoint := r.ctrClient.GetCgroupMountpoint()
-		_ = r.ctrClient.DeleteCgroup(spec.Group, mountpoint)
-	}
-
-	// Remove metadata directory, preserving any reclaimPolicy: Retain volume in
-	// the stack (step 3, #1237). With no retained volume this is the same blunt
-	// RemoveAll as before.
-	metadataRunPath := fs.StackMetadataDir(
-		r.opts.RunPath,
-		stackForOps.Spec.RealmName,
-		stackForOps.Spec.SpaceName,
-		stackForOps.Metadata.Name,
-	)
-	if reclaimErr := r.reclaimScopeMetadata(metadataRunPath, fs.StackDepth); reclaimErr != nil {
-		r.logger.WarnContext(r.ctx, "selective scope reclaim failed during stack purge",
-			"path", metadataRunPath, "error", reclaimErr)
-	}
-
+			networkName, _ := r.getSpaceNetworkName(internalSpace)
+			return networkName, true
+		},
+		idPrefix: func() (string, error) {
+			return naming.BuildStackContainerdIDPrefix(stackForOps.Spec.SpaceName, stackForOps.Metadata.Name)
+		},
+		cgroupGroup: ctr.DefaultStackSpec(stackForOps).Group,
+		metadataDir: fs.StackMetadataDir(
+			r.opts.RunPath, stackForOps.Spec.RealmName, stackForOps.Spec.SpaceName, stackForOps.Metadata.Name),
+		depth: fs.StackDepth,
+	})
 	return nil
 }

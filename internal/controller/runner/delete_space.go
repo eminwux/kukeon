@@ -17,29 +17,20 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/consts"
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/internal/util/naming"
 )
 
 func (r *Exec) DeleteSpace(space intmodel.Space) error {
-	spaceName := strings.TrimSpace(space.Metadata.Name)
-	if spaceName == "" {
-		return errdefs.ErrSpaceNameRequired
-	}
-	realmName := strings.TrimSpace(space.Spec.RealmName)
-	if realmName == "" {
-		return errdefs.ErrRealmNameRequired
-	}
-	if err := validateScopeNames(realmName, spaceName, "", ""); err != nil {
+	realmName, spaceName, err := requireSpaceNames(space)
+	if err != nil {
 		return err
 	}
 
@@ -52,17 +43,14 @@ func (r *Exec) DeleteSpace(space intmodel.Space) error {
 	defer func() { release(spaceGone) }()
 
 	// Get the space document
-	internalSpace, err := r.GetSpace(space)
+	internalSpace, found, err := getForDelete(r, r.GetSpace, space, errdefs.ErrSpaceNotFound, errdefs.ErrGetSpace)
 	if err != nil {
-		if errors.Is(err, errdefs.ErrSpaceNotFound) {
-			// Idempotent: space doesn't exist, consider it deleted
-			spaceGone = true
-			return nil
-		}
-		return fmt.Errorf("%w: %w", errdefs.ErrGetSpace, err)
+		return err
 	}
-	if err = r.ensureClientConnected(); err != nil {
-		return fmt.Errorf("%w: %w", errdefs.ErrConnectContainerd, err)
+	if !found {
+		// Idempotent: space doesn't exist, consider it deleted
+		spaceGone = true
+		return nil
 	}
 
 	// Get realm to build cgroup spec and for namespace access
@@ -74,30 +62,14 @@ func (r *Exec) DeleteSpace(space intmodel.Space) error {
 		}
 	}
 
-	// Get realm for namespace access
-	lookupRealm := intmodel.Realm{
-		Metadata: intmodel.RealmMetadata{
-			Name: realmName,
-		},
-	}
-	internalRealm, realmErr := r.GetRealm(lookupRealm)
+	// Get realm for namespace access, then find the space's own containers by
+	// containerd ID prefix and purge CNI for each.
+	internalRealm, realmErr := r.realmByName(realmName)
 	if realmErr != nil {
 		r.logger.WarnContext(r.ctx, "failed to get realm for CNI cleanup", "error", realmErr)
-	} else {
-		// Find the space's own containers by containerd ID prefix and purge
-		// CNI for each.
-		var containers []string
-		prefix, findErr := naming.BuildSpaceContainerdIDPrefix(internalSpace.Metadata.Name)
-		if findErr == nil {
-			containers, findErr = r.findContainersByPrefix(internalRealm.Spec.Namespace, prefix)
-		}
-		if findErr == nil {
-			networkName, _ := r.getSpaceNetworkName(internalSpace)
-			for _, containerID := range containers {
-				netnsPath, _ := r.getContainerNetnsPath(internalRealm.Spec.Namespace, containerID)
-				_ = r.purgeCNIForContainer(containerID, netnsPath, networkName)
-			}
-		}
+	} else if prefix, prefixErr := naming.BuildSpaceContainerdIDPrefix(internalSpace.Metadata.Name); prefixErr == nil {
+		networkName, _ := r.getSpaceNetworkName(internalSpace)
+		r.purgeContainersCNI(internalRealm.Spec.Namespace, prefix, networkName)
 	}
 
 	// Remove egress policy (iptables chain + dispatch) before tearing
@@ -135,27 +107,16 @@ func (r *Exec) DeleteSpace(space intmodel.Space) error {
 	// Delete space cgroup
 	// Use the stored CgroupPath from space status (includes full hierarchy path)
 	// instead of rebuilding from DefaultSpaceSpec which only has the relative path
-	mountpoint := r.ctrClient.GetCgroupMountpoint()
-	cgroupGroup := internalSpace.Status.CgroupPath
-	if cgroupGroup == "" {
-		// Fallback to DefaultSpaceSpec if CgroupPath is not set (for backwards compatibility)
-		spec := ctr.DefaultSpaceSpec(internalSpace)
-		cgroupGroup = spec.Group
-	}
-	err = r.ctrClient.DeleteCgroup(cgroupGroup, mountpoint)
+	cgroupGroup, err := r.deleteScopeCgroup(internalSpace.Status.CgroupPath, ctr.DefaultSpaceSpec(internalSpace).Group)
 	if err != nil {
 		r.logger.WarnContext(r.ctx, "failed to delete space cgroup", "cgroup", cgroupGroup, "error", err)
 		// Continue with metadata deletion
 	}
 
 	// Delete space metadata file
-	metadataFilePath := fs.SpaceMetadataPath(
-		r.opts.RunPath,
-		internalSpace.Spec.RealmName,
-		internalSpace.Metadata.Name,
-	)
-	if err = metadata.DeleteMetadata(r.ctx, r.logger, metadataFilePath); err != nil {
-		return fmt.Errorf("%w: failed to delete space metadata: %w", errdefs.ErrDeleteSpace, err)
+	metadataFilePath := fs.SpaceMetadataPath(r.opts.RunPath, internalSpace.Spec.RealmName, internalSpace.Metadata.Name)
+	if err = r.deleteScopeMetadata("space", metadataFilePath, errdefs.ErrDeleteSpace); err != nil {
+		return err
 	}
 
 	// Remove metadata directory, preserving any reclaimPolicy: Retain volume in

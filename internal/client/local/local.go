@@ -979,13 +979,15 @@ func (c *Client) PurgeRealm(
 		return kukeonv1.PurgeRealmResult{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
 	return kukeonv1.PurgeRealmResult{
-		Realm:          ext,
-		RealmDeleted:   res.RealmDeleted,
-		PurgeSucceeded: res.PurgeSucceeded,
-		Force:          res.Force,
-		Cascade:        res.Cascade,
-		Deleted:        res.Deleted,
-		Purged:         res.Purged,
+		Realm:           ext,
+		MetadataDeleted: res.MetadataDeleted,
+		CgroupDeleted:   res.CgroupDeleted,
+		RealmDeleted:    res.RealmDeleted,
+		PurgeSucceeded:  res.PurgeSucceeded,
+		Force:           res.Force,
+		Cascade:         res.Cascade,
+		Deleted:         res.Deleted,
+		Purged:          res.Purged,
 	}, nil
 }
 
@@ -1037,9 +1039,14 @@ func (c *Client) PurgeStack(
 		return kukeonv1.PurgeStackResult{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
 	return kukeonv1.PurgeStackResult{
-		Stack:   ext,
-		Deleted: res.Deleted,
-		Purged:  res.Purged,
+		Stack:           ext,
+		MetadataDeleted: res.MetadataDeleted,
+		CgroupDeleted:   res.CgroupDeleted,
+		PurgeSucceeded:  res.PurgeSucceeded,
+		Force:           res.Force,
+		Cascade:         res.Cascade,
+		Deleted:         res.Deleted,
+		Purged:          res.Purged,
 	}, nil
 }
 

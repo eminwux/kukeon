@@ -64,27 +64,19 @@ func (b *Exec) CreateRealm(realm intmodel.Realm) (CreateRealmResult, error) {
 	}
 
 	// Ensure default labels are set
-	if realm.Metadata.Labels == nil {
-		realm.Metadata.Labels = make(map[string]string)
-	}
-	if _, exists := realm.Metadata.Labels[consts.KukeonRealmLabelKey]; !exists {
-		realm.Metadata.Labels[consts.KukeonRealmLabelKey] = namespace
-	}
+	realm.Metadata.Labels = withDefaultLabels(realm.Metadata.Labels, consts.KukeonRealmLabelKey, namespace)
 
 	// Check if realm already exists
-	internalRealmPre, err := b.runner.GetRealm(realm)
-	var resultRealm intmodel.Realm
-	var wasCreated bool
-
+	internalRealmPre, found, err := findScope(b.runner.GetRealm, realm, errdefs.ErrRealmNotFound, errdefs.ErrGetRealm)
 	if err != nil {
-		// Realm not found, create new realm
-		if errors.Is(err, errdefs.ErrRealmNotFound) {
-			res.MetadataExistsPre = false
-		} else {
-			return res, fmt.Errorf("%w: %w", errdefs.ErrGetRealm, err)
-		}
+		return res, err
+	}
+	res.MetadataExistsPre = found
+	wasCreated := !found
+	var resultRealm intmodel.Realm
 
-		// Create new realm
+	if wasCreated {
+		// Realm not found, create new realm
 		resultRealm, err = b.runner.CreateRealm(realm)
 		// Returned without ErrCreateRealm: an error that matches two kinds
 		// crosses the wire as either one.
@@ -94,14 +86,10 @@ func (b *Exec) CreateRealm(realm intmodel.Realm) (CreateRealmResult, error) {
 		if err != nil && !errors.Is(err, errdefs.ErrNamespaceAlreadyExists) {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateRealm, err)
 		}
-
-		wasCreated = true
 	} else {
 		// Realm found, check pre-state for result reporting (EnsureRealm will also check internally)
-		res.MetadataExistsPre = true
-		res.CgroupExistsPre, err = b.runner.ExistsCgroup(internalRealmPre)
-		if err != nil {
-			return res, fmt.Errorf("failed to check if realm cgroup exists: %w", err)
+		if res.CgroupExistsPre, err = b.cgroupExists("realm", internalRealmPre); err != nil {
+			return res, err
 		}
 		res.ContainerdNamespaceExistsPre, err = b.runner.ExistsRealmContainerdNamespace(namespace)
 		if err != nil {
@@ -113,8 +101,6 @@ func (b *Exec) CreateRealm(realm intmodel.Realm) (CreateRealmResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateRealm, err)
 		}
-
-		wasCreated = false
 	}
 
 	// Set result fields

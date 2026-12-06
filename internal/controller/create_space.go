@@ -17,7 +17,6 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -65,15 +64,9 @@ func (b *Exec) CreateSpace(space intmodel.Space) (CreateSpaceResult, error) {
 	}
 
 	// Ensure default labels are set
-	if space.Metadata.Labels == nil {
-		space.Metadata.Labels = make(map[string]string)
-	}
-	if _, exists := space.Metadata.Labels[consts.KukeonRealmLabelKey]; !exists {
-		space.Metadata.Labels[consts.KukeonRealmLabelKey] = realm
-	}
-	if _, exists := space.Metadata.Labels[consts.KukeonSpaceLabelKey]; !exists {
-		space.Metadata.Labels[consts.KukeonSpaceLabelKey] = name
-	}
+	space.Metadata.Labels = withDefaultLabels(space.Metadata.Labels,
+		consts.KukeonRealmLabelKey, realm,
+		consts.KukeonSpaceLabelKey, name)
 
 	// Build minimal internal space for GetSpace lookup
 	lookupSpace := intmodel.Space{
@@ -86,31 +79,25 @@ func (b *Exec) CreateSpace(space intmodel.Space) (CreateSpaceResult, error) {
 	}
 
 	// Check if space already exists
-	internalSpacePre, err := b.runner.GetSpace(lookupSpace)
-	var resultSpace intmodel.Space
-	var wasCreated bool
-
+	internalSpacePre, found, err := findScope(b.runner.GetSpace, lookupSpace,
+		errdefs.ErrSpaceNotFound, errdefs.ErrGetSpace)
 	if err != nil {
-		// Space not found, create new space
-		if errors.Is(err, errdefs.ErrSpaceNotFound) {
-			res.MetadataExistsPre = false
-		} else {
-			return res, fmt.Errorf("%w: %w", errdefs.ErrGetSpace, err)
-		}
+		return res, err
+	}
+	res.MetadataExistsPre = found
+	wasCreated := !found
+	var resultSpace intmodel.Space
 
-		// Create new space
+	if wasCreated {
+		// Space not found, create new space
 		resultSpace, err = b.runner.CreateSpace(space)
 		if err != nil {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateSpace, err)
 		}
-
-		wasCreated = true
 	} else {
 		// Space found, check pre-state for result reporting (EnsureSpace will also check internally)
-		res.MetadataExistsPre = true
-		res.CgroupExistsPre, err = b.runner.ExistsCgroup(internalSpacePre)
-		if err != nil {
-			return res, fmt.Errorf("failed to check if space cgroup exists: %w", err)
+		if res.CgroupExistsPre, err = b.cgroupExists("space", internalSpacePre); err != nil {
+			return res, err
 		}
 		res.CNINetworkExistsPre, err = b.runner.ExistsSpaceCNIConfig(lookupSpace)
 		if err != nil {
@@ -122,8 +109,6 @@ func (b *Exec) CreateSpace(space intmodel.Space) (CreateSpaceResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("%w: %w", errdefs.ErrCreateSpace, err)
 		}
-
-		wasCreated = false
 	}
 
 	// Set result fields

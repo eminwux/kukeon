@@ -17,7 +17,6 @@
 package runner
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -25,78 +24,34 @@ import (
 
 	"github.com/eminwux/kukeon/internal/ctr"
 	"github.com/eminwux/kukeon/internal/errdefs"
-	"github.com/eminwux/kukeon/internal/metadata"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	"github.com/eminwux/kukeon/internal/util/fs"
 	"github.com/eminwux/kukeon/internal/util/naming"
 )
 
 func (r *Exec) DeleteStack(stack intmodel.Stack) error {
-	stackName := strings.TrimSpace(stack.Metadata.Name)
-	if stackName == "" {
-		return errdefs.ErrStackNameRequired
-	}
-	realmName := strings.TrimSpace(stack.Spec.RealmName)
-	if realmName == "" {
-		return errdefs.ErrRealmNameRequired
-	}
-	spaceName := strings.TrimSpace(stack.Spec.SpaceName)
-	if spaceName == "" {
-		return errdefs.ErrSpaceNameRequired
-	}
-	if err := validateScopeNames(realmName, spaceName, stackName, ""); err != nil {
+	if err := requireStackNames(stack); err != nil {
 		return err
 	}
 
 	// Get the stack document
-	internalStack, err := r.GetStack(stack)
-	if err != nil {
-		if errors.Is(err, errdefs.ErrStackNotFound) {
-			// Idempotent: stack doesn't exist, consider it deleted
-			return nil
-		}
-		return fmt.Errorf("%w: %w", errdefs.ErrGetStack, err)
-	}
-	if err = r.ensureClientConnected(); err != nil {
-		return fmt.Errorf("%w: %w", errdefs.ErrConnectContainerd, err)
+	internalStack, found, err := getForDelete(r, r.GetStack, stack, errdefs.ErrStackNotFound, errdefs.ErrGetStack)
+	if err != nil || !found {
+		// Idempotent: a stack that doesn't exist is considered deleted
+		return err
 	}
 
-	// Get realm and space for namespace and network access
-	lookupRealm := intmodel.Realm{
-		Metadata: intmodel.RealmMetadata{
-			Name: internalStack.Spec.RealmName,
-		},
-	}
-	internalRealm, realmErr := r.GetRealm(lookupRealm)
+	// Get realm and space for namespace and network access, then find the
+	// stack's own containers by containerd ID prefix and purge CNI for each.
+	internalRealm, realmErr := r.realmByName(internalStack.Spec.RealmName)
 	if realmErr == nil {
-		// Get space for network name
-		lookupSpace := intmodel.Space{
-			Metadata: intmodel.SpaceMetadata{
-				Name: internalStack.Spec.SpaceName,
-			},
-			Spec: intmodel.SpaceSpec{
-				RealmName: internalStack.Spec.RealmName,
-			},
-		}
-		internalSpace, spaceErr := r.GetSpace(lookupSpace)
+		internalSpace, spaceErr := r.spaceByName(internalStack.Spec.RealmName, internalStack.Spec.SpaceName)
 		if spaceErr == nil {
 			networkName, _ := r.getSpaceNetworkName(internalSpace)
-
-			// Find the stack's own containers by containerd ID prefix and
-			// purge CNI for each.
-			var containers []string
-			prefix, findErr := naming.BuildStackContainerdIDPrefix(
-				internalStack.Spec.SpaceName,
-				internalStack.Metadata.Name,
-			)
-			if findErr == nil {
-				containers, findErr = r.findContainersByPrefix(internalRealm.Spec.Namespace, prefix)
-			}
-			if findErr == nil {
-				for _, containerID := range containers {
-					netnsPath, _ := r.getContainerNetnsPath(internalRealm.Spec.Namespace, containerID)
-					_ = r.purgeCNIForContainer(containerID, netnsPath, networkName)
-				}
+			prefix, prefixErr := naming.BuildStackContainerdIDPrefix(
+				internalStack.Spec.SpaceName, internalStack.Metadata.Name)
+			if prefixErr == nil {
+				r.purgeContainersCNI(internalRealm.Spec.Namespace, prefix, networkName)
 			}
 		}
 	}
@@ -104,14 +59,7 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 	// Delete stack cgroup
 	// Use the stored CgroupPath from stack status (includes full hierarchy path)
 	// instead of rebuilding from DefaultStackSpec which only has the relative path
-	mountpoint := r.ctrClient.GetCgroupMountpoint()
-	cgroupGroup := internalStack.Status.CgroupPath
-	if cgroupGroup == "" {
-		// Fallback to DefaultStackSpec if CgroupPath is not set (for backwards compatibility)
-		spec := ctr.DefaultStackSpec(internalStack)
-		cgroupGroup = spec.Group
-	}
-	err = r.ctrClient.DeleteCgroup(cgroupGroup, mountpoint)
+	cgroupGroup, err := r.deleteScopeCgroup(internalStack.Status.CgroupPath, ctr.DefaultStackSpec(internalStack).Group)
 	if err != nil {
 		r.logger.WarnContext(r.ctx, "failed to delete stack cgroup", "cgroup", cgroupGroup, "error", err)
 		// Continue with metadata deletion
@@ -160,8 +108,8 @@ func (r *Exec) DeleteStack(stack intmodel.Stack) error {
 		internalStack.Spec.SpaceName,
 		internalStack.Metadata.Name,
 	)
-	if err = metadata.DeleteMetadata(r.ctx, r.logger, metadataFilePath); err != nil {
-		return fmt.Errorf("%w: failed to delete stack metadata: %w", errdefs.ErrDeleteStack, err)
+	if err = r.deleteScopeMetadata("stack", metadataFilePath, errdefs.ErrDeleteStack); err != nil {
+		return err
 	}
 
 	// Remove the now-residue-free stack metadata directory. metadata.DeleteMetadata

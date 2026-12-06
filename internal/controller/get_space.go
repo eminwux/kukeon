@@ -17,9 +17,7 @@
 package controller
 
 import (
-	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
@@ -37,13 +35,9 @@ type GetSpaceResult struct {
 func (b *Exec) GetSpace(space intmodel.Space) (GetSpaceResult, error) {
 	var res GetSpaceResult
 
-	name := strings.TrimSpace(space.Metadata.Name)
-	if name == "" {
-		return res, errdefs.ErrSpaceNameRequired
-	}
-	realmName := strings.TrimSpace(space.Spec.RealmName)
-	if realmName == "" {
-		return res, errdefs.ErrRealmNameRequired
+	realmName, name, err := spaceNames(space)
+	if err != nil {
+		return res, err
 	}
 
 	// Build lookup space for runner
@@ -56,22 +50,10 @@ func (b *Exec) GetSpace(space intmodel.Space) (GetSpaceResult, error) {
 		},
 	}
 
-	// Call runner with internal type
-	internalSpace, err := b.runner.GetSpace(lookupSpace)
+	res.Space, res.MetadataExists, res.CgroupExists, err = scopeState(
+		b, "space", b.runner.GetSpace, lookupSpace, errdefs.ErrSpaceNotFound, errdefs.ErrGetSpace)
 	if err != nil {
-		if errors.Is(err, errdefs.ErrSpaceNotFound) {
-			res.MetadataExists = false
-		} else {
-			return res, fmt.Errorf("%w: %w", errdefs.ErrGetSpace, err)
-		}
-	} else {
-		res.MetadataExists = true
-
-		res.CgroupExists, err = b.runner.ExistsCgroup(internalSpace)
-		if err != nil {
-			return res, fmt.Errorf("failed to check if space cgroup exists: %w", err)
-		}
-		res.Space = internalSpace
+		return res, err
 	}
 
 	res.CNINetworkExists, err = b.runner.ExistsSpaceCNIConfig(lookupSpace)
