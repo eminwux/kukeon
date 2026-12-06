@@ -15,7 +15,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # `pre-commit install` installs both hook types (#1642): every hook runs at
-# commit time, and the golangci-lint hook also runs before a push.
+# commit time, and the golangci-lint hook also runs before a push. No hook uses
+# another stage (such as commit-msg), which this list would not install.
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 
@@ -30,7 +31,7 @@ repos:
       - id: check-yaml
         args: ["--allow-multiple-documents", "--unsafe"]
         # *.tmpl.yaml are Go text/template sources, not YAML documents.
-        exclude: ^(examples/profiles/local\.yaml|.*\.tmpl\.ya?ml)$
+        exclude: \.tmpl\.ya?ml$
       - id: check-json
       - id: check-toml
       - id: detect-private-key
@@ -84,12 +85,7 @@ repos:
         files: \.(md|json|yml|yaml)$
         # *.tmpl.yaml are Go text/template sources that render to YAML;
         # prettier cannot parse the template directives.
-        exclude: ^(ROADMAP\.md|.*\.tmpl\.ya?ml)$
-
-  - repo: https://github.com/jorisroovers/gitlint
-    rev: v0.19.1
-    hooks:
-      - id: gitlint
+        exclude: \.tmpl\.ya?ml$
 
   - repo: https://github.com/google/addlicense
     rev: v1.2.0
@@ -98,3 +94,27 @@ repos:
         files: \.go$
         args:
           ["-c", "Emiliano Spinella (eminwux)", "-l", "apache", "-s", "*.go"]
+
+  - repo: local
+    hooks:
+      # addlicense accepts any existing copyright header, so this checks that
+      # every Go file carries the SPDX line of the AGENTS.md license rule.
+      - id: spdx-license-identifier
+        name: Go files carry SPDX-License-Identifier Apache-2.0
+        language: pygrep
+        entry: "^// SPDX-License-Identifier: Apache-2\\.0$"
+        args: [--negate]
+        files: \.go$
+
+      # The vocabulary rule in AGENTS.md: kukeon has cells, never the
+      # Kubernetes word for them. Matches the word on its own in any case
+      # (prose, snake_case, kebab-case, SCREAMING_CASE) and as a camelCase
+      # part (fooBar style, leading or inner), but not the same letters inside
+      # a longer word such as the name of a container tool. The [o] keeps this
+      # file from matching itself. Only the retired-name checks may spell it.
+      - id: forbidden-vocabulary
+        name: No Kubernetes vocabulary (see AGENTS.md)
+        language: pygrep
+        entry: "(?i:(?<![a-z])p[o]ds?(?![a-z]))|(?<=[a-z0-9])P[o]ds?(?![a-z])|(?<![A-Za-z])[Pp][o]ds?(?=[A-Z])"
+        types: [text]
+        exclude: ^(AGENTS\.md|CLAUDE\.md|internal/configrename/|scripts/dev-init\.sh)

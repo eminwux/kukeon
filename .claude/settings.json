@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "GOWORK": "off"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(make test)",
+      "Bash(make test-root)",
+      "Bash(make test-kukebuild)",
+      "Bash(make test-race)",
+      "Bash(make fmt-check)",
+      "Bash(make lint)",
+      "Bash(make web-ui-unit)",
+      "Bash(make help)"
+    ],
+    "deny": ["Bash(make clean)", "Bash(make kill)", "Bash(make all)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/golangci-fmt.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,18 +1,22 @@
 # Pre-push checks
 
 Run the local equivalent of every CI gate your change triggers before pushing.
-All of them are jobs of one workflow, `.github/workflows/test.yaml`. Each job
-runs only when the files it covers changed; the rest show as skipped.
+All of them but the last row are jobs of one workflow,
+`.github/workflows/test.yaml`; the docs site is built by
+`.github/workflows/mkdocs.yaml`. Each job runs only when the files it covers
+changed; the rest show as skipped.
 
-| Job                 | Runs when these change                                                                                                 | Run locally                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Lint (pre-commit)` | anything outside `docs/` and `mkdocs.yml`                                                                              | `pre-commit run --files $(git diff --name-only origin/main...HEAD)`, `make fmt-check` and `make goconst-check` |
-| `Go unit tests (…)` | Go sources, other files under `cmd/` `internal/` `pkg/` `e2e/` `team/`, `kuketeam.yaml`, `go.mod`/`go.sum`, `Makefile` | `make test` and `make test-race`                                                                               |
-| `Go e2e tests (…)`  | the same, plus `Dockerfile` (root required)                                                                            | `make e2e`                                                                                                     |
-| `Web UI tests`      | `web/**`, `internal/webui/**`, `internal/webserver/**`, `go.mod`/`go.sum`, `Makefile`                                  | `make web-ui-check`, `make web-ui-unit` and `make web-ui-test`                                                 |
-| `Harness tests`     | `team/harnesses/**`, `pkg/team/harness/**`, `team/team.mk`, …                                                          | `make test-harnesses`                                                                                          |
-| `Onboarding e2e`    | `scripts/install.sh`, `internal/team/**`, `internal/webserver/**`, `internal/webui/**`, `web/**`, `team/**`, …         | `make e2e-onboarding` (root required; see [below](#make-e2e-onboarding))                                       |
-| `Installer tests`   | `scripts/install.sh`, `docs/site/install.sh`, `scripts/install-test.sh`, `Makefile`                                    | `make install.sh`, `git diff --exit-code docs/site/install.sh`, `bash scripts/install-test.sh`                 |
+| Job                                         | Runs when these change                                                                                                 | Run locally                                                                                                                                                                                      |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Lint (pre-commit)`                         | anything outside `docs/` and `mkdocs.yml`                                                                              | `pre-commit run --files $(git diff --name-only origin/main...HEAD)`, `make fmt-check` and `make goconst-check`                                                                                   |
+| `Go unit tests (…)`                         | Go sources, other files under `cmd/` `internal/` `pkg/` `e2e/` `team/`, `kuketeam.yaml`, `go.mod`/`go.sum`, `Makefile` | `make test` and `make test-race`                                                                                                                                                                 |
+| `Go e2e tests (…)`                          | the same, plus `Dockerfile` (root required)                                                                            | `make e2e`                                                                                                                                                                                       |
+| `Web UI tests`                              | `web/**`, `internal/webui/**`, `internal/webserver/**`, `go.mod`/`go.sum`, `Makefile`                                  | `make web-ui-check`, `make web-ui-unit`, `make web-ui-test`, and the packaged-assets test: `go test -c -o /tmp/webui.test ./internal/webui && (cd /tmp && ./webui.test)`                         |
+| `Harness tests`                             | `team/harnesses/**`, `pkg/team/harness/**`, `team/team.mk`, …                                                          | `make test-harnesses`                                                                                                                                                                            |
+| `Onboarding e2e`                            | `scripts/install.sh`, `internal/team/**`, `internal/webserver/**`, `internal/webui/**`, `web/**`, `team/**`, …         | `make e2e-onboarding` (root required; see [below](#make-e2e-onboarding))                                                                                                                         |
+| `Installer tests`                           | `scripts/install.sh`, `docs/site/install.sh`, `scripts/install-test.sh`, `Makefile`                                    | `make install.sh`, `git diff --exit-code docs/site/install.sh`, `bash scripts/install-test.sh`, `bash scripts/install.sh --check`; two more steps change the host (see [below](#installer-jobs)) |
+| `Installer tests (host without containerd)` | the same                                                                                                               | `bash scripts/install.sh --check` in a bare `ubuntu:24.04` container must exit non-zero and name containerd (see [below](#installer-jobs))                                                       |
+| `Build the site` (`mkdocs.yaml`)            | `docs/site/**`, `mkdocs.yml`, `overrides/**`, `web/apps/local/src/favicon.svg`                                         | `make docs-icon` with no diff, then `make docs-build` (needs mkdocs; see [below](#make-docs-build))                                                                                              |
 
 On a pull request the Go unit and e2e jobs run twice, once per architecture:
 `(amd64)` on `ubuntu-latest` and `(arm64)` on `ubuntu-24.04-arm`. On `main`
@@ -21,8 +25,7 @@ the other one is left to CI.
 
 A change under `web/` (the frontend's npm workspace) or `internal/webui/dist/`
 runs the web UI job and not the Go jobs. The `Detect changed areas` job at the top of
-`test.yaml` holds the full path list. `mkdocs.yaml` builds the docs site on
-pull requests that touch `docs/site/**` or `mkdocs.yml` (`mkdocs build`).
+`test.yaml` holds the full path list.
 
 On `main` the same workflow runs as the `test` job of `edge.yaml`, with every
 job enabled, and the edge build is published only when the test jobs pass. A
@@ -74,6 +77,35 @@ its staged `kuke` client, which kukeond resolves to its own run path and
 socket when it renders the cell, so the test enables majordomo and checks
 that its cell mounts them from the test's run path.
 
+## Installer jobs
+
+The `Installer tests` job runs every check of `scripts/install.sh` on a
+hosted runner. These leave the host as it is and run locally too: the copy in
+`docs/site/install.sh` is in sync (`make install.sh` with no diff),
+`bash scripts/install-test.sh`, `bash scripts/install.sh --check` (it passes
+only with a standalone containerd running), and an unknown channel
+(`KUKE_CHANNEL=nightly bash scripts/install.sh` exits 2). The other two change
+the host: the full-`TMPDIR` check mounts a 1 MiB tmpfs with `sudo`, and the
+last step installs the v0.6.1 release into `/usr/local/bin`. Run those in a
+throwaway container or leave them to CI.
+
+`Installer tests (host without containerd)` runs `bash scripts/install.sh
+--check` in a bare `ubuntu:24.04` container, with only `bash`, `curl` and
+`ca-certificates` installed. It must exit non-zero and name containerd in its
+hint. Any container runtime reproduces it, for example a kukeon cell or
+`docker run --rm -v "$PWD:/src" -w /src ubuntu:24.04 sh -c 'apt-get update && apt-get install -y --no-install-recommends bash curl ca-certificates && bash scripts/install.sh --check'`.
+
+## `make docs-build`
+
+`make docs-build` runs `mkdocs build`, the build step of `mkdocs.yaml`, into
+`./build` (`site_dir` in `mkdocs.yml`, ignored by git). mkdocs isn't part of
+the Go or Node toolchains: install what the workflow installs, in a virtualenv
+if you like, with
+`pip install mkdocs-material mkdocs-git-revision-date-localized-plugin`. The
+workflow also runs `make docs-icon` and fails when it changes
+`docs/site/assets/images/kukeon.svg`. A page that isn't committed yet gets a
+`git-revision-date` warning, which goes away once it is committed.
+
 ## `make fmt-check`
 
 `make fmt-check` runs the lint job's formatter gate, and `test.yaml` calls
@@ -99,17 +131,46 @@ has run, it has already built a matching binary under
 
 `pre-commit install` installs both the commit-time and push-time hooks, as
 listed in `default_install_hook_types`. kukeon's agent harnesses run it in the
-project checkout at cell start. Every hook runs at commit time. The
-golangci-lint hook also runs before a push and reports issues on every line the
-branch changes since `origin/main` (`--new-from-merge-base origin/main`),
-whether committed or not. Run `git fetch origin main` first so the merge base is
-current. To run the hooks by hand on your change set:
+project checkout at cell start. Every hook runs at commit time; there is no
+commit-message hook, so nothing checks the message. The golangci-lint hook also
+runs before a push and reports issues on every line the branch changes since
+`origin/main` (`--new-from-merge-base origin/main`), whether committed or not.
+Run `git fetch origin main` first so the merge base is current. To run the
+hooks by hand on your change set:
 
 ```sh
 pre-commit run --files $(git diff --name-only origin/main...HEAD)
 ```
 
 The hook is report-only (no `--fix`, #1455): fix the reported lines by hand.
+
+Two local hooks enforce rules from `AGENTS.md`. `spdx-license-identifier`
+fails on a Go file without the line
+`// SPDX-License-Identifier: Apache-2.0`; `addlicense` adds the whole header to
+a new file but accepts any existing copyright header. `forbidden-vocabulary`
+fails on the Kubernetes word for a group of containers, as a word or as part of
+a camelCase or snake_case name, in any text file outside the retired-name
+checks.
+
+### `make lint` and the lint baseline
+
+`make lint` runs golangci-lint over both modules (the root and
+`cmd/kukebuild`) with `--new-from-merge-base origin/main`, so it reports only
+issues on lines your branch changed: the scope of the hook in CI. Set
+`LINT_BASE` to compare against another ref.
+
+A plain `golangci-lint run ./...` also reports issues that are already on
+`main`, so it fails on a clean branch. The baseline, counted with golangci-lint
+v2.6.2 on `main` @ `31300d35` with
+`GOWORK=off golangci-lint run --max-issues-per-linter=0 --max-same-issues=0 ./...`:
+
+| Module          | Issues | In `_test.go` files |
+| --------------- | ------ | ------------------- |
+| root            | 485    | 209                 |
+| `cmd/kukebuild` | 6      | 1                   |
+
+A change that fixes legacy issues lowers these numbers; update the table when
+it does.
 
 ### `goconst` and the new-lines filter
 

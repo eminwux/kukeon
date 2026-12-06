@@ -8,9 +8,9 @@ kuke doctor [command]
 
 ## Subcommands
 
-| Command              | What it checks                                                       |
-| -------------------- | -------------------------------------------------------------------- |
-| `kuke doctor cgroups` | cgroup-v2 controller delegation, on the host root or any sub-tree   |
+| Command               | What it checks                                                    |
+| --------------------- | ----------------------------------------------------------------- |
+| `kuke doctor cgroups` | cgroup-v2 controller delegation, on the host root or any sub-tree |
 
 ## kuke doctor cgroups
 
@@ -26,17 +26,17 @@ The `--probe` write requires root; `kuke doctor cgroups --probe` fails fast with
 
 ### Flags
 
-| Flag                        | Default            | Description                                                                                                                                                                                       |
-| --------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--scope`                   | (empty)            | Verify a sub-tree instead of the host root: `realm`, `space`, `stack`, or `cell`. Resolves the named object's `Status.CgroupPath` via the daemon and runs the controller-set check on that path. |
-| `--realm`                   | (empty)            | Realm name (required for `--scope space`/`stack`/`cell`)                                                                                                                                          |
-| `--space`                   | (empty)            | Space name (required for `--scope stack`/`cell`)                                                                                                                                                  |
-| `--stack`                   | (empty)            | Stack name (required for `--scope cell`)                                                                                                                                                          |
-| `--root`                    | `/sys/fs/cgroup`   | Path to the cgroup-v2 root                                                                                                                                                                        |
-| `--probe`                   | `true`             | Attempt a `+<ctrl>` write to `cgroup.subtree_control` for missing controllers; disambiguates the cgroup-namespace trap                                                                            |
-| `--no-probe`                | `false`            | Keep the pre-flight strictly read-only. Wins over `--probe` when both are set.                                                                                                                    |
-| `--nested-cgroup-runtime`   | `false`            | Check the controller set required when the kukeond cell opts into `NestedCgroupRuntime`                                                                                                           |
-| `--verbose-status`          | `false`            | Print per-controller status even when the pre-flight passes                                                                                                                                       |
+| Flag                      | Default          | Description                                                                                                                                                                                      |
+| ------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--scope`                 | (empty)          | Verify a sub-tree instead of the host root: `realm`, `space`, `stack`, or `cell`. Resolves the named object's `Status.CgroupPath` via the daemon and runs the controller-set check on that path. |
+| `--realm`                 | (empty)          | Realm name (required for `--scope space`/`stack`/`cell`)                                                                                                                                         |
+| `--space`                 | (empty)          | Space name (required for `--scope stack`/`cell`)                                                                                                                                                 |
+| `--stack`                 | (empty)          | Stack name (required for `--scope cell`)                                                                                                                                                         |
+| `--root`                  | `/sys/fs/cgroup` | Path to the cgroup-v2 root                                                                                                                                                                       |
+| `--probe`                 | `true`           | Attempt a `+<ctrl>` write to `cgroup.subtree_control` for missing controllers; disambiguates the cgroup-namespace trap                                                                           |
+| `--no-probe`              | `false`          | Keep the pre-flight strictly read-only. Wins over `--probe` when both are set.                                                                                                                   |
+| `--nested-cgroup-runtime` | `false`          | Check the controller set required when the kukeond cell opts into `NestedCgroupRuntime`                                                                                                          |
+| `--verbose-status`        | `false`          | Print per-controller status even when the pre-flight passes                                                                                                                                      |
 
 Plus all [global flags](kuke.md).
 

@@ -2,6 +2,8 @@
 
 This document establishes the **mandatory testing pattern** for all command implementations in the `cmd/kuke/` tree. All commands MUST use the **context-based mocking pattern** described below.
 
+**The current shape.** Most commands (51 of the 56 that declare a key) inject a whole `kukeonv1.Client` rather than a command-local controller interface: `RunE` reads `cmd.Context().Value(MockControllerKey{}).(kukeonv1.Client)`, and a test fake embeds `kukeonv1.FakeClient` and overrides only the methods the command calls. `cmd/kuke/delete/cell` is the reference. The `resourceController` examples below show the same pattern with an older interface; the rules about the key and the test package apply to both.
+
 ## Core Principle: Context-Based Mocking
 
 All commands that interact with controllers MUST use context-based dependency injection for testing. This pattern allows tests to inject mock controllers via the command's context, enabling isolated unit testing without requiring real infrastructure.
@@ -21,11 +23,11 @@ type resourceController interface {
 
 ### 2. Define Mock Controller Key
 
-Each command MUST define a unique key type for context injection:
+Each command MUST define a unique, exported key type for context injection. It is exported because the tests live in the `<pkg>_test` package (see below) and can only reach exported symbols:
 
 ```go
-// mockControllerKey is used to inject mock controllers in tests via context
-type mockControllerKey struct{}
+// MockControllerKey is used to inject a mock kukeonv1.Client via context in tests.
+type MockControllerKey struct{}
 ```
 
 **Important:** This type MUST be defined in the implementation file (`.go`), NOT in the test file.
@@ -37,7 +39,7 @@ In the `RunE` function (or equivalent), check the context for a mock controller 
 ```go
 RunE: func(cmd *cobra.Command, args []string) error {
     var ctrl resourceController
-    if mockCtrl, ok := cmd.Context().Value(mockControllerKey{}).(resourceController); ok {
+    if mockCtrl, ok := cmd.Context().Value(MockControllerKey{}).(resourceController); ok {
         ctrl = mockCtrl
     } else {
         realCtrl, err := shared.ControllerFromCmd(cmd)
@@ -120,7 +122,7 @@ func TestNewResourceCmd(t *testing.T) {
 
             // Inject mock controller via context if provided
             if tt.controller != nil {
-                ctx = context.WithValue(ctx, mockControllerKey{}, tt.controller)
+                ctx = context.WithValue(ctx, MockControllerKey{}, tt.controller)
             }
             cmd.SetContext(ctx)
 
@@ -219,13 +221,13 @@ cmd.RunE = func(cmd *cobra.Command, args []string) error {
 }
 ```
 
-### ❌ DO NOT Define mockControllerKey in Test Files
+### ❌ DO NOT Define MockControllerKey in Test Files
 
 **BAD:**
 
 ```go
 // In _test.go file:
-type mockControllerKey struct{}  // WRONG - should be in .go file
+type MockControllerKey struct{}  // WRONG - should be in .go file
 ```
 
 ### ❌ DO NOT Skip Context Setup
@@ -271,7 +273,7 @@ cmd := cell.NewCellCmd()  // Correct - NewCellCmd is exported
 This file demonstrates the canonical pattern:
 
 - Interface definition: `cellController`
-- Mock key: `mockControllerKey`
+- Mock key: `MockControllerKey`
 - Context-based retrieval in `RunE`
 - Wrapper for real controller
 
@@ -302,14 +304,14 @@ If a command has dependencies beyond the controller (e.g., printer functions), y
 Before submitting code, verify:
 
 - [ ] Controller interface is defined in the implementation file
-- [ ] `mockControllerKey` is defined in the implementation file (not test file)
+- [ ] `MockControllerKey` is defined in the implementation file (not test file)
 - [ ] `RunE` checks context for mock controller first
 - [ ] `controllerWrapper` exists if needed to adapt real controller
 - [ ] Test files use `package packagename_test` (not `package packagename`)
 - [ ] Test files import the package being tested when using `_test` package
 - [ ] Tests create fake controller implementing the interface
 - [ ] Tests set up context with logger (`types.CtxLogger`)
-- [ ] Tests inject mock controller via `mockControllerKey` in context
+- [ ] Tests inject mock controller via `MockControllerKey` in context
 - [ ] Tests use `cmd.Execute()` (not direct `RunE` calls, unless necessary)
 - [ ] No global variable stubbing for controllers
 - [ ] All tests pass

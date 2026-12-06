@@ -47,21 +47,33 @@ BINS = kuke kukeond kuketty kukepause kukebuild
 OS = linux
 ARCHS = amd64 arm64
 
+# A bare `make` lists the targets and changes nothing. `make all` still wipes
+# ~/.kukeon/run, stops every running kukeond and rebuilds the binaries; it was
+# the default goal until #1981.
+.DEFAULT_GOAL := help
 
-all: clean kill $(BINS)
+# Lists every target that has a `## ` description on its rule line, in this
+# file and in the files it includes (team/team.mk).
+.PHONY: help
+help: ## List the targets with a description (what a bare `make` runs)
+	@echo 'Usage: make <target>'
+	@echo
+	@awk 'BEGIN { FS = ":[^#]*## " } /^[a-zA-Z0-9_.-][^:=]*:[^=]*## / { printf "  %-34s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+all: clean kill $(BINS) ## Wipe ~/.kukeon/run, stop kukeond and rebuild every binary
 
 .PHONY: release
 release: release-build
 
 .PHONY: kuke kukeond kuketty kukepause kukebuild
-kuke:
+kuke: ## Build ./kuke (the CLI, and kukeond by argv[0])
 	go build \
 	-o kuke \
 	-ldflags="$(LDFLAGS)" \
 	./cmd/
 
 # kukeond is the same binary as kuke, dispatched by argv[0] basename.
-kukeond: kuke
+kukeond: kuke ## Symlink ./kukeond to ./kuke
 	ln -sf kuke kukeond
 
 # kuketty is the in-container terminal wrapper that replaces sbsh on the OCI
@@ -71,7 +83,7 @@ kukeond: kuke
 # count scales — see the issue body's "Why a separate binary" note.
 # Build statically, as release-build does: the wrapper is injected into
 # workload images and cannot depend on the build host's libc being available.
-kuketty:
+kuketty: ## Build ./kuketty, the static in-container terminal wrapper
 	CGO_ENABLED=0 go build \
 	-o kuketty \
 	-ldflags="$(LDFLAGS)" \
@@ -84,7 +96,7 @@ kuketty:
 # kuketty because root containers (including kukeond's own) exist before the
 # daemon is up. The version ldflags don't apply (it imports no cmd/config), so
 # it links with -s -w only.
-kukepause:
+kukepause: ## Build ./kukepause, the static PID 1 of cell root containers
 	CGO_ENABLED=0 go build \
 	-o kukepause \
 	-ldflags="-s -w" \
@@ -100,14 +112,14 @@ kukepause:
 # Built from inside its module dir so the workspace resolves the kukebuild
 # module's own go.mod/go.sum; the root-binary version ldflags don't apply
 # (kukebuild imports no cmd/config), so it links with -s -w only.
-kukebuild:
+kukebuild: ## Build ./kukebuild, the image builder (own module)
 	cd cmd/kukebuild && go build \
 	-o $(CURDIR)/kukebuild \
 	-ldflags="-s -w" \
 	.
 
 
-release-build:
+release-build: ## Cross-build the release binaries for every OS and arch
 	# Build for all OS and ARCH combinations
 	set -e; \
 	for OS in $(OS); do \
@@ -141,7 +153,7 @@ release-build:
 # artifact is wanted; the root Dockerfile builder (no go.work) never needs the
 # BuildKit closure.
 .PHONY: release-build-kukebuild
-release-build-kukebuild:
+release-build-kukebuild: ## Cross-build kukebuild for every OS and arch
 	set -e; \
 	for OS in $(OS); do \
 		for ARCH in $(ARCHS); do \
@@ -155,11 +167,11 @@ release-build-kukebuild:
 		done \
 	done
 
-clean:
+clean: ## Wipe ~/.kukeon/run and remove the built binaries
 	rm -rf $(HOME)/.kukeon/run/*
 	rm -rf kuke kukeond kuketty kukepause kukebuild
 
-kill:
+kill: ## Stop every running kukeond (killall)
 	(killall kukeond || true )
 
 # `make test` covers both modules in the workspace: the root module's unit
@@ -170,18 +182,18 @@ kill:
 # and a red run names the failing component (issue #696); `make test` keeps
 # running both locally. GOWORK=off (exported above) reaches every sub-recipe.
 .PHONY: test test-root test-race test-kukebuild
-test: test-root test-kukebuild
+test: test-root test-kukebuild ## Unit tests of both modules (CI's Go unit job)
 
-test-root:
+test-root: ## Unit tests of the root module, without e2e
 	go test $(shell go list ./... | grep -v /e2e)
 
 # The daemon package runs under the race detector on its own: its Serve / Stop
 # tests start and stop background loops concurrently, and a plain `go test`
 # cannot see a race there (#1600).
-test-race:
+test-race: ## Daemon package tests under the race detector
 	go test -race ./internal/daemon/...
 
-test-kukebuild:
+test-kukebuild: ## Unit tests of the cmd/kukebuild module
 	cd cmd/kukebuild && go test ./...
 
 # The formatter gate of CI's lint job (.github/workflows/test.yaml), callable
@@ -201,7 +213,7 @@ GO_VERSION := $(shell sed -n 's/^go //p' go.mod)
 GOLANGCI_LINT_INSTALL := GOTOOLCHAIN=go$(GO_VERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 .PHONY: fmt-check
-fmt-check:
+fmt-check: ## Formatter gate of CI's lint job, over the whole tree
 	@if ! command -v $(GOLANGCI_LINT) >/dev/null 2>&1; then \
 		echo "fmt-check: $(GOLANGCI_LINT) not found on PATH. Install golangci-lint $(GOLANGCI_LINT_VERSION) built with Go $(GO_VERSION): '$(GOLANGCI_LINT_INSTALL)', or point GOLANGCI_LINT at a matching binary." >&2; \
 		exit 1; \
@@ -222,8 +234,23 @@ fmt-check:
 # goroutine timing, and .golangci.yml drops the report when that one is in a
 # test file, so counting them would make the result depend on the host.
 .PHONY: goconst-check
-goconst-check:
+goconst-check: ## Repeated strings in non-test code (CI's lint job)
 	GOWORK=off $(GOLANGCI_LINT) run --tests=false --enable-only goconst ./...
+
+# golangci-lint over the lines this branch changes since LINT_BASE, in both
+# modules: the scope of the lint hook in CI, which reports only new issues
+# (--new-from-merge-base). main carries a backlog of older issues (the count is
+# in docs/pre-push-checks.md), so a plain `golangci-lint run ./...` fails on a
+# clean branch; this target shows only the branch's own. Run
+# `git fetch origin main` first so the merge base is current.
+LINT_BASE ?= origin/main
+.PHONY: lint
+lint: ## golangci-lint on the lines changed since origin/main, both modules
+	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { \
+		echo "lint: $(GOLANGCI_LINT) not found on PATH. Install golangci-lint $(GOLANGCI_LINT_VERSION) built with Go $(GO_VERSION): '$(GOLANGCI_LINT_INSTALL)', or point GOLANGCI_LINT at a matching binary." >&2; \
+		exit 1; }
+	$(GOLANGCI_LINT) run --new-from-merge-base $(LINT_BASE) ./...
+	cd cmd/kukebuild && $(GOLANGCI_LINT) run --new-from-merge-base $(LINT_BASE) ./...
 
 # Ref the e2e suite uses for the local kukeond image. `kukebuild` writes it
 # straight into the kuke-system realm's containerd namespace before `go test`
@@ -248,7 +275,7 @@ KUKEON_E2E_STATE_DIR ?= /var/tmp/kukeon-e2e
 KUKEON_E2E_BUILD_ROOT := $(KUKEON_E2E_STATE_DIR)/buildroot
 KUKEON_E2E_IMAGE_TAR := $(KUKEON_E2E_STATE_DIR)/kukeond.tar
 
-e2e: test-e2e
+e2e: test-e2e ## End-to-end suite against a real daemon (root, containerd)
 .PHONY: test-e2e
 # Prerequisites: root, Go, standalone containerd at
 # /run/containerd/containerd.sock and `ctr` on PATH. No docker daemon or binary
@@ -338,7 +365,7 @@ test-e2e: e2e-image
 # Majordomo's Config mounts the daemon's own socket directory and staged kuke
 # client, which kukeond resolves when it renders the cell (#1710).
 .PHONY: e2e-onboarding
-e2e-onboarding: e2e-image
+e2e-onboarding: e2e-image ## Onboarding e2e through the web UI (root, Node.js)
 	@echo "Running the onboarding e2e using binaries in project root"
 	HOME=$(HOME) PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$(PATH) \
 		E2E_BIN_DIR=$(CURDIR) \
@@ -349,12 +376,12 @@ e2e-onboarding: e2e-image
 		KUKEON_E2E_RECLAIM_BUILD=$(KUKEON_E2E_RECLAIM_BUILD) \
 		env -u KUKEOND_SOCKET go test -v -count=1 -timeout 40m -run '^TestOnboarding_' ./e2e
 
-tag:
+tag: ## Sign and push the release tag for KUKEON_VERSION
 	git tag -s v$(KUKEON_VERSION) -m "Release version $(KUKEON_VERSION)"
 	git push origin v$(KUKEON_VERSION)
 
 .PHONY: dev-init
-dev-init:
+dev-init: ## Rebuild and re-run kuke init with the daemon-parity check
 	./scripts/dev-init.sh
 
 # install-dev symlinks the in-tree dev binaries into INSTALL_PREFIX so
@@ -371,14 +398,14 @@ dev-init:
 # plain `make install-dev`. Routing them through INSTALL_PREFIX here keeps a
 # single PATH-placement mechanism instead of a second one in dev-init.sh.
 .PHONY: install-dev uninstall-dev
-install-dev: kuke
+install-dev: kuke ## Symlink the dev binaries into INSTALL_PREFIX
 	ln -sf kuke kukeond
 	sudo ln -sf $(CURDIR)/kuke $(INSTALL_PREFIX)/kuke
 	sudo ln -sf $(CURDIR)/kuke $(INSTALL_PREFIX)/kukeond
 	@[ -f $(CURDIR)/kukebuild ] && sudo ln -sf $(CURDIR)/kukebuild $(INSTALL_PREFIX)/kukebuild || true
 	@[ -f $(CURDIR)/kukepause ] && sudo ln -sf $(CURDIR)/kukepause $(INSTALL_PREFIX)/kukepause || true
 
-uninstall-dev:
+uninstall-dev: ## Remove the install-dev symlinks
 	sudo rm -f $(INSTALL_PREFIX)/kuke $(INSTALL_PREFIX)/kukeond $(INSTALL_PREFIX)/kukebuild $(INSTALL_PREFIX)/kukepause
 
 # Publish the one-line installer through the mkdocs site: copy
@@ -387,7 +414,7 @@ uninstall-dev:
 # https://kukeon.io/install.sh. A CI sync check (the installer job in workflows/test.yaml)
 # runs the same `cp` against `--exit-code git diff` to catch drift.
 .PHONY: install.sh
-install.sh:
+install.sh: ## Copy scripts/install.sh to docs/site/install.sh
 	cp scripts/install.sh docs/site/install.sh
 	chmod +x docs/site/install.sh
 
@@ -397,9 +424,19 @@ install.sh:
 # favicon and logo. A CI sync check (workflows/mkdocs.yaml) runs the same `cp`
 # against `git diff --exit-code` to catch drift.
 .PHONY: docs-icon
-docs-icon:
+docs-icon: ## Copy the console favicon to the docs site icon
 	mkdir -p docs/site/assets/images
 	cp web/apps/local/src/favicon.svg docs/site/assets/images/kukeon.svg
+
+# Build the mkdocs site as the Deploy Docs workflow (workflows/mkdocs.yaml)
+# does, into ./build (site_dir in mkdocs.yml). mkdocs is a Python tool:
+# install what the workflow installs.
+.PHONY: docs-build
+docs-build: ## Build the docs site with mkdocs into ./build
+	@command -v mkdocs >/dev/null 2>&1 || { \
+		echo "docs-build: mkdocs not found on PATH. Install what .github/workflows/mkdocs.yaml installs: 'pip install mkdocs-material mkdocs-git-revision-date-localized-plugin'." >&2; \
+		exit 1; }
+	mkdocs build
 
 # Built assets are committed so ordinary Go and Docker builds need no Node.js.
 # Run explicitly after frontend edits; CI verifies the committed output.
@@ -408,10 +445,10 @@ docs-icon:
 # declarations, so a declaration error fails here), then apps/local, the
 # console kuke serve embeds, into internal/webui/dist.
 .PHONY: web-ui web-ui-check
-web-ui:
+web-ui: ## npm ci and build web/ into internal/webui/dist
 	cd web && npm ci --no-audit --no-fund && npm run build
 
-web-ui-check: web-ui
+web-ui-check: web-ui ## Check the committed internal/webui/dist matches web/
 	git diff --exit-code -- internal/webui/dist
 	@test -z "$$(git ls-files --others --exclude-standard -- internal/webui/dist)" || \
 		{ echo "Untracked generated web assets; regenerate and commit internal/webui/dist" >&2; exit 1; }
@@ -419,13 +456,13 @@ web-ui-check: web-ui
 # Browser dependencies are installed by web-ui (or npm ci in web); install
 # Chromium once with `cd web/apps/local && npx playwright install chromium`.
 .PHONY: web-ui-test web-ui-smoke
-web-ui-test: kuke
+web-ui-test: kuke ## Playwright browser tests against ./kuke
 	cd web/apps/local && npm test
 
 # Type checks and Node unit tests of every web/ workspace package; needs
 # node_modules (make web-ui or npm ci in web).
 .PHONY: web-ui-unit
-web-ui-unit:
+web-ui-unit: ## Type checks and unit tests of the web/ packages
 	cd web && npm run typecheck && npm run test:unit
 
 # Docs screenshots (#1965): web/apps/local/tests/screenshots.spec.mjs writes 8
@@ -450,7 +487,7 @@ docs_screenshots_empty :=
 docs_screenshots_space := $(docs_screenshots_empty) $(docs_screenshots_empty)
 docs_screenshots_grep = $(subst $(docs_screenshots_space),|,$(foreach shot,$(SHOTS),\[$(shot)\]))
 .PHONY: docs-screenshots docs-screenshots-live
-docs-screenshots: kuke
+docs-screenshots: kuke ## Regenerate fake-data docs screenshots (SHOTS="<name> ...")
 	@for shot in $(filter $(docs_screenshots_live),$(SHOTS)); do \
 		echo "$$shot is a live shot; retake it with the live procedure (.claude/skills/docs-screenshots/SKILL.md)" >&2; exit 1; \
 	done
@@ -470,11 +507,11 @@ docs-screenshots: kuke
 # live procedure (.claude/skills/docs-screenshots/SKILL.md): it prepares the
 # cells and their screens, and each image is checked against its privacy
 # checklist before it is copied into docs/site/assets/screenshots.
-docs-screenshots-live: kuke
+docs-screenshots-live: kuke ## Take the live docs screenshots (running kukeond)
 	cd web/apps/local && npm run test:live-screenshots
 
 # Requires KUKE_WEB_SMOKE_HOST=unix:///path/to/a/running/kukeond.sock.
-web-ui-smoke: kuke
+web-ui-smoke: kuke ## Live-daemon web UI smoke (KUKE_WEB_SMOKE_HOST)
 	cd web/apps/local && npm run test:smoke
 
 # kuke team targets (harness checks, role materialization, live team checks).
