@@ -8168,8 +8168,8 @@ test("a team page shows its project, roles and tasks, the connectors and sources
   await page.goto(`${server.url}#/teams/web`);
   await expect(page.locator(".page-heading h1")).toHaveText("web");
   await expect(page.getByRole("textbox", { name: "Team declaration YAML" })).toHaveCount(0);
-  const panels = await teamPanels(page);
-  expect(panels.slice(panels.indexOf("Team overview"))).toEqual(["Team overview", "Roles", "Tasks", "Connectors", "Sources and harnesses"]);
+  // The heading comes from the route, so it shows before the team is read: poll until its sections render.
+  await expect.poll(async () => { const panels = await teamPanels(page); return panels.slice(panels.indexOf("Team overview")); }).toEqual(["Team overview", "Roles", "Tasks", "Connectors", "Sources and harnesses"]);
   // Team overview is the Overview section: its facts, label above value, then Reapply's description.
   const overview = page.getByRole("region", { name: "Team overview" });
   await expect(overview.getByRole("heading")).toHaveText(["Overview"]);
