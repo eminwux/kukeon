@@ -55,6 +55,15 @@ test("the cell stopping, being killed or restarting", () => {
   assert.deepEqual(diff(ready([work(["web"]), side("2026-11-28T10:00:00Z")]), ready([work(["web"]), side("2026-11-28T10:09:00Z")])), []);
 });
 
+test("a container that never started does not hide a restart", () => {
+  // Go's zero time and an unparsable value are no start time at all (#1979).
+  for (const never of ["0001-01-01T00:00:00Z", "not-a-time"]) {
+    const idle = { name: "idle", startTime: never };
+    assert.deepEqual(messages(diff(ready([work(["web"]), idle]), ready([work(["web"], { startTime: "2026-11-28T10:05:00Z" }), idle]))),
+      ["restarting dev…"], never);
+  }
+});
+
 test("OutOfSync once, on the false → true change", () => {
   const before = ready([work(["web"])]);
   const after = ready([work(["web"])], { outOfSync: true, outOfSyncReason: "spec differs: image" });

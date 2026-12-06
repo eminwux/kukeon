@@ -167,7 +167,7 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
     } catch (caught) { report(toFailure(caught), { key: `login-identity:${connector.name}:${name.trim()}`, title: `${title} login identity not created: ${name.trim()}` }, setError); }
     finally { setPending(""); }
   }
-  return <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, false)}>
+  return <form className="creation-form identity-form" aria-label={`New ${title} login identity`} method="post" autoComplete="off" onSubmit={event => void create(event, true)}>
     <p className="description">A login identity is a Volume tagged <code>{connector.name}</code>: the harness keeps its login in its state directory, and that directory is the Volume. <strong>Create and log in</strong> opens a short-lived identity cell that mounts only that Volume and runs the {title} login; the cell is deleted when the login ends. Only whether a login is present is shown — never the login itself. {sharedLoginNote}</p>
     {found && <HostLinkOffer connector={connector.name} title={title} login={found} warning={detected.data?.warning ?? ""} linked={linked} onLinked={onLinked} />}
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={scope} disabled={!!pending} onChange={setScope} />
@@ -176,8 +176,9 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
       {methods.length > 1 && <label className="schema-field"><span>Login method</span><select className="select" aria-label={`${title} login method`} value={method} disabled={!!pending} onChange={event => setMethod(event.target.value)}>{methods.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}
     </div>
     <div className="form-actions">
-      <Button variant="primary" disabled={(!!pending && pending !== "login") || !scope.realm || !name.trim()} busy={pending === "login"} onClick={event => void create(event, true)}>{pending === "login" ? "Starting…" : "Create and log in"}</Button>
-      <Button type="submit" disabled={(!!pending && pending !== "create") || !scope.realm || !name.trim()} busy={pending === "create"}>{pending === "create" ? "Creating…" : "Create without logging in"}</Button>
+      {/* Enter submits the form, so the primary action is the submit (docs/web-ui-design.md). */}
+      <Button type="submit" variant="primary" disabled={(!!pending && pending !== "login") || !scope.realm || !name.trim()} busy={pending === "login"}>{pending === "login" ? "Starting…" : "Create and log in"}</Button>
+      <Button disabled={(!!pending && pending !== "create") || !scope.realm || !name.trim()} busy={pending === "create"} onClick={event => void create(event, false)}>{pending === "create" ? "Creating…" : "Create without logging in"}</Button>
       <a className={buttonClass({})} href={back}>Cancel</a>
     </div>
     {error && <ErrorNotice error={error} kind="Identity" />}

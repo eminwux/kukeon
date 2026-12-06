@@ -6523,6 +6523,14 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
   await expect(page).toHaveURL(/#\/workspace\/dev\/default\/default\/login-another$/);
   expect(world.volumes.find(volume => volume.name === "another")).toMatchObject({ connector: "demo", method: "login" });
 
+  // Enter in the form runs its primary action, Create and log in, not Create without logging in (#1979).
+  await page.goto(`${server.url}#/identities/demo/new-login`);
+  await form.getByRole("combobox", { name: "Identity realm" }).selectOption("dev");
+  await form.getByLabel("Login identity name").fill("entered");
+  await form.getByLabel("Login identity name").press("Enter");
+  await expect(page).toHaveURL(/#\/workspace\/dev\/default\/default\/login-entered$/);
+  expect(world.posts("/api/connectors/demo/logins").map(post => post.body.name)).not.toContain("entered");
+
   // A Volume that is another connector's cannot be logged in to through this one.
   world.volumes.push({ name: "foreign", realm: "dev", connector: "example-token", method: "login", state: "empty" });
   await page.goto(`${server.url}#/identities/demo/new-login`);

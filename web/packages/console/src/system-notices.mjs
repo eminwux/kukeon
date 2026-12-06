@@ -6,6 +6,7 @@
 // Like the overlays, a notice is shown only for the terminals this browser has attached: another client
 // attaching or detaching, the cell stopping, being killed or restarting, and the cell becoming OutOfSync.
 // The browser reads all of it from the inventory, so it sees the change on its next refresh.
+import { validTime } from "./schedule-format.mjs";
 
 export const attachNoticeTtlMs = 4000;
 export const outOfSyncNoticeTtlMs = 6000;
@@ -28,12 +29,13 @@ function attacherCount(container) {
 }
 
 // The earliest start time of the cell's containers: a whole-cell restart moves it, a single container's
-// restart does not.
+// restart does not. A container that never started reports Go's zero time (0001-01-01T00:00:00Z), which
+// validTime skips: otherwise it would pin the earliest start at year 1 and no restart would ever show.
 function startedAt(containers) {
   let earliest = "";
   for (const container of containers) {
     const start = container.startTime;
-    if (start && (!earliest || start < earliest)) earliest = start;
+    if (validTime(start) && (!earliest || start < earliest)) earliest = start;
   }
   return earliest;
 }
