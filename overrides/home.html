@@ -11,8 +11,27 @@
   Every landing style in docs/site/assets/stylesheets/landing.css hangs from
   the `kk-landing` root class, which only this template sets, so no docs page
   changes. Two elements carry it: the page body and the footer.
+
+  The hero is a billboard (#1989), and this is the only template that loads
+  what it needs: xterm.js, the terminal the console itself uses, and the
+  page's own script, which turns the ads and types the install command. Both
+  come from this site: xterm.js is a copy under docs/site/assets/vendor/xterm/
+  that `make docs-xterm` re-makes, and no docs page loads either.
 -#}
 {% extends "main.html" %}
+
+{% block styles %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'assets/vendor/xterm/xterm.css' | url }}">
+{% endblock %}
+
+{#- After Material's own script, so the copy button is set up first. Without
+    xterm.js the page's script leaves the command as text. -#}
+{% block scripts %}
+  {{ super() }}
+  <script src="{{ 'assets/vendor/xterm/xterm.js' | url }}"></script>
+  <script src="{{ 'assets/javascripts/landing.js' | url }}"></script>
+{% endblock %}
 
 {#- No header. Material's script looks up the header element when it starts
     and stops, with an error, when there is none: the copy buttons would then
