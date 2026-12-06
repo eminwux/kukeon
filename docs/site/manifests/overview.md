@@ -1,3 +1,7 @@
+---
+description: "Kukeon manifest reference: the apiVersion, kind, metadata, spec and status shape every v1beta1 kind shares, common fields, applying and round-trip safety."
+---
+
 # Manifest reference
 
 Every resource in Kukeon has a YAML schema. All manifests share the same shape:

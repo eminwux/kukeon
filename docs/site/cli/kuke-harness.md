@@ -1,3 +1,7 @@
+---
+description: "kuke harness update: render a Kukeon harness CellBlueprint such as claude, codex or shell again from its Source, optionally at another branch, tag or commit."
+---
+
 # kuke harness
 
 Render an installed harness Blueprint again.

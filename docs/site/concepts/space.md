@@ -1,3 +1,7 @@
+---
+description: "What a Kukeon space is: the layer inside a realm that owns one CNI network, Linux bridge and cgroup subtree, so cells in a space share a network and resources."
+---
+
 # Space
 
 A **space** is one step inside a realm. It owns **one CNI network** and **one cgroup subtree**. Everything that needs to share a layer-2 segment or a pool of compute resources lives in the same space.

@@ -1,3 +1,7 @@
+---
+description: "Kukeon container spec reference: image, command, env, volumes, devices, secrets, repos, git, tty, restart policy, managed /etc files and status, in a cell."
+---
+
 # Container manifest
 
 A container is normally declared as part of a cell's `spec.containers`, not as a top-level resource. The standalone shape still exists for CLI-level operations (`kuke get container …`).

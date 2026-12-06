@@ -1,3 +1,7 @@
+---
+description: "kuke root command reference: the persistent flags every subcommand takes, like --run-path, --host, --no-daemon and --log-level, environment variables, examples."
+---
+
 # kuke (root)
 
 ```

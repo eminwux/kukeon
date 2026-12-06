@@ -1,3 +1,7 @@
+---
+description: "kuke exec: run a command in a container of a running Kukeon cell, as the container's user, root or a named user, with stdin and terminal handling, exit codes."
+---
+
 # kuke exec
 
 Run a command in a container of a running cell.

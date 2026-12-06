@@ -1,3 +1,7 @@
+---
+description: "kukeond: the Kukeon daemon binary and its kukeond serve command, normally run as the kukeond cell in kuke-system; socket, run path and DNS flags, and signals."
+---
+
 # kukeond
 
 The daemon binary. Normally you don't run `kukeond` by hand — it runs as the root container of the `kukeond` cell in the [system realm](../concepts/system-realm.md), under containerd. Running it directly is useful when you want to run the daemon on the host without wrapping it in a container (for example, in a CI job or during deep debugging).

@@ -1,3 +1,7 @@
+---
+description: "What a Kukeon realm is: the tenant boundary, backed by its own containerd namespace, cgroup subtree and metadata, with realm-scoped registry credentials."
+---
+
 # Realm
 
 A **realm** is the outermost layer of the Kukeon hierarchy. It is the tenant boundary: everything a realm owns is invisible from another realm, by construction.

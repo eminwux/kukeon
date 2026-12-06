@@ -1,3 +1,7 @@
+---
+description: "Kukeon CellConfig manifest reference: fill a CellBlueprint with values, repos, sources and secrets, plus env, components, modes, git, schedule and status."
+---
+
 # CellConfig manifest
 
 ```yaml

@@ -1,3 +1,7 @@
+---
+description: "kuke refresh: update the .status of every Kukeon resource from live containerd and CNI state without touching .spec, after a crash, reboot or manual change."
+---
+
 # kuke refresh
 
 Reconcile `.status` from the live runtime without touching `.spec`.

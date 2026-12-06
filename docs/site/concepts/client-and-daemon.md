@@ -1,3 +1,7 @@
+---
+description: "How the kuke CLI and the kukeond daemon split the work: one binary dispatched by name, a unix socket API, in-process mode, the --host flag and daemon parity."
+---
+
 # Client and daemon
 
 Kukeon ships as a single binary that behaves as either `kuke` (client CLI) or `kukeond` (daemon) depending on the name it's invoked as. Installing Kukeon creates a hard link so both names resolve to the same on-disk binary.

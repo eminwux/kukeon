@@ -1,3 +1,7 @@
+---
+description: "What a Kukeon stack is: a group of related cells inside a space, with its own cgroup subtree and cell-name scope but no network, and when to create one."
+---
+
 # Stack
 
 A **stack** is a logical grouping of related cells. Stacks don't add a network boundary — the space does that — but they do add their own cgroup subtree and serve as a naming scope for cells that belong to the same deployment or application.

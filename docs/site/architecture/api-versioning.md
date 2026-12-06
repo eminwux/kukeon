@@ -1,3 +1,7 @@
+---
+description: "How Kukeon versions its API: v1beta1 external types in pkg/api, translation in internal/apischeme, version-agnostic internal types, and unsupported versions."
+---
+
 # API versioning
 
 Kukeon separates the on-wire API schema from its internal types. This is the pattern that lets the API evolve without every change rippling through every controller.

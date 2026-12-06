@@ -1,3 +1,7 @@
+---
+description: "Where Kukeon keeps state on disk: the /opt/kukeon run path and its per-realm metadata, the socket path, CNI conflists, cgroups, build cache and cleanup rules."
+---
+
 # Storage layout
 
 Kukeon keeps its own authoritative state on disk, rooted at a single **run path** (default `/opt/kukeon`, configurable via `--run-path`). The layout mirrors the resource hierarchy.

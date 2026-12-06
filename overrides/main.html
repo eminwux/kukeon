@@ -1,0 +1,42 @@
+{#-
+  Every page of kukeon.io, the landing page included (overrides/home.html
+  extends this template): what search engines, link previews and AI
+  assistants read in the page head (#1994).
+
+  Material already writes the description (each page's `description:`) and
+  the canonical URL. This adds the Open Graph and Twitter card tags, with
+  the Workbench screenshot as a static preview image, and the page's JSON-LD,
+  which overrides/hooks/agent_discovery.py builds from the page itself.
+-#}
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  {%- if page.meta and page.meta.title %}
+    {%- set kk_title = page.meta.title %}
+  {%- elif page.title and not page.is_homepage %}
+    {%- set kk_title = page.title | striptags ~ " - " ~ config.site_name %}
+  {%- else %}
+    {%- set kk_title = config.site_name %}
+  {%- endif %}
+  {%- set kk_description = page.meta.description if page.meta and page.meta.description else config.site_description %}
+  {%- set kk_image = config.site_url ~ "assets/screenshots/workbench.png" %}
+  {%- set kk_image_alt = "The Kukeon Workbench in the web UI: a Claude Code agent and a Codex agent above a Debian and a Kali Shell, side by side" %}
+  <meta property="og:type" content="{{ 'website' if page.is_homepage else 'article' }}">
+  <meta property="og:site_name" content="Kukeon">
+  <meta property="og:title" content="{{ kk_title }}">
+  <meta property="og:description" content="{{ kk_description }}">
+  {%- if page.canonical_url %}
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  {%- endif %}
+  <meta property="og:image" content="{{ kk_image }}">
+  <meta property="og:image:alt" content="{{ kk_image_alt }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ kk_title }}">
+  <meta name="twitter:description" content="{{ kk_description }}">
+  <meta name="twitter:image" content="{{ kk_image }}">
+  <meta name="twitter:image:alt" content="{{ kk_image_alt }}">
+  {%- for doc in (page.meta.jsonld if page.meta and page.meta.jsonld else []) %}
+  <script type="application/ld+json">{{ doc | tojson }}</script>
+  {%- endfor %}
+{% endblock %}

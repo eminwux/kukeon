@@ -1,3 +1,7 @@
+---
+description: "How to start your first Claude Code or Codex agent in Kukeon with kuke create agent or New agent in the web UI, and how agents share logins, sources and state."
+---
+
 # Your first agent
 
 This guide takes a host that has been through [`kuke init`](init-and-reset.md)
@@ -165,6 +169,7 @@ points the template and majordomo back at their own logins. See
 
 ## Related
 
+- [Run several AI coding agents in parallel](../use-cases/parallel-ai-agents.md)
 - [Teams → The default team](../concepts/team.md#the-default-team)
 - [`kuke create agent`](../cli/kuke-create.md#kuke-create-agent)
 - [`kuke team init`](../cli/kuke-team-init.md)

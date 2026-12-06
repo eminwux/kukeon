@@ -1,3 +1,7 @@
+---
+description: "Kukeon Source manifest reference: a stored Git repository with a URL, one branch, tag or commit and an optional git identity, which teams use for their roles."
+---
+
 # Source manifest
 
 ```yaml

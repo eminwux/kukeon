@@ -1,3 +1,7 @@
+---
+description: "kuke serve: run the Kukeon web UI in the foreground on localhost:5129 to manage realms, cells, terminals, blueprints, configs, teams and more from a browser."
+---
+
 # kuke serve
 
 Serve the local browser UI in the foreground.

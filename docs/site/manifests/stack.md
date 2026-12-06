@@ -1,3 +1,7 @@
+---
+description: "Kukeon Stack manifest reference: the v1beta1 Stack YAML schema with id, realmId and spaceId, the CellConfig fill in spec.defaults, status and an example."
+---
+
 # Stack manifest
 
 ```yaml

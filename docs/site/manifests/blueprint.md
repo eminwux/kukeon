@@ -1,3 +1,7 @@
+---
+description: "Kukeon CellBlueprint manifest reference: a stored, parametrized cell template with prefix, parameters, requires, components, containers, repos and secrets."
+---
+
 # CellBlueprint manifest
 
 ```yaml

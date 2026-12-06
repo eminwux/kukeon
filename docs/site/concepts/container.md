@@ -1,3 +1,7 @@
+---
+description: "What a Kukeon container is: a plain OCI container run by containerd inside a cell, with its cgroup leaf, spec fields, root vs non-root roles and its lifecycle."
+---
+
 # Container
 
 A **container** is a plain OCI container, created and run by containerd, that belongs to a specific cell. Containers are the only layer in the hierarchy that corresponds directly to something you would recognize from Docker.

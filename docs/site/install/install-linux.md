@@ -1,3 +1,7 @@
+---
+description: "How to install Kukeon on Linux: the one-line installer, edge and stable channels, manual install, verifying it, daily use without sudo, upgrade and uninstall."
+---
+
 # Install on Linux
 
 Kukeon (beta) ships a single static binary per platform. The same binary behaves as `kuke` (the CLI) or `kukeond` (the daemon) depending on the name it is invoked under: you install the binary once and create a hard link for the second name. The one-line installer below does both for you.

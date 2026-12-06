@@ -1,3 +1,7 @@
+---
+description: "Migrate Kukeon teams from a bind-mounted ~/.ssh and per-role blueprints to stored git credentials and shared blueprints: import a git identity, re-render teams."
+---
+
 # Migrating to stored git credentials and shared blueprints
 
 Earlier `kuke team` releases gave a team cell git access by bind-mounting the operator's `~/.ssh` and rendered one blueprint per team × role × harness. Both are gone:

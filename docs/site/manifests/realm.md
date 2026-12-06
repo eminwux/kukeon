@@ -1,3 +1,7 @@
+---
+description: "Kukeon Realm manifest reference: the v1beta1 Realm YAML schema with spec.namespace, registryCredentials, defaults and images, status fields and an example."
+---
+
 # Realm manifest
 
 ```yaml

@@ -1,3 +1,7 @@
+---
+description: "kuke uninstall: remove all Kukeon runtime state from a host, from systemd units and every realm to /run/kukeon, the run path and kukeon user; the binary stays."
+---
+
 # kuke uninstall
 
 Remove all kukeon runtime state from this host.

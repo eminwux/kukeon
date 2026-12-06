@@ -1,3 +1,7 @@
+---
+description: "How to run Claude Code in a Kukeon cell: build the image with kuke build, apply and attach an attachable cell, then run one-shot prompts from a CellBlueprint."
+---
+
 # Run Claude Code in a kukeon cell
 
 This guide walks a freshly-`kuke init`-ed host from zero to a live Claude Code prompt running inside a kukeon cell — first as a long-lived Attachable `Cell`, then as a parametrized `CellBlueprint` you can drive with `kuke run --from-blueprint` for one-shot prompts.

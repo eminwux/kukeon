@@ -1,3 +1,7 @@
+---
+description: "Kukeon Secret manifest reference: a named, scoped credential, opaque, basic-auth or ssh-key, stored by kukeond, with connector and identity fields and storage."
+---
+
 # Secret manifest
 
 ```yaml

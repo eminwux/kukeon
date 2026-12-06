@@ -1,3 +1,7 @@
+---
+description: "Historical Kukeon proposal for agent-native orchestration: why realms, spaces and cells suit AI agents, the needs it ranked, and what shipped by v0.5.0."
+---
+
 # Kukeon for AI Agents: A Proposal for Agent-Native Orchestration
 
 **Status:** Historical. Written before `v0.4.0` and kept for reference; it is not a roadmap. [Section 9](#9-status-as-of-v050) records what shipped and what was dropped.

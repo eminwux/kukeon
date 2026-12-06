@@ -1,3 +1,7 @@
+---
+description: "kuke image: load an OCI or docker image tarball into a Kukeon realm's containerd namespace, delete images, and prune dangling layers and orphaned leases."
+---
+
 # kuke image
 
 Manage container images in a realm's containerd namespace.

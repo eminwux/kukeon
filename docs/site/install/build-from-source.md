@@ -1,3 +1,7 @@
+---
+description: Build kuke, kukeond and kukebuild from a Kukeon checkout with make, rebuild the kukeond container image into containerd, iterate on the daemon and run tests.
+---
+
 # Build from source
 
 Building `kuke` and `kukeond` from a local checkout is the normal workflow when contributing to Kukeon or iterating on the daemon.

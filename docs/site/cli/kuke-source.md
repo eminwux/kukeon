@@ -1,3 +1,7 @@
+---
+description: "kuke source show: fetch a stored Kukeon Source repository at its ref with its git identity and list the roles and harnesses it offers, marking realm defaults."
+---
+
 # kuke source
 
 ```

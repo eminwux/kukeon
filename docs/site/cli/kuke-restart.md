@@ -1,3 +1,7 @@
+---
+description: "kuke restart: stop and start a Kukeon cell by name or label selector, re-rendering a Config-lineage cell from its CellConfig so the restart also reconciles it."
+---
+
 # kuke restart
 
 ```

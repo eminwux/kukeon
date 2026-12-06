@@ -1,3 +1,7 @@
+---
+description: "What a host needs before installing Kukeon: Linux with cgroups v2, a running containerd, iptables and git, plus Raspberry Pi notes, privileges and disk paths."
+---
+
 # Prerequisites
 
 Kukeon (v0.6.0 beta) runs on a single Linux host and relies on these being present before you install the binary:

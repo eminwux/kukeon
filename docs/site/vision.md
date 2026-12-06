@@ -1,3 +1,7 @@
+---
+description: "Kukeon's vision and mission: a terminal-native, agent-native Linux workbench where humans and AI agents work in cells, plus the principles and what ships today."
+---
+
 # Vision
 
 **Kukeon — The workbench for terminal lovers. Built for humans and agents.**

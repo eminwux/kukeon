@@ -1,3 +1,7 @@
+---
+description: "How to pull images from a private registry in Kukeon: attach realm-scoped registry credentials with kuke create registry-credential or spec.registryCredentials."
+---
+
 # Private registry credentials
 
 When a realm pulls an image from a registry that requires authentication, the

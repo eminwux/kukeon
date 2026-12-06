@@ -1,5 +1,5 @@
 site_name: kukeon
-site_description: Kukeon — The workbench for terminal lovers. Built for humans and agents. An open-source, terminal-native and agent-native Linux workbench.
+site_description: Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab. An open-source, terminal-native and agent-native Linux workbench.
 site_author: Emiliano Spinella (eminwux)
 site_url: https://kukeon.io
 
@@ -43,6 +43,9 @@ theme:
 # mkdocs doesn't check them: this hook fails the build when one is broken.
 hooks:
   - overrides/hooks/footer_links.py
+  # Page descriptions, llms.txt, llms-full.txt and the JSON-LD that
+  # overrides/main.html writes (#1994).
+  - overrides/hooks/agent_discovery.py
 
 markdown_extensions:
   - pymdownx.highlight:
@@ -72,6 +75,13 @@ nav:
       - goal-compiler.md
   - Getting Started: getting-started.md
   - Web UI: web-ui/index.md
+  - Use cases:
+      - use-cases/multiple-terminals.md
+      - use-cases/parallel-ai-agents.md
+      - use-cases/persistent-terminals.md
+      - use-cases/share-a-terminal.md
+      - use-cases/isolated-terminal-per-project.md
+      - use-cases/kukeon-vs-tmux-screen-zellij-dev-containers.md
   - Installation:
       - install/prerequisites.md
       - install/install-linux.md

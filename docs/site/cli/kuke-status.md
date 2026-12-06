@@ -1,3 +1,7 @@
+---
+description: "kuke status: one Kukeon health report on the kukeond daemon, host, state, storage and daemon vs in-process parity, as a table or JSON with OK, WARN, FAIL rows."
+---
+
 # kuke status
 
 ```
