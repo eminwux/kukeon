@@ -34,9 +34,11 @@ For the stable channel, a check-only run, or a manual or air-gapped install, see
 <table>
   <tr>
     <td width="50%"><img src="docs/site/assets/screenshots/cell-terminal-shell.png" alt="A Shell cell's terminal in the web UI: a Debian prompt showing the kernel version and installed packages"></td>
+    <td width="50%"><img src="docs/site/assets/screenshots/cell-terminal-claude.png" alt="A Claude Code agent's terminal in the web UI: asked for a word-count script and a test in a new repository, it reports that the test passes"></td>
   </tr>
   <tr>
     <td align="center">A terminal</td>
+    <td align="center">An agent</td>
   </tr>
 </table>
 

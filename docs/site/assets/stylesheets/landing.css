@@ -461,12 +461,6 @@
   margin-top: 48px;
 }
 
-/* A figure alone in the grid takes the whole row, at its own size: the grid
-   holds one screenshot until the live agent shot is taken (#1974). */
-.kk-landing .kk-pair__grid > :only-child {
-  grid-column: 1 / -1;
-}
-
 /* Feature rows: always text first, then the screenshots. On a wide window
    the text stays in view beside screenshots taller than the window. */
 .kk-landing .kk-feature {

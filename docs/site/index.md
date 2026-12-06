@@ -53,6 +53,14 @@ hide:
 
 </figure>
 
+<figure class="kk-shot" markdown>
+
+![A Claude Code agent's terminal in the web UI: asked for a word-count script and a test in a new repository, it reports that the test passes](assets/screenshots/cell-terminal-claude.png){ width="1144" height="360" loading="lazy" }
+
+<figcaption markdown>**An agent.** Claude Code, Codex and OpenCode, each in a cell of its own, beside your terminals.</figcaption>
+
+</figure>
+
 </div>
 
 </section>
