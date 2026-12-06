@@ -319,7 +319,8 @@ test-e2e: e2e-image
 # First-run onboarding against a real daemon (issue #1694): `kuke init` with
 # the image e2e-image built, `kuke serve`, and a browser that follows the
 # Workbench's Get started checklist (web/apps/local/tests/onboarding.spec.mjs,
-# started by TestOnboarding_WebUI in e2e/). It has the prerequisites of
+# started by TestOnboarding_WebUI in e2e/), then the web-ui-smoke spec
+# (daemon.spec.mjs) against the same daemon. It has the prerequisites of
 # `make e2e` (root, a standalone containerd, CNI plugins) plus Node.js with
 # the web workspace's node_modules (`make web-ui`, or `npm ci` in web), the
 # Playwright Chromium (`npx playwright install chromium` in web/apps/local),

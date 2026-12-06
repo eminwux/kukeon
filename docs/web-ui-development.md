@@ -175,4 +175,6 @@ returns no realms, or a realm cannot be retrieved. It never stops the existing
 daemon or changes workloads. Only the web server processes it creates are stopped.
 Do not run during concurrent realm mutations, since the API/document comparison
 expects a stable snapshot. Node and Chromium are test tools only, not production
-runtime dependencies.
+runtime dependencies. CI runs this smoke on pull requests inside the onboarding
+e2e (`make e2e-onboarding`), against the daemon that test brought up, and again
+in Edge Build against the installed edge build.

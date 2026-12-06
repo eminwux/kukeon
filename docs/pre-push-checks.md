@@ -48,7 +48,9 @@ it is the one job that depends on things no commit changes.
 init` with a kukeond image built from your tree, `kuke serve`, and a browser
 that signs in and follows the Workbench's Get started checklist, then enables
 majordomo (`web/apps/local/tests/onboarding.spec.mjs`, started by
-`TestOnboarding_WebUI` in `e2e/`). On top of what `make e2e` needs it needs:
+`TestOnboarding_WebUI` in `e2e/`). The same test then runs the live-daemon
+smoke (`web/apps/local/tests/daemon.spec.mjs`, the `make web-ui-smoke` spec)
+against that daemon. On top of what `make e2e` needs it needs:
 
 - Node.js with the frontend's dependencies and the Playwright Chromium:
   `make web-ui`, then `npx playwright install chromium` in `web/apps/local`;

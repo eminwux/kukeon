@@ -463,7 +463,8 @@ jobs:
   # signs in and follows the Workbench's Get started checklist — Initialize, a
   # GitHub token that also serves git, a login, a first agent — then enables
   # majordomo. TestOnboarding_WebUI (e2e/) owns the daemon and starts
-  # web/apps/local/tests/onboarding.spec.mjs.
+  # web/apps/local/tests/onboarding.spec.mjs, then the live-daemon smoke
+  # (daemon.spec.mjs) that Edge Build otherwise runs only after a merge.
   #
   # Same runner prerequisites as the e2e job above, plus Node.js and Chromium.
   # It is the one job that needs the network at test time: team init fetches
