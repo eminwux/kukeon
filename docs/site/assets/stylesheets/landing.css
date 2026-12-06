@@ -604,6 +604,12 @@
   text-decoration: underline;
 }
 
+.kk-landing .kk-footer__note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--kk-muted);
+}
+
 /* On a phone, the install command wraps at its spaces so it shows whole. The
    copy button still copies it as one line. */
 @media screen and (max-width: 44.9375em) {
