@@ -7,9 +7,43 @@ hide:
 
 <section class="kk-hero" markdown>
 
-# <span class="kk-hero__line">Kukeon —</span> <span class="kk-hero__line">The workbench for terminal lovers.</span> <span class="kk-hero__line">Built for humans and agents.</span>
+# Kukeon — The workbench for terminal lovers. Built for humans and agents.
 
-<p class="kk-tagline">Unleash the terminal.</p>
+<div class="kk-billboard" data-face="yellow" role="region" aria-roledescription="carousel" aria-label="Kukeon billboards">
+<div class="kk-billboard__lamps" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="kk-billboard__face">
+<div class="kk-billboard__brand">
+<p class="kk-billboard__lockup"><svg class="kk-billboard__mark" viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><rect width="24" height="24" rx="5.5"></rect><g transform="translate(2.4 2.4) scale(.8)" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M3 4.5h18M5 8.5h14M7.5 12.5h9.5M9 16.5h6M10.5 20.5h3"></path></g></svg><span>kukeon</span></p>
+<p class="kk-billboard__tagline">Unleash the terminal.</p>
+</div>
+<ol class="kk-billboard__ads">
+<li class="kk-ad kk-ad--headline" data-face="yellow"><p class="kk-ad__claim"><span>Kukeon —</span> <span>The workbench for terminal lovers.</span></p><p class="kk-ad__support">Built for humans and agents.</p></li>
+<li class="kk-ad" data-face="violet"><p class="kk-ad__claim">Smart terminals.</p><p class="kk-ad__support">Each with its own image, shell and tools.</p></li>
+<li class="kk-ad" data-face="vermilion"><p class="kk-ad__claim">Agents are first-class.</p><p class="kk-ad__support">Claude Code, Codex and OpenCode, each in a cell of its own.</p></li>
+<li class="kk-ad" data-face="teal"><p class="kk-ad__claim">Terminal as Code.</p><p class="kk-ad__support">Environments in YAML, applied with kuke apply -f.</p></li>
+<li class="kk-ad" data-face="sky"><p class="kk-ad__claim">Close the browser.</p><p class="kk-ad__support">It keeps running.</p></li>
+<li class="kk-ad" data-face="pink"><p class="kk-ad__claim">Share a terminal.</p><p class="kk-ad__support">People and agents attach to the same cell at once.</p></li>
+<li class="kk-ad" data-face="white"><p class="kk-ad__claim">Put it on a schedule.</p><p class="kk-ad__support">A Config with a cron schedule starts a fresh cell each time.</p></li>
+<li class="kk-ad" data-face="lavender"><p class="kk-ad__claim">Linux-native.</p><p class="kk-ad__support">containerd and cgroups. No Docker or Kubernetes required.</p></li>
+</ol>
+<div class="kk-billboard__install">
+<div class="kk-billboard__screen">
+<code class="kk-install__cmd"><span>curl</span> <span>-fsSL</span> <span>https://kukeon.io/install.sh</span> <span>|</span> <span>bash</span></code>
+<div class="kk-billboard__term" aria-hidden="true"></div>
+</div>
+<button class="kk-install__copy" type="button" data-clipboard-text="curl -fsSL https://kukeon.io/install.sh | bash" aria-label="Copy install command" title="Copy install command"></button>
+</div>
+</div>
+<p class="kk-billboard__plate"><a href="https://eminwux.com" rel="author">built by <span>@eminwux</span></a></p>
+<div class="kk-billboard__catwalk" aria-hidden="true"></div>
+<div class="kk-billboard__posts" aria-hidden="true"></div>
+<div class="kk-billboard__controls" hidden>
+<button class="kk-billboard__ctl" type="button" data-kk-do="prev" aria-label="Previous billboard"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<button class="kk-billboard__ctl" type="button" data-kk-do="toggle" aria-label="Pause billboards"><svg class="kk-billboard__pause" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg><svg class="kk-billboard__play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"></path></svg></button>
+<span class="kk-billboard__dots"></span>
+<button class="kk-billboard__ctl" type="button" data-kk-do="next" aria-label="Next billboard"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></button>
+</div>
+</div>
 
 <p class="kk-lead">Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.</p>
 
@@ -18,11 +52,6 @@ hide:
 [Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
 [View on GitHub](https://github.com/eminwux/kukeon){ .kk-btn .kk-btn--secondary }
 
-</div>
-
-<div class="kk-install">
-<code class="kk-install__cmd"><span>curl</span> <span>-fsSL</span> <span>https://kukeon.io/install.sh</span> <span>|</span> <span>bash</span></code>
-<button class="kk-install__copy" type="button" data-clipboard-text="curl -fsSL https://kukeon.io/install.sh | bash" aria-label="Copy install command" title="Copy install command"></button>
 </div>
 
 <p class="kk-platform">Linux amd64 and arm64 · cgroup v2 · containerd</p>

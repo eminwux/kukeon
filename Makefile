@@ -457,6 +457,30 @@ docs-icon: ## Copy the console favicon to the docs site icon
 	mkdir -p docs/site/assets/images
 	cp web/apps/local/src/favicon.svg docs/site/assets/images/kukeon.svg
 
+# Publish xterm.js for the landing page's billboard terminal (#1989): copy the
+# console's own `@xterm/xterm` (the version in `web/package-lock.json`) from
+# `web/node_modules/` into `docs/site/assets/vendor/xterm/`, where
+# `overrides/home.html` loads it from. The copies are committed, so the site
+# build stays `mkdocs build` alone and the docs workflow runs no npm. Run this
+# after `npm ci` in `web/` whenever the lockfile's xterm version changes.
+#
+# The copy of `xterm.js` drops its last line, the `sourceMappingURL` comment:
+# the map is not published, and a browser would ask for it and get a 404.
+# `LICENSE` is xterm.js's MIT notice, which a copy must carry. `VERSION` names
+# the version copied, to compare with the lockfile.
+docs_xterm_src := web/node_modules/@xterm/xterm
+docs_xterm_dst := docs/site/assets/vendor/xterm
+.PHONY: docs-xterm
+docs-xterm: ## Copy the console's xterm.js to the docs site (run `npm ci` in web/ first)
+	@test -f $(docs_xterm_src)/lib/xterm.js || { \
+		echo "docs-xterm: $(docs_xterm_src) not found. Run 'npm ci' in web/ first." >&2; \
+		exit 1; }
+	mkdir -p $(docs_xterm_dst)
+	sed '/^\/\/# sourceMappingURL=/d' $(docs_xterm_src)/lib/xterm.js > $(docs_xterm_dst)/xterm.js
+	cp $(docs_xterm_src)/css/xterm.css $(docs_xterm_dst)/xterm.css
+	cp $(docs_xterm_src)/LICENSE $(docs_xterm_dst)/LICENSE
+	sed -n 's/^  "version": "\(.*\)",$$/\1/p' $(docs_xterm_src)/package.json > $(docs_xterm_dst)/VERSION
+
 # Build the mkdocs site as the Deploy Docs workflow (workflows/mkdocs.yaml)
 # does, into ./build (site_dir in mkdocs.yml). mkdocs is a Python tool:
 # install what the workflow installs.
