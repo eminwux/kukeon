@@ -74,7 +74,6 @@ full container spec.`,
 	cmd.Flags().
 		StringP("output", "o", "", "Output format (yaml, json, table, wide). Default: table for list, table for single resource")
 	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("output"))
-	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("o"))
 
 	shared.RegisterLabelSelectorFlag(cmd)
 
@@ -90,7 +89,7 @@ full container spec.`,
 }
 
 func runContainerCmd(cmd *cobra.Command, args []string) error {
-	wide, outputFormat, err := resolveOutput(cmd)
+	wide, outputFormat, err := shared.ResolveWideOutput(cmd)
 	if err != nil {
 		return err
 	}
@@ -439,20 +438,6 @@ func printContainersWithState(
 	default:
 		return shared.PrintYAML(cmd, containers)
 	}
-}
-
-// resolveOutput sits between the cobra flag and ParseOutputFormat so the
-// `wide` value is normalised to `table` plus a bool, leaving the shared
-// yaml/json/table parser untouched. Mirrors the helper in cmd/kuke/get/cell.
-func resolveOutput(cmd *cobra.Command) (bool, shared.OutputFormat, error) {
-	raw := strings.TrimSpace(cmd.Flag("output").Value.String())
-	if strings.EqualFold(raw, "wide") {
-		_ = cmd.Flags().Set("output", "table")
-		format, err := shared.ParseOutputFormat(cmd)
-		return true, format, err
-	}
-	format, err := shared.ParseOutputFormat(cmd)
-	return false, format, err
 }
 
 // renderExit returns the EXIT column value — `<code>/<signal>` when either

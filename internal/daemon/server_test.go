@@ -24,6 +24,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -240,5 +241,64 @@ func TestServeRepublishesSharedSocketAcrossRestarts(t *testing.T) {
 		if _, err = os.Stat(filepath.Dir(shared)); err != nil {
 			t.Fatalf("run %d: share dir removed on Stop: %v", run, err)
 		}
+	}
+}
+
+// failingListener fails every Accept with a persistent error, as a process
+// out of file descriptors does, and counts the calls.
+type failingListener struct {
+	mu     sync.Mutex
+	calls  int
+	closed bool
+}
+
+func (l *failingListener) Accept() (net.Conn, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls++
+	if l.closed {
+		return nil, net.ErrClosed
+	}
+	return nil, syscall.EMFILE
+}
+
+func (l *failingListener) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = true
+	return nil
+}
+
+func (*failingListener) Addr() net.Addr { return &net.UnixAddr{Name: "test", Net: "unix"} }
+
+func (l *failingListener) count() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.calls
+}
+
+// TestAcceptLoopBacksOffOnPersistentError pins that a persistent Accept error
+// is retried with a growing wait (5 ms up to 1 s) instead of in a busy loop.
+func TestAcceptLoopBacksOffOnPersistentError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &Server{ctx: ctx, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	listener := &failingListener{}
+	done := make(chan struct{})
+	go func() {
+		s.acceptLoop(listener)
+		close(done)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	// 5+10+20+40+80+160 ms of backoff cover the window in at most 7 calls; a
+	// busy loop makes thousands.
+	if calls := listener.count(); calls > 10 {
+		t.Fatalf("Accept called %d times in 300ms, want a backoff", calls)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("acceptLoop did not return after the context was canceled")
 	}
 }

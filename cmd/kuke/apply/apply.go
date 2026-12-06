@@ -145,7 +145,12 @@ func runApplyFile(cmd *cobra.Command, client kukeonv1.Client, flags applyFlags) 
 	}
 	structured := flags.output == outputFormatJSON || flags.output == outputFormatYAML
 	var applyErr error
-	if !structured {
+	if structured {
+		// Scripts read the structured output, and the exit status is how
+		// they learn a document failed: the same error the table path
+		// returns, decided before the Team results are appended.
+		applyErr = applyFailuresError(result)
+	} else {
 		applyErr = printApplyResult(cmd, result)
 		if hasDefaults && applyErr == nil {
 			teams, inhErr := initialize.InheritingTeams(cmd.Context(), client)
@@ -173,7 +178,9 @@ func runApplyFile(cmd *cobra.Command, client kukeonv1.Client, flags applyFlags) 
 			cmd.Printf("%s %q: skipped (another document in the file failed)\n", v1beta1.KindTeam, name)
 		}
 		if structured {
-			return printApplyResultJSON(cmd, result, flags.output)
+			if err = printApplyResultJSON(cmd, result, flags.output); err != nil {
+				return err
+			}
 		}
 		return applyErr
 	}
@@ -218,12 +225,20 @@ func runApplyFile(cmd *cobra.Command, client kukeonv1.Client, flags applyFlags) 
 		if err = printApplyResultJSON(cmd, result, flags.output); err != nil {
 			return err
 		}
-		return teamsErr
 	}
 	if teamsErr != nil {
 		return teamsErr
 	}
 	return applyErr
+}
+
+// applyFailuresError is the error an apply with at least one failed document
+// returns, whatever the output format.
+func applyFailuresError(result kukeonv1.ApplyDocumentsResult) error {
+	if failedResults(result) {
+		return fmt.Errorf("%w: some resources failed to apply", errdefs.ErrConfig)
+	}
+	return nil
 }
 
 func failedResults(result kukeonv1.ApplyDocumentsResult) bool {
@@ -388,7 +403,7 @@ func printApplyResult(cmd *cobra.Command, result kukeonv1.ApplyDocumentsResult) 
 	}
 
 	if hasFailures {
-		return fmt.Errorf("%w: some resources failed to apply", errdefs.ErrConfig)
+		return applyFailuresError(result)
 	}
 
 	return nil

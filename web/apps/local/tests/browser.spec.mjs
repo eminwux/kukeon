@@ -3116,6 +3116,8 @@ test("cells table row actions run lifecycle verbs, confirm destructive ones, and
   await mock(page, async (path, request) => {
     if (request.method() === "POST") {
       posts.push(path);
+      // The server refuses a lifecycle POST without a JSON content type.
+      expect(request.headers()["content-type"]).toBe("application/json");
       if (path.endsWith("/stop")) { await new Promise(resolve => { releaseStop = resolve; }); return { json: { action: "stop" } }; }
       if (path.endsWith("/start")) return { status: 409, json: { error: { code: "operation_in_progress", message: "another lifecycle operation is running for this cell" } } };
       if (path.endsWith("/delete")) { deleted = true; return { json: { action: "delete", metadataDeleted: true, cgroupDeleted: true, containersDeleted: true } }; }
@@ -6520,6 +6522,14 @@ test("Identities lists the login identities with the Secrets, creates one, logs 
   await form.getByRole("button", { name: "Create and log in" }).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/default\/default\/login-another$/);
   expect(world.volumes.find(volume => volume.name === "another")).toMatchObject({ connector: "demo", method: "login" });
+
+  // Enter in the form runs its primary action, Create and log in, not Create without logging in (#1979).
+  await page.goto(`${server.url}#/identities/demo/new-login`);
+  await form.getByRole("combobox", { name: "Identity realm" }).selectOption("dev");
+  await form.getByLabel("Login identity name").fill("entered");
+  await form.getByLabel("Login identity name").press("Enter");
+  await expect(page).toHaveURL(/#\/workspace\/dev\/default\/default\/login-entered$/);
+  expect(world.posts("/api/connectors/demo/logins").map(post => post.body.name)).not.toContain("entered");
 
   // A Volume that is another connector's cannot be logged in to through this one.
   world.volumes.push({ name: "foreign", realm: "dev", connector: "example-token", method: "login", state: "empty" });

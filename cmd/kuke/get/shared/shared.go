@@ -82,6 +82,21 @@ func ParseOutputFormat(cmd *cobra.Command) (OutputFormat, error) {
 	}
 }
 
+// ResolveWideOutput is ParseOutputFormat for the list views that render a
+// wide table: `wide`, from the -o flag or from KUKE_GET_OUTPUT, comes back as
+// the table format plus wide=true, so the printers that switch on the format
+// draw the wide table instead of falling through to YAML.
+func ResolveWideOutput(cmd *cobra.Command) (bool, OutputFormat, error) {
+	format, err := ParseOutputFormat(cmd)
+	if err != nil {
+		return false, format, err
+	}
+	if format == OutputFormatWide {
+		return true, OutputFormatTable, nil
+	}
+	return false, format, nil
+}
+
 // PrintYAML prints the resource as YAML to cmd.OutOrStdout() so callers
 // can capture output via cobra's cmd.SetOut(buf) in tests. Matches the
 // shape PrintTable already takes.

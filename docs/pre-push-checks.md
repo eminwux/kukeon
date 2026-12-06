@@ -10,6 +10,7 @@ changed; the rest show as skipped.
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Lint (pre-commit)`                         | anything outside `docs/` and `mkdocs.yml`                                                                              | `pre-commit run --files $(git diff --name-only origin/main...HEAD)`, `make fmt-check` and `make goconst-check`                                                                                   |
 | `Go unit tests (…)`                         | Go sources, other files under `cmd/` `internal/` `pkg/` `e2e/` `team/`, `kuketeam.yaml`, `go.mod`/`go.sum`, `Makefile` | `make test` and `make test-race`                                                                                                                                                                 |
+| `Go vulnerability check`                    | the same as the Go unit tests                                                                                          | `make vulncheck`                                                                                                                                                                                 |
 | `Go e2e tests (…)`                          | the same, plus `Dockerfile` (root required)                                                                            | `make e2e`                                                                                                                                                                                       |
 | `Web UI tests`                              | `web/**`, `internal/webui/**`, `internal/webserver/**`, `go.mod`/`go.sum`, `Makefile`                                  | `make web-ui-check`, `make web-ui-unit`, `make web-ui-test`, and the packaged-assets test: `go test -c -o /tmp/webui.test ./internal/webui && (cd /tmp && ./webui.test)`                         |
 | `Harness tests`                             | `team/harnesses/**`, `pkg/team/harness/**`, `team/team.mk`, …                                                          | `make test-harnesses`                                                                                                                                                                            |
@@ -120,12 +121,12 @@ To apply the fixes, run `GOWORK=off golangci-lint fmt ./...` and commit the
 result.
 
 Use golangci-lint **v2.6.2**, the `rev` pinned in `.pre-commit-config.yaml`,
-built with Go 1.26.6. Another release can format the same source differently,
+built with Go 1.26.11. Another release can format the same source differently,
 and the prebuilt v2.6.2 binary is built with an older Go and refuses to load
 this module. Point the target at a specific binary with
 `make fmt-check GOLANGCI_LINT=/path/to/golangci-lint`. Once the pre-commit hook
 has run, it has already built a matching binary under
-`~/.cache/pre-commit/repo*/golangenv-1.26.6/bin/golangci-lint`.
+`~/.cache/pre-commit/repo*/golangenv-1.26.11/bin/golangci-lint`.
 
 ## pre-commit hooks
 

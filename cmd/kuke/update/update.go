@@ -153,6 +153,8 @@ func NewUpdateCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE:          runUpdate,
+		// This verb reads --run-path itself; see RunPathUsedAnnotation.
+		Annotations: map[string]string{kukshared.RunPathUsedAnnotation: "true"},
 	}
 	cmd.Flags().String("channel", "", "Use this channel (edge or stable) instead of the inferred one")
 	cmd.Flags().String("version", "",

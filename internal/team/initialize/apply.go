@@ -20,9 +20,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net"
-	"net/rpc"
 	"os"
 	"slices"
 	"strings"
@@ -849,9 +846,7 @@ func missingSecret(ref config.SecretRef) string {
 func requestError(operation, subject string, err error) error {
 	// A remote error can include supplied bytes. Report the operation and class,
 	// never its text, including through Unwrap/verbose formatting.
-	var network net.Error
-	if errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, rpc.ErrShutdown) ||
+	if kukeonv1.DaemonUnreachable(err) ||
 		errors.Is(err, context.Canceled) ||
 		errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("%s %s: %w", subject, operation, errdefs.ErrDaemonTransport)

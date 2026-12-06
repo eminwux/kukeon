@@ -136,6 +136,7 @@ func TestBuildRejections(t *testing.T) {
 	}{
 		"no token":      {githubtoken.Options{Scope: realm(), Token: " \n"}, nil, "the token is required"},
 		"unsafe name":   {githubtoken.Options{Scope: realm(), Token: "secret-canary", Name: "../x"}, nil, "unsafe github identity name"},
+		"rule name":     {githubtoken.Options{Scope: realm(), Token: "secret-canary", Name: "My_Token"}, nil, "lower-case letters"},
 		"same names":    {githubtoken.Options{Scope: realm(), Token: "secret-canary", Name: "x", Git: &githubtoken.Git{Name: "x"}}, nil, "a name of its own"},
 		"unlinked name": {githubtoken.Options{Scope: realm(), Token: "secret-canary", Git: &githubtoken.Git{}}, taken, "not linked to github identity"},
 		"bad author": {

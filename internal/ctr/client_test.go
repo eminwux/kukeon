@@ -18,9 +18,14 @@ package ctr_test
 
 import (
 	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
+	"net"
+	"path/filepath"
 	"testing"
+	"time"
 
 	ctr "github.com/eminwux/kukeon/internal/ctr"
 )
@@ -41,73 +46,66 @@ func TestNewClient(t *testing.T) {
 	}
 }
 
-// The tests below that call Connect() against /test/socket each wait out
-// containerd's 10s dial timeout. They run in parallel so the package pays for
-// the slowest of them instead of their sum.
-func TestClientConnect(t *testing.T) {
+// TestClientConnectMissingSocket pins that a missing containerd socket fails
+// Connect at once, instead of after a dial deadline every caller pays in turn.
+func TestClientConnectMissingSocket(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	client := ctr.NewClient(ctx, logger, "/test/socket")
+	client := ctr.NewClient(context.Background(), logger, filepath.Join(t.TempDir(), "containerd.sock"))
 
-	// Connect will fail without real containerd, but shouldn't panic
-	// We test that the method exists and handles errors gracefully
+	start := time.Now()
 	err := client.Connect()
-	// Error is expected without real containerd socket, but method should not panic
-	_ = err
-}
-
-func TestClientClose(t *testing.T) {
-	ctx := context.Background()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	client := ctr.NewClient(ctx, logger, "/test/socket")
-
-	// Close should not panic even if not connected
-	err := client.Close()
-	if err != nil {
-		// Error is acceptable if client wasn't connected
-		t.Logf("Close() returned error (expected if not connected): %v", err)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Connect() = %v, want a not-exist error", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Connect() took %v on a missing socket", elapsed)
+	}
+	if err = client.Close(); err != nil {
+		t.Fatalf("Close() after a failed Connect() = %v", err)
 	}
 }
 
-func TestClientConnectionState(t *testing.T) {
+// TestClientConnectFrozenContainerd pins that a containerd that accepts the
+// connection and never answers fails Connect within its deadlines, for a
+// caller queued behind another Connect too.
+func TestClientConnectFrozenContainerd(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	client := ctr.NewClient(ctx, logger, "/test/socket")
-
-	// Test initial state - not connected
-	// Close should not error when not connected (idempotent)
-	err := client.Close()
+	socket := filepath.Join(t.TempDir(), "c.sock")
+	listener, err := net.Listen("unix", socket)
 	if err != nil {
-		// Close may return error if client wasn't connected, which is acceptable
-		t.Logf("Close() returned error (expected if not connected): %v", err)
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			// Hold the connection open and never answer.
+			t.Cleanup(func() { _ = conn.Close() })
+		}
+	}()
 
-	// Test that multiple Connect() calls are handled (should reuse connection)
-	// This will fail without real containerd, but should not panic
-	err1 := client.Connect()
-	_ = err1 // Error expected without containerd
-
-	// Second Connect() call should be handled (may reuse or create new)
-	err2 := client.Connect()
-	_ = err2 // Error expected without containerd
-
-	// Close after potential connection attempts
-	err = client.Close()
-	_ = err // Error acceptable
-
-	// Multiple Close() calls should be idempotent
-	err = client.Close()
-	if err != nil {
-		// Close may return error, but should not panic
-		t.Logf("Close() after second call returned error: %v", err)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	client := ctr.NewClient(context.Background(), logger, socket)
+	start := time.Now()
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- client.Connect() }()
+	}
+	for range 2 {
+		select {
+		case err = <-errs:
+			if err == nil {
+				t.Fatal("Connect() to a containerd that never answers succeeded")
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatalf("Connect() still blocked after %v", time.Since(start))
+		}
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("two queued Connect() calls took %v", elapsed)
 	}
 }
-
-// Note: Full testing of Connect() and Close() requires:
-// 1. Real containerd instance, OR
-// 2. Mocking containerd.New() function
-//
-// The tests above verify basic structure and that methods don't panic.
-// Integration tests should verify the full connection lifecycle.

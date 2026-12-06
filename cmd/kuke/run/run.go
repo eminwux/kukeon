@@ -30,9 +30,12 @@ package run
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -1225,11 +1228,17 @@ func divergedFields(actual, desired v1beta1.CellSpec) []string {
 // fill in or normalize at create/start time (so a fresh cell never
 // false-flags on the next `kuke run -f` of the same file): image, command,
 // args, workingDir, env, volumes, privileged, hostNetwork, hostPID,
-// hostCgroup, attachable, restartPolicy, secrets, tty.
+// hostCgroup, devices, attachable, restartPolicy, restartBackoffSeconds,
+// restartMaxRetries, secrets, repos, git, tty. cniConfigPath is the one
+// runner-filled field compared: the runner writes the space's conflist path
+// into a container that names none, so it is compared only when the file
+// sets it.
 // Fields that inherit from `space.spec.defaults.container` (see
 // internal/modelhub.ApplySpaceDefaultsToContainer) are deliberately
 // excluded — their on-disk value is post-merge while the YAML side is
 // pre-merge, so comparing them would always trip on a default-using YAML.
+// TestDivergedContainerFieldsCoversContainerSpec fails when a new
+// ContainerSpec field is neither compared here nor listed there as excluded.
 func divergedContainerFields(actual, desired v1beta1.ContainerSpec) []string {
 	var fields []string
 	if actual.Image != desired.Image {
@@ -1238,13 +1247,13 @@ func divergedContainerFields(actual, desired v1beta1.ContainerSpec) []string {
 	if actual.Command != desired.Command {
 		fields = append(fields, focusedScalarDiff("command", actual.Command, desired.Command))
 	}
-	if !stringSlicesEqual(actual.Args, desired.Args) {
+	if !slices.Equal(actual.Args, desired.Args) {
 		fields = append(fields, focusedSliceDiff("args", actual.Args, desired.Args))
 	}
 	if actual.WorkingDir != desired.WorkingDir {
 		fields = append(fields, scalarDiff("workingDir", actual.WorkingDir, desired.WorkingDir))
 	}
-	if !stringSlicesEqual(actual.Env, desired.Env) {
+	if !slices.Equal(actual.Env, desired.Env) {
 		fields = append(fields, focusedSliceDiff("env", actual.Env, desired.Env))
 	}
 	if !volumeMountsEqual(actual.Volumes, desired.Volumes) {
@@ -1265,16 +1274,74 @@ func divergedContainerFields(actual, desired v1beta1.ContainerSpec) []string {
 	if actual.Attachable != desired.Attachable {
 		fields = append(fields, boolDiff("attachable", actual.Attachable, desired.Attachable))
 	}
+	if !slices.Equal(actual.Devices, desired.Devices) {
+		fields = append(fields, sliceDiff("devices", actual.Devices, desired.Devices))
+	}
 	if actual.RestartPolicy != desired.RestartPolicy {
 		fields = append(fields, scalarDiff("restartPolicy", actual.RestartPolicy, desired.RestartPolicy))
 	}
+	if !int64PtrEqual(actual.RestartBackoffSeconds, desired.RestartBackoffSeconds) {
+		fields = append(fields, int64PtrDiff("restartBackoffSeconds",
+			actual.RestartBackoffSeconds, desired.RestartBackoffSeconds))
+	}
+	if !int64PtrEqual(actual.RestartMaxRetries, desired.RestartMaxRetries) {
+		fields = append(fields, int64PtrDiff("restartMaxRetries", actual.RestartMaxRetries, desired.RestartMaxRetries))
+	}
 	if !containerSecretsEqual(actual.Secrets, desired.Secrets) {
 		fields = append(fields, valueDiff("secrets", actual.Secrets, desired.Secrets))
+	}
+	if !persistedEqual(actual.Repos, desired.Repos) {
+		fields = append(fields, valueDiff("repos", actual.Repos, desired.Repos))
+	}
+	if !persistedEqual(actual.Git, desired.Git) {
+		fields = append(fields, valueDiff("git", actual.Git, desired.Git))
+	}
+	if desired.CNIConfigPath != "" && actual.CNIConfigPath != desired.CNIConfigPath {
+		fields = append(fields, scalarDiff("cniConfigPath", actual.CNIConfigPath, desired.CNIConfigPath))
 	}
 	if !containerTtysEqual(actual.Tty, desired.Tty) {
 		fields = append(fields, valueDiff("tty", actual.Tty, desired.Tty))
 	}
 	return fields
+}
+
+// persistedEqual compares two nested values (repos, git) as the cell
+// document stores them: by their JSON encoding, where omitempty drops an
+// empty list or field, and an empty list or block equals an omitted one.
+func persistedEqual(a, b any) bool {
+	aj, aErr := json.Marshal(a)
+	bj, bErr := json.Marshal(b)
+	if aErr != nil || bErr != nil {
+		return reflect.DeepEqual(a, b)
+	}
+	empty := func(j []byte) bool {
+		s := string(j)
+		return s == "null" || s == "[]" || s == "{}"
+	}
+	if empty(aj) && empty(bj) {
+		return true
+	}
+	return bytes.Equal(aj, bj)
+}
+
+// int64PtrEqual compares two optional integers by value; nil (unset) equals
+// only nil.
+func int64PtrEqual(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// int64PtrDiff is scalarDiff for an optional integer; unset prints as <unset>.
+func int64PtrDiff(name string, actual, desired *int64) string {
+	show := func(v *int64) string {
+		if v == nil {
+			return "<unset>"
+		}
+		return strconv.FormatInt(*v, 10)
+	}
+	return fmt.Sprintf("%s (actual=%s, desired=%s)", name, show(actual), show(desired))
 }
 
 // scalarDiff formats a single string field's actual/desired pair as
@@ -1496,22 +1563,6 @@ func containerTtysEqual(a, b *v1beta1.ContainerTty) bool {
 	}
 	for i := range a.OnInit {
 		if a.OnInit[i] != b.OnInit[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// stringSlicesEqual reports whether two []string carry the same elements
-// in the same order. nil and empty are treated as equal so YAML that
-// omits an optional list does not register as drift against on-disk
-// metadata that persisted it as an empty array.
-func stringSlicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
 			return false
 		}
 	}

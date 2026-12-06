@@ -19,10 +19,13 @@ package deletecmd_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -32,6 +35,7 @@ import (
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 func TestNewDeleteCmdMetadata(t *testing.T) {
@@ -633,6 +637,69 @@ spec:
 	}
 	if !strings.Contains(outBuf.String(), "Error: boom") {
 		t.Errorf("expected per-resource error in output, got: %q", outBuf.String())
+	}
+}
+
+// TestNewDeleteCmd_RunE_FailedExitStructured pins that -o json and -o yaml
+// print the result and still exit non-zero when a resource failed: scripts
+// read the exit status (issue #1979).
+func TestNewDeleteCmd_RunE_FailedExitStructured(t *testing.T) {
+	for _, format := range []string{"json", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "realm.yaml")
+			doc := "apiVersion: v1beta1\nkind: Realm\nmetadata:\n  name: test-realm\nspec:\n  namespace: test-ns\n"
+			if err := os.WriteFile(file, []byte(doc), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := deletecmd.NewDeleteCmd()
+			var outBuf bytes.Buffer
+			cmd.SetOut(&outBuf)
+			cmd.SetErr(&bytes.Buffer{})
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
+			fakeCtrl := &fakeClient{
+				deleteFn: func(_ []byte, _, _ bool) (kukeonv1.DeleteDocumentsResult, error) {
+					return kukeonv1.DeleteDocumentsResult{
+						Resources: []kukeonv1.DeleteResourceResult{
+							{Index: 0, Kind: "Realm", Name: "test-realm", Action: "failed", Error: "boom"},
+						},
+					}, nil
+				},
+			}
+			ctx = context.WithValue(ctx, deletecmd.MockControllerKey{}, kukeonv1.Client(fakeCtrl))
+			cmd.SetContext(ctx)
+
+			cmd.SetArgs([]string{"-f", file, "--output", format})
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "some resources failed to delete") {
+				t.Fatalf("expected the aggregated failure error, got: %v", err)
+			}
+			// Stdout must hold the document and nothing else (no usage text),
+			// so a script can pipe it to jq or yq.
+			var got struct {
+				Resources []kukeonv1.DeleteResourceResult `json:"resources" yaml:"resources"`
+			}
+			if format == "json" {
+				err = json.Unmarshal(outBuf.Bytes(), &got)
+			} else {
+				dec := yaml.NewDecoder(bytes.NewReader(outBuf.Bytes()))
+				dec.KnownFields(true)
+				err = dec.Decode(&got)
+				if err == nil {
+					var extra any
+					if extraErr := dec.Decode(&extra); !errors.Is(extraErr, io.EOF) {
+						err = fmt.Errorf("unexpected second document: %w", extraErr)
+					}
+				}
+			}
+			if err != nil {
+				t.Fatalf("stdout is not a single %s document: %v\n%s", format, err, outBuf.String())
+			}
+			if len(got.Resources) != 1 || got.Resources[0].Action != "failed" || got.Resources[0].Error != "boom" {
+				t.Errorf("expected the failed resource in the %s output, got: %+v", format, got.Resources)
+			}
+		})
 	}
 }
 

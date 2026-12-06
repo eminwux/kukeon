@@ -58,8 +58,13 @@ type execRunner struct {
 	binary string
 }
 
+// Run invokes iptables with -w, so a call made while another process holds
+// the xtables lock waits for it instead of failing with exit 4 on
+// iptables-legacy hosts; iptables-nft accepts and ignores the flag.
 func (e *execRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, e.binary, args...)
+	// #nosec G204 -- args are built from this package's chain names, rule
+	// specs and fixed flags; never user-supplied.
+	cmd := exec.CommandContext(ctx, e.binary, append([]string{"-w"}, args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return out, fmt.Errorf("iptables %s: %w: %s",
@@ -140,39 +145,106 @@ func (e *IptablesEnforcer) Remove(ctx context.Context, realmName, spaceName stri
 	}
 
 	if _, err := e.runner.Run(ctx, "-F", chain); err != nil {
-		e.logger.DebugContext(ctx, "flush chain (likely absent)", "chain", chain, "err", err)
+		if !isAbsent(err) {
+			return fmt.Errorf("%w: flush %s: %w", errdefs.ErrEgressRemove, chain, err)
+		}
+		e.logger.DebugContext(ctx, "flush chain: absent", "chain", chain)
 	}
 	if _, err := e.runner.Run(ctx, "-X", chain); err != nil {
-		e.logger.DebugContext(ctx, "delete chain (likely absent)", "chain", chain, "err", err)
+		if !isAbsent(err) {
+			return fmt.Errorf("%w: delete chain %s: %w", errdefs.ErrEgressRemove, chain, err)
+		}
+		e.logger.DebugContext(ctx, "delete chain: absent", "chain", chain)
 	}
 	return nil
+}
+
+// Messages iptables prints, with exit status 1, when the chain, rule or
+// target a command names does not exist. iptables-legacy and iptables-nft
+// print the same text.
+const (
+	absentChainMessage = "No chain/target/match by that name"
+	absentRuleMessage  = "does a matching rule exist in that chain"
+	// incompatibleChainMessage is what iptables-nft 1.8.9 (the kukeond image's)
+	// prints, with exit 1, when it lists (-L, -S) a chain that does not exist
+	// while the filter table holds rules it cannot parse, such as ones a newer
+	// iptables on the host wrote. -F, -X and -C still give the messages above.
+	incompatibleChainMessage = "is incompatible, use 'nft' tool"
+)
+
+// isAbsent reports whether err is iptables' answer that the chain or rule a
+// command names does not exist: exit status 1 with one of the messages above.
+// Anything else (the xtables lock held, permission denied, iptables missing,
+// a parse error) is a real failure the caller must return, not treat as
+// "absent" and carry on.
+func isAbsent(err error) bool {
+	if err == nil {
+		return false
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() != 1 {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, absentChainMessage) || strings.Contains(msg, absentRuleMessage)
+}
+
+// isAbsentListing is isAbsent for a listing (-L, -S) of a chain: it also takes
+// iptables-nft 1.8.9's "incompatible" answer as absent. A chain that does
+// exist but cannot be parsed then fails the -N that follows ("Chain already
+// exists"), which is returned, so nothing is duplicated.
+func isAbsentListing(err error) bool {
+	if isAbsent(err) {
+		return true
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() != 1 {
+		return false
+	}
+	return err != nil && strings.Contains(err.Error(), incompatibleChainMessage)
 }
 
 func (e *IptablesEnforcer) ensureMasterChain(ctx context.Context) error {
 	if err := e.ensureChain(ctx, MasterChainName); err != nil {
 		return err
 	}
-	if _, err := e.runner.Run(ctx, "-C", "FORWARD", "-j", MasterChainName); err == nil {
+	_, err := e.runner.Run(ctx, "-C", "FORWARD", "-j", MasterChainName)
+	if err == nil {
 		return nil
 	}
-	_, err := e.runner.Run(ctx, "-I", "FORWARD", "1", "-j", MasterChainName)
+	// Only a missing jump is inserted: any other -C failure would otherwise
+	// insert a duplicate.
+	if !isAbsent(err) {
+		return err
+	}
+	_, err = e.runner.Run(ctx, "-I", "FORWARD", "1", "-j", MasterChainName)
 	return err
 }
 
 func (e *IptablesEnforcer) ensureChain(ctx context.Context, chain string) error {
-	if _, err := e.runner.Run(ctx, "-L", chain, "-n"); err == nil {
+	_, err := e.runner.Run(ctx, "-L", chain, "-n")
+	if err == nil {
 		return nil
 	}
-	_, err := e.runner.Run(ctx, "-N", chain)
+	if !isAbsentListing(err) {
+		return err
+	}
+	_, err = e.runner.Run(ctx, "-N", chain)
 	return err
 }
 
 func (e *IptablesEnforcer) ensureRule(ctx context.Context, r Rule) error {
 	check := append([]string{"-C", r.Chain}, r.Args...)
-	if _, err := e.runner.Run(ctx, check...); err == nil {
+	_, err := e.runner.Run(ctx, check...)
+	if err == nil {
 		return nil
 	}
-	_, err := e.runner.Run(ctx, ruleArgs(r)...)
+	// Only a missing rule is appended: any other -C failure would otherwise
+	// append a duplicate.
+	if !isAbsent(err) {
+		return err
+	}
+	_, err = e.runner.Run(ctx, ruleArgs(r)...)
 	return err
 }
 
@@ -181,9 +253,12 @@ func (e *IptablesEnforcer) ensureRule(ctx context.Context, r Rule) error {
 // missing master chain (treats it as nothing to remove).
 func (e *IptablesEnforcer) deleteJumpsToChain(ctx context.Context, chain string) error {
 	out, err := e.runner.Run(ctx, "-S", MasterChainName)
-	if err != nil {
-		// Master chain likely absent — nothing to remove.
+	if isAbsentListing(err) {
+		// Master chain absent: nothing to remove.
 		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("list %s: %w", MasterChainName, err)
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)

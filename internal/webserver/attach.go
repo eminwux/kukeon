@@ -24,7 +24,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/creack/pty"
@@ -76,29 +75,17 @@ func registerAttachRouteWith(
 	mux.HandleFunc(
 		"GET /api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/containers/{name}/attach",
 		func(w http.ResponseWriter, r *http.Request) {
-			// The shared access policy has already checked Host/Origin.
-			upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
-			ws, err := upgrader.Upgrade(w, r, nil)
-			if err != nil {
-				return
-			}
-			defer ws.Close()
 			const maxInputBytes = 64 * 1024
 			const writeTimeout = 10 * time.Second
 			const detachTimeout = 3 * time.Second
 			const initialRows, initialCols = 24, 80
-			ws.SetReadLimit(maxInputBytes)
-			var writeMu sync.Mutex
-			write := func(kind int, data []byte) error {
-				writeMu.Lock()
-				defer writeMu.Unlock()
-				_ = ws.SetWriteDeadline(time.Now().Add(writeTimeout))
-				return ws.WriteMessage(kind, data)
+			sock, err := upgradeTerminal(w, r, maxInputBytes, writeTimeout)
+			if err != nil {
+				return
 			}
-			fail := func(err error) {
-				payload, _ := json.Marshal(map[string]string{"type": "error", "message": err.Error()})
-				_ = write(websocket.TextMessage, payload)
-			}
+			ws := sock.ws
+			defer ws.Close()
+			write, fail := sock.write, sock.fail
 			ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
 			client, err := dial(ctx)
 			if err != nil {

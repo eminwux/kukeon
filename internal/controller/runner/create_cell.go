@@ -153,7 +153,7 @@ func (r *Exec) createCellLocked(cell intmodel.Cell, provisioned intmodel.CellSta
 			}
 		}
 
-		ensuredCell, ensureErr := r.EnsureCell(existingCell)
+		ensuredCell, ensureErr := r.ensureCellLocked(existingCell)
 		if ensureErr != nil {
 			return intmodel.Cell{}, ensureErr
 		}
@@ -243,9 +243,29 @@ func (r *Exec) guardDiskPressure(cell intmodel.Cell) error {
 	return nil
 }
 
-// EnsureCell ensures that all required resources for a cell exist.
-// It ensures the cgroup exists, ensures cell containers exist, and updates metadata.
+// EnsureCell ensures that all required resources for an existing cell exist.
+// It ensures the cgroup exists, ensures cell containers exist, and updates
+// metadata. It takes the per-cell lock and re-reads the cell under it, so a
+// cell deleted between the caller's unlocked read and the lock (DeleteCell, or
+// the reconciler's auto-delete) returns errdefs.ErrCellNotFound and stays
+// deleted instead of being written back at generation 1 (issue #1979). It
+// ensures and writes that re-read copy, not the caller's snapshot, so a change
+// another lock holder persisted in between is kept.
+//
+// Because it holds the cell lock, it must not be called from code that
+// already holds it; use ensureCellLocked there.
 func (r *Exec) EnsureCell(cell intmodel.Cell) (intmodel.Cell, error) {
+	defer r.lockCell(cell)()
+	current, err := r.GetCell(cell)
+	if err != nil {
+		return intmodel.Cell{}, err
+	}
+	return r.ensureCellLocked(current)
+}
+
+// ensureCellLocked is EnsureCell's body. The caller must hold the per-cell
+// lock and have seen the cell's metadata under it.
+func (r *Exec) ensureCellLocked(cell intmodel.Cell) (intmodel.Cell, error) {
 	// Ensure cgroup exists
 	ensuredCell, ensureErr := r.ensureCellCgroup(cell)
 	if ensureErr != nil {
@@ -277,8 +297,13 @@ func (r *Exec) EnsureCell(cell intmodel.Cell) (intmodel.Cell, error) {
 		}
 	}
 
-	// Update metadata to persist the containers
-	if err := r.UpdateCellMetadata(ensuredCell); err != nil {
+	// Update metadata to persist the containers. The write is must-exist:
+	// the cell exists, so a missing document means it was deleted, and
+	// recreating it would bring the deleted cell back.
+	if err := r.writeCellMetadata(ensuredCell, errdefs.ErrCellNotFound, nil); err != nil {
+		if errors.Is(err, errdefs.ErrCellNotFound) {
+			return intmodel.Cell{}, err
+		}
 		return intmodel.Cell{}, fmt.Errorf("%w: %w", errdefs.ErrUpdateCellMetadata, err)
 	}
 	// The write above may have bumped the generation (a merged container is

@@ -148,10 +148,13 @@ type execRunner struct {
 	binary string
 }
 
+// Run invokes iptables with -w, so a call made while another process holds
+// the xtables lock waits for it instead of failing with exit 4 on
+// iptables-legacy hosts; iptables-nft accepts and ignores the flag.
 func (e *execRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	// #nosec G204 -- args are internally constructed from this package's
 	// constants (chain names, fixed flags); never user-supplied.
-	cmd := exec.CommandContext(ctx, e.binary, args...)
+	cmd := exec.CommandContext(ctx, e.binary, append([]string{"-w"}, args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return out, fmt.Errorf("iptables %s: %w: %s",

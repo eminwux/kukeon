@@ -498,3 +498,11 @@ func assertKukeondContainer(t *testing.T, doc v1beta1.ContainerDoc) {
 		t.Errorf("realm: want %q, got %q", consts.KukeSystemRealmName, doc.Spec.RealmID)
 	}
 }
+
+// TestNewLogsCmdReadsRunPath pins that kuke daemon logs does not warn that
+// --run-path is ignored: its in-process fallback reads the run path.
+func TestNewLogsCmdReadsRunPath(t *testing.T) {
+	if logscmd.NewLogsCmd().Annotations[kukshared.RunPathUsedAnnotation] == "" {
+		t.Fatal("kuke daemon logs reads --run-path but is not annotated with RunPathUsedAnnotation")
+	}
+}

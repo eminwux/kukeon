@@ -226,7 +226,7 @@ jobs:
         run: pipx install pre-commit==4.2.0
 
       # Holds every hook environment, including the golangci-lint binary that
-      # pre-commit builds from source with Go 1.26.6 (about a minute). The key
+      # pre-commit builds from source with the go.mod Go (about a minute). The key
       # changes only when a hook is added or its `rev` moves.
       - name: Restore the pre-commit environments
         uses: actions/cache@v4
@@ -312,6 +312,28 @@ jobs:
 
       - name: Run kukebuild module tests
         run: make test-kukebuild
+
+  # Known vulnerabilities reachable from either Go module, the standard library
+  # of the go.mod toolchain included (#1979). It reads the live vulnerability
+  # database, so a newly published advisory can turn it red on a branch that
+  # did not change; the fix is then a dependency or toolchain bump.
+  vulncheck:
+    name: Go vulnerability check
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run govulncheck on both modules
+        run: make vulncheck
 
   # `make e2e` needs two host prerequisites — root, and a standalone
   # containerd at /run/containerd/containerd.sock (the target kukebuild

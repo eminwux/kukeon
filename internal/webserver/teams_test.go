@@ -28,6 +28,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/rpc"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -35,6 +36,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/fstest"
 
@@ -795,6 +797,16 @@ func TestTeamErrorClassification(t *testing.T) {
 		{fmt.Errorf("x: %w", errdefs.ErrDaemonMethodUnsupported), http.StatusNotImplemented, "daemon_outdated"},
 		{&net.OpError{Op: "dial", Err: errors.New("refused")}, http.StatusServiceUnavailable, "unavailable"},
 		{context.DeadlineExceeded, http.StatusServiceUnavailable, "unavailable"},
+		// net/rpc's answer when kukeond drops the connection mid-call.
+		{fmt.Errorf("list teams: %w", io.ErrUnexpectedEOF), http.StatusServiceUnavailable, "unavailable"},
+		{rpc.ErrShutdown, http.StatusServiceUnavailable, "unavailable"},
+		// The in-process compose step's own errors stay a team failure: an
+		// empty role.yaml, a missing definition file.
+		{fmt.Errorf("role.yaml: invalid document: %w", io.EOF), http.StatusUnprocessableEntity, "team_failed"},
+		{
+			fmt.Errorf("read definition role.yaml: %w", &fs.PathError{Op: "open", Path: "role.yaml", Err: syscall.ENOENT}),
+			http.StatusUnprocessableEntity, "team_failed",
+		},
 		// A team operation's own lookups report the class without the
 		// remote text (initialize.requestError), and keep it reachable.
 		{fmt.Errorf("teams lookup: %w", errdefs.ErrDaemonTransport), http.StatusServiceUnavailable, "unavailable"},

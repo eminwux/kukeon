@@ -35,8 +35,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
-	"net/rpc"
 	"os"
 	"os/signal"
 	"syscall"
@@ -87,6 +85,8 @@ func NewLogsCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 		RunE:          runLogs,
+		// This verb reads --run-path itself; see RunPathUsedAnnotation.
+		Annotations: map[string]string{kukshared.RunPathUsedAnnotation: "true"},
 	}
 
 	cmd.Flags().BoolP("follow", "f", false,
@@ -226,17 +226,14 @@ func streamDaemonLogs(
 
 // daemonUnreachable reports whether err means the RPC never reached a
 // kukeond that serves ReadDaemonLogs: the dial failed (socket missing,
-// refused, permission denied — all *net.OpError), the connection dropped,
-// the address scheme is unsupported, or the daemon predates the RPC.
+// refused, permission denied — all *net.OpError), the connection dropped
+// (kukeonv1.DaemonUnreachable), the address scheme is unsupported, or the
+// daemon predates the RPC.
 // Errors the daemon answered with (wire errors such as
 // ErrDaemonLogUnavailable) are not in this set: the daemon is up and its
 // answer is the authoritative one.
 func daemonUnreachable(err error) bool {
-	var opErr *net.OpError
-	return errors.As(err, &opErr) ||
-		errors.Is(err, io.EOF) ||
-		errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, rpc.ErrShutdown) ||
+	return kukeonv1.DaemonUnreachable(err) ||
 		errors.Is(err, kukeonv1.ErrUnsupportedScheme) ||
 		errors.Is(err, errdefs.ErrDaemonMethodUnsupported)
 }

@@ -143,6 +143,29 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// TestRunIptablesPassesWait pins that the masquerade-chain sweep calls
+// iptables with -w, so it waits for the xtables lock instead of failing on
+// iptables-legacy hosts (issue #1979).
+func TestRunIptablesPassesWait(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "args")
+	script := "#!/bin/sh\necho \"$@\" > " + logPath + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "iptables"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, err := runIptables(context.Background(), "-t", "nat", "-S"); err != nil {
+		t.Fatalf("runIptables: %v", err)
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(raw)); got != "-w -t nat -S" {
+		t.Fatalf("iptables args = %q, want %q", got, "-w -t nat -S")
+	}
+}
+
 // TestContainsExactContainerID covers the safety-net matcher every CNI/IPAM
 // leak fix in this subsystem relies on to decide whether a host-local IPAM
 // file belongs to the container being purged. The prefix false-positive case

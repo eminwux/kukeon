@@ -1830,8 +1830,9 @@ GETs, JSON mutations, and the attach and exec WebSockets.
   omit Origin on same-origin GETs, so the Host check is what stops a
   DNS-rebinding page from reading the API.
 - **Without `--url`** (the default, including the default `localhost:5129`
-  bind), any Host and any Origin are accepted. A request carrying more than one
-  Origin is still rejected.
+  bind), the policy accepts any Host and any Origin. A request carrying more
+  than one Origin is still rejected, and the terminal WebSockets still refuse
+  an Origin whose host and port differ from the request's Host.
 
 Every `/api/` route, the attach and exec WebSockets included, needs the [sign-in](#sign-in):
 a `kukeon_session` cookie from `POST /api/login`, or the password as an
@@ -1856,12 +1857,16 @@ A request that carries credentials while kukeond is unreachable gets
 through the daemon. The password and the cookie never appear in the server's
 output, logs, or error bodies.
 
-**Without `--url` the server has no cross-site protection, even on localhost.**
-WebSocket upgrades are not subject to CORS, so any web page open in the same
-browser can open the attach socket and type into a cell terminal. With no Host
-pin, a DNS-rebinding page can also read the API. Pass `--url` with the address
-you browse to (for the default bind, `--url http://localhost:5129`) to turn this
-protection on.
+**Without `--url` the server checks the origin of terminals and mutations, but
+does not pin Host.** WebSocket upgrades are not subject to CORS, so the attach,
+exec and screen sockets refuse a handshake whose `Origin` is not the address
+the browser connected to: a page on another site, or on another port of the
+same host, cannot open a cell terminal. Every mutation requires
+`Content-Type: application/json`, which a cross-site page cannot send without a
+CORS preflight, and the server grants none. With no Host pin, a DNS-rebinding
+page can still reach the API under its own name. Pass `--url` with the address
+you browse to (for the default bind, `--url http://localhost:5129`) to pin Host
+and Origin to it.
 
 **`kuke serve` speaks plain HTTP.** When `--listen` is not a loopback address,
 the server prints a warning on stderr: the password and the session cookie cross
@@ -1869,7 +1874,7 @@ the network unencrypted. Expose it only on trusted networks, or behind a proxy
 that adds TLS (and pass the `https` `--url`, so the cookie is `Secure`).
 
 ```sh
-# All interfaces, any Host/Origin.
+# All interfaces, any Host.
 kuke serve --listen 0.0.0.0:5129
 # All interfaces, but only a browser at http://localhost:5129 is accepted;
 # a browser at http://192.168.1.5:5129 gets a 403.

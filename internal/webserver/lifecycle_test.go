@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -205,9 +206,13 @@ func lifecycleHandler(t *testing.T, dial Dial) http.Handler {
 	return handler
 }
 
+// postLifecycle posts a bodyless lifecycle request the way the console does:
+// with Content-Type: application/json and no body.
 func postLifecycle(handler http.Handler, action string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "http://localhost:5129"+lifecyclePath+action, nil))
+	req := httptest.NewRequest(http.MethodPost, "http://localhost:5129"+lifecyclePath+action, nil)
+	req.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(w, req)
 	return w
 }
 
@@ -592,11 +597,82 @@ func TestCellLifecycleRejectsRequestBody(t *testing.T) {
 		dialed = true
 		return &lifecycleClient{state: v1beta1.CellStateStopped}, nil
 	})
-	req := httptest.NewRequest(http.MethodPost, "http://localhost:5129"+lifecyclePath+"start", strings.NewReader("{}"))
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
+	w := postLifecycleJSON(handler, "start", `{"force":true}`)
 	if w.Code != http.StatusBadRequest || dialed || !strings.Contains(w.Body.String(), "invalid_request") {
 		t.Fatalf("status=%d dialed=%v body=%s", w.Code, dialed, w.Body)
+	}
+}
+
+func TestCellLifecycleAcceptsEmptyJSONObject(t *testing.T) {
+	client := &lifecycleClient{state: v1beta1.CellStateStopped}
+	handler := lifecycleHandler(t, func(context.Context) (kukeonv1.Client, error) { return client, nil })
+	if w := postLifecycleJSON(handler, "start", `{}`); w.Code != http.StatusOK || client.startCalls != 1 {
+		t.Fatalf("status=%d start calls=%d body=%s", w.Code, client.startCalls, w.Body)
+	}
+}
+
+// TestCellLifecycleRequiresJSONContentType pins that a POST with no JSON
+// content type never reaches kukeond, with or without a body. Such a request
+// needs no CORS preflight, so without the check a same-site page could stop or
+// delete a cell through the session cookie.
+func TestCellLifecycleRequiresJSONContentType(t *testing.T) {
+	for _, action := range []string{"start", "stop", "restart", "kill", "delete", "purge"} {
+		for _, tc := range []struct {
+			name        string
+			contentType string
+			body        string
+		}{
+			{name: "no content type, no body"},
+			{name: "text/plain, no body", contentType: "text/plain"},
+			{name: "form, empty object", contentType: "application/x-www-form-urlencoded", body: `{}`},
+		} {
+			t.Run(action+"/"+tc.name, func(t *testing.T) {
+				dialed := false
+				handler := lifecycleHandler(t, func(context.Context) (kukeonv1.Client, error) {
+					dialed = true
+					return &lifecycleClient{state: v1beta1.CellStateStopped}, nil
+				})
+				var body io.Reader
+				if tc.body != "" {
+					body = strings.NewReader(tc.body)
+				}
+				req := httptest.NewRequest(http.MethodPost, "http://localhost:5129"+lifecyclePath+action, body)
+				if tc.contentType != "" {
+					req.Header.Set("Content-Type", tc.contentType)
+				}
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				if w.Code != http.StatusBadRequest || dialed || !strings.Contains(w.Body.String(), "invalid_request") {
+					t.Fatalf("status=%d dialed=%v body=%s", w.Code, dialed, w.Body)
+				}
+			})
+		}
+	}
+}
+
+// TestCellLifecycleAcceptsJSONWithCharset pins that every action reads the
+// media type the same way: application/json with a charset parameter is JSON
+// for start and stop as it is for purge.
+func TestCellLifecycleAcceptsJSONWithCharset(t *testing.T) {
+	for _, action := range []string{"start", "stop", "restart", "kill", "delete", "purge"} {
+		t.Run(action, func(t *testing.T) {
+			dialed := false
+			handler := lifecycleHandler(t, func(context.Context) (kukeonv1.Client, error) {
+				dialed = true
+				return &lifecycleClient{state: v1beta1.CellStateStopped}, nil
+			})
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"http://localhost:5129"+lifecyclePath+action,
+				strings.NewReader(`{}`),
+			)
+			req.Header.Set("Content-Type", "application/json; charset=utf-8")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			if !dialed || strings.Contains(w.Body.String(), "JSON request required") {
+				t.Fatalf("status=%d dialed=%v body=%s", w.Code, dialed, w.Body)
+			}
+		})
 	}
 }
 

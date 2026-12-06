@@ -184,6 +184,43 @@ func TestParseOutputFormatEnvAndFlagPrecedence(t *testing.T) {
 	}
 }
 
+// TestResolveWideOutput pins that `wide`, from the flag or from
+// KUKE_GET_OUTPUT, resolves to the table format with wide set (issue #1979).
+func TestResolveWideOutput(t *testing.T) {
+	if err := config.KUKE_GET_OUTPUT.BindEnv(); err != nil {
+		t.Fatalf("bind KUKE_GET_OUTPUT: %v", err)
+	}
+	for _, tc := range []struct {
+		name, env, flag string
+		wantWide        bool
+		wantFormat      shared.OutputFormat
+	}{
+		{name: "flag wide", flag: "wide", wantWide: true, wantFormat: shared.OutputFormatTable},
+		{name: "env wide", env: "wide", wantWide: true, wantFormat: shared.OutputFormatTable},
+		{name: "env WIDE", env: "WIDE", wantWide: true, wantFormat: shared.OutputFormatTable},
+		{name: "flag yaml over env wide", env: "wide", flag: "yaml", wantFormat: shared.OutputFormatYAML},
+		{name: "default", wantFormat: shared.OutputFormatTable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(config.KUKE_GET_OUTPUT.Key, tc.env)
+			cmd := &cobra.Command{Use: "test"}
+			cmd.Flags().StringP("output", "o", "", "Output format")
+			if tc.flag != "" {
+				if err := cmd.Flags().Set("output", tc.flag); err != nil {
+					t.Fatalf("set flag: %v", err)
+				}
+			}
+			wide, format, err := shared.ResolveWideOutput(cmd)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if wide != tc.wantWide || format != tc.wantFormat {
+				t.Errorf("got wide=%v format=%q, want wide=%v format=%q", wide, format, tc.wantWide, tc.wantFormat)
+			}
+		})
+	}
+}
+
 func TestPrintYAML(t *testing.T) {
 	tests := []struct {
 		name       string

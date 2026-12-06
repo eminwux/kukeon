@@ -21,6 +21,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -644,4 +646,27 @@ func sliceEq(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// TestInstallerPassesWait pins that the FORWARD admission installer calls
+// iptables with -w, so it waits for the xtables lock instead of failing on
+// iptables-legacy hosts (issue #1979).
+func TestInstallerPassesWait(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "args")
+	script := "#!/bin/sh\necho \"$@\" >> " + logPath + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "iptables"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_ = firewall.NewInstaller(slog.New(slog.NewTextHandler(io.Discard, nil))).Remove(context.Background())
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if !strings.HasPrefix(line, "-w ") {
+			t.Errorf("iptables called without -w: %q", line)
+		}
+	}
 }

@@ -124,6 +124,36 @@ spec:
 			},
 			wantErr: "some resources failed to apply",
 		},
+		{
+			// Structured output exits non-zero on a failed document too:
+			// scripts read the exit status (issue #1979).
+			name: "failure recorded as failed action, json output",
+			args: []string{"-f", writeTempYAML(t, validYAML), "--output", "json"},
+			fake: &fakeClient{
+				applyFn: func(_ []byte) (kukeonv1.ApplyDocumentsResult, error) {
+					return kukeonv1.ApplyDocumentsResult{
+						Resources: []kukeonv1.ApplyResourceResult{
+							{Kind: "Realm", Name: "r1", Action: "failed", Error: "boom"},
+						},
+					}, nil
+				},
+			},
+			wantErr: "some resources failed to apply",
+		},
+		{
+			name: "failure recorded as failed action, yaml output",
+			args: []string{"-f", writeTempYAML(t, validYAML), "--output", "yaml"},
+			fake: &fakeClient{
+				applyFn: func(_ []byte) (kukeonv1.ApplyDocumentsResult, error) {
+					return kukeonv1.ApplyDocumentsResult{
+						Resources: []kukeonv1.ApplyResourceResult{
+							{Kind: "Realm", Name: "r1", Action: "failed", Error: "boom"},
+						},
+					}, nil
+				},
+			},
+			wantErr: "some resources failed to apply",
+		},
 	}
 
 	for _, tt := range tests {

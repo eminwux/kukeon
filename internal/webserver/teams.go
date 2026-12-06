@@ -24,9 +24,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
-	"net/rpc"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/connector/hostlogin"
@@ -144,7 +142,7 @@ func emptyJSONRequest(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func decodeEmptyJSONRequest(r *http.Request) error {
-	if r.Header.Get("Content-Type") != jsonContentType {
+	if !isJSONRequest(r) {
 		return fmt.Errorf("%w: JSON request required", errdefs.ErrConfig)
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxTeamActionBody))
@@ -855,13 +853,15 @@ var errGitMissing = errors.New("git is not installed")
 
 // teamError keeps the sentinels apiErrorStatus maps and classifies every
 // other error as errTeamOperation, so it reaches the browser as a 422 with
-// its message rather than as an unavailable daemon.
+// its message rather than as an unavailable daemon. Only errors the RPC
+// client returns count as an unavailable daemon: a team operation composes
+// in process, and its YAML decoder and file reads return io.EOF and ENOENT
+// too.
 func teamError(err error) error {
 	if status, _ := apiErrorStatus(err); status != http.StatusServiceUnavailable {
 		return err
 	}
-	var network net.Error
-	if errors.Is(err, errdefs.ErrDaemonTransport) || errors.As(err, &network) || errors.Is(err, rpc.ErrShutdown) ||
+	if errors.Is(err, errdefs.ErrDaemonTransport) || kukeonv1.RPCTransportFailed(err) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}

@@ -145,6 +145,7 @@ func TestGitImportAuthorOnlyAndRejections(t *testing.T) {
 		`{"realm":"dev","passphraseFile":"/etc/shadow"}`:        "home directory",
 		`{"realm":"dev","key":".ssh/absent"}`:                   "cannot read private key",
 		`{"realm":"dev","name":"../x"}`:                         "unsafe secret name",
+		`{"realm":"dev","name":"UPPER"}`:                        "lower-case letters",
 		`{"realm":"dev","hosts":["ssh://github.com"]}`:          "bare host",
 		`{"realm":"../dev"}`:                                    "unsafe scope",
 		`{"realm":"dev","unknown":true}`:                        "invalid request",

@@ -22,7 +22,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"strings"
 	"sync"
+	"time"
 
 	cgroup2 "github.com/containerd/cgroups/v3/cgroup2"
 	apitypes "github.com/containerd/containerd/api/types"
@@ -31,11 +34,14 @@ import (
 )
 
 type client struct {
-	ctx                  context.Context
-	logger               *slog.Logger
-	socket               string
-	cClientMu            sync.Mutex
-	cClient              *containerd.Client
+	ctx       context.Context
+	logger    *slog.Logger
+	socket    string
+	cClientMu sync.Mutex
+	cClient   *containerd.Client
+	// verifiedAt is when cClient last answered a namespace round-trip;
+	// guarded by cClientMu.
+	verifiedAt           time.Time
 	cgroupsMu            sync.RWMutex
 	cgroups              map[string]*cgroup2.Manager
 	containersMu         sync.RWMutex
@@ -222,17 +228,35 @@ func NewClient(ctx context.Context, logger *slog.Logger, socket string) Client {
 	}
 }
 
+// Bounds on talking to containerd, so a stopped or frozen containerd fails a
+// runner call in seconds instead of stalling every caller queued on
+// cClientMu (issue #1979).
+const (
+	// connectTimeout bounds the dial of a new connection.
+	connectTimeout = 2 * time.Second
+	// verifyTimeout bounds the namespace round-trip that checks a connection.
+	verifyTimeout = 2 * time.Second
+	// verifyInterval is how long a verified connection is reused before
+	// Connect checks it again.
+	verifyInterval = 5 * time.Second
+)
+
 // verifyConnection checks if the containerd client connection is still valid
-// by performing a lightweight operation (listing namespaces).
+// by performing a lightweight operation (listing namespaces) under its own
+// deadline: c.ctx has none, and a frozen containerd never answers.
 func (c *client) verifyConnection() error {
 	if c.cClient == nil {
 		return errors.New("client is nil")
 	}
-	// Use a simple operation to verify connection - list namespaces
-	// This is lightweight and will fail if connection is broken
-	namespaces := c.cClient.NamespaceService()
-	_, err := namespaces.List(c.ctx)
+	ctx, cancel := context.WithTimeout(c.ctx, verifyTimeout)
+	defer cancel()
+	_, err := c.cClient.NamespaceService().List(ctx)
 	return err
+}
+
+// socketPath is the filesystem path of the containerd socket address.
+func (c *client) socketPath() string {
+	return strings.TrimPrefix(c.socket, "unix://")
 }
 
 func (c *client) Connect() error {
@@ -241,15 +265,20 @@ func (c *client) Connect() error {
 	// per issue #684) can't each observe nil and each dial containerd —
 	// leaking N-1 connections and racing on the pointer. The sync.Once in the
 	// runner serializes wrapper construction; this lock serializes the
-	// connection the wrapper owns.
+	// connection the wrapper owns. Every round-trip made under it is bounded
+	// (verifyTimeout, connectTimeout), and a connection verified within
+	// verifyInterval is reused without one, so the lock is not held across a
+	// containerd call on every runner operation.
 	c.cClientMu.Lock()
 	defer c.cClientMu.Unlock()
 
-	// If already connected, verify the connection is still valid
 	if c.cClient != nil {
+		if time.Since(c.verifiedAt) < verifyInterval {
+			return nil
+		}
 		err := c.verifyConnection()
 		if err == nil {
-			// Connection is valid, reuse it
+			c.verifiedAt = time.Now()
 			c.logger.DebugContext(c.ctx, "containerd client already connected, reusing connection", "socket", c.socket)
 			return nil
 		}
@@ -265,9 +294,13 @@ func (c *client) Connect() error {
 		_ = c.closeLocked() // Close the invalid connection (lock already held)
 	}
 
-	// Create new connection
+	// A missing socket fails at once instead of after the dial deadline.
+	if _, err := os.Stat(c.socketPath()); err != nil {
+		return fmt.Errorf("containerd socket %s: %w", c.socket, err)
+	}
+
 	var err error
-	c.cClient, err = containerd.New(c.socket)
+	c.cClient, err = containerd.New(c.socket, containerd.WithTimeout(connectTimeout))
 	if err != nil {
 		c.logger.Error("failed to connect to containerd: %v", "err", fmt.Sprintf("%v", err))
 		return err
@@ -278,6 +311,7 @@ func (c *client) Connect() error {
 		_ = c.closeLocked() // lock already held
 		return fmt.Errorf("failed to verify new connection: %w", err)
 	}
+	c.verifiedAt = time.Now()
 
 	c.logger.InfoContext(c.ctx, "connected to containerd", "socket", c.socket)
 	return nil

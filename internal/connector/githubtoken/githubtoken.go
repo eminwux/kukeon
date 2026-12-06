@@ -47,6 +47,7 @@ import (
 	intconnector "github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/scopedefaults"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	"github.com/eminwux/kukeon/internal/util/naming"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/connector"
@@ -148,8 +149,11 @@ func Existing(ctx context.Context, c Client, scope scopedefaults.Scope) ([]v1bet
 func checkName(name, what string) error {
 	// Guarded inline so the check dominates the name for static path-injection
 	// analysis: see scopedefaults.CheckScope.
-	if !filepath.IsLocal(name) || !scopedefaults.SafePathSegment(name) || strings.HasPrefix(name, ".") {
+	if !filepath.IsLocal(name) || !scopedefaults.SafePathSegment(name) {
 		return fmt.Errorf("%w: unsafe %s name", errdefs.ErrGitHubToken, what)
+	}
+	if !naming.ValidSecretName(name) {
+		return fmt.Errorf("%w: %s: %s", errdefs.ErrGitHubToken, what, naming.SecretNameRule)
 	}
 	return nil
 }

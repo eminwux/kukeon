@@ -46,8 +46,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/rpc"
 	"os"
 	"os/signal"
 	"strings"
@@ -93,11 +91,7 @@ var followOutageLimit = 2 * time.Minute
 // transientDaemonError reports whether err means the request never reached
 // kukeond (dial failed, connection dropped), as opposed to an answer from it.
 func transientDaemonError(err error) bool {
-	var opErr *net.OpError
-	return errors.As(err, &opErr) ||
-		errors.Is(err, io.EOF) ||
-		errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, rpc.ErrShutdown)
+	return kukeonv1.DaemonUnreachable(err)
 }
 
 // TailFn is the exported alias for tailFile-shaped functions: open path,

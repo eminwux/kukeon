@@ -683,3 +683,12 @@ func TestTeamStep(t *testing.T) {
 		}
 	})
 }
+
+// TestNewUpdateCmdReadsRunPath pins that kuke update does not warn that
+// --run-path is ignored when it dials kukeond for its version: its local
+// image client reads the run path.
+func TestNewUpdateCmdReadsRunPath(t *testing.T) {
+	if update.NewUpdateCmd().Annotations[kukshared.RunPathUsedAnnotation] == "" {
+		t.Fatal("kuke update reads --run-path but is not annotated with RunPathUsedAnnotation")
+	}
+}

@@ -249,10 +249,17 @@ func (r *Exec) runCNIDel(containerID, netnsPath, networkName string) string {
 // project deliberately shells out to iptables here (as internal/netpolicy does)
 // rather than importing containernetworking/plugins, to avoid pulling a new
 // dependency closure (plugins + coreos/go-iptables) for three commands.
+// -w waits for the xtables lock instead of failing with exit 4 on
+// iptables-legacy hosts; iptables-nft accepts and ignores it.
 //
 //nolint:gochecknoglobals // test seam for the production iptables shell-out; reassigned only by tests, never by production code
-var cniIptablesRun = func(ctx context.Context, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, "iptables", args...).CombinedOutput()
+var cniIptablesRun = runIptables
+
+// runIptables is cniIptablesRun's production implementation.
+func runIptables(ctx context.Context, args ...string) ([]byte, error) {
+	// #nosec G204 -- args are the sweep's fixed flags and a chain name derived
+	// from a hash; never user-supplied.
+	out, err := exec.CommandContext(ctx, "iptables", append([]string{"-w"}, args...)...).CombinedOutput()
 	if err != nil {
 		return out, fmt.Errorf("iptables %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}

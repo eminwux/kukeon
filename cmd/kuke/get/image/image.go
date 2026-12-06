@@ -83,7 +83,6 @@ func NewImageCmd() *cobra.Command {
 	cmd.Flags().
 		StringP("output", "o", "", "Output format (yaml, json, table, wide). Default: table for list, table for single resource")
 	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("output"))
-	_ = viper.BindPFlag(config.KUKE_GET_OUTPUT.ViperKey, cmd.Flags().Lookup("o"))
 
 	_ = cmd.RegisterFlagCompletionFunc("realm", config.CompleteRealmNames)
 	_ = cmd.RegisterFlagCompletionFunc("output", config.CompleteOutputFormat)
@@ -93,7 +92,7 @@ func NewImageCmd() *cobra.Command {
 }
 
 func runImageCmd(cmd *cobra.Command, args []string) error {
-	wide, format, err := resolveOutput(cmd)
+	wide, format, err := getshared.ResolveWideOutput(cmd)
 	if err != nil {
 		return err
 	}
@@ -152,20 +151,6 @@ func runImageCmd(cmd *cobra.Command, args []string) error {
 		results = append(results, res)
 	}
 	return printImages(cmd, results, format, wide)
-}
-
-// resolveOutput sits between the cobra flag and `ParseOutputFormat` so the
-// new `wide` value is normalised to a `table` format plus a bool, leaving
-// the shared yaml/json/table parser untouched.
-func resolveOutput(cmd *cobra.Command) (bool, getshared.OutputFormat, error) {
-	raw := strings.TrimSpace(cmd.Flag("output").Value.String())
-	if strings.EqualFold(raw, "wide") {
-		_ = cmd.Flags().Set("output", "table")
-		fmt, err := getshared.ParseOutputFormat(cmd)
-		return true, fmt, err
-	}
-	fmt, err := getshared.ParseOutputFormat(cmd)
-	return false, fmt, err
 }
 
 func resolveClient(cmd *cobra.Command) Client {

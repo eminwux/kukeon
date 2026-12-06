@@ -54,6 +54,9 @@ func NewDeleteCmd() *cobra.Command {
 		Use:     "delete [name]",
 		Aliases: []string{"d"},
 		Short:   "Delete Kukeon resources (realm, space, stack, cell, secret, blueprint, volume, config, healthreport, team, source)",
+		// A failed -f delete returns an error after printing -o json/yaml to
+		// stdout; cobra's usage text would land after the document there.
+		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Check if -f flag is provided
 			file, err := cmd.Flags().GetString("file")
@@ -165,9 +168,25 @@ func handleFileDeletion(cmd *cobra.Command, file string) error {
 	}
 
 	if output == "json" || output == "yaml" {
-		return printDeleteResultJSON(cmd, result, output)
+		if err = printDeleteResultJSON(cmd, result, output); err != nil {
+			return err
+		}
+		// Scripts read the structured output, and the exit status is how they
+		// learn a resource failed: the same error the table path returns.
+		return deleteFailuresError(result)
 	}
 	return printDeleteResult(cmd, result)
+}
+
+// deleteFailuresError is the error a delete with at least one failed resource
+// returns, whatever the output format.
+func deleteFailuresError(result kukeonv1.DeleteDocumentsResult) error {
+	for _, resource := range result.Resources {
+		if resource.Action == actionFailed {
+			return fmt.Errorf("%w: some resources failed to delete", errdefs.ErrConfig)
+		}
+	}
+	return nil
 }
 
 // resolveClient picks the test-injected mock from context if present, else
@@ -219,7 +238,7 @@ func printDeleteResult(cmd *cobra.Command, result kukeonv1.DeleteDocumentsResult
 	}
 
 	if hasFailures {
-		return fmt.Errorf("%w: some resources failed to delete", errdefs.ErrConfig)
+		return deleteFailuresError(result)
 	}
 
 	return nil

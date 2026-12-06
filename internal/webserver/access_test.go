@@ -183,7 +183,8 @@ func TestAccessPolicyMatrix(t *testing.T) {
 }
 
 // TestAccessPolicyWebSocket drives the attach upgrade through the full
-// handler: the shared policy is the only Host/Origin gate.
+// handler. With --url the shared policy pins Host and Origin; without it the
+// upgrade itself refuses an Origin whose host is not the request Host.
 func TestAccessPolicyWebSocket(t *testing.T) {
 	const path = "/api/realms/r/spaces/s/stacks/t/cells/c/containers/work/attach"
 	for _, tc := range []struct {
@@ -191,7 +192,9 @@ func TestAccessPolicyWebSocket(t *testing.T) {
 		allowed                 bool
 	}{
 		{"unset/no origin", "", "", "", true},
-		{"unset/foreign origin", "", "evil.example", "http://evil.example", true},
+		{"unset/same origin", "", "ui.test:5129", "http://ui.test:5129", true},
+		{"unset/foreign origin", "", "ui.test:5129", "http://evil.example", false},
+		{"unset/other port of the same host", "", "ui.test:5129", "http://ui.test:8080", false},
 		{"set/match", "http://ui.test:5129", "ui.test:5129", "http://ui.test:5129", true},
 		{"set/match no origin", "http://ui.test:5129", "ui.test:5129", "", true},
 		{"set/foreign origin", "http://ui.test:5129", "ui.test:5129", "http://evil.example", false},
@@ -229,6 +232,52 @@ func TestAccessPolicyWebSocket(t *testing.T) {
 			if response == nil || response.StatusCode != http.StatusForbidden {
 				t.Fatalf("want 403, got response=%v err=%v", response, err)
 			}
+		})
+	}
+}
+
+// TestTerminalSocketsRefuseForeignOrigin pins that none of the three terminal
+// sockets (attach, exec, screen) answers 101 to a foreign Origin in the
+// default configuration (no --url).
+func TestTerminalSocketsRefuseForeignOrigin(t *testing.T) {
+	const container = "/api/realms/r/spaces/s/stacks/t/cells/c/containers/work"
+	handler, err := newHandler("", "unix:///missing", func(context.Context) (kukeonv1.Client, error) {
+		return nil, io.EOF
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	for _, path := range []string{container + "/attach", container + "/exec/terminal", container + "/screen"} {
+		// The second Origin is the same host on another port: same-site, so
+		// the session cookie would be sent, but not same-origin.
+		for _, origin := range []string{"http://evil.example", "http://127.0.0.1:1"} {
+			t.Run(path+"/"+origin, func(t *testing.T) {
+				dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+				ws, response, dialErr := dialer.Dial(
+					"ws"+strings.TrimPrefix(server.URL, "http")+path,
+					http.Header{"Origin": []string{origin}},
+				)
+				if dialErr == nil {
+					_ = ws.Close()
+					t.Fatal("upgrade accepted a foreign Origin")
+				}
+				if response == nil || response.StatusCode == http.StatusSwitchingProtocols {
+					t.Fatalf("want a refused handshake, got response=%v err=%v", response, dialErr)
+				}
+			})
+		}
+		t.Run(path+"/same origin", func(t *testing.T) {
+			dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+			ws, _, dialErr := dialer.Dial(
+				"ws"+strings.TrimPrefix(server.URL, "http")+path,
+				http.Header{"Origin": []string{server.URL}},
+			)
+			if dialErr != nil {
+				t.Fatalf("same-origin upgrade refused: %v", dialErr)
+			}
+			_ = ws.Close()
 		})
 	}
 }

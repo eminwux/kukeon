@@ -26,6 +26,7 @@ import (
 	"github.com/eminwux/kukeon/internal/apischeme"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/secretstore"
+	"github.com/eminwux/kukeon/internal/util/naming"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -109,8 +110,11 @@ func writeCatalogSecret(ctx context.Context, c kukeonv1.Client, r *http.Request)
 	name := r.PathValue("name")
 	// Guarded inline so the check dominates the name for static
 	// path-injection analysis: see checkScope.
-	if !filepath.IsLocal(name) || !safePathSegment(name) || strings.HasPrefix(name, ".") {
+	if !filepath.IsLocal(name) || !safePathSegment(name) {
 		return nil, fmt.Errorf("%w: unsafe secret name", errdefs.ErrConfig)
+	}
+	if !naming.ValidSecretName(name) {
+		return nil, fmt.Errorf("%w: %s", errdefs.ErrConfig, naming.SecretNameRule)
 	}
 	if !input.Replace && scope[3] != "" {
 		return nil, fmt.Errorf("%w: a new secret is stored at realm, space or stack level", errdefs.ErrConfig)
