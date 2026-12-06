@@ -140,7 +140,7 @@ func (b *Exec) keepDisplayName(md v1beta1.CellConfigMetadata) map[string]string 
 	if _, set := md.Annotations[v1beta1.AnnotationDisplayName]; set {
 		return md.Annotations
 	}
-	stored, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{
+	stored, err := b.store.GetConfig(intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{
 		Name: md.Name, Realm: md.Realm, Space: md.Space, Stack: md.Stack,
 	}})
 	if err != nil {
@@ -158,7 +158,7 @@ func (b *Exec) setConfigDisplayName(target DisplayNameTarget, name string) (SetD
 	lookup := intmodel.CellConfig{Metadata: intmodel.CellConfigMetadata{
 		Name: target.Name, Realm: target.Realm, Space: target.Space, Stack: target.Stack,
 	}}
-	stored, err := b.runner.GetConfig(lookup)
+	stored, err := b.store.GetConfig(lookup)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrConfigNotFound) {
 			return SetDisplayNameResult{}, fmt.Errorf("%w: %q", errdefs.ErrConfigNotFound, target.Name)
@@ -179,7 +179,7 @@ func (b *Exec) setConfigDisplayName(target DisplayNameTarget, name string) (SetD
 	if err != nil {
 		return SetDisplayNameResult{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
-	if _, err = b.runner.WriteConfig(desired); err != nil {
+	if _, err = b.store.WriteConfig(desired); err != nil {
 		return SetDisplayNameResult{}, err
 	}
 	return result, nil

@@ -29,7 +29,7 @@ import (
 // TestGetSecret_ReportsNotFoundWithoutError pins the GetRealm-shaped contract:
 // an absent secret yields MetadataExists=false and a nil error, never an error.
 func TestGetSecret_ReportsNotFoundWithoutError(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		GetSecretFn: func(_ intmodel.Secret) (intmodel.Secret, error) {
 			return intmodel.Secret{}, errdefs.ErrSecretNotFound
 		},
@@ -50,7 +50,7 @@ func TestGetSecret_ReportsNotFoundWithoutError(t *testing.T) {
 // TestGetSecret_MetadataOnly confirms a present secret surfaces its metadata
 // and never carries the bytes back through the controller.
 func TestGetSecret_MetadataOnly(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		GetSecretFn: func(secret intmodel.Secret) (intmodel.Secret, error) {
 			return intmodel.Secret{Metadata: secret.Metadata}, nil
 		},
@@ -105,7 +105,7 @@ func TestGetSecret_ValidatesScope(t *testing.T) {
 }
 
 func TestListSecrets_ValidatesFilter(t *testing.T) {
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeStore(runnertest.FakeStore{
 		ListSecretsFn: func(_, _, _, _ string) ([]intmodel.Secret, error) {
 			return nil, nil
 		},
@@ -124,7 +124,7 @@ func TestListSecrets_ValidatesFilter(t *testing.T) {
 
 func TestListSecrets_PassesScopeThrough(t *testing.T) {
 	var gotR, gotS, gotSt, gotC string
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeStore(runnertest.FakeStore{
 		ListSecretsFn: func(r, s, st, c string) ([]intmodel.Secret, error) {
 			gotR, gotS, gotSt, gotC = r, s, st, c
 			return []intmodel.Secret{{Metadata: intmodel.SecretMetadata{Name: "tok", Realm: r}}}, nil
@@ -144,8 +144,9 @@ func TestListSecrets_PassesScopeThrough(t *testing.T) {
 }
 
 func TestDeleteSecret_ReportsNotFound(t *testing.T) {
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) { return nil, nil },
+	}, runnertest.FakeStore{
 		DeleteSecretFn: func(_ intmodel.Secret) error {
 			return errdefs.ErrSecretNotFound
 		},
@@ -164,8 +165,9 @@ func TestDeleteSecret_ReportsNotFound(t *testing.T) {
 
 func TestDeleteSecret_Succeeds(t *testing.T) {
 	var deleted intmodel.Secret
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) { return nil, nil },
+	}, runnertest.FakeStore{
 		DeleteSecretFn: func(s intmodel.Secret) error {
 			deleted = s
 			return nil
@@ -205,12 +207,13 @@ func cellWithSecretRef(cellName string, ref intmodel.ContainerSecretRef) intmode
 // error names the referencing cell, and the runner delete never fires.
 func TestDeleteSecret_RefusesWhenReferenced(t *testing.T) {
 	var deleteCalled bool
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) {
 			return []intmodel.Cell{
 				cellWithSecretRef("api", intmodel.ContainerSecretRef{Name: "tok", Realm: "default"}),
 			}, nil
 		},
+	}, runnertest.FakeStore{
 		DeleteSecretFn: func(_ intmodel.Secret) error {
 			deleteCalled = true
 			return nil
@@ -239,13 +242,14 @@ func TestDeleteSecret_RefusesWhenReferenced(t *testing.T) {
 // storage path, not by name alone.
 func TestDeleteSecret_IgnoresNonMatchingRef(t *testing.T) {
 	var deleteCalled bool
-	ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+	ctrl := setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 		ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) {
 			return []intmodel.Cell{
 				// Same name, different realm scope → different on-disk path.
 				cellWithSecretRef("api", intmodel.ContainerSecretRef{Name: "tok", Realm: "other"}),
 			}, nil
 		},
+	}, runnertest.FakeStore{
 		DeleteSecretFn: func(_ intmodel.Secret) error {
 			deleteCalled = true
 			return nil
@@ -265,9 +269,10 @@ func TestDeleteSecret_IgnoresNonMatchingRef(t *testing.T) {
 
 // reachableSecretRunner is a runner fake whose realm lookups succeed and whose
 // WriteSecret records what it was handed.
-func reachableSecretRunner(wrote *[]intmodel.Secret) *runnertest.Fake {
-	return newFakeRunner(runnertest.Fake{
+func reachableSecretRunner(wrote *[]intmodel.Secret) *fakeRunner {
+	return newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		WriteSecretFn: func(secret intmodel.Secret) (bool, error) {
 			*wrote = append(*wrote, secret)
 			return true, nil
@@ -427,7 +432,7 @@ func TestDeleteSecret_RefusesWhenReferencedByGit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var deleteCalled bool
-			ctrl := setupTestController(t, newFakeRunner(runnertest.Fake{
+			ctrl := setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 				ListCellsFn: func(_, _, _ string) ([]intmodel.Cell, error) {
 					return []intmodel.Cell{{
 						Metadata: intmodel.CellMetadata{Name: "api"},
@@ -437,6 +442,7 @@ func TestDeleteSecret_RefusesWhenReferencedByGit(t *testing.T) {
 						},
 					}}, nil
 				},
+			}, runnertest.FakeStore{
 				DeleteSecretFn: func(_ intmodel.Secret) error {
 					deleteCalled = true
 					return nil
@@ -471,7 +477,7 @@ func TestDeleteSecret_RefusesWhenReferencedByGit(t *testing.T) {
 // reports an absent secret as MetadataExists=false without an error, and
 // validates the lookup before reaching the runner.
 func TestReadSecret(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		ReadSecretFn: func(secret intmodel.Secret) (intmodel.Secret, error) {
 			if secret.Metadata.Name == "ghost" {
 				return intmodel.Secret{}, errdefs.ErrSecretNotFound

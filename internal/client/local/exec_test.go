@@ -207,7 +207,7 @@ func newExecClient(t *testing.T, r *execRunner) (*Client, *syncBuffer) {
 	logs := &syncBuffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
 	exec := controller.NewControllerExecForTesting(context.Background(), logger,
-		controller.Options{RunPath: t.TempDir()}, r)
+		controller.Options{RunPath: t.TempDir()}, r, &runnertest.FakeStore{})
 	return NewFromExec(exec), logs
 }
 

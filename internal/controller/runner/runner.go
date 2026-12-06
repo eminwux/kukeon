@@ -144,6 +144,107 @@ type Runner interface {
 	UpdateStack(stack intmodel.Stack) (intmodel.Stack, error)
 	DeleteStack(stack intmodel.Stack) error
 
+	ExistsCgroup(doc any) (bool, error)
+	// CgroupMountpoint returns the cgroup v2 mountpoint that every
+	// status.cgroupPath is relative to (issue #1410).
+	CgroupMountpoint() (string, error)
+	// InspectSpaceNetwork returns a space's CNI conflist presence, bridge,
+	// subnet and conflist path in effect (issue #1411). Read-only.
+	InspectSpaceNetwork(space intmodel.Space) (cni.SpaceNetworkInfo, error)
+	// InspectCellNetwork reports whether the cell's root task is running and,
+	// for a bridged cell, its cached CNI IPv4 (issue #1411). Read-only.
+	InspectCellNetwork(cell intmodel.Cell, hostNetwork bool) (bool, string, error)
+
+	PurgeRealm(realm intmodel.Realm) (namespaceRemoved bool, err error)
+	PurgeSpace(space intmodel.Space) error
+	PurgeStack(stack intmodel.Stack) error
+	PurgeCell(cell intmodel.Cell) (PurgeCellOutcome, error)
+
+	RefreshRealm(realm intmodel.Realm) (intmodel.Realm, bool, error)
+	RefreshSpace(space intmodel.Space) (intmodel.Space, bool, error)
+	RefreshStack(stack intmodel.Stack) (intmodel.Stack, bool, error)
+	RefreshCell(cell intmodel.Cell) (intmodel.Cell, int, error)
+	// ReconcileCell is the daemon-side counterpart to RefreshCell: it
+	// re-derives the cell's status from cgroup + root-container task state
+	// (so a Ready cell whose root task exits externally flips to Stopped),
+	// and — when Spec.AutoDelete is set on a cell that has reached
+	// Stopped/Failed — best-effort kills and deletes the cell instead of
+	// persisting the new status. Subsumes the per-cell `kuke run --rm`
+	// watcher: the trigger (cell stopped) is exactly what the loop already
+	// computes, and a single-instance, restart-resilient ticker means a
+	// cell whose Spec.AutoDelete=true survives a daemon restart without
+	// needing the daemon to re-install per-cell goroutines on startup.
+	ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcome, error)
+	// ReconcileRealmHealth / ReconcileSpaceHealth / ReconcileStackHealth are
+	// the parent-level daemon-tick counterparts (#1381): they re-probe only
+	// the cgroupReady (and, for realms, containerdNamespaceReady)
+	// observations and persist a flip in either direction, leaving every
+	// other status field untouched. Return whether a status write landed.
+	ReconcileRealmHealth(realm intmodel.Realm) (bool, error)
+	ReconcileSpaceHealth(space intmodel.Space) (bool, error)
+	ReconcileStackHealth(stack intmodel.Stack) (bool, error)
+
+	GetContainerState(cell intmodel.Cell, containerID string) (intmodel.ContainerState, error)
+
+	// ExecContainer starts spec as a new process in the running task of the
+	// named container of cell and wires it to stdio (issue #1432). Any
+	// container of the cell spec may be named, the root container included.
+	// Returns errdefs.ErrContainerNotFound when the cell spec has no such
+	// container. The caller owns the returned process: it must Wait, and
+	// Delete it once it exited.
+	ExecContainer(
+		cell intmodel.Cell,
+		containerName string,
+		spec ctr.ExecSpec,
+		stdio ctr.ExecStdio,
+	) (ctr.ExecProcess, error)
+
+	// LoadImage imports an OCI/docker image tarball into the given
+	// containerd namespace and returns the names of the imported images.
+	LoadImage(namespace string, reader io.Reader) ([]string, error)
+
+	// ListImages enumerates images in the given containerd namespace.
+	ListImages(namespace string) ([]ctr.ImageInfo, error)
+
+	// GetImage returns metadata for the named image ref in the given
+	// containerd namespace. Returns errdefs.ErrImageNotFound when the
+	// ref is absent.
+	GetImage(namespace, ref string) (ctr.ImageInfo, error)
+
+	// ImageChainID returns the chainID the image at ref would unpack to
+	// today in the given containerd namespace. bootstrapCell pairs it
+	// with ContainerRootChainID to catch the case where the
+	// persisted ContainerSpec.Image ref matches the desired image but
+	// the underlying content has been re-pointed (issue #915 defect 2).
+	ImageChainID(namespace, ref string) (string, error)
+
+	// ContainerRootChainID returns the chainID the container's root
+	// snapshot is anchored on, regardless of what the image ref by the
+	// same name resolves to today (issue #915 defect 2).
+	ContainerRootChainID(namespace, containerID string) (string, error)
+
+	// DeleteImage removes the named image ref from the given containerd
+	// namespace. Returns errdefs.ErrImageNotFound when the ref is absent.
+	DeleteImage(namespace, ref string) error
+
+	// PullImage ensures ref is present in the given containerd namespace,
+	// pulling it anonymously when absent. kukeon.internal refs are never
+	// pulled.
+	PullImage(namespace, ref string) error
+
+	// PruneImages reclaims dangling image layers and the orphaned leases
+	// pinning them in the given containerd namespace, leaving tagged
+	// images and snapshots backing live containers untouched.
+	PruneImages(namespace string) (ctr.PruneResult, error)
+
+	Close() error
+}
+
+// Store is the metadata-tree half of the runner: the Secret, CellBlueprint,
+// Volume, Team, TeamDefaults, Source and CellConfig stores. Their methods work
+// over the files under the run path, not containerd. Exec implements both
+// Store and Runner; the controller holds the same *Exec through each.
+type Store interface {
 	// WriteSecret persists a `kind: Secret`'s bytes to the daemon-managed,
 	// root-owned, 0o600 file under the scope's metadata tree (issue #619).
 	// It returns whether the file was newly created (vs. overwritten). The
@@ -305,102 +406,12 @@ type Runner interface {
 	// an absent one is not an error. DeleteConfig calls it for the Config it
 	// removes.
 	DeleteConfigScheduleStatus(config intmodel.CellConfig) error
-
-	ExistsCgroup(doc any) (bool, error)
-	// CgroupMountpoint returns the cgroup v2 mountpoint that every
-	// status.cgroupPath is relative to (issue #1410).
-	CgroupMountpoint() (string, error)
-	// InspectSpaceNetwork returns a space's CNI conflist presence, bridge,
-	// subnet and conflist path in effect (issue #1411). Read-only.
-	InspectSpaceNetwork(space intmodel.Space) (cni.SpaceNetworkInfo, error)
-	// InspectCellNetwork reports whether the cell's root task is running and,
-	// for a bridged cell, its cached CNI IPv4 (issue #1411). Read-only.
-	InspectCellNetwork(cell intmodel.Cell, hostNetwork bool) (bool, string, error)
-
-	PurgeRealm(realm intmodel.Realm) (namespaceRemoved bool, err error)
-	PurgeSpace(space intmodel.Space) error
-	PurgeStack(stack intmodel.Stack) error
-	PurgeCell(cell intmodel.Cell) (PurgeCellOutcome, error)
-
-	RefreshRealm(realm intmodel.Realm) (intmodel.Realm, bool, error)
-	RefreshSpace(space intmodel.Space) (intmodel.Space, bool, error)
-	RefreshStack(stack intmodel.Stack) (intmodel.Stack, bool, error)
-	RefreshCell(cell intmodel.Cell) (intmodel.Cell, int, error)
-	// ReconcileCell is the daemon-side counterpart to RefreshCell: it
-	// re-derives the cell's status from cgroup + root-container task state
-	// (so a Ready cell whose root task exits externally flips to Stopped),
-	// and — when Spec.AutoDelete is set on a cell that has reached
-	// Stopped/Failed — best-effort kills and deletes the cell instead of
-	// persisting the new status. Subsumes the per-cell `kuke run --rm`
-	// watcher: the trigger (cell stopped) is exactly what the loop already
-	// computes, and a single-instance, restart-resilient ticker means a
-	// cell whose Spec.AutoDelete=true survives a daemon restart without
-	// needing the daemon to re-install per-cell goroutines on startup.
-	ReconcileCell(cell intmodel.Cell) (intmodel.Cell, ReconcileOutcome, error)
-	// ReconcileRealmHealth / ReconcileSpaceHealth / ReconcileStackHealth are
-	// the parent-level daemon-tick counterparts (#1381): they re-probe only
-	// the cgroupReady (and, for realms, containerdNamespaceReady)
-	// observations and persist a flip in either direction, leaving every
-	// other status field untouched. Return whether a status write landed.
-	ReconcileRealmHealth(realm intmodel.Realm) (bool, error)
-	ReconcileSpaceHealth(space intmodel.Space) (bool, error)
-	ReconcileStackHealth(stack intmodel.Stack) (bool, error)
-
-	GetContainerState(cell intmodel.Cell, containerID string) (intmodel.ContainerState, error)
-
-	// ExecContainer starts spec as a new process in the running task of the
-	// named container of cell and wires it to stdio (issue #1432). Any
-	// container of the cell spec may be named, the root container included.
-	// Returns errdefs.ErrContainerNotFound when the cell spec has no such
-	// container. The caller owns the returned process: it must Wait, and
-	// Delete it once it exited.
-	ExecContainer(
-		cell intmodel.Cell,
-		containerName string,
-		spec ctr.ExecSpec,
-		stdio ctr.ExecStdio,
-	) (ctr.ExecProcess, error)
-
-	// LoadImage imports an OCI/docker image tarball into the given
-	// containerd namespace and returns the names of the imported images.
-	LoadImage(namespace string, reader io.Reader) ([]string, error)
-
-	// ListImages enumerates images in the given containerd namespace.
-	ListImages(namespace string) ([]ctr.ImageInfo, error)
-
-	// GetImage returns metadata for the named image ref in the given
-	// containerd namespace. Returns errdefs.ErrImageNotFound when the
-	// ref is absent.
-	GetImage(namespace, ref string) (ctr.ImageInfo, error)
-
-	// ImageChainID returns the chainID the image at ref would unpack to
-	// today in the given containerd namespace. bootstrapCell pairs it
-	// with ContainerRootChainID to catch the case where the
-	// persisted ContainerSpec.Image ref matches the desired image but
-	// the underlying content has been re-pointed (issue #915 defect 2).
-	ImageChainID(namespace, ref string) (string, error)
-
-	// ContainerRootChainID returns the chainID the container's root
-	// snapshot is anchored on, regardless of what the image ref by the
-	// same name resolves to today (issue #915 defect 2).
-	ContainerRootChainID(namespace, containerID string) (string, error)
-
-	// DeleteImage removes the named image ref from the given containerd
-	// namespace. Returns errdefs.ErrImageNotFound when the ref is absent.
-	DeleteImage(namespace, ref string) error
-
-	// PullImage ensures ref is present in the given containerd namespace,
-	// pulling it anonymously when absent. kukeon.internal refs are never
-	// pulled.
-	PullImage(namespace, ref string) error
-
-	// PruneImages reclaims dangling image layers and the orphaned leases
-	// pinning them in the given containerd namespace, leaving tagged
-	// images and snapshots backing live containers untouched.
-	PruneImages(namespace string) (ctr.PruneResult, error)
-
-	Close() error
 }
+
+var (
+	_ Runner = (*Exec)(nil)
+	_ Store  = (*Exec)(nil)
+)
 
 type Exec struct {
 	// bridgeRunner defaults to the kernel netlink implementation; tests can inject failures.
@@ -547,7 +558,7 @@ type Options struct {
 	DNS *v1beta1.ServerDNSSpec
 }
 
-func NewRunner(ctx context.Context, logger *slog.Logger, opts Options) Runner {
+func NewRunner(ctx context.Context, logger *slog.Logger, opts Options) *Exec {
 	return &Exec{
 		ctx:             ctx,
 		logger:          logger,

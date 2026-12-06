@@ -36,44 +36,13 @@ import (
 // succeed with an empty answer, so each test sets only the …Fn fields it
 // cares about. Every other unset method returns
 // runnertest.ErrUnexpectedCall. A field f sets, or the test sets later on the
-// returned fake, takes precedence.
+// returned fake, takes precedence. setupTestController pairs a runner-only
+// fake with an empty store completed by newFakeStoreDefaults.
 func newFakeRunner(f runnertest.Fake) *runnertest.Fake {
 	r := &f
 	if r.ListContainerdNamespacesFn == nil {
 		// No suffix-enumerated namespaces.
 		r.ListContainerdNamespacesFn = func() ([]string, error) { return nil, nil }
-	}
-	if r.ReadSecretFn == nil {
-		// ReadSecret reads through GetSecretFn when the test sets it, else
-		// returns an opaque Secret with no data.
-		r.ReadSecretFn = func(secret intmodel.Secret) (intmodel.Secret, error) {
-			if r.GetSecretFn != nil {
-				return r.GetSecretFn(secret)
-			}
-			return intmodel.Secret{
-				Metadata: secret.Metadata,
-				Spec:     intmodel.SecretSpec{Type: intmodel.SecretTypeOpaque},
-			}, nil
-		}
-	}
-	if r.GetBlueprintFn == nil {
-		// An empty store: the harness guards of every write look the
-		// Blueprint up (issue #1731).
-		r.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
-		}
-	}
-	if r.VolumeMountedByLiveCellFn == nil {
-		// Nothing mounts the Volume, so the delete gate is a no-op.
-		r.VolumeMountedByLiveCellFn = func(intmodel.Volume) (string, bool, error) { return "", false, nil }
-	}
-	if r.LockTeamsFn == nil {
-		r.LockTeamsFn = func() (func(), error) { return func() {}, nil }
-	}
-	if r.GetConfigScheduleStatusFn == nil {
-		r.GetConfigScheduleStatusFn = func(intmodel.CellConfig) (intmodel.CellConfigScheduleStatus, bool, error) {
-			return intmodel.CellConfigScheduleStatus{}, false, nil
-		}
 	}
 	if r.CreateAndStartCellFn == nil {
 		// The runner's own composition, over the CreateCellFn and
@@ -113,6 +82,75 @@ func newFakeRunner(f runnertest.Fake) *runnertest.Fake {
 	return r
 }
 
+// newFakeStoreDefaults completes s with the store defaults the controller
+// tests share, the way newFakeRunner completes a runner fake.
+func newFakeStoreDefaults(s runnertest.FakeStore) *runnertest.FakeStore {
+	r := &s
+	if r.ReadSecretFn == nil {
+		// ReadSecret reads through GetSecretFn when the test sets it, else
+		// returns an opaque Secret with no data.
+		r.ReadSecretFn = func(secret intmodel.Secret) (intmodel.Secret, error) {
+			if r.GetSecretFn != nil {
+				return r.GetSecretFn(secret)
+			}
+			return intmodel.Secret{
+				Metadata: secret.Metadata,
+				Spec:     intmodel.SecretSpec{Type: intmodel.SecretTypeOpaque},
+			}, nil
+		}
+	}
+	if r.GetBlueprintFn == nil {
+		// An empty store: the harness guards of every write look the
+		// Blueprint up (issue #1731).
+		r.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
+		}
+	}
+	if r.VolumeMountedByLiveCellFn == nil {
+		// Nothing mounts the Volume, so the delete gate is a no-op.
+		r.VolumeMountedByLiveCellFn = func(intmodel.Volume) (string, bool, error) { return "", false, nil }
+	}
+	if r.LockTeamsFn == nil {
+		r.LockTeamsFn = func() (func(), error) { return func() {}, nil }
+	}
+	if r.GetConfigScheduleStatusFn == nil {
+		r.GetConfigScheduleStatusFn = func(intmodel.CellConfig) (intmodel.CellConfigScheduleStatus, bool, error) {
+			return intmodel.CellConfigScheduleStatus{}, false, nil
+		}
+	}
+	return r
+}
+
+// fakeRunner is the double of both halves of the controller's runner, the
+// runner.Runner and the runner.Store, for a test that sets store …Fn fields.
+// setupTestController uses it as both, as production uses the one
+// *runner.Exec.
+type fakeRunner struct {
+	*runnertest.Fake
+	*runnertest.FakeStore
+}
+
+// newFakeStore is newFakeRunner for a test that sets only store …Fn fields.
+func newFakeStore(s runnertest.FakeStore) *fakeRunner {
+	return newFakeRunnerWithStore(runnertest.Fake{}, s)
+}
+
+// newFakeRunnerWithStore is newFakeRunner for a test that sets …Fn fields of
+// both the runner and the store.
+func newFakeRunnerWithStore(f runnertest.Fake, s runnertest.FakeStore) *fakeRunner {
+	return &fakeRunner{Fake: newFakeRunner(f), FakeStore: newFakeStoreDefaults(s)}
+}
+
+// testStore is the store setupTestController pairs with mockRunner: the
+// runner itself when it implements runner.Store, as a *fakeRunner does, else
+// an empty store with the shared defaults.
+func testStore(mockRunner runner.Runner) runner.Store {
+	if store, ok := mockRunner.(runner.Store); ok {
+		return store
+	}
+	return newFakeStoreDefaults(runnertest.FakeStore{})
+}
+
 // Test helper functions
 
 // setupTestLogger creates a test logger that discards output.
@@ -128,7 +166,8 @@ func setupTestContext(t *testing.T) context.Context {
 	return context.WithValue(context.Background(), "logger", logger)
 }
 
-// setupTestController creates a test controller instance with injected mock runner.
+// setupTestController creates a test controller instance with injected mock
+// runner, and the store testStore pairs with it.
 func setupTestController(t *testing.T, mockRunner runner.Runner) *controller.Exec {
 	t.Helper()
 	ctx := context.Background()
@@ -140,7 +179,7 @@ func setupTestController(t *testing.T, mockRunner runner.Runner) *controller.Exe
 		// away from the host's /var/lib/kukebuild.
 		BuildCacheBaseDir: t.TempDir(),
 	}
-	return controller.NewControllerExecForTesting(ctx, logger, opts, mockRunner)
+	return controller.NewControllerExecForTesting(ctx, logger, opts, mockRunner, testStore(mockRunner))
 }
 
 // Resource builder helpers

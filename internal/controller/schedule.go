@@ -93,7 +93,7 @@ type ScheduleResult struct {
 func (b *Exec) RunSchedules(prev, now time.Time) (ScheduleResult, error) {
 	result := ScheduleResult{Errors: []string{}}
 
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		result.Errors = append(result.Errors, fmt.Sprintf("list configs: %v", err))
 		return result, nil
@@ -138,13 +138,13 @@ func (b *Exec) RunSchedules(prev, now time.Time) (ScheduleResult, error) {
 // history and next fire time, the document is read again in full: the state
 // goes only when the Config really has no schedule.
 func (b *Exec) pruneScheduleStatus(listed intmodel.CellConfig) error {
-	if _, found, err := b.runner.GetConfigScheduleStatus(listed); err == nil && !found {
+	if _, found, err := b.store.GetConfigScheduleStatus(listed); err == nil && !found {
 		return nil // nothing stored: the common case
 	}
-	cfg, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: listed.Metadata})
+	cfg, err := b.store.GetConfig(intmodel.CellConfig{Metadata: listed.Metadata})
 	if err != nil {
 		if errors.Is(err, errdefs.ErrConfigNotFound) {
-			return b.runner.DeleteConfigScheduleStatus(listed)
+			return b.store.DeleteConfigScheduleStatus(listed)
 		}
 		return err
 	}
@@ -155,7 +155,7 @@ func (b *Exec) pruneScheduleStatus(listed intmodel.CellConfig) error {
 	if cfgDoc.Spec.Schedule != nil {
 		return nil // the listing misread it; the next pass schedules it
 	}
-	return b.runner.DeleteConfigScheduleStatus(listed)
+	return b.store.DeleteConfigScheduleStatus(listed)
 }
 
 // scheduleKey identifies a Config across passes by its scope and name.
@@ -168,7 +168,7 @@ func scheduleKey(md intmodel.CellConfigMetadata) string {
 func (b *Exec) runSchedule(
 	result *ScheduleResult, md intmodel.CellConfigMetadata, key string, prev, now time.Time,
 ) error {
-	cfg, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: md})
+	cfg, err := b.store.GetConfig(intmodel.CellConfig{Metadata: md})
 	if err != nil {
 		if errors.Is(err, errdefs.ErrConfigNotFound) {
 			return nil // deleted since the listing
@@ -184,7 +184,7 @@ func (b *Exec) runSchedule(
 		return nil // schedule removed since the listing; the next pass prunes
 	}
 
-	stored, found, statusErr := b.runner.GetConfigScheduleStatus(cfg)
+	stored, found, statusErr := b.store.GetConfigScheduleStatus(cfg)
 	if statusErr != nil {
 		// Unreadable state must not stop the schedule: start over from an
 		// empty one, which re-anchors and overwrites it below.
@@ -215,7 +215,7 @@ func (b *Exec) runSchedule(
 	if found && scheduleStatusEqual(stored, status) {
 		return nil
 	}
-	if err = b.runner.WriteConfigScheduleStatus(cfg, status); err != nil {
+	if err = b.store.WriteConfigScheduleStatus(cfg, status); err != nil {
 		return err
 	}
 	return b.dropStatusOfDeletedConfig(cfg, md, key)
@@ -241,14 +241,14 @@ func (b *Exec) runSchedule(
 // mid-pass would be mistaken for a re-create and wipe its real history. The
 // residual is pinned by TestRunSchedules_ConfigReappliedDuringThePass.
 func (b *Exec) dropStatusOfDeletedConfig(cfg intmodel.CellConfig, md intmodel.CellConfigMetadata, key string) error {
-	_, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: md})
+	_, err := b.store.GetConfig(intmodel.CellConfig{Metadata: md})
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, errdefs.ErrConfigNotFound):
 		b.logger.InfoContext(b.ctx, "schedule: config deleted during the pass; removing its schedule state",
 			"config", key)
-		return b.runner.DeleteConfigScheduleStatus(cfg)
+		return b.store.DeleteConfigScheduleStatus(cfg)
 	default:
 		// The write stands; a Config that is really gone is caught the same
 		// way the next time a pass writes its state.

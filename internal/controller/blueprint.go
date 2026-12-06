@@ -46,7 +46,7 @@ func (b *Exec) GetBlueprint(blueprint intmodel.CellBlueprint) (GetBlueprintResul
 		return res, err
 	}
 
-	got, err := b.runner.GetBlueprint(blueprint)
+	got, err := b.store.GetBlueprint(blueprint)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrBlueprintNotFound) {
 			res.MetadataExists = false
@@ -76,7 +76,7 @@ func (b *Exec) ListBlueprints(realmName, spaceName, stackName string) ([]intmode
 	if err := validateBlueprintScopeFilter(realmName, spaceName, stackName); err != nil {
 		return nil, err
 	}
-	return b.runner.ListBlueprints(
+	return b.store.ListBlueprints(
 		strings.TrimSpace(realmName),
 		strings.TrimSpace(spaceName),
 		strings.TrimSpace(stackName),
@@ -97,7 +97,7 @@ func (b *Exec) DeleteBlueprint(blueprint intmodel.CellBlueprint) (DeleteBlueprin
 		return res, err
 	}
 
-	if err := b.runner.DeleteBlueprint(blueprint); err != nil {
+	if err := b.store.DeleteBlueprint(blueprint); err != nil {
 		if errors.Is(err, errdefs.ErrBlueprintNotFound) {
 			return res, fmt.Errorf("blueprint %q not found", blueprint.Metadata.Name)
 		}

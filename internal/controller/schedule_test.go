@@ -44,7 +44,7 @@ const scheduleConfigName = "disk-watch"
 type scheduleHarness struct {
 	t    *testing.T
 	ctrl *controller.Exec
-	mock *runnertest.Fake
+	mock *fakeRunner
 
 	configs  map[string]ext.CellConfigDoc
 	statuses map[string]intmodel.CellConfigScheduleStatus
@@ -72,7 +72,14 @@ func newScheduleHarness(t *testing.T) *scheduleHarness {
 // state the way a daemon restart does. Stored configs, status and cells stay.
 func (h *scheduleHarness) restartDaemon() {
 	h.t.Helper()
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeRunnerWithStore(runnertest.Fake{
+		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) {
+			return slices.Clone(h.cells), nil
+		},
+		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
+			return c, runner.ReconcileOutcome{}, nil
+		},
+	}, runnertest.FakeStore{
 		ListConfigsFn: func(string, string, string) ([]intmodel.CellConfig, error) {
 			names := make([]string, 0, len(h.configs))
 			for name := range h.configs {
@@ -108,12 +115,6 @@ func (h *scheduleHarness) restartDaemon() {
 			delete(h.statuses, c.Metadata.Name)
 			return nil
 		},
-		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) {
-			return slices.Clone(h.cells), nil
-		},
-		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
-			return c, runner.ReconcileOutcome{}, nil
-		},
 	})
 	h.mock = mock
 	h.ctrl = setupTestController(h.t, mock)
@@ -130,7 +131,7 @@ func (h *scheduleHarness) restartDaemon() {
 
 // runner returns the fake runner behind the current controller, for a test
 // that needs to change one of its answers.
-func (h *scheduleHarness) runner() *runnertest.Fake { return h.mock }
+func (h *scheduleHarness) runner() *fakeRunner { return h.mock }
 
 // scheduleCell builds a cell in the default scope; schedule, when set, is the
 // name of the stack-scoped default/default/default Config whose schedule fired
@@ -961,7 +962,7 @@ func TestRunSchedules_OneBadConfigDoesNotStopTheRest(t *testing.T) {
 // TestRunSchedules_ListErrorIsReported: a pass that cannot list Configs
 // reports it without failing, so the loop keeps ticking.
 func TestRunSchedules_ListErrorIsReported(t *testing.T) {
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeStore(runnertest.FakeStore{
 		ListConfigsFn: func(string, string, string) ([]intmodel.CellConfig, error) {
 			return nil, errors.New("disk on fire")
 		},
@@ -1125,7 +1126,7 @@ func TestRunSchedules_MisreadListingDoesNotDropState(t *testing.T) {
 type crossScopeHarness struct {
 	t        *testing.T
 	ctrl     *controller.Exec
-	mock     *runnertest.Fake
+	mock     *fakeRunner
 	configs  map[string]ext.CellConfigDoc
 	statuses map[string]intmodel.CellConfigScheduleStatus
 	cells    []intmodel.Cell
@@ -1172,7 +1173,20 @@ func newCrossScopeHarness(t *testing.T, realmCron, stackCron string) *crossScope
 		}
 		return intmodel.Cell{}, false
 	}
-	h.mock = newFakeRunner(runnertest.Fake{
+	h.mock = newFakeRunnerWithStore(runnertest.Fake{
+		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) {
+			return slices.Clone(h.cells), nil
+		},
+		GetCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
+			if cell, ok := cellNamed(c.Metadata.Name); ok {
+				return cell, nil
+			}
+			return intmodel.Cell{}, errdefs.ErrCellNotFound
+		},
+		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
+			return c, runner.ReconcileOutcome{}, nil
+		},
+	}, runnertest.FakeStore{
 		ListConfigsFn: func(string, string, string) ([]intmodel.CellConfig, error) {
 			var out []intmodel.CellConfig
 			for _, key := range []string{crossScopeRealm, crossScopeStack} {
@@ -1195,18 +1209,6 @@ func newCrossScopeHarness(t *testing.T, realmCron, stackCron string) *crossScope
 			return nil
 		},
 		DeleteConfigScheduleStatusFn: func(intmodel.CellConfig) error { return nil },
-		ListCellsFn: func(string, string, string) ([]intmodel.Cell, error) {
-			return slices.Clone(h.cells), nil
-		},
-		GetCellFn: func(c intmodel.Cell) (intmodel.Cell, error) {
-			if cell, ok := cellNamed(c.Metadata.Name); ok {
-				return cell, nil
-			}
-			return intmodel.Cell{}, errdefs.ErrCellNotFound
-		},
-		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
-			return c, runner.ReconcileOutcome{}, nil
-		},
 	})
 	h.ctrl = setupTestController(t, h.mock)
 	h.ctrl.SetScheduleFireForTest(func(req controller.CellFromConfigRequest) error {

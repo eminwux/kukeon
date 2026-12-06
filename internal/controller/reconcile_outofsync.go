@@ -66,7 +66,7 @@ const (
 // fields would change, so an already-Synced cell costs at most one Config + one
 // Blueprint read per tick. The caller (ReconcileCells) treats a persisted
 // write as a CellsUpdated bump.
-func reconcileCellOutOfSync(r runner.Runner, cell intmodel.Cell) (bool, error) {
+func reconcileCellOutOfSync(r runner.Runner, s runner.Store, cell intmodel.Cell) (bool, error) {
 	configName, ok := configLineage(cell)
 	if !ok {
 		// Not a Config-lineage cell — leave all OutOfSync fields alone. A
@@ -77,7 +77,7 @@ func reconcileCellOutOfSync(r runner.Runner, cell intmodel.Cell) (bool, error) {
 		return false, nil
 	}
 
-	desired := desiredCellOutOfSync(r, cell, configName)
+	desired := desiredCellOutOfSync(r, s, cell, configName)
 	return persistCellOutOfSync(r, cell, desired)
 }
 
@@ -158,8 +158,8 @@ func (d lineageDiff) reasons() []string {
 // A deleted Config is not an error: it returns ConfigFound=false. A lookup or
 // render failure returns the error whose text the drift check stores as
 // OutOfSyncError. Nothing is written.
-func renderLineageDiff(r runner.Runner, cell intmodel.Cell, configName string) (lineageDiff, error) {
-	cfg, found, getErr := lookupLineageConfig(r, cell, configName)
+func renderLineageDiff(r runner.Runner, s runner.Store, cell intmodel.Cell, configName string) (lineageDiff, error) {
+	cfg, found, getErr := lookupLineageConfig(s, cell, configName)
 	if getErr != nil {
 		return lineageDiff{}, fmt.Errorf("read lineage config %q: %w", configName, getErr)
 	}
@@ -167,7 +167,7 @@ func renderLineageDiff(r runner.Runner, cell intmodel.Cell, configName string) (
 		return lineageDiff{}, nil
 	}
 
-	desired, materializeErr := materializeCellFromConfig(r, cfg, bindingFromCell(cell))
+	desired, materializeErr := materializeCellFromConfig(r, s, cfg, bindingFromCell(cell))
 	if materializeErr != nil {
 		return lineageDiff{}, materializeErr
 	}
@@ -235,8 +235,8 @@ func dropMetadataOnlyDrift(
 // should carry after this pass. The function is pure with respect to the
 // runner reads it makes — no metadata writes — so it can be inspected in
 // isolation by tests that pin the runner's responses.
-func desiredCellOutOfSync(r runner.Runner, cell intmodel.Cell, configName string) cellOutOfSync {
-	render, err := renderLineageDiff(r, cell, configName)
+func desiredCellOutOfSync(r runner.Runner, s runner.Store, cell intmodel.Cell, configName string) cellOutOfSync {
+	render, err := renderLineageDiff(r, s, cell, configName)
 	if err != nil {
 		return cellOutOfSync{Err: err.Error()}
 	}
@@ -534,10 +534,10 @@ func cellBoundToConfig(cell intmodel.Cell, md intmodel.CellConfigMetadata) bool 
 // default scope (#921). Probes are deduplicated when the cell's space or
 // stack is already empty.
 func lookupLineageConfig(
-	r runner.Runner, cell intmodel.Cell, configName string,
+	s runner.Store, cell intmodel.Cell, configName string,
 ) (intmodel.CellConfig, bool, error) {
 	if ref, ok := provenanceConfigRef(cell); ok {
-		cfg, err := r.GetConfig(intmodel.CellConfig{Metadata: ref})
+		cfg, err := s.GetConfig(intmodel.CellConfig{Metadata: ref})
 		if err == nil {
 			return cfg, true, nil
 		}
@@ -559,7 +559,7 @@ func lookupLineageConfig(
 	}
 
 	for _, p := range probes {
-		cfg, err := r.GetConfig(intmodel.CellConfig{
+		cfg, err := s.GetConfig(intmodel.CellConfig{
 			Metadata: intmodel.CellConfigMetadata{
 				Name:  configName,
 				Realm: realm,
@@ -603,9 +603,9 @@ func lookupLineageConfig(
 // helper the create and clone paths use (epic:cell-identity P5, #1024), so the
 // re-materialized spec matches the live cell's attachable-container Env.
 func materializeCellFromConfig(
-	r runner.Runner, cfg intmodel.CellConfig, binding cellBinding,
+	r runner.Runner, s runner.Store, cfg intmodel.CellConfig, binding cellBinding,
 ) (intmodel.Cell, error) {
-	rendered, err := renderCellFromConfig(r, cfg, binding)
+	rendered, err := renderCellFromConfig(r, s, cfg, binding)
 	if err != nil {
 		return intmodel.Cell{}, err
 	}

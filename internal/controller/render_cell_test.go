@@ -75,15 +75,9 @@ func renderConfig() ext.CellConfigDoc {
 	return cfg
 }
 
-func newRenderRunner(t *testing.T, scope *renderScope, cfg ext.CellConfigDoc) *runnertest.Fake {
+func newRenderRunner(t *testing.T, scope *renderScope, cfg ext.CellConfigDoc) *fakeRunner {
 	t.Helper()
-	return newFakeRunner(runnertest.Fake{
-		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
-			return configCarrier(t, cfg), nil
-		},
-		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
-			return blueprintCarrier(t, renderBlueprint()), nil
-		},
+	return newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) {
 			r.Spec.Namespace = "kuke-system.kukeon.io"
 			r.Spec.Defaults = scope.realmDefaults
@@ -109,6 +103,13 @@ func newRenderRunner(t *testing.T, scope *renderScope, cfg ext.CellConfigDoc) *r
 			return intmodel.Cell{}, errdefs.ErrCellNotFound
 		},
 		ResolveSpaceCNIConfigPathFn: func(string, string) (string, error) { return "", nil },
+	}, runnertest.FakeStore{
+		GetConfigFn: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+			return configCarrier(t, cfg), nil
+		},
+		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+			return blueprintCarrier(t, renderBlueprint()), nil
+		},
 	})
 }
 
@@ -508,7 +509,7 @@ func passthroughReconcile(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutco
 
 // reapplyRenderRunner extends the render fixture with the runner hooks
 // StartCell's OutOfSync re-apply drives.
-func reapplyRenderRunner(t *testing.T, mock *runnertest.Fake, live intmodel.Cell) {
+func reapplyRenderRunner(t *testing.T, mock *fakeRunner, live intmodel.Cell) {
 	t.Helper()
 	mock.GetCellFn = func(intmodel.Cell) (intmodel.Cell, error) { return live, nil }
 	mock.ExistsCgroupFn = func(any) (bool, error) { return true, nil }
@@ -616,7 +617,7 @@ func TestStartCell_OutOfSyncReapply_ImageRebuildRecreates(t *testing.T) {
 // runRenderTick runs one reconcile tick over live against the render fixture
 // and returns the counters and the cell the OutOfSync patch persisted (nil
 // when nothing was written).
-func runRenderTick(t *testing.T, mock *runnertest.Fake, live intmodel.Cell) (controllerResult, *intmodel.Cell) {
+func runRenderTick(t *testing.T, mock *fakeRunner, live intmodel.Cell) (controllerResult, *intmodel.Cell) {
 	t.Helper()
 	mock.ListRealmsFn = func() ([]intmodel.Realm, error) {
 		return []intmodel.Realm{buildTestRealm("kuke-system", "")}, nil
@@ -633,14 +634,14 @@ func runRenderTick(t *testing.T, mock *runnertest.Fake, live intmodel.Cell) (con
 	return runOutOfSyncHarness(t, live, mock)
 }
 
-func serveConfig(t *testing.T, mock *runnertest.Fake, cfg ext.CellConfigDoc) {
+func serveConfig(t *testing.T, mock *fakeRunner, cfg ext.CellConfigDoc) {
 	t.Helper()
 	mock.GetConfigFn = func(intmodel.CellConfig) (intmodel.CellConfig, error) {
 		return configCarrier(t, cfg), nil
 	}
 }
 
-func serveBlueprint(t *testing.T, mock *runnertest.Fake, bp ext.CellBlueprintDoc) {
+func serveBlueprint(t *testing.T, mock *fakeRunner, bp ext.CellBlueprintDoc) {
 	t.Helper()
 	mock.GetBlueprintFn = func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 		return blueprintCarrier(t, bp), nil
@@ -671,13 +672,13 @@ func TestReconcileCells_OutOfSync_NamesTheInputThatMoved(t *testing.T) {
 	nextRegion := "blueprint-region-next"
 	for _, tc := range []struct {
 		name       string
-		change     func(t *testing.T, mock *runnertest.Fake, scope *renderScope)
+		change     func(t *testing.T, mock *fakeRunner, scope *renderScope)
 		wantPrefix string
 		wantExact  string
 	}{
 		{
 			name: "blueprint content changed, same name",
-			change: func(t *testing.T, mock *runnertest.Fake, _ *renderScope) {
+			change: func(t *testing.T, mock *fakeRunner, _ *renderScope) {
 				bp := renderBlueprint()
 				bp.Spec.Parameters[0].Default = &nextRegion
 				serveBlueprint(t, mock, bp)
@@ -686,7 +687,7 @@ func TestReconcileCells_OutOfSync_NamesTheInputThatMoved(t *testing.T) {
 		},
 		{
 			name: "config repointed at another blueprint",
-			change: func(t *testing.T, mock *runnertest.Fake, _ *renderScope) {
+			change: func(t *testing.T, mock *fakeRunner, _ *renderScope) {
 				cfg := renderConfig()
 				cfg.Spec.Blueprint.Name = "dev-next"
 				serveConfig(t, mock, cfg)
@@ -699,7 +700,7 @@ func TestReconcileCells_OutOfSync_NamesTheInputThatMoved(t *testing.T) {
 		},
 		{
 			name: "config document changed",
-			change: func(t *testing.T, mock *runnertest.Fake, _ *renderScope) {
+			change: func(t *testing.T, mock *fakeRunner, _ *renderScope) {
 				cfg := renderConfig()
 				cfg.Spec.Values["REGION"] = "eu"
 				serveConfig(t, mock, cfg)
@@ -708,7 +709,7 @@ func TestReconcileCells_OutOfSync_NamesTheInputThatMoved(t *testing.T) {
 		},
 		{
 			name: "fill values changed through a level default",
-			change: func(_ *testing.T, _ *runnertest.Fake, scope *renderScope) {
+			change: func(_ *testing.T, _ *fakeRunner, scope *renderScope) {
 				scope.spaceDefaults = &intmodel.SpaceDefaults{Values: map[string]string{"REGION": "eu"}}
 			},
 			wantPrefix: "values changed; space defaults changed; spec differs at ",
@@ -772,13 +773,13 @@ func TestReconcileCells_OutOfSync_CellWithoutBlueprintStampDoesNotFlap(t *testin
 func TestReconcileCells_OutOfSync_RevisionOnlyDriftStaysSynced(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		change func(t *testing.T, mock *runnertest.Fake)
+		change func(t *testing.T, mock *fakeRunner)
 		// moved are the provenance annotations the edit changes.
 		moved []string
 	}{
 		{
 			name: "blueprint content changed, same name",
-			change: func(t *testing.T, mock *runnertest.Fake) {
+			change: func(t *testing.T, mock *fakeRunner) {
 				bp := renderBlueprint()
 				bp.Spec.Prefix = "renamed" // content only; the rendered cell is unchanged
 				serveBlueprint(t, mock, bp)
@@ -787,7 +788,7 @@ func TestReconcileCells_OutOfSync_RevisionOnlyDriftStaysSynced(t *testing.T) {
 		},
 		{
 			name: "config repointed at an identical blueprint",
-			change: func(t *testing.T, mock *runnertest.Fake) {
+			change: func(t *testing.T, mock *fakeRunner) {
 				cfg := renderConfig()
 				cfg.Spec.Blueprint.Name = "dev-next"
 				serveConfig(t, mock, cfg)
@@ -801,7 +802,7 @@ func TestReconcileCells_OutOfSync_RevisionOnlyDriftStaysSynced(t *testing.T) {
 		},
 		{
 			name: "config document changed only",
-			change: func(t *testing.T, mock *runnertest.Fake) {
+			change: func(t *testing.T, mock *fakeRunner) {
 				cfg := renderConfig()
 				cfg.Metadata.Annotations = map[string]string{"owner": "ops"} // not copied onto the cell
 				serveConfig(t, mock, cfg)
@@ -815,7 +816,7 @@ func TestReconcileCells_OutOfSync_RevisionOnlyDriftStaysSynced(t *testing.T) {
 			// not rewrite it. A spec.values edit cannot stand in here: the
 			// cell's provenance records the values, so it changes the render.
 			name: "config fill changed, same render",
-			change: func(t *testing.T, mock *runnertest.Fake) {
+			change: func(t *testing.T, mock *fakeRunner) {
 				cfg := renderConfig()
 				fill := cfg.Spec.Repos["project"]
 				fill.URL = "  " + fill.URL + "  "
@@ -1133,7 +1134,7 @@ func TestReconcileCells_OutOfSync_SkipsWhenAnotherWriterGotIn(t *testing.T) {
 
 // targetScopeRunner is a render runner whose Space and Stack defaults depend
 // on the level's name, so a test can tell which levels a render merged.
-func targetScopeRunner(t *testing.T, cfg ext.CellConfigDoc) *runnertest.Fake {
+func targetScopeRunner(t *testing.T, cfg ext.CellConfigDoc) *fakeRunner {
 	t.Helper()
 	mock := newRenderRunner(t, &renderScope{}, cfg)
 	mock.GetSpaceFn = func(s intmodel.Space) (intmodel.Space, error) {

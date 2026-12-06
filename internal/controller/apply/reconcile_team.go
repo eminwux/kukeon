@@ -31,19 +31,19 @@ const actionUnchanged = "unchanged"
 // ReconcileTeam stores a Team document (issue #1618). The caller has decided
 // the Team may be stored: it arrived in the team apply that carried every
 // document composed from it, and all of them applied. The realm must exist.
-func ReconcileTeam(r runner.Runner, desired intmodel.Team) (ReconcileResult, error) {
+func ReconcileTeam(r runner.Runner, s runner.Store, desired intmodel.Team) (ReconcileResult, error) {
 	result := ReconcileResult{Action: actionUnchanged, Kind: "Team", Name: desired.Metadata.Name}
 	if err := ensureTeamRealm(r, desired.Metadata.Realm); err != nil {
 		return result, err
 	}
-	existing, err := r.GetTeam(desired)
+	existing, err := s.GetTeam(desired)
 	switch {
 	case err == nil && bytes.Equal(existing.Document, desired.Document):
 		return result, nil
 	case err != nil && !errors.Is(err, errdefs.ErrTeamNotFound):
 		return result, err
 	}
-	created, err := r.WriteTeam(desired)
+	created, err := s.WriteTeam(desired)
 	if err != nil {
 		return result, err
 	}
@@ -56,19 +56,19 @@ func ReconcileTeam(r runner.Runner, desired intmodel.Team) (ReconcileResult, err
 
 // ReconcileTeamDefaults stores a realm's TeamDefaults document. Changing it
 // recomposes no team: kuke tells the operator which teams inherit it.
-func ReconcileTeamDefaults(r runner.Runner, desired intmodel.TeamDefaults) (ReconcileResult, error) {
+func ReconcileTeamDefaults(r runner.Runner, s runner.Store, desired intmodel.TeamDefaults) (ReconcileResult, error) {
 	result := ReconcileResult{Action: actionUnchanged, Kind: "TeamDefaults", Name: desired.Metadata.Name}
 	if err := ensureTeamRealm(r, desired.Metadata.Realm); err != nil {
 		return result, err
 	}
-	existing, err := r.GetTeamDefaults(desired)
+	existing, err := s.GetTeamDefaults(desired)
 	switch {
 	case err == nil && bytes.Equal(existing.Document, desired.Document):
 		return result, nil
 	case err != nil && !errors.Is(err, errdefs.ErrTeamDefaultsNotFound):
 		return result, err
 	}
-	created, err := r.WriteTeamDefaults(desired)
+	created, err := s.WriteTeamDefaults(desired)
 	if err != nil {
 		return result, err
 	}
@@ -81,19 +81,19 @@ func ReconcileTeamDefaults(r runner.Runner, desired intmodel.TeamDefaults) (Reco
 
 // ReconcileSource stores a Source document (issue #1643): created, updated or
 // unchanged. Nothing is fetched and no team is recomposed.
-func ReconcileSource(r runner.Runner, desired intmodel.Source) (ReconcileResult, error) {
+func ReconcileSource(r runner.Runner, s runner.Store, desired intmodel.Source) (ReconcileResult, error) {
 	result := ReconcileResult{Action: actionUnchanged, Kind: "Source", Name: desired.Metadata.Name}
 	if err := ensureTeamRealm(r, desired.Metadata.Realm); err != nil {
 		return result, err
 	}
-	existing, err := r.GetSource(desired)
+	existing, err := s.GetSource(desired)
 	switch {
 	case err == nil && bytes.Equal(existing.Document, desired.Document):
 		return result, nil
 	case err != nil && !errors.Is(err, errdefs.ErrSourceNotFound):
 		return result, err
 	}
-	created, err := r.WriteSource(desired)
+	created, err := s.WriteSource(desired)
 	if err != nil {
 		return result, err
 	}

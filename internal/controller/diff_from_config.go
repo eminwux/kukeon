@@ -82,7 +82,7 @@ func (b *Exec) DiffCellFromConfig(cell intmodel.Cell) (CellDriftDiff, error) {
 		return CellDriftDiff{}, fmt.Errorf("cell %q: %w", live.Metadata.Name, errdefs.ErrCellNotFromConfig)
 	}
 
-	render, err := renderLineageDiff(b.runner, live, configName)
+	render, err := renderLineageDiff(b.runner, b.store, live, configName)
 	if err != nil {
 		return CellDriftDiff{}, err
 	}

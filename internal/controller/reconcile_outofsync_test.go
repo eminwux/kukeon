@@ -74,10 +74,8 @@ func stubLineageRunner(
 	getConfig func(intmodel.CellConfig) (intmodel.CellConfig, error),
 	getBlueprint func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error),
 	captureUpdate func(intmodel.Cell) error,
-) *runnertest.Fake {
-	return newFakeRunner(runnertest.Fake{
-		GetConfigFn:          getConfig,
-		GetBlueprintFn:       getBlueprint,
+) *fakeRunner {
+	return newFakeRunnerWithStore(runnertest.Fake{
 		UpdateCellMetadataFn: captureUpdate,
 		ReconcileCellFn: func(c intmodel.Cell) (intmodel.Cell, runner.ReconcileOutcome, error) {
 			// Lifecycle reconcile is a no-op for the OutOfSync tests —
@@ -112,13 +110,16 @@ func stubLineageRunner(
 		ListStacksFn: func(string, string) ([]intmodel.Stack, error) {
 			return []intmodel.Stack{buildTestStack("", "kuke-system", "")}, nil
 		},
+	}, runnertest.FakeStore{
+		GetConfigFn:    getConfig,
+		GetBlueprintFn: getBlueprint,
 	})
 }
 
 // runOutOfSyncHarness wires a single-cell ReconcileCells walk against the
 // stub above and returns whatever the OutOfSync pass observed: the result
 // summary, and the cell handed to UpdateCellMetadata when one occurred.
-func runOutOfSyncHarness(t *testing.T, cell intmodel.Cell, mock *runnertest.Fake) (controllerResult, *intmodel.Cell) {
+func runOutOfSyncHarness(t *testing.T, cell intmodel.Cell, mock *fakeRunner) (controllerResult, *intmodel.Cell) {
 	t.Helper()
 	var captured *intmodel.Cell
 	if mock.UpdateCellMetadataFn == nil {
@@ -847,7 +848,7 @@ func TestReconcileCells_OutOfSync_NotifiesOncePerChange(t *testing.T) {
 	live.Spec.Containers[0].Image = "drifted-image:v2"
 
 	notices := make(chan kukettynotify.NotifyArgs, 4)
-	newMock := func() *runnertest.Fake {
+	newMock := func() *fakeRunner {
 		mock := stubLineageRunner(
 			func(intmodel.CellConfig) (intmodel.CellConfig, error) {
 				return configCarrier(t, sampleConfig()), nil

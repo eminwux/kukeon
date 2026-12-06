@@ -30,8 +30,9 @@ import (
 // the realm reachable, ReconcileSecret writes the bytes and reports created.
 func TestReconcileSecret_WritesWhenScopeExists(t *testing.T) {
 	var wroteData string
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		WriteSecretFn: func(secret intmodel.Secret) (bool, error) {
 			wroteData = secret.Spec.Data
 			return true, nil
@@ -42,7 +43,7 @@ func TestReconcileSecret_WritesWhenScopeExists(t *testing.T) {
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "kuke-system"},
 		Spec:     intmodel.SecretSpec{Data: "s3cr3t"},
 	}
-	result, err := applypkg.ReconcileSecret(f, desired)
+	result, err := applypkg.ReconcileSecret(f, f, desired)
 	if err != nil {
 		t.Fatalf("ReconcileSecret() error = %v", err)
 	}
@@ -59,10 +60,11 @@ func TestReconcileSecret_WritesWhenScopeExists(t *testing.T) {
 // never reached (no auto-create of the scope, unlike the hierarchy reconcilers).
 func TestReconcileSecret_RejectsMissingScope(t *testing.T) {
 	var wrote bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
+	}, runnertest.FakeStore{
 		WriteSecretFn: func(intmodel.Secret) (bool, error) {
 			wrote = true
 			return false, nil
@@ -73,7 +75,7 @@ func TestReconcileSecret_RejectsMissingScope(t *testing.T) {
 		Metadata: intmodel.SecretMetadata{Name: "tok", Realm: "ghost"},
 		Spec:     intmodel.SecretSpec{Data: "x"},
 	}
-	_, err := applypkg.ReconcileSecret(f, desired)
+	_, err := applypkg.ReconcileSecret(f, f, desired)
 	if !errors.Is(err, errdefs.ErrSecretScopeNotFound) {
 		t.Fatalf("err = %v, want ErrSecretScopeNotFound", err)
 	}
@@ -85,13 +87,14 @@ func TestReconcileSecret_RejectsMissingScope(t *testing.T) {
 // TestReconcileSecret_ChecksDeepestScope confirms a cell-scoped secret verifies
 // every coordinate down to the cell, and a missing cell rejects.
 func TestReconcileSecret_ChecksDeepestScope(t *testing.T) {
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
 		GetSpaceFn: func(space intmodel.Space) (intmodel.Space, error) { return space, nil },
 		GetStackFn: func(stack intmodel.Stack) (intmodel.Stack, error) { return stack, nil },
 		GetCellFn: func(intmodel.Cell) (intmodel.Cell, error) {
 			return intmodel.Cell{}, errdefs.ErrCellNotFound
 		},
+	}, runnertest.FakeStore{
 		WriteSecretFn: func(intmodel.Secret) (bool, error) { return false, nil },
 	})
 
@@ -101,7 +104,7 @@ func TestReconcileSecret_ChecksDeepestScope(t *testing.T) {
 		},
 		Spec: intmodel.SecretSpec{Data: "x"},
 	}
-	_, err := applypkg.ReconcileSecret(f, desired)
+	_, err := applypkg.ReconcileSecret(f, f, desired)
 	if !errors.Is(err, errdefs.ErrSecretScopeNotFound) {
 		t.Fatalf("err = %v, want ErrSecretScopeNotFound for missing cell", err)
 	}

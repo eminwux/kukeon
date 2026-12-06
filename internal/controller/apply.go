@@ -288,7 +288,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			resourceResult.Name = secret.Metadata.Name
-			reconcileResult, reconcileErr = applypkg.ReconcileSecret(b.runner, secret)
+			reconcileResult, reconcileErr = applypkg.ReconcileSecret(b.runner, b.store, secret)
 
 		case v1beta1.KindCellBlueprint:
 			if doc.CellBlueprintDoc == nil {
@@ -322,7 +322,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			resourceResult.Name = blueprint.Metadata.Name
-			reconcileResult, reconcileErr = applypkg.ReconcileBlueprint(b.runner, blueprint)
+			reconcileResult, reconcileErr = applypkg.ReconcileBlueprint(b.runner, b.store, blueprint)
 			if reconcileErr == nil {
 				appliedBlueprints = append(appliedBlueprints, scopedRefFromMetadata(
 					blueprint.Metadata.Name,
@@ -352,7 +352,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			resourceResult.Name = config.Metadata.Name
-			reconcileResult, reconcileErr = applypkg.ReconcileConfig(b.runner, config)
+			reconcileResult, reconcileErr = applypkg.ReconcileConfig(b.runner, b.store, config)
 			if reconcileErr == nil {
 				appliedConfigs = append(appliedConfigs, scopedRefFromMetadata(
 					config.Metadata.Name,
@@ -382,7 +382,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			resourceResult.Name = volume.Metadata.Name
-			reconcileResult, reconcileErr = applypkg.ReconcileVolume(b.runner, volume)
+			reconcileResult, reconcileErr = applypkg.ReconcileVolume(b.runner, b.store, volume)
 
 		case v1beta1.KindHealthReport:
 			if doc.HealthReportDoc == nil {
@@ -416,7 +416,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			resourceResult.Name = defaults.Metadata.Name
-			reconcileResult, reconcileErr = applypkg.ReconcileTeamDefaults(b.runner, defaults)
+			reconcileResult, reconcileErr = applypkg.ReconcileTeamDefaults(b.runner, b.store, defaults)
 
 		case v1beta1.KindSource:
 			if doc.SourceDoc == nil {
@@ -433,7 +433,7 @@ func (b *Exec) applyDocuments(docs []parser.Document, team string, extra TeamApp
 				continue
 			}
 			resourceResult.Name = source.Metadata.Name
-			reconcileResult, reconcileErr = applypkg.ReconcileSource(b.runner, source)
+			reconcileResult, reconcileErr = applypkg.ReconcileSource(b.runner, b.store, source)
 
 		case v1beta1.KindTeam:
 			// Stored after every other document and the prune, below.
@@ -523,7 +523,7 @@ func (b *Exec) pendingTeam(docs []parser.Document, team string) (*parser.Documen
 	if found == nil {
 		return nil, nil //nolint:nilnil // an apply without a Team document is the usual case
 	}
-	stored, err := b.runner.ListTeams("")
+	stored, err := b.store.ListTeams("")
 	if err != nil {
 		return nil, err
 	}
@@ -571,7 +571,7 @@ func (b *Exec) storeTeam(
 		out.Action, out.Error = actionFailed, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 		return out
 	}
-	reconciled, err := applypkg.ReconcileTeam(b.runner, stored)
+	reconciled, err := applypkg.ReconcileTeam(b.runner, b.store, stored)
 	if err != nil {
 		out.Action, out.Error = actionFailed, err
 		return out
@@ -626,11 +626,11 @@ func (b *Exec) pruneTeamObjects(
 	appliedBP := refsToSet(appliedBlueprints)
 	appliedCfg := refsToSet(appliedConfigs)
 
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("prune team %q: list configs: %w", team, err)
 	}
-	blueprints, err := b.runner.ListBlueprints("", "", "")
+	blueprints, err := b.store.ListBlueprints("", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("prune team %q: list blueprints: %w", team, err)
 	}
@@ -651,7 +651,7 @@ func (b *Exec) pruneTeamObjects(
 			Action:  "pruned",
 			Details: scopeDetails(cfg.Metadata.Realm, cfg.Metadata.Space, cfg.Metadata.Stack),
 		}
-		if delErr := b.runner.DeleteConfig(cfg); delErr != nil {
+		if delErr := b.store.DeleteConfig(cfg); delErr != nil {
 			pruneResult.Action = actionFailed
 			pruneResult.Error = fmt.Errorf("prune team %q: delete config %q: %w", team, cfg.Metadata.Name, delErr)
 		}
@@ -672,7 +672,7 @@ func (b *Exec) pruneTeamObjects(
 			Action:  "pruned",
 			Details: scopeDetails(bp.Metadata.Realm, bp.Metadata.Space, bp.Metadata.Stack),
 		}
-		if delErr := b.runner.DeleteBlueprint(bp); delErr != nil {
+		if delErr := b.store.DeleteBlueprint(bp); delErr != nil {
 			pruneResult.Action = actionFailed
 			pruneResult.Error = fmt.Errorf("prune team %q: delete blueprint %q: %w", team, bp.Metadata.Name, delErr)
 		}
@@ -708,7 +708,7 @@ func (b *Exec) teamBlueprintRefs(team string) ([]scopedRef, error) {
 // delete from this list, and a reference it cannot see must not read as
 // "unreferenced".
 func (b *Exec) configBlueprintRefs(team string, strict bool) ([]scopedRef, error) {
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("list configs: %w", err)
 	}
@@ -717,7 +717,7 @@ func (b *Exec) configBlueprintRefs(team string, strict bool) ([]scopedRef, error
 		if team != "" && listed.Metadata.Labels[v1beta1.LabelTeam] != team {
 			continue
 		}
-		stored, getErr := b.runner.GetConfig(listed)
+		stored, getErr := b.store.GetConfig(listed)
 		if getErr != nil {
 			if errors.Is(getErr, errdefs.ErrConfigNotFound) || !strict {
 				continue
@@ -776,7 +776,7 @@ func (b *Exec) pruneSharedBlueprints(
 				Action:  "pruned",
 				Details: scopeDetails(md.Realm, md.Space, md.Stack),
 			}
-			if delErr := b.runner.DeleteBlueprint(bp); delErr != nil {
+			if delErr := b.store.DeleteBlueprint(bp); delErr != nil {
 				pruneResult.Action = actionFailed
 				pruneResult.Error = fmt.Errorf("prune team %q: delete blueprint %q: %w", team, md.Name, delErr)
 			}

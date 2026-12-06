@@ -300,8 +300,8 @@ func trimSecretRef(ref v1beta1.ContainerSecretRef) v1beta1.ContainerSecretRef {
 
 // readableSecret reads the part of a Secret a render may look at — its type,
 // connector tag and identity fields. Material is never read.
-func readableSecret(r runner.Runner, ref v1beta1.ContainerSecretRef) (v1beta1.SecretSpec, error) {
-	got, err := r.GetSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{
+func readableSecret(s runner.Store, ref v1beta1.ContainerSecretRef) (v1beta1.SecretSpec, error) {
+	got, err := s.GetSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{
 		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
 	}})
 	if err != nil {
@@ -319,7 +319,7 @@ func readableSecret(r runner.Runner, ref v1beta1.ContainerSecretRef) (v1beta1.Se
 // expanded ones and the existing merge rules (credentials by host, the signing
 // group replaced whole) apply to an identity like to any hand-written block.
 type gitIdentityExpander struct {
-	r runner.Runner
+	s runner.Store
 	// desc is the git connector descriptor the blueprint carries; nil when it
 	// has no git connector component.
 	desc *v1beta1.BlueprintConnector
@@ -366,7 +366,7 @@ type gitIdentity struct {
 func (e *gitIdentityExpander) load(ref v1beta1.ContainerSecretRef) (gitIdentity, error) {
 	ref = trimSecretRef(ref)
 	where := connector.FormatSecretRef(ref)
-	spec, err := readableSecret(e.r, ref)
+	spec, err := readableSecret(e.s, ref)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrSecretNotFound) {
 			return gitIdentity{}, fmt.Errorf(
@@ -664,7 +664,7 @@ type harnessState struct {
 // Config: the identity that fills it and the level it came from, or why
 // nothing does.
 func connectorStatuses(
-	r runner.Runner,
+	r runner.Runner, s runner.Store,
 	reqs []connectorRequirement,
 	merged v1beta1.CellConfigDoc,
 	values []v1beta1.RenderedValue,
@@ -703,7 +703,7 @@ func connectorStatuses(
 		case v1beta1.ConnectorDeliveryGit:
 			gitStatus(&status, merged.Spec.Git, gitOrigin, git)
 		case v1beta1.ConnectorDeliveryEnv, v1beta1.ConnectorDeliveryFile:
-			slotStatus(r, &status, desc, merged.Spec.Secrets[req.Slot], origins[req.Slot])
+			slotStatus(s, &status, desc, merged.Spec.Secrets[req.Slot], origins[req.Slot])
 			// A token method of a harness connector still keeps harness
 			// state: in the state volume, or nowhere that outlives the cell.
 			if desc.Harness != "" && volume != "" {
@@ -721,7 +721,7 @@ func connectorStatuses(
 			if hs.cellVolume[desc.Name] {
 				status.Origin = v1beta1.RenderOriginCell
 			}
-			loginVolumeStatus(r, &status, desc, hs)
+			loginVolumeStatus(r, s, &status, desc, hs)
 		}
 		out = append(out, status)
 	}
@@ -735,7 +735,7 @@ func connectorStatuses(
 // role already uses is used with a warning. Only the Volume's tag and the
 // marker's existence are read.
 func loginVolumeStatus(
-	r runner.Runner, status *v1beta1.ConnectorStatus, desc v1beta1.BlueprintConnector, hs harnessState,
+	r runner.Runner, s runner.Store, status *v1beta1.ConnectorStatus, desc v1beta1.BlueprintConnector, hs harnessState,
 ) {
 	ref := status.VolumeRef
 	if ref == nil {
@@ -753,7 +753,7 @@ func loginVolumeStatus(
 		fail("volume %s: %v", where, err)
 		return
 	}
-	got, err := r.GetVolume(intmodel.Volume{Metadata: md})
+	got, err := s.GetVolume(intmodel.Volume{Metadata: md})
 	switch {
 	case errors.Is(err, errdefs.ErrVolumeNotFound):
 		if hs.cellVolume[desc.Name] {
@@ -786,7 +786,7 @@ func loginVolumeStatus(
 						"every role's kuke-* skills from %s", where, got.Spec.HostPath))
 			}
 		}
-		status.Login = loginStatusOf(r, got, desc)
+		status.Login = loginStatusOf(s, got, desc)
 	}
 	// Roles may share a login identity at the operator's risk (issue #1789).
 	// A Config's own binding is warned about when the Config is stored
@@ -794,7 +794,7 @@ func loginVolumeStatus(
 	if !hs.cellVolume[desc.Name] {
 		return
 	}
-	if other := applypkg.OtherRoleOnStateVolume(r, *ref, hs.cfg, hs.self); other != "" {
+	if other := applypkg.OtherRoleOnStateVolume(r, s, *ref, hs.cfg, hs.self); other != "" {
 		status.Warning = joinWarnings(status.Warning, applypkg.SharedLoginIdentityWarning(
 			where, other, applypkg.RoleName(hs.cfg.Labels, hs.cfg.Annotations)))
 	}
@@ -816,14 +816,14 @@ func joinWarnings(have, warning string) string {
 // kukeond cannot read a host Volume's login (issue #1877): it does not mount
 // the host's home directories. Its state is `unknown`, which never blocks a
 // start; a client on the same host reads the real one.
-func loginStatusOf(r runner.Runner, vol intmodel.Volume, desc v1beta1.BlueprintConnector) *v1beta1.LoginStatus {
+func loginStatusOf(s runner.Store, vol intmodel.Volume, desc v1beta1.BlueprintConnector) *v1beta1.LoginStatus {
 	if vol.Spec.IsHost() {
 		return &v1beta1.LoginStatus{State: v1beta1.LoginStateUnknown}
 	}
 	if vol.Status.Login == nil && desc.Login != nil && desc.Login.Marker != "" && vol.Spec.LoginMarker == "" {
 		probe := vol
 		probe.Spec.Connector, probe.Spec.LoginMarker = desc.Name, desc.Login.Marker
-		vol.Status.Login = r.VolumeLoginStatus(probe)
+		vol.Status.Login = s.VolumeLoginStatus(probe)
 	}
 	if vol.Status.Login == nil {
 		return nil
@@ -864,7 +864,7 @@ func gitStatus(
 
 // slotStatus fills the status of a connector delivered through a secret slot.
 func slotStatus(
-	r runner.Runner,
+	s runner.Store,
 	status *v1beta1.ConnectorStatus,
 	desc v1beta1.BlueprintConnector,
 	fill v1beta1.CellConfigSecretFill,
@@ -878,7 +878,7 @@ func slotStatus(
 	}
 	ref := trimSecretRef(*fill.SecretRef)
 	status.Identity, status.Origin = &ref, origin
-	spec, err := readableSecret(r, ref)
+	spec, err := readableSecret(s, ref)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrSecretNotFound) {
 			status.Message = fmt.Sprintf("secret %s does not exist", connector.FormatSecretRef(ref))

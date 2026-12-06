@@ -86,8 +86,9 @@ func sampleReferencedBlueprint() ext.CellBlueprintDoc {
 // the document is written and the action is created.
 func TestReconcileConfig_WritesWhenScopeAndBlueprintExist(t *testing.T) {
 	var wrote []byte
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return blueprintCarrier(t, sampleReferencedBlueprint()), nil
 		},
@@ -97,7 +98,7 @@ func TestReconcileConfig_WritesWhenScopeAndBlueprintExist(t *testing.T) {
 		},
 	})
 
-	result, err := applypkg.ReconcileConfig(f, configCarrier(t, sampleConfig()))
+	result, err := applypkg.ReconcileConfig(f, f, configCarrier(t, sampleConfig()))
 	if err != nil {
 		t.Fatalf("ReconcileConfig() error = %v", err)
 	}
@@ -114,14 +115,15 @@ func TestReconcileConfig_WritesWhenScopeAndBlueprintExist(t *testing.T) {
 // reached.
 func TestReconcileConfig_RejectsMissingScope(t *testing.T) {
 	var wrote bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
+	}, runnertest.FakeStore{
 		WriteConfigFn: func(intmodel.CellConfig) (bool, error) { wrote = true; return false, nil },
 	})
 
-	_, err := applypkg.ReconcileConfig(f, configCarrier(t, sampleConfig()))
+	_, err := applypkg.ReconcileConfig(f, f, configCarrier(t, sampleConfig()))
 	if !errors.Is(err, errdefs.ErrConfigScopeNotFound) {
 		t.Fatalf("err = %v, want ErrConfigScopeNotFound", err)
 	}
@@ -135,15 +137,16 @@ func TestReconcileConfig_RejectsMissingScope(t *testing.T) {
 // reached.
 func TestReconcileConfig_RejectsMissingBlueprint(t *testing.T) {
 	var wrote bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
 		},
 		WriteConfigFn: func(intmodel.CellConfig) (bool, error) { wrote = true; return false, nil },
 	})
 
-	_, err := applypkg.ReconcileConfig(f, configCarrier(t, sampleConfig()))
+	_, err := applypkg.ReconcileConfig(f, f, configCarrier(t, sampleConfig()))
 	if !errors.Is(err, errdefs.ErrConfigBlueprintNotFound) {
 		t.Fatalf("err = %v, want ErrConfigBlueprintNotFound", err)
 	}
@@ -161,8 +164,9 @@ func TestReconcileConfig_RejectsMissingBlueprint(t *testing.T) {
 // defeat the concurrent-allocation AC.
 func TestCreateConfig_HappyPathWritesAtomicCreateOnly(t *testing.T) {
 	var atomicWrite, plainWrite int
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return blueprintCarrier(t, sampleReferencedBlueprint()), nil
 		},
@@ -176,7 +180,7 @@ func TestCreateConfig_HappyPathWritesAtomicCreateOnly(t *testing.T) {
 		},
 	})
 
-	result, err := applypkg.CreateConfig(f, configCarrier(t, sampleConfig()))
+	result, err := applypkg.CreateConfig(f, f, configCarrier(t, sampleConfig()))
 	if err != nil {
 		t.Fatalf("CreateConfig() error = %v", err)
 	}
@@ -196,8 +200,9 @@ func TestCreateConfig_HappyPathWritesAtomicCreateOnly(t *testing.T) {
 // gap-fill counter loop reads errdefs.ErrConfigExists to know it lost the
 // race and should retry; wrapping or re-mapping the error would break that.
 func TestCreateConfig_CollisionPropagatesErrConfigExists(t *testing.T) {
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return blueprintCarrier(t, sampleReferencedBlueprint()), nil
 		},
@@ -206,7 +211,7 @@ func TestCreateConfig_CollisionPropagatesErrConfigExists(t *testing.T) {
 		},
 	})
 
-	_, err := applypkg.CreateConfig(f, configCarrier(t, sampleConfig()))
+	_, err := applypkg.CreateConfig(f, f, configCarrier(t, sampleConfig()))
 	if !errors.Is(err, errdefs.ErrConfigExists) {
 		t.Fatalf("err = %v, want ErrConfigExists", err)
 	}
@@ -217,17 +222,18 @@ func TestCreateConfig_CollisionPropagatesErrConfigExists(t *testing.T) {
 // allocated into a realm/space/stack that doesn't exist.
 func TestCreateConfig_RejectsMissingScope(t *testing.T) {
 	var wrote bool
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(intmodel.Realm) (intmodel.Realm, error) {
 			return intmodel.Realm{}, errdefs.ErrRealmNotFound
 		},
+	}, runnertest.FakeStore{
 		WriteConfigIfAbsentFn: func(intmodel.CellConfig) error {
 			wrote = true
 			return nil
 		},
 	})
 
-	_, err := applypkg.CreateConfig(f, configCarrier(t, sampleConfig()))
+	_, err := applypkg.CreateConfig(f, f, configCarrier(t, sampleConfig()))
 	if !errors.Is(err, errdefs.ErrConfigScopeNotFound) {
 		t.Fatalf("err = %v, want ErrConfigScopeNotFound", err)
 	}
@@ -243,15 +249,16 @@ func TestReconcileConfig_RejectsUnfilledRequiredSlot(t *testing.T) {
 	var wrote bool
 	cfg := sampleConfig()
 	cfg.Spec.Repos = nil // leave the required "project" repo slot unfilled
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(realm intmodel.Realm) (intmodel.Realm, error) { return realm, nil },
+	}, runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return blueprintCarrier(t, sampleReferencedBlueprint()), nil
 		},
 		WriteConfigFn: func(intmodel.CellConfig) (bool, error) { wrote = true; return false, nil },
 	})
 
-	_, err := applypkg.ReconcileConfig(f, configCarrier(t, cfg))
+	_, err := applypkg.ReconcileConfig(f, f, configCarrier(t, cfg))
 	if !errors.Is(err, errdefs.ErrConfigRequiredSlotUnfilled) {
 		t.Fatalf("err = %v, want ErrConfigRequiredSlotUnfilled", err)
 	}

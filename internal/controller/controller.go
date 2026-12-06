@@ -75,6 +75,10 @@ type Exec struct {
 	logger *slog.Logger
 	opts   Options
 	runner runner.Runner
+	// store is the metadata-tree half of the runner: the Secret,
+	// CellBlueprint, Volume, Team, Source and CellConfig stores. In
+	// production it is the same *runner.Exec as runner.
+	store runner.Store
 	// diskWarner rate-limits the per-realm data-volume disk-pressure WARN the
 	// reconcile loop emits so a short reconcile interval does not log every
 	// tick while a volume stays over the high-water mark. Issue #1035.
@@ -172,36 +176,41 @@ type Options struct {
 }
 
 func NewControllerExec(ctx context.Context, logger *slog.Logger, opts Options) *Exec {
-	return &Exec{
-		ctx:    ctx,
-		logger: logger,
-		opts:   opts,
-		runner: runner.NewRunner(ctx, logger, runner.Options{
-			ContainerdSocket:         opts.ContainerdSocket,
-			RunPath:                  opts.RunPath,
-			SecretsStagingDir:        ctr.SecretsStagingDir(opts.KukeondSocket),
-			KukeondSocket:            opts.KukeondSocket,
-			ForceRegenerateCNI:       opts.ForceRegenerateCNI,
-			KukeonGroupGID:           opts.KukeondSocketGID,
-			DefaultMemoryLimitBytes:  opts.DefaultMemoryLimitBytes,
-			KukettyLogLevel:          opts.KukettyLogLevel,
-			KukettyBootScreen:        opts.KukettyBootScreen,
-			KukettyOverlays:          opts.KukettyOverlays,
-			DiskPressureBlockPercent: opts.DiskPressureBlockPercent,
-			DNS:                      opts.DNS,
-		}),
-		diskWarner: diskpressure.NewWarner(diskPressureWarnInterval),
-	}
-}
-
-// NewControllerExecForTesting creates a controller with a custom runner for testing.
-// This function is exported for testing purposes only.
-func NewControllerExecForTesting(ctx context.Context, logger *slog.Logger, opts Options, r runner.Runner) *Exec {
+	r := runner.NewRunner(ctx, logger, runner.Options{
+		ContainerdSocket:         opts.ContainerdSocket,
+		RunPath:                  opts.RunPath,
+		SecretsStagingDir:        ctr.SecretsStagingDir(opts.KukeondSocket),
+		KukeondSocket:            opts.KukeondSocket,
+		ForceRegenerateCNI:       opts.ForceRegenerateCNI,
+		KukeonGroupGID:           opts.KukeondSocketGID,
+		DefaultMemoryLimitBytes:  opts.DefaultMemoryLimitBytes,
+		KukettyLogLevel:          opts.KukettyLogLevel,
+		KukettyBootScreen:        opts.KukettyBootScreen,
+		KukettyOverlays:          opts.KukettyOverlays,
+		DiskPressureBlockPercent: opts.DiskPressureBlockPercent,
+		DNS:                      opts.DNS,
+	})
 	return &Exec{
 		ctx:        ctx,
 		logger:     logger,
 		opts:       opts,
 		runner:     r,
+		store:      r,
+		diskWarner: diskpressure.NewWarner(diskPressureWarnInterval),
+	}
+}
+
+// NewControllerExecForTesting creates a controller with a custom runner and
+// store for testing. This function is exported for testing purposes only.
+func NewControllerExecForTesting(
+	ctx context.Context, logger *slog.Logger, opts Options, r runner.Runner, s runner.Store,
+) *Exec {
+	return &Exec{
+		ctx:        ctx,
+		logger:     logger,
+		opts:       opts,
+		runner:     r,
+		store:      s,
 		diskWarner: diskpressure.NewWarner(diskPressureWarnInterval),
 	}
 }

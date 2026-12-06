@@ -142,7 +142,7 @@ func (b *Exec) PreviewCellFromConfig(req CellFromConfigRequest) (CellFromConfigP
 		return CellFromConfigPreview{}, err
 	}
 
-	rendered, err := renderCellFromConfig(b.runner, cfg, cellBinding{
+	rendered, err := renderCellFromConfig(b.runner, b.store, cfg, cellBinding{
 		Name: name, EnvOverrides: req.EnvOverrides, Mode: strings.TrimSpace(req.Mode), Params: req.Params,
 		Schedule: strings.TrimSpace(req.Schedule), Connectors: req.ConnectorOverrides,
 		Methods: req.ConnectorMethods, State: req.State, TargetSpace: req.TargetSpace, TargetStack: req.TargetStack,
@@ -178,7 +178,7 @@ func (b *Exec) checkSecretRefs(cell v1beta1.CellDoc) error {
 			if ref == nil {
 				continue
 			}
-			got, err := b.runner.ReadSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{
+			got, err := b.store.ReadSecret(intmodel.Secret{Metadata: intmodel.SecretMetadata{
 				Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack, Cell: ref.Cell,
 			}})
 			if err != nil {
@@ -201,7 +201,7 @@ func (b *Exec) draftConfig(doc v1beta1.CellConfigDoc) (intmodel.CellConfig, erro
 	if err != nil {
 		return intmodel.CellConfig{}, fmt.Errorf("%w: %w", errdefs.ErrConversionFailed, err)
 	}
-	if err = applypkg.ValidateConfig(b.runner, cfg); err != nil {
+	if err = applypkg.ValidateConfig(b.runner, b.store, cfg); err != nil {
 		return intmodel.CellConfig{}, err
 	}
 	return cfg, nil
@@ -269,7 +269,7 @@ func (b *Exec) lookupRequestConfig(md intmodel.CellConfigMetadata) (intmodel.Cel
 	if strings.TrimSpace(md.Realm) == "" {
 		return intmodel.CellConfig{}, fmt.Errorf("%w: config realm is required", errdefs.ErrConfig)
 	}
-	cfg, err := b.runner.GetConfig(intmodel.CellConfig{Metadata: md})
+	cfg, err := b.store.GetConfig(intmodel.CellConfig{Metadata: md})
 	if err != nil {
 		if errors.Is(err, errdefs.ErrConfigNotFound) {
 			return intmodel.CellConfig{}, fmt.Errorf(

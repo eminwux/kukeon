@@ -56,7 +56,7 @@ func (b *Exec) GetSource(name, realm string) (SourceRecord, bool, error) {
 	if err := validateSourceRef(name, realm); err != nil {
 		return SourceRecord{}, false, err
 	}
-	source, err := b.runner.GetSource(intmodel.Source{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}})
+	source, err := b.store.GetSource(intmodel.Source{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}})
 	if errors.Is(err, errdefs.ErrSourceNotFound) {
 		return SourceRecord{}, false, nil
 	}
@@ -77,7 +77,7 @@ func (b *Exec) ListSources(realm string) ([]SourceRecord, error) {
 	if realm != "" && !config.ValidScopeName(realm) {
 		return nil, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidSource, realm)
 	}
-	sources, err := b.runner.ListSources(realm)
+	sources, err := b.store.ListSources(realm)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func (b *Exec) DeleteSource(name, realm string) error {
 		return err
 	}
 	stored := intmodel.Source{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}}
-	if _, err := b.runner.GetSource(stored); err != nil {
+	if _, err := b.store.GetSource(stored); err != nil {
 		if errors.Is(err, errdefs.ErrSourceNotFound) {
 			return fmt.Errorf("%w: %q in realm %q", errdefs.ErrSourceNotFound, name, realm)
 		}
@@ -121,7 +121,7 @@ func (b *Exec) DeleteSource(name, realm string) error {
 	if len(users) > 0 {
 		return fmt.Errorf("%w: source %s is referenced by %s", errdefs.ErrSourceInUse, name, strings.Join(users, ", "))
 	}
-	if err = b.runner.DeleteSource(stored); err != nil && !errors.Is(err, errdefs.ErrSourceNotFound) {
+	if err = b.store.DeleteSource(stored); err != nil && !errors.Is(err, errdefs.ErrSourceNotFound) {
 		return err
 	}
 	return nil
@@ -133,7 +133,7 @@ func (b *Exec) DeleteSource(name, realm string) error {
 // entry that carries its own url defines its repository and does not count.
 func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
 	var users []string
-	defaults, err := b.runner.GetTeamDefaults(intmodel.TeamDefaults{
+	defaults, err := b.store.GetTeamDefaults(intmodel.TeamDefaults{
 		Metadata: intmodel.TeamMetadata{Name: config.DefaultsName, Realm: realm},
 	})
 	switch {
@@ -150,7 +150,7 @@ func (b *Exec) sourceUsers(name, realm string) ([]string, error) {
 	case !errors.Is(err, errdefs.ErrTeamDefaultsNotFound):
 		return nil, err
 	}
-	teams, err := b.runner.ListTeams(realm)
+	teams, err := b.store.ListTeams(realm)
 	if err != nil {
 		return nil, err
 	}

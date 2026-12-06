@@ -131,7 +131,7 @@ func (b *Exec) StageGitFetch(
 func (b *Exec) gitFetchSpec(
 	realm, url string, identityRef *v1beta1.ContainerSecretRef,
 ) (intmodel.ContainerSpec, bool, error) {
-	expander := &gitIdentityExpander{r: b.runner}
+	expander := &gitIdentityExpander{s: b.store}
 	repo := intmodel.ContainerRepo{Name: gitFetchRepo, URL: url}
 	spec := intmodel.ContainerSpec{}
 	if identityRef != nil {

@@ -27,15 +27,15 @@ import (
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
-// hostVolumeRunner returns one stored Volume for every GetVolume.
-type hostVolumeRunner struct {
-	runnertest.Fake
+// hostVolumeStore returns one stored Volume for every GetVolume.
+type hostVolumeStore struct {
+	runnertest.FakeStore
 
 	vol *intmodel.Volume
 	err error
 }
 
-func (f *hostVolumeRunner) GetVolume(intmodel.Volume) (intmodel.Volume, error) {
+func (f *hostVolumeStore) GetVolume(intmodel.Volume) (intmodel.Volume, error) {
 	if f.err != nil {
 		return intmodel.Volume{}, f.err
 	}
@@ -87,7 +87,7 @@ func TestHostIdentityConfigError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := apply.HostIdentityConfigError(&hostVolumeRunner{vol: tc.vol}, tc.doc)
+			err := apply.HostIdentityConfigError(&hostVolumeStore{vol: tc.vol}, tc.doc)
 			if tc.want == nil && err != nil {
 				t.Fatalf("err = %v, want nil", err)
 			}

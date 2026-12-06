@@ -32,7 +32,7 @@ import (
 // TestGetVolume_ReportsNotFoundWithoutError pins the GetBlueprint-shaped
 // contract: an absent volume yields MetadataExists=false and a nil error.
 func TestGetVolume_ReportsNotFoundWithoutError(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		GetVolumeFn: func(intmodel.Volume) (intmodel.Volume, error) {
 			return intmodel.Volume{}, errdefs.ErrVolumeNotFound
 		},
@@ -53,7 +53,7 @@ func TestGetVolume_ReportsNotFoundWithoutError(t *testing.T) {
 // TestGetVolume_ReturnsMetadata confirms a present volume surfaces its
 // metadata-only view.
 func TestGetVolume_ReturnsMetadata(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		GetVolumeFn: func(v intmodel.Volume) (intmodel.Volume, error) {
 			return intmodel.Volume{Metadata: v.Metadata}, nil
 		},
@@ -124,7 +124,7 @@ func TestGetVolume_RejectsUnsafeLookupSegments(t *testing.T) {
 // TestDeleteVolume_NotFound confirms an absent volume surfaces a clear "not
 // found" error rather than a silent success.
 func TestDeleteVolume_NotFound(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		DeleteVolumeFn: func(intmodel.Volume) error { return errdefs.ErrVolumeNotFound },
 	})
 	ctrl := setupTestController(t, mockRunner)
@@ -142,7 +142,7 @@ func TestDeleteVolume_NotFound(t *testing.T) {
 
 // TestDeleteVolume_Success confirms a present volume is removed and reported.
 func TestDeleteVolume_Success(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		DeleteVolumeFn: func(intmodel.Volume) error { return nil },
 	})
 	ctrl := setupTestController(t, mockRunner)
@@ -176,7 +176,7 @@ func TestDeleteVolume_RejectsUnsafeLookupSegment(t *testing.T) {
 // never reached — the directory is left intact under the live mount.
 func TestDeleteVolume_InUseRefused(t *testing.T) {
 	deleteCalled := false
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		VolumeMountedByLiveCellFn: func(intmodel.Volume) (string, bool, error) {
 			return "default/app/web/db", true, nil
 		},
@@ -207,7 +207,7 @@ func TestDeleteVolume_InUseRefused(t *testing.T) {
 // TestDeleteVolume_NotMountedDeletes confirms the gate is a no-op when no
 // running cell mounts the volume — the delete proceeds to the runner.
 func TestDeleteVolume_NotMountedDeletes(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		VolumeMountedByLiveCellFn: func(intmodel.Volume) (string, bool, error) {
 			return "", false, nil
 		},
@@ -250,7 +250,7 @@ func TestListVolumes_RejectsUnsafeFilterSegment(t *testing.T) {
 // TestListVolumes_PassesThrough confirms a valid filter reaches the runner and
 // returns its result.
 func TestListVolumes_PassesThrough(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		ListVolumesFn: func(realm, _, _ string) ([]intmodel.Volume, error) {
 			return []intmodel.Volume{{Metadata: intmodel.VolumeMetadata{Name: "data", Realm: realm}}}, nil
 		},
@@ -270,9 +270,10 @@ func TestListVolumes_PassesThrough(t *testing.T) {
 // through ReconcileVolume → WriteVolume and reports created=true.
 func TestCreateVolume_Provisions(t *testing.T) {
 	var wrote []intmodel.Volume
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(s intmodel.Space) (intmodel.Space, error) { return s, nil },
+	}, runnertest.FakeStore{
 		GetVolumeFn: func(intmodel.Volume) (intmodel.Volume, error) {
 			return intmodel.Volume{}, errdefs.ErrVolumeNotFound
 		},
@@ -300,8 +301,9 @@ func TestCreateVolume_Provisions(t *testing.T) {
 // TestCreateVolume_ReReportsUpdated confirms re-creating an existing volume
 // reports created=false (WriteVolume is idempotent).
 func TestCreateVolume_ReReportsUpdated(t *testing.T) {
-	mock := newFakeRunner(runnertest.Fake{
-		GetRealmFn:    func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+	mock := newFakeRunnerWithStore(runnertest.Fake{
+		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+	}, runnertest.FakeStore{
 		GetVolumeFn:   func(v intmodel.Volume) (intmodel.Volume, error) { return v, nil },
 		WriteVolumeFn: func(intmodel.Volume) (bool, error) { return false, nil },
 	})
@@ -345,10 +347,11 @@ func TestCreateVolume_RejectsUnsafeLookupSegment(t *testing.T) {
 // WriteVolume and surfaces a "created" resource result.
 func TestApplyDocuments_VolumeRoutesToReconcile(t *testing.T) {
 	var wrote []intmodel.Volume
-	mock := newFakeRunner(runnertest.Fake{
+	mock := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
 		GetSpaceFn: func(s intmodel.Space) (intmodel.Space, error) { return s, nil },
 		GetStackFn: func(s intmodel.Stack) (intmodel.Stack, error) { return s, nil },
+	}, runnertest.FakeStore{
 		GetVolumeFn: func(intmodel.Volume) (intmodel.Volume, error) {
 			return intmodel.Volume{}, errdefs.ErrVolumeNotFound
 		},
@@ -390,8 +393,9 @@ func TestCreateVolume_LoginIdentityTag(t *testing.T) {
 		ReclaimPolicy: intmodel.ReclaimRetain, Connector: "claude", Method: "manual", LoginMarker: ".credentials.json",
 	}
 	newCtrl := func(existing intmodel.VolumeSpec, wrote *[]intmodel.Volume) *controller.Exec {
-		return setupTestController(t, newFakeRunner(runnertest.Fake{
+		return setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 			GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+		}, runnertest.FakeStore{
 			GetVolumeFn: func(v intmodel.Volume) (intmodel.Volume, error) {
 				v.Spec = existing
 				return v, nil
@@ -460,8 +464,9 @@ func TestCreateVolume_HostVolume(t *testing.T) {
 	}
 	md := intmodel.VolumeMetadata{Name: "host-claude", Realm: "default"}
 	newCtrl := func(existing *intmodel.VolumeSpec, wrote *[]intmodel.Volume) *controller.Exec {
-		return setupTestController(t, newFakeRunner(runnertest.Fake{
+		return setupTestController(t, newFakeRunnerWithStore(runnertest.Fake{
 			GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) { return r, nil },
+		}, runnertest.FakeStore{
 			GetVolumeFn: func(v intmodel.Volume) (intmodel.Volume, error) {
 				if existing == nil {
 					return intmodel.Volume{}, errdefs.ErrVolumeNotFound

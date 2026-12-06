@@ -75,7 +75,7 @@ func newGateClient(t *testing.T, r *gateRunner) (*Client, string) {
 	t.Cleanup(func() { _ = os.RemoveAll(runPath) })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	exec := controller.NewControllerExecForTesting(context.Background(), logger,
-		controller.Options{RunPath: runPath}, r)
+		controller.Options{RunPath: runPath}, r, &runnertest.FakeStore{})
 	return NewFromExec(exec), kfs.ContainerSocketSymlinkPath(runPath, "r", "s", "st", "c", "work")
 }
 

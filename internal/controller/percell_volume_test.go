@@ -32,25 +32,35 @@ import (
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
 
+// runnerStore is a stub of both halves of the runner, the runner.Runner and
+// the runner.Store, which production backs with the one *runner.Exec.
+type runnerStore interface {
+	runner.Runner
+	runner.Store
+}
+
 // newReapplyTestExec builds an *Exec with a discard logger + context for the
 // reapply-helper tests, whose success paths log via b.logger/b.ctx (the
-// ensure-only tests above use a bare &Exec{runner: stub} because they never log).
-func newReapplyTestExec(r runner.Runner) *Exec {
+// ensure-only tests above use a bare &Exec{runner: stub, store: stub} because
+// they never log).
+func newReapplyTestExec(r runnerStore) *Exec {
 	return &Exec{
 		ctx:    context.Background(),
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		runner: r,
+		store:  r,
 	}
 }
 
-// ensureStubRunner satisfies runner.Runner (via the embedded runnertest.Fake)
-// but implements only the scope-lookup + WriteVolume methods ReconcileVolume
+// ensureStubRunner satisfies runner.Runner and runner.Store (via the embedded
+// runnertest.Fake and runnertest.FakeStore) but implements only the scope-lookup + WriteVolume methods ReconcileVolume
 // touches, recording every provisioned Volume. Any other method returns
 // runnertest.ErrUnexpectedCall, which
 // is the assertion that ensurePerCellVolumes provisions through the canonical
 // reconcile path and nothing else.
 type ensureStubRunner struct {
 	runnertest.Fake
+	runnertest.FakeStore
 
 	writes   []intmodel.Volume
 	writeErr error
@@ -94,7 +104,7 @@ func cellWith(scope [3]string, vols ...intmodel.VolumeMount) intmodel.Cell {
 // realm/space/stack — where step 4's same-scope resolver finds it (#1017).
 func TestEnsurePerCellVolumes_ProvisionsAtCellScope(t *testing.T) {
 	stub := &ensureStubRunner{created: true}
-	b := &Exec{runner: stub}
+	b := &Exec{runner: stub, store: stub}
 
 	cell := cellWith([3]string{"default", "agents", "team"}, intmodel.VolumeMount{
 		Kind:   intmodel.VolumeKindVolume,
@@ -120,7 +130,7 @@ func TestEnsurePerCellVolumes_ProvisionsAtCellScope(t *testing.T) {
 // mount provisions at the ref's explicit coordinates, not the cell's scope.
 func TestEnsurePerCellVolumes_VolumeRefScopeHonored(t *testing.T) {
 	stub := &ensureStubRunner{created: true}
-	b := &Exec{runner: stub}
+	b := &Exec{runner: stub, store: stub}
 
 	cell := cellWith([3]string{"cell-realm", "cell-space", "cell-stack"}, intmodel.VolumeMount{
 		Kind:   intmodel.VolumeKindVolume,
@@ -151,7 +161,7 @@ func TestEnsurePerCellVolumes_VolumeRefScopeHonored(t *testing.T) {
 // hard-error-on-missing) and bind/tmpfs mounts are never provisioned.
 func TestEnsurePerCellVolumes_SkipsNonEnsureAndNonVolume(t *testing.T) {
 	stub := &ensureStubRunner{created: true}
-	b := &Exec{runner: stub}
+	b := &Exec{runner: stub, store: stub}
 
 	cell := cellWith([3]string{"default", "", ""},
 		intmodel.VolumeMount{Kind: intmodel.VolumeKindVolume, Source: "shared", Target: "/s"}, // no Ensure
@@ -173,7 +183,7 @@ func TestEnsurePerCellVolumes_SkipsNonEnsureAndNonVolume(t *testing.T) {
 // Volume for an already-bound cell (#1017 AC4).
 func TestEnsurePerCellVolumes_Idempotent(t *testing.T) {
 	stub := &ensureStubRunner{created: false} // models an already-provisioned volume
-	b := &Exec{runner: stub}
+	b := &Exec{runner: stub, store: stub}
 
 	cell := cellWith([3]string{"default", "", ""}, intmodel.VolumeMount{
 		Kind:   intmodel.VolumeKindVolume,
@@ -202,7 +212,7 @@ func TestEnsurePerCellVolumes_Idempotent(t *testing.T) {
 func TestEnsurePerCellVolumes_PropagatesError(t *testing.T) {
 	sentinel := errors.New("disk full")
 	stub := &ensureStubRunner{writeErr: sentinel}
-	b := &Exec{runner: stub}
+	b := &Exec{runner: stub, store: stub}
 
 	cell := cellWith([3]string{"default", "", ""}, intmodel.VolumeMount{
 		Kind:   intmodel.VolumeKindVolume,
@@ -224,10 +234,11 @@ func TestEnsurePerCellVolumes_PropagatesError(t *testing.T) {
 // make — WriteVolume (via ReconcileVolume), RecreateCell, StartCell, UpdateCell —
 // so the per-cell-volume tests can assert provisioning precedes the container
 // rebuild. Scope getters return their input (the scope exists); the embedded
-// runnertest.Fake returns runnertest.ErrUnexpectedCall for any other method,
-// asserting nothing else is touched.
+// runnertest.Fake and runnertest.FakeStore return runnertest.ErrUnexpectedCall
+// for any other method, asserting nothing else is touched.
 type reapplyStubRunner struct {
 	runnertest.Fake
+	runnertest.FakeStore
 
 	order *[]string
 	out   intmodel.Cell
@@ -419,7 +430,7 @@ func TestEnsurePerCellVolumes_TagsLoginVolume(t *testing.T) {
 
 	t.Run("created by the start", func(t *testing.T) {
 		stub, cell, volume := newLoginStub(t)
-		if err := (&Exec{runner: stub}).ensurePerCellVolumes(cell); err != nil {
+		if err := (&Exec{runner: stub, store: stub}).ensurePerCellVolumes(cell); err != nil {
 			t.Fatalf("ensurePerCellVolumes() error = %v", err)
 		}
 		if len(stub.writes) != 1 || stub.writes[0].Metadata != volume || stub.writes[0].Spec != want {
@@ -432,7 +443,7 @@ func TestEnsurePerCellVolumes_TagsLoginVolume(t *testing.T) {
 		stub.existing = map[intmodel.VolumeMetadata]intmodel.VolumeSpec{
 			volume: {ReclaimPolicy: intmodel.ReclaimRetain},
 		}
-		if err := (&Exec{runner: stub}).ensurePerCellVolumes(cell); err != nil {
+		if err := (&Exec{runner: stub, store: stub}).ensurePerCellVolumes(cell); err != nil {
 			t.Fatalf("ensurePerCellVolumes() error = %v", err)
 		}
 		retained := want
@@ -445,7 +456,7 @@ func TestEnsurePerCellVolumes_TagsLoginVolume(t *testing.T) {
 	t.Run("tagged for another connector", func(t *testing.T) {
 		stub, cell, volume := newLoginStub(t)
 		stub.existing = map[intmodel.VolumeMetadata]intmodel.VolumeSpec{volume: {Connector: "other"}}
-		err := (&Exec{runner: stub}).ensurePerCellVolumes(cell)
+		err := (&Exec{runner: stub, store: stub}).ensurePerCellVolumes(cell)
 		if !errors.Is(err, errdefs.ErrVolumeIdentity) {
 			t.Fatalf("error = %v, want ErrVolumeIdentity", err)
 		}
@@ -466,7 +477,7 @@ func TestEnsurePerCellVolumes_KeepsExistingSpec(t *testing.T) {
 	cell := cellWith([3]string{"default", "agents", "team"}, intmodel.VolumeMount{
 		Kind: intmodel.VolumeKindVolume, Source: "mem", Target: "/memory", Ensure: true,
 	})
-	if err := (&Exec{runner: stub}).ensurePerCellVolumes(cell); err != nil {
+	if err := (&Exec{runner: stub, store: stub}).ensurePerCellVolumes(cell); err != nil {
 		t.Fatalf("ensurePerCellVolumes() error = %v", err)
 	}
 	if len(stub.writes) != 1 || stub.writes[0].Spec != spec {

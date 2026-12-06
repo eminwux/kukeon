@@ -76,7 +76,7 @@ func (fx *fetchFixture) storeSecret(t *testing.T, name string, spec intmodel.Sec
 
 func (fx *fetchFixture) controller(t *testing.T) *controller.Exec {
 	t.Helper()
-	f := newFakeRunner(runnertest.Fake{
+	f := newFakeRunnerWithStore(runnertest.Fake{
 		GetRealmFn: func(r intmodel.Realm) (intmodel.Realm, error) {
 			realm := buildTestRealm(r.Metadata.Name, "")
 			if fx.realmGit != nil {
@@ -84,6 +84,7 @@ func (fx *fetchFixture) controller(t *testing.T) *controller.Exec {
 			}
 			return realm, nil
 		},
+	}, runnertest.FakeStore{
 		GetSecretFn: func(secret intmodel.Secret) (intmodel.Secret, error) {
 			spec, ok := fx.secrets[secret.Metadata.Name]
 			if !ok {
@@ -95,7 +96,7 @@ func (fx *fetchFixture) controller(t *testing.T) *controller.Exec {
 	})
 	return controller.NewControllerExecForTesting(t.Context(), setupTestLogger(t), controller.Options{
 		RunPath: fx.runPath, ContainerdSocket: "/test/containerd.sock", GitFetchDir: fx.root,
-	}, f)
+	}, f, testStore(f))
 }
 
 func fetchKey(t *testing.T, passphrase string) string {

@@ -28,7 +28,7 @@ import (
 // TestGetBlueprint_ReportsNotFoundWithoutError pins the GetSecret-shaped
 // contract: an absent blueprint yields MetadataExists=false and a nil error.
 func TestGetBlueprint_ReportsNotFoundWithoutError(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		GetBlueprintFn: func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
 		},
@@ -49,7 +49,7 @@ func TestGetBlueprint_ReportsNotFoundWithoutError(t *testing.T) {
 // TestGetBlueprint_ReturnsFullDocument confirms a present blueprint surfaces its
 // full document (unlike GetSecret, which is metadata-only).
 func TestGetBlueprint_ReturnsFullDocument(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		GetBlueprintFn: func(bp intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
 			return intmodel.CellBlueprint{Metadata: bp.Metadata, Document: []byte("body")}, nil
 		},
@@ -100,7 +100,7 @@ func TestGetBlueprint_ValidatesScope(t *testing.T) {
 // to the runner (issue #643).
 func TestListBlueprints_DelegatesAfterFilterValidation(t *testing.T) {
 	var gotRealm, gotSpace, gotStack string
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		ListBlueprintsFn: func(realm, space, stack string) ([]intmodel.CellBlueprint, error) {
 			gotRealm, gotSpace, gotStack = realm, space, stack
 			return []intmodel.CellBlueprint{
@@ -144,7 +144,7 @@ func TestListBlueprints_RejectsIncompleteFilter(t *testing.T) {
 }
 
 func TestDeleteBlueprint_NotFoundFriendlyError(t *testing.T) {
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		DeleteBlueprintFn: func(intmodel.CellBlueprint) error {
 			return errdefs.ErrBlueprintNotFound
 		},
@@ -161,7 +161,7 @@ func TestDeleteBlueprint_NotFoundFriendlyError(t *testing.T) {
 
 func TestDeleteBlueprint_SuccessReportsDeleted(t *testing.T) {
 	var gotMeta intmodel.CellBlueprintMetadata
-	mockRunner := newFakeRunner(runnertest.Fake{
+	mockRunner := newFakeStore(runnertest.FakeStore{
 		DeleteBlueprintFn: func(bp intmodel.CellBlueprint) error {
 			gotMeta = bp.Metadata
 			return nil

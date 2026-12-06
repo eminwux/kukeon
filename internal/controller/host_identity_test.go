@@ -145,7 +145,7 @@ func TestEnsurePerCellVolumes_HostVolume(t *testing.T) {
 				cell.Metadata.Name = "login-dev-state"
 				cell.Spec.RealmName, cell.Spec.SpaceName, cell.Spec.StackName = "default", "teams", "kukeon"
 			}
-			b := &Exec{runner: stub}
+			b := &Exec{runner: stub, store: stub}
 			b.opts.RunPath = runPath
 
 			err := b.ensurePerCellVolumes(cell)
@@ -171,7 +171,8 @@ func TestCheckCellHostVolumes_PlainMount(t *testing.T) {
 	cell := cellWith([3]string{"default", "", ""}, intmodel.VolumeMount{
 		Kind: intmodel.VolumeKindVolume, Source: "host-agent", Target: "/home/u/.agent",
 	})
-	b := &Exec{runner: &ensureStubRunner{}}
+	stub := &ensureStubRunner{}
+	b := &Exec{runner: stub, store: stub}
 	b.opts.RunPath = runPath
 	if err := b.checkCellHostVolumes(cell); !errors.Is(err, errdefs.ErrHostIdentityUnsupported) {
 		t.Errorf("err = %v, want ErrHostIdentityUnsupported", err)

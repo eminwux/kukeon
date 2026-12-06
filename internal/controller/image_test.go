@@ -379,7 +379,7 @@ func TestPruneImages_DropsBuildCache(t *testing.T) {
 	ctrl := controller.NewControllerExecForTesting(
 		t.Context(), setupTestLogger(t),
 		controller.Options{RunPath: "/test/run/path", BuildCacheBaseDir: base},
-		mock,
+		mock, testStore(mock),
 	)
 
 	res, err := ctrl.PruneImages("kuke-system")
@@ -429,7 +429,7 @@ func TestPruneImages_BuildCacheRemoveErrorKeepsCounts(t *testing.T) {
 	ctrl := controller.NewControllerExecForTesting(
 		t.Context(), setupTestLogger(t),
 		controller.Options{RunPath: "/test/run/path", BuildCacheBaseDir: base},
-		mock,
+		mock, testStore(mock),
 	)
 	res, err := ctrl.PruneImages("default")
 	if !errors.Is(err, errdefs.ErrPruneImages) {

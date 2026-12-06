@@ -82,14 +82,14 @@ func (b *Exec) GetTeam(name, realm string) (TeamRecord, bool, error) {
 	if err := validateTeamRef(name, realm); err != nil {
 		return TeamRecord{}, false, err
 	}
-	team, err := b.runner.GetTeam(intmodel.Team{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}})
+	team, err := b.store.GetTeam(intmodel.Team{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}})
 	if errors.Is(err, errdefs.ErrTeamNotFound) {
 		return TeamRecord{}, false, nil
 	}
 	if err != nil {
 		return TeamRecord{}, false, err
 	}
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		return TeamRecord{}, false, fmt.Errorf("%w: %w", errdefs.ErrGetTeam, err)
 	}
@@ -111,11 +111,11 @@ func (b *Exec) ListTeams(realm string) ([]TeamRecord, error) {
 	if realm != "" && !config.ValidScopeName(realm) {
 		return nil, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidTeam, realm)
 	}
-	teams, err := b.runner.ListTeams(realm)
+	teams, err := b.store.ListTeams(realm)
 	if err != nil {
 		return nil, err
 	}
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errdefs.ErrListTeams, err)
 	}
@@ -147,7 +147,7 @@ func (b *Exec) GetTeamDefaults(realm string) (intmodel.TeamDefaults, bool, error
 	if !config.ValidScopeName(realm) {
 		return intmodel.TeamDefaults{}, false, fmt.Errorf("%w: invalid realm name %q", errdefs.ErrInvalidTeam, realm)
 	}
-	got, err := b.runner.GetTeamDefaults(intmodel.TeamDefaults{
+	got, err := b.store.GetTeamDefaults(intmodel.TeamDefaults{
 		Metadata: intmodel.TeamMetadata{Name: config.DefaultsName, Realm: realm},
 	})
 	if errors.Is(err, errdefs.ErrTeamDefaultsNotFound) {
@@ -173,13 +173,13 @@ func (b *Exec) DeleteTeam(name, realm string) (DeleteTeamResult, error) {
 	if name == config.SystemTeamName {
 		return res, fmt.Errorf("team %s is a %w", name, errdefs.ErrTeamReserved)
 	}
-	release, err := b.runner.LockTeams()
+	release, err := b.store.LockTeams()
 	if err != nil {
 		return res, err
 	}
 	defer release()
 	stored := intmodel.Team{Metadata: intmodel.TeamMetadata{Name: name, Realm: realm}}
-	got, err := b.runner.GetTeam(stored)
+	got, err := b.store.GetTeam(stored)
 	if err != nil {
 		if errors.Is(err, errdefs.ErrTeamNotFound) {
 			return res, fmt.Errorf("%w: %q in realm %q", errdefs.ErrTeamNotFound, name, realm)
@@ -199,7 +199,7 @@ func (b *Exec) DeleteTeam(name, realm string) (DeleteTeamResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("%w: %w", errdefs.ErrDeleteTeam, err)
 	}
-	configs, err := b.runner.ListConfigs("", "", "")
+	configs, err := b.store.ListConfigs("", "", "")
 	if err != nil {
 		return res, fmt.Errorf("%w: %w", errdefs.ErrDeleteTeam, err)
 	}
@@ -225,7 +225,7 @@ func (b *Exec) DeleteTeam(name, realm string) (DeleteTeamResult, error) {
 			return res, fmt.Errorf("%w: team %q kept: %w; rerun the delete", errdefs.ErrDeleteTeam, name, r.Error)
 		}
 	}
-	if err = b.runner.DeleteTeam(stored); err != nil && !errors.Is(err, errdefs.ErrTeamNotFound) {
+	if err = b.store.DeleteTeam(stored); err != nil && !errors.Is(err, errdefs.ErrTeamNotFound) {
 		return res, fmt.Errorf("%w: %w", errdefs.ErrDeleteTeam, err)
 	}
 	return res, nil
@@ -265,7 +265,7 @@ func (b *Exec) stateVolumesOf(configs []intmodel.CellConfig) ([]string, error) {
 	if len(configs) == 0 {
 		return nil, nil
 	}
-	volumes, err := b.runner.ListVolumes("", "", "")
+	volumes, err := b.store.ListVolumes("", "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +288,7 @@ func (b *Exec) stateVolumesOf(configs []intmodel.CellConfig) ([]string, error) {
 // storedSourceSpecs reads the stored Sources of realm (every realm when
 // empty), by realm and name.
 func (b *Exec) storedSourceSpecs(realm string) (map[string]map[string]config.SourceSpec, error) {
-	stored, err := b.runner.ListSources(realm)
+	stored, err := b.store.ListSources(realm)
 	if err != nil {
 		return nil, err
 	}
