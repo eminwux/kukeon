@@ -650,6 +650,32 @@ func TestCellLifecycleRequiresJSONContentType(t *testing.T) {
 	}
 }
 
+// TestCellLifecycleAcceptsJSONWithCharset pins that every action reads the
+// media type the same way: application/json with a charset parameter is JSON
+// for start and stop as it is for purge.
+func TestCellLifecycleAcceptsJSONWithCharset(t *testing.T) {
+	for _, action := range []string{"start", "stop", "restart", "kill", "delete", "purge"} {
+		t.Run(action, func(t *testing.T) {
+			dialed := false
+			handler := lifecycleHandler(t, func(context.Context) (kukeonv1.Client, error) {
+				dialed = true
+				return &lifecycleClient{state: v1beta1.CellStateStopped}, nil
+			})
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"http://localhost:5129"+lifecyclePath+action,
+				strings.NewReader(`{}`),
+			)
+			req.Header.Set("Content-Type", "application/json; charset=utf-8")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			if !dialed || strings.Contains(w.Body.String(), "JSON request required") {
+				t.Fatalf("status=%d dialed=%v body=%s", w.Code, dialed, w.Body)
+			}
+		})
+	}
+}
+
 func TestLifecycleCellDocUsesAllScopeCoordinates(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://localhost:5129"+lifecyclePath+"start", nil)
 	req.SetPathValue("realm", "r1")

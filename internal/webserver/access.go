@@ -18,6 +18,7 @@ package webserver
 
 import (
 	"fmt"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -29,6 +30,14 @@ import (
 
 // jsonContentType is the media type every JSON mutation must declare.
 const jsonContentType = "application/json"
+
+// isJSONRequest reports whether r declares the JSON media type. Parameters
+// such as charset=utf-8 are allowed: they do not change what a cross-site
+// form can send.
+func isJSONRequest(r *http.Request) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return err == nil && mediaType == jsonContentType
+}
 
 // listenTarget is a parsed --listen value.
 type listenTarget struct {

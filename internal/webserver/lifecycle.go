@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -188,8 +187,7 @@ type purgeCellOptions struct {
 // cannot send, so only a same-origin script can reach the action. An empty
 // body selects the defaults (force=false, cascade=false).
 func decodePurgeCellOptions(w http.ResponseWriter, r *http.Request) (bool, bool, error) {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != jsonContentType {
+	if !isJSONRequest(r) {
 		return false, false, fmt.Errorf("%w: JSON request required", errdefs.ErrConfig)
 	}
 	if r.Body == nil {

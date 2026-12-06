@@ -142,7 +142,7 @@ func emptyJSONRequest(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func decodeEmptyJSONRequest(r *http.Request) error {
-	if r.Header.Get("Content-Type") != jsonContentType {
+	if !isJSONRequest(r) {
 		return fmt.Errorf("%w: JSON request required", errdefs.ErrConfig)
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxTeamActionBody))
