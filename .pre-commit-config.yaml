@@ -112,9 +112,11 @@ repos:
       # part (fooBar style, leading or inner), but not the same letters inside
       # a longer word such as the name of a container tool. The [o] keeps this
       # file from matching itself. Only the retired-name checks may spell it.
+      # Lockfile hashes and the bundled web UI are generated: base64 text and
+      # a dependency's browser sniffing can spell the letters by chance.
       - id: forbidden-vocabulary
         name: No Kubernetes vocabulary (see AGENTS.md)
         language: pygrep
         entry: "(?i:(?<![a-z])p[o]ds?(?![a-z]))|(?<=[a-z0-9])P[o]ds?(?![a-z])|(?<![A-Za-z])[Pp][o]ds?(?=[A-Z])"
         types: [text]
-        exclude: ^(AGENTS\.md|CLAUDE\.md|internal/configrename/|scripts/dev-init\.sh)
+        exclude: ^(AGENTS\.md|CLAUDE\.md|internal/configrename/|scripts/dev-init\.sh|web/package-lock\.json|internal/webui/dist/)|(^|/)go\.sum$

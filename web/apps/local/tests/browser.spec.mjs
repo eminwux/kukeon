@@ -146,6 +146,8 @@ test("terminal selects eligible containers, forwards input and resize, and detac
   await expect(panel.locator(".xterm-cursor.xterm-cursor-blink")).toHaveClass(/xterm-cursor-underline/);
   await expect.poll(() => panel.locator(".xterm-cursor.xterm-cursor-blink").evaluate(el => getComputedStyle(el).animationName)).not.toBe("none");
   await expect.poll(() => messages.some(message => typeof message === "string" && JSON.parse(message).type === "resize")).toBe(true);
+  // Attaching sends the cell no input: nothing but the resize until a key is pressed (#1977).
+  expect(messages.filter(message => typeof message !== "string")).toEqual([]);
   await panel.locator(".terminal-session:not([hidden]) .xterm-helper-textarea").press("a");
   await expect.poll(() => messages.some(message => Buffer.isBuffer(message) && message.toString() === "a")).toBe(true);
   await terminalTools(page).getByRole("button", { name: "Detach" }).click();

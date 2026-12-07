@@ -18,11 +18,13 @@ package init
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/eminwux/kukeon/cmd/config"
@@ -63,6 +65,11 @@ const (
 	// `--no-daemon` reads for non-root operators.
 	kukeonRunPathDirMode  os.FileMode = os.ModeSetgid | 0o750
 	kukeonRunPathFileMode os.FileMode = 0o640
+	// cellEtcFileMode is the mode the runner renders the per-cell
+	// _etc-hostname, _etc-hosts and _etc-resolv.conf with (cell_etc_files.go).
+	// They are bind-mounted as the cell's /etc files, so every user in the
+	// cell must be able to read them (issue #1976).
+	cellEtcFileMode os.FileMode = 0o644
 	// kukeonSocketMode mirrors consts.KukeonSocketMode — the single source of
 	// truth shared with `kuke daemon recreate` so the init and recreate socket
 	// permissions cannot drift.
@@ -394,25 +401,94 @@ func applyKukeonOwnership(
 		return r, fmt.Errorf("apply kukeon ownership to %q: %w", runDir, err)
 	}
 	r.RunDirApplied = true
-	if err := sysuser.ChownTreeAndChmodSkip(
-		runPath, 0, ensure.GID, kukeonRunPathDirMode, kukeonRunPathFileMode,
-		initSweepSkip(runPath),
-	); err != nil {
+	if err := sweepRunPath(runPath, 0, ensure.GID); err != nil {
 		return r, fmt.Errorf("apply kukeon ownership to %q: %w", runPath, err)
 	}
 	r.RunPathApplied = true
 	return r, nil
 }
 
+// sweepRunPath is the RunPath half of applyKukeonOwnership: the recursive
+// uid:gid 2750/0640 sweep, pruned by initSweepSkip, then the per-cell /etc
+// files the sweep skips set to uid:gid 0644 (restoreCellEtcFileModes).
+func sweepRunPath(runPath string, uid, gid int) error {
+	if err := sysuser.ChownTreeAndChmodSkip(
+		runPath, uid, gid, kukeonRunPathDirMode, kukeonRunPathFileMode,
+		initSweepSkip(runPath),
+	); err != nil {
+		return err
+	}
+	return restoreCellEtcFileModes(runPath, uid, gid)
+}
+
+// cellEtcFiles are the basenames of the files the runner renders in each
+// cell's metadata dir and bind-mounts into the cell's containers as
+// /etc/hostname, /etc/hosts and /etc/resolv.conf.
+var cellEtcFiles = []string{ //nolint:gochecknoglobals // fixed list of basenames
+	consts.KukeonCellEtcHostnameFile,
+	consts.KukeonCellEtcHostsFile,
+	consts.KukeonCellEtcResolvConfFile,
+}
+
+// isCellEtcFile reports whether path is one of a cell's rendered /etc files:
+// a file named in cellEtcFiles, at cell depth under the metadata root
+// (<realm>/<space>/<stack>/<cell>/<file>). A container dir beside it cannot
+// start with "_" (issue #1720), so the name and depth identify it.
+func isCellEtcFile(dataRoot, path string, info os.FileInfo) bool {
+	if info.IsDir() || !slices.Contains(cellEtcFiles, info.Name()) {
+		return false
+	}
+	rel, err := filepath.Rel(dataRoot, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return len(strings.Split(rel, string(filepath.Separator))) == cellScopeSubdirDepth
+}
+
+// restoreCellEtcFileModes sets every cell's rendered /etc files to uid:gid
+// 0644. The sweep skips them (initSweepSkip), but a `kuke init` from before
+// issue #1976 set them to 0640, and os.WriteFile keeps the mode of a file it
+// rewrites, so a cell swept then stays unreadable to its non-root users until
+// it is recreated. Only regular files are touched: chmod follows a symlink.
+func restoreCellEtcFileModes(runPath string, uid, gid int) error {
+	dataRoot := fs.MetadataRoot(runPath)
+	for _, name := range cellEtcFiles {
+		matches, err := filepath.Glob(filepath.Join(dataRoot, "*", "*", "*", "*", name))
+		if err != nil {
+			return err
+		}
+		for _, path := range matches {
+			info, statErr := os.Lstat(path)
+			if errors.Is(statErr, os.ErrNotExist) {
+				continue
+			}
+			if statErr != nil {
+				return fmt.Errorf("stat %q: %w", path, statErr)
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			if chErr := sysuser.ChownAndChmod(path, uid, gid, cellEtcFileMode); chErr != nil {
+				return chErr
+			}
+		}
+	}
+	return nil
+}
+
 // initSweepSkip returns the skip predicate applyKukeonOwnership hands to
 // sysuser.ChownTreeAndChmodSkip: it prunes every path whose ownership and
 // mode belong to the runner rather than to init — live per-container kuketty
-// state (skipLiveCellState) and the per-scope runner-owned resource subdirs
-// (isRunnerOwnedScopeSubdir: _volumes/, _volume-meta/, _secrets/).
+// state (skipLiveCellState), the per-scope runner-owned resource subdirs
+// (isRunnerOwnedScopeSubdir: _volumes/, _volume-meta/, _secrets/) and each
+// cell's rendered /etc files (isCellEtcFile), which sweepRunPath sets to 0644
+// instead.
 func initSweepSkip(runPath string) func(path string, info os.FileInfo) bool {
 	dataRoot := fs.MetadataRoot(runPath)
 	return func(path string, info os.FileInfo) bool {
-		return skipLiveCellState(path, info) || isRunnerOwnedScopeSubdir(dataRoot, path, info)
+		return skipLiveCellState(path, info) ||
+			isRunnerOwnedScopeSubdir(dataRoot, path, info) ||
+			isCellEtcFile(dataRoot, path, info)
 	}
 }
 

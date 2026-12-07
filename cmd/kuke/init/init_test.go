@@ -92,6 +92,9 @@ func skipLiveCellState(path string, info os.FileInfo) bool
 //go:linkname initSweepSkip github.com/eminwux/kukeon/cmd/kuke/init.initSweepSkip
 func initSweepSkip(runPath string) func(path string, info os.FileInfo) bool
 
+//go:linkname sweepRunPath github.com/eminwux/kukeon/cmd/kuke/init.sweepRunPath
+func sweepRunPath(runPath string, uid, gid int) error
+
 //go:linkname printStartAction github.com/eminwux/kukeon/cmd/kuke/init.printStartAction
 func printStartAction(cmd *cobra.Command, label string, startedPre bool, startedPost bool, started bool)
 
@@ -1363,6 +1366,77 @@ func TestInitSweepSkip_PreservesRootOnlyResourceDirs(t *testing.T) {
 		t.Fatalf("stat %s: %v", containerDir, err)
 	} else if got := info.Mode().Perm(); got != 0o750 {
 		t.Errorf("%s mode: got %#o want 0o750 (swept, a container dir)", containerDir, got)
+	}
+}
+
+// TestSweepRunPath_CellEtcFilesStayReadable is the regression guard for issue
+// #1976: each cell's rendered _etc-hostname, _etc-hosts and _etc-resolv.conf
+// are bind-mounted as the cell's /etc files, so the init sweep must leave them
+// 0644, readable by the cell's non-root users. One cell's files are as the
+// runner renders them, the other's as a sweep from before the fix left them
+// (0640), and both end 0644. The cell's metadata beside them is still swept,
+// and the same names deeper in the tree (inside a container dir) are swept
+// like any other file.
+func TestSweepRunPath_CellEtcFilesStayReadable(t *testing.T) {
+	runPath := t.TempDir()
+	stack := filepath.Join(runPath, consts.KukeonMetadataSubdir, "default", "default", "default")
+	names := []string{
+		consts.KukeonCellEtcHostnameFile,
+		consts.KukeonCellEtcHostsFile,
+		consts.KukeonCellEtcResolvConfFile,
+	}
+
+	var etcFiles []string
+	for cell, mode := range map[string]os.FileMode{"fresh": 0o644, "swept": 0o640} {
+		dir := filepath.Join(stack, cell)
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+		for _, name := range names {
+			file := filepath.Join(dir, name)
+			if err := os.WriteFile(file, []byte("rendered\n"), mode); err != nil {
+				t.Fatalf("write %s: %v", file, err)
+			}
+			if err := os.Chmod(file, mode); err != nil {
+				t.Fatalf("chmod %s: %v", file, err)
+			}
+			etcFiles = append(etcFiles, file)
+		}
+	}
+	cellMeta := filepath.Join(stack, "fresh", consts.KukeonMetadataFile)
+	if err := os.WriteFile(cellMeta, []byte("{}"), 0o644); err != nil {
+		t.Fatalf("write cell metadata: %v", err)
+	}
+	containerDir := filepath.Join(stack, "fresh", "shell")
+	if err := os.MkdirAll(containerDir, 0o750); err != nil {
+		t.Fatalf("mkdir %s: %v", containerDir, err)
+	}
+	deeper := filepath.Join(containerDir, consts.KukeonCellEtcHostsFile)
+	if err := os.WriteFile(deeper, []byte("not the cell's\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", deeper, err)
+	}
+
+	if err := sweepRunPath(runPath, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+
+	for _, file := range etcFiles {
+		info, err := os.Lstat(file)
+		if err != nil {
+			t.Fatalf("stat %s: %v", file, err)
+		}
+		if got := info.Mode().Perm(); got != 0o644 {
+			t.Errorf("%s mode: got %#o want 0o644 (readable in the cell)", file, got)
+		}
+	}
+	for _, file := range []string{cellMeta, deeper} {
+		info, err := os.Lstat(file)
+		if err != nil {
+			t.Fatalf("stat %s: %v", file, err)
+		}
+		if got := info.Mode().Perm(); got != 0o640 {
+			t.Errorf("%s mode: got %#o want 0o640 (swept)", file, got)
+		}
 	}
 }
 
