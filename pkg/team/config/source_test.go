@@ -41,7 +41,9 @@ func TestKukeonSourcePinsTheBuildRevision(t *testing.T) {
 		{"no build information", "", "", false, Source{Branch: "main"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.want.Name, tc.want.URL = KukeonSourceName, KukeonSourceURL
+			// The pin is read over HTTPS for a tag, a commit and main
+			// alike (#1999).
+			tc.want.Name, tc.want.URL, tc.want.Transport = KukeonSourceName, KukeonSourceURL, SourceTransportHTTPS
 			if got := kukeonSource(tc.version, tc.commit, tc.modified); got != tc.want {
 				t.Errorf("kukeonSource(%q, %q, %v) = %+v, want %+v", tc.version, tc.commit, tc.modified, got, tc.want)
 			}
@@ -62,11 +64,32 @@ func TestMajordomoReferencesTheKukeonSource(t *testing.T) {
 	}
 	pinned, spec := KukeonSource(), KukeonSourceSpec()
 	if spec.URL != pinned.URL || spec.Branch != pinned.Branch || spec.Tag != pinned.Tag ||
-		spec.Commit != pinned.Commit {
+		spec.Commit != pinned.Commit || spec.Transport != SourceTransportHTTPS {
 		t.Errorf("KukeonSourceSpec() = %+v, want the pinned %+v", spec, pinned)
 	}
 	if err := ValidateSource(KukeonSourceName, spec); err != nil {
 		t.Errorf("the pinned kukeon Source must validate: %v", err)
+	}
+}
+
+// TestKukeonDevSource is #1999's developer Source: kukeon's repository over
+// SSH at main, a valid stored Source the system teams never name.
+func TestKukeonDevSource(t *testing.T) {
+	spec := KukeonDevSourceSpec()
+	want := SourceSpec{URL: "git@github.com:eminwux/kukeon", Branch: "main", Transport: SourceTransportSSH}
+	if spec.URL != want.URL || spec.Branch != want.Branch || spec.Tag != "" || spec.Commit != "" ||
+		spec.Transport != want.Transport || spec.Git != nil {
+		t.Errorf("KukeonDevSourceSpec() = %+v, want %+v", spec, want)
+	}
+	if err := ValidateSource(KukeonDevSourceName, spec); err != nil {
+		t.Errorf("the kukeon-dev Source must validate: %v", err)
+	}
+	for _, team := range []*Team{Majordomo(), DefaultTeam()} {
+		for _, source := range team.Spec.Sources {
+			if source.Name != KukeonSourceName || source.Stored != "" {
+				t.Errorf("team %s source = %+v, want a reference to Source kukeon", team.Metadata.Name, source)
+			}
+		}
 	}
 }
 

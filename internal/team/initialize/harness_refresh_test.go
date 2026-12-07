@@ -174,3 +174,28 @@ func TestInitNamesTheInstalledHarnesses(t *testing.T) {
 		t.Fatalf("notes = %v", out.Result)
 	}
 }
+
+// TestUpgradeRefreshFetchesKukeonOverHTTPS is #1999 AC4 for --upgrade: the
+// harness refresh fetches Source kukeon as the upgrade leaves it, over HTTPS,
+// even when the stored Source had no transport and the pin has none.
+func TestUpgradeRefreshFetchesKukeonOverHTTPS(t *testing.T) {
+	a := kukeonAt(commitA, "")
+	opts, f := setupUpgrade(t, true, &a)
+	opts.Sources = nil
+	refuseFetches(f)
+	// Every fetch is refused, so the upgrade fails; what it asked for is
+	// the point.
+	_, _ = Init(t.Context(), opts)
+	if len(f.staged) == 0 {
+		t.Fatal("the upgrade fetched nothing")
+	}
+	first := f.staged[0]
+	if first.Address != kukeonHTTPS || first.Transport != config.SourceTransportHTTPS {
+		t.Fatalf("harness refresh fetch = %+v, want %s over https", first, kukeonHTTPS)
+	}
+	for _, req := range f.staged {
+		if strings.Contains(req.Address, "eminwux/kukeon") && req.Address != kukeonHTTPS {
+			t.Fatalf("fetch of %s, want only %s", req.Address, kukeonHTTPS)
+		}
+	}
+}

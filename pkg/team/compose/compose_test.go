@@ -1509,6 +1509,48 @@ func TestFreshDefaultComposition(t *testing.T) {
 	}
 }
 
+// TestSystemTeamsCloneKukeonOverHTTPS is #1999 AC3: composed against the
+// kukeon Source kuke team init stores, over HTTPS, the kuke and default
+// teams' four Configs clone the role source from kukeon's HTTPS address and
+// say so, and none is an SSH source.
+func TestSystemTeamsCloneKukeonOverHTTPS(t *testing.T) {
+	stored := config.KukeonSourceSpec()
+	if stored.Transport != config.SourceTransportHTTPS {
+		t.Fatalf("the stored kukeon Source = %+v, want transport https", stored)
+	}
+	var names []string
+	for _, team := range []*config.Team{config.Majordomo(), config.DefaultTeam()} {
+		entry := team.Spec.Sources[0]
+		team.Spec.Sources[0] = config.Source{
+			Name: entry.Name, URL: stored.URL, Branch: stored.Branch, Tag: stored.Tag, Commit: stored.Commit,
+			Transport: stored.Transport, ClonePath: entry.ClonePath,
+		}
+		result, err := composeInstalled(t, emptyConfig(), team, compose.Options{Sources: shippedSource()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.SSHSources) != 0 {
+			t.Fatalf("team %s SSH sources = %v", team.Metadata.Name, result.SSHSources)
+		}
+		for _, p := range result.Pairs {
+			names = append(names, p.Config.Metadata.Name)
+			if len(p.Config.Spec.Sources) != 1 {
+				t.Fatalf("%s sources = %+v", p.Config.Metadata.Name, p.Config.Spec.Sources)
+			}
+			source := p.Config.Spec.Sources[0]
+			if source.Name != "role-source" || source.URL != "https://github.com/eminwux/kukeon" ||
+				source.Transport != config.SourceTransportHTTPS || source.Target != "/home/user/kukeon-src" {
+				t.Fatalf("%s source = %+v, want kukeon over https at ~/kukeon-src", p.Config.Metadata.Name, source)
+			}
+		}
+	}
+	slices.Sort(names)
+	want := []string{"default-agent-claude", "default-agent-codex", "kuke-majordomo-claude", "kuke-majordomo-codex"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("configs = %v, want %v", names, want)
+	}
+}
+
 // TestMajordomoSweepOptIn is the per-install opt-in an edited team entry makes
 // (issues #1509, #1532): the sweep is switched on and told where to file, and
 // one gh-token binding enables the github connector for the whole role, so the

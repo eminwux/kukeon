@@ -98,6 +98,9 @@ type fakeClient struct {
 	// deleteSourceErr is kukeond's refusal of a delete.
 	sources         map[string][]byte
 	deleteSourceErr error
+	// failSource is a Source kukeond refuses to store: its document fails
+	// in any apply, and the rest of the apply goes on (#1999 AC2).
+	failSource string
 	// writes records every write in order ("secret NAME", "apply",
 	// "apply-team NAME", "delete-config NAME"); a dry run must leave it empty.
 	writes []string
@@ -499,6 +502,10 @@ func (f *fakeClient) applyDocumentsForTeam(raw []byte, team string) (kukeonv1.Ap
 				resources = append(resources, kukeonv1.ApplyResourceResult{Kind: kind, Name: name, Action: "unchanged"})
 				continue
 			}
+			if kind == string(api.KindSource) && name == f.failSource {
+				resources = append(resources, f.refusedSource(name))
+				continue
+			}
 			if f.applyErr == nil && kind != "Team" {
 				if kind == "CellBlueprint" && isHarness(&nodes[i]) {
 					f.writes = append(f.writes, "install-harness "+name)
@@ -536,6 +543,11 @@ func (f *fakeClient) applyDocumentsForTeam(raw []byte, team string) (kukeonv1.Ap
 	return kukeonv1.ApplyDocumentsResult{Resources: resources}, f.applyErr
 }
 
+// refusedSource is kukeond's per-resource failure for f.failSource.
+func (f *fakeClient) refusedSource(name string) kukeonv1.ApplyResourceResult {
+	return kukeonv1.ApplyResourceResult{Kind: string(api.KindSource), Name: name, Action: "failed", Error: "disk full"}
+}
+
 // errTeamApplyOnly stands in for kukeond's rejection of a Team document
 // outside its own team apply.
 var errTeamApplyOnly = errors.New("a Team document is applied only with kuke apply -f or kuke team apply -f")
@@ -557,6 +569,10 @@ func (f *fakeClient) ApplyDocuments(_ context.Context, raw []byte) (kukeonv1.App
 	}
 	for i := range nodes {
 		kind, name := docHeader(&nodes[i])
+		if kind == string(api.KindSource) && name == f.failSource {
+			resources = append(resources, f.refusedSource(name))
+			continue
+		}
 		if f.applyErr == nil {
 			f.persist(kind, &nodes[i], "")
 		}

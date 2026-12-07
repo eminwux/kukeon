@@ -310,8 +310,8 @@ name, or the web form's Source field); the declaration's `spec.projectSource`;
 in directory mode, the checkout's `origin` remote. When the declaration names
 one repository and `--source` another, the plan carries a note naming both. Its
 stored Source is the one named like the team, unless `spec.projectSource.source`
-names another; the team `kukeon`'s project is therefore the built-in `kukeon`
-Source, read at the project entry's own `branch: main`, not at the Source's pin.
+names another; the team `kukeon`'s file names the built-in `kukeon-dev` Source,
+over SSH so its cells can push, read at the project entry's own `branch: main`.
 A team whose file has no `spec.projectSource` keeps its stored one on
 `kuke team apply -f`.
 
@@ -568,14 +568,31 @@ and an optional git identity, realm-scoped and owned by no team. The realm's
 `TeamDefaults` is what a team that omits `roles`, `harnesses` or `connectors`
 inherits; its default roles name Sources, its default harnesses name installed
 harnesses, and it holds no sources itself. When the realm has none,
-`kuke team init` stores the Source `kukeon` and creates a `TeamDefaults` with
+`kuke team init` creates a `TeamDefaults` with
 the harnesses `codex`, `claude` and `script`, so a project team needs only
 roles; an existing
 `TeamDefaults` is never changed by init, and
 [`kuke team init --upgrade`](../cli/kuke-team-init.md#upgrading-the-kuke-team)
 (which `kuke update` and the installer run) moves the `kukeon` Source to the
-revision of the running `kuke`. Store further Sources and pick the defaults
-with:
+revision of the running `kuke`.
+
+Init also stores two built-in Sources of the kukeon repository, each unless
+one of its name is stored:
+
+- `kukeon` (`github.com/eminwux/kukeon`, pinned to the binary's revision,
+  `transport: https`) is the system Source. The `kuke` team (majordomo) and the
+  `default` team (the agent templates) read it, never `kukeon-dev`, and so do
+  the host fetches of `kuke team init`, `--upgrade` and
+  `kuke source show kukeon`. HTTPS works on any host, also one that blocks
+  outgoing SSH, whatever git identity the realm uses for `github.com`; it
+  cannot push.
+- `kukeon-dev` (`git@github.com:eminwux/kukeon`, `branch: main`,
+  `transport: ssh`) is for developing kukeon: a team whose cells push to the
+  repository names it as its project
+  (`spec.projectSource.source: kukeon-dev`), as kukeon's own `kuketeam.yaml`
+  does. Init stores it without fetching it, and never changes an existing one.
+
+Store further Sources and pick the defaults with:
 
 ```bash
 kuke create source agents --url github.com/eminwux/agents   # default branch discovered
@@ -601,8 +618,12 @@ entry of that alias, else to the stored Source of that name, and reads the
 repository at the entry's ref, else the Source's ref. A harness is read at the
 Source, path and commit its harness Blueprint records, whatever the team's
 sources say. The built-in `kukeon`
-Source is pinned to the binary's revision, while a team that names kukeon with
-`branch: main` on its entry reads `main` of the same repository.
+Source is pinned to the binary's revision and read over HTTPS. A team that
+develops kukeon names `kukeon-dev` instead (`source: kukeon-dev`): it reads
+`main` over SSH and can push. A team whose project is the `kukeon` Source
+clones it over HTTPS and cannot push over SSH; `kuke team init --upgrade`
+names such a team and the fix, `spec.projectSource.source: kukeon-dev`, and
+applying the team again moves it.
 
 A source a selected role reads is cloned into its cells: where the team's entry
 says (`clonePath`), else at `/home/user/<alias>`; the project at

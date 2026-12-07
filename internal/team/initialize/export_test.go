@@ -30,7 +30,10 @@ func storedFixtureTeam(t *testing.T) (*fakeClient, Options) {
 	t.Helper()
 	fx := teamFixtures()[0]
 	f := newFake()
-	f.storeSource(config.KukeonSourceName, config.KukeonSourceSpec())
+	// A kukeon Source stored before #1999, with no transport.
+	kukeon := config.KukeonSourceSpec()
+	kukeon.Transport = ""
+	f.storeSource(config.KukeonSourceName, kukeon)
 	f.storeSource("agents", config.SourceSpec{
 		URL: "git@github.com:eminwux/agents", Branch: "main",
 		Git: &config.SourceGit{IdentityRef: &config.SecretRef{Name: "git-ssh", Realm: "default"}},

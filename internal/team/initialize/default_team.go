@@ -89,16 +89,13 @@ func initDefault(ctx context.Context, opts InitOptions, kuke Outcome) (Outcome, 
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
-	// The kuke team's apply stored the kukeon Source; a dry run did not,
-	// so the plan states it as kuke's did.
+	// The kuke team's apply stored the built-in Sources; a dry run did not,
+	// so the plan states them as kuke's did.
 	storedSources, err := Sources(ctx, opts.Client)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
-	var sources map[string]config.SourceSpec
-	if !hasSource(storedSources, config.KukeonSourceName) {
-		sources = map[string]config.SourceSpec{config.KukeonSourceName: config.KukeonSourceSpec()}
-	}
+	sources := builtinSources(storedSources)
 	return run(ctx, opts.Options, request{
 		command:   command,
 		origin:    Origin{Kind: OriginInitial},

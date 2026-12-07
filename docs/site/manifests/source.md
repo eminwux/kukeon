@@ -91,9 +91,9 @@ none is given.
 
 This is the Source's default ref. A team entry that names the Source may
 state its own (see [Teams → Sources and defaults](../concepts/team.md#sources-and-defaults)):
-the built-in `kukeon` Source is pinned to the revision `kuke` was built from,
-while a team that clones kukeon as its project reads `branch: main` of the
-same repository.
+the built-in `kukeon` Source is pinned to the revision `kuke` was built from
+and read over HTTPS, while kukeon's own team clones its project from the
+built-in `kukeon-dev` Source, the same repository over SSH, at `branch: main`.
 
 ### `spec.git` (object, optional)
 

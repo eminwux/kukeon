@@ -69,7 +69,8 @@ func upgrade(ctx context.Context, opts *InitOptions) (Outcome, error) {
 	}
 
 	var notes []string
-	// writes are the Sources this upgrade stores: the re-pinned kukeon Source.
+	// writes are the Sources this upgrade stores: the re-pinned kukeon
+	// Source, and kukeon-dev when it is missing (#1999).
 	writes := map[string]config.SourceSpec{}
 
 	kukeon, have := sources[config.KukeonSourceName]
@@ -78,8 +79,12 @@ func upgrade(ctx context.Context, opts *InitOptions) (Outcome, error) {
 	case !have && stored == nil:
 		// Nothing to upgrade: kuke team init creates both.
 	case !have:
-		// The kuke team reads a kukeon Source that is not stored.
-		kukeon = config.SourceSpec{URL: config.KukeonSourceURL, Branch: pin.Branch, Tag: pin.Tag, Commit: pin.Commit}
+		// The kuke team reads a kukeon Source that is not stored. It is
+		// read over HTTPS (#1999); only the ref comes from the pin.
+		kukeon = config.SourceSpec{
+			URL: config.KukeonSourceURL, Branch: pin.Branch, Tag: pin.Tag, Commit: pin.Commit,
+			Transport: config.SourceTransportHTTPS,
+		}
 		sourceChanged = true
 		notes = append(notes, "Source kukeon: stored at "+kukeon.Revision())
 	case !gitcred.SameRepository(kukeon.URL, config.KukeonSourceURL):
@@ -91,15 +96,38 @@ func upgrade(ctx context.Context, opts *InitOptions) (Outcome, error) {
 		sourceChanged = true
 		notes = append(notes, fmt.Sprintf("Source kukeon: %s -> %s", old, kukeon.Revision()))
 	}
+	if have && gitcred.SameRepository(kukeon.URL, config.KukeonSourceURL) {
+		var transportNote string
+		if kukeon, transportNote = kukeonTransport(kukeon); transportNote != "" {
+			notes = append(notes, transportNote)
+		}
+		if transportNote == upgradedTransportNote {
+			sourceChanged = true
+		}
+	}
 	if sourceChanged {
 		writes[config.KukeonSourceName] = kukeon
 	}
 	changed := sourceChanged
+	// kukeon-dev is stored when it is missing, and never fetched or changed.
+	// A realm with neither Source kukeon nor the kuke team gets nothing:
+	// kuke team init stores all three.
+	if (have || stored != nil) && !hasSource(sources, config.KukeonDevSourceName) {
+		dev := map[string]config.SourceSpec{config.KukeonDevSourceName: config.KukeonDevSourceSpec()}
+		writes[config.KukeonDevSourceName] = dev[config.KukeonDevSourceName]
+		changed = true
+		notes = append(notes, storedSourcesNotes(dev, opts.DryRun)...)
+	}
 
 	// Every installed harness is rendered again before the kuke team is
 	// recomposed (issue #1731); a team composes against the new ones.
 	after := maps.Clone(sources)
 	maps.Copy(after, writes)
+	devNotes, err := developerTeamNotes(ctx, opts.Client, after)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("init: %w", err)
+	}
+	notes = append(notes, devNotes...)
 	refresh, err := refreshHarnesses(ctx, *opts, after, pin)
 	opts.cleanup = refresh.cleanup
 	if err != nil {
@@ -216,6 +244,52 @@ func inheritingNotes(ctx context.Context, client Client) ([]string, error) {
 		}
 		notes = append(notes, fmt.Sprintf(
 			"team %s inherits the defaults and was not recomposed; run kuke team apply %s", team, team))
+	}
+	return notes, nil
+}
+
+// upgradedTransportNote is the line --upgrade prints when it moves the
+// kukeon Source to HTTPS (#1999).
+const upgradedTransportNote = "Source kukeon: transport https"
+
+// kukeonTransport is #1999's D4: a stored kukeon Source of kukeon's
+// repository with no transport and no git identity of its own is read over
+// HTTPS from now on. One with either is the operator's choice and is kept,
+// with a note unless it already reads over HTTPS.
+func kukeonTransport(kukeon config.SourceSpec) (config.SourceSpec, string) {
+	switch {
+	case kukeon.Transport == "" && kukeon.Git == nil:
+		kukeon.Transport = config.SourceTransportHTTPS
+		return kukeon, upgradedTransportNote
+	case kukeon.Transport == config.SourceTransportHTTPS:
+		return kukeon, ""
+	case kukeon.Transport != "":
+		return kukeon, "Source kukeon keeps transport " + kukeon.Transport
+	default:
+		return kukeon, "Source kukeon has its own git identity; its transport is left as it is"
+	}
+}
+
+// developerTeamNotes is #1999's D6: while the kukeon Source is read over
+// HTTPS, each stored team other than kuke and default whose project is that
+// Source is told how to move to kukeon-dev, which it can push to over SSH.
+// No team is changed.
+func developerTeamNotes(ctx context.Context, client Client, sources map[string]config.SourceSpec) ([]string, error) {
+	if sources[config.KukeonSourceName].Transport != config.SourceTransportHTTPS {
+		return nil, nil
+	}
+	users, err := SourceUsers(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	var notes []string
+	for _, use := range users[config.KukeonSourceName] {
+		if use.How != UseProject || use.Team == majordomoName || use.Team == defaultName {
+			continue
+		}
+		notes = append(notes, fmt.Sprintf("team %s clones its project from Source %s, which is read over HTTPS; "+
+			"to push over SSH set spec.projectSource.source: %s and apply the team again",
+			use.Team, config.KukeonSourceName, config.KukeonDevSourceName))
 	}
 	return notes, nil
 }
