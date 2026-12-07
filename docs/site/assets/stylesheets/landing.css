@@ -413,9 +413,8 @@
    steel frame, the builder's nameplate, a catwalk and two posts. All of it is
    drawn here; there is no image file.
 
-   The face is painted for the ad it shows: `data-face` names the paint, and
-   each paint sets the face colour and the colour of the type on it. Every
-   pair meets WCAG AA (the ratio is beside each one). */
+   The face is painted for the ad it shows: `data-face` names the paint (see
+   Paints, below). */
 .kk-landing .kk-billboard {
   --kk-face: #f6c915;
   --kk-ink: #15161b;
@@ -428,37 +427,51 @@
   text-align: left;
 }
 
-.kk-landing .kk-billboard[data-face="yellow"] {
+/* Paints. `data-face` names one, on any element of the page: it sets the
+   paint (--kk-face) and the colour of the type on it (--kk-ink). The
+   billboard paints its face with them, and the whiteboard its sticky notes
+   and its dots. Every pair meets WCAG AA (the ratio is beside each one).
+   Each paint sets its own ink, so a note keeps its type colour on a board
+   painted otherwise. These rules follow `.kk-billboard`'s own, which set the default paint at
+   the same specificity. */
+.kk-landing [data-face="yellow"] {
   --kk-face: #f6c915; /* 11.4:1 */
+  --kk-ink: #15161b;
 }
 
-.kk-landing .kk-billboard[data-face="violet"] {
+.kk-landing [data-face="violet"] {
   --kk-face: #5b51bc; /* the tornado mark's violet; 6.3:1, 4.8:1 under the lamps */
   --kk-ink: #ffffff;
 }
 
-.kk-landing .kk-billboard[data-face="vermilion"] {
+.kk-landing [data-face="vermilion"] {
   --kk-face: #f0562e; /* 5.2:1 */
+  --kk-ink: #15161b;
 }
 
-.kk-landing .kk-billboard[data-face="teal"] {
+.kk-landing [data-face="teal"] {
   --kk-face: #19c2a8; /* 8.0:1 */
+  --kk-ink: #15161b;
 }
 
-.kk-landing .kk-billboard[data-face="sky"] {
+.kk-landing [data-face="sky"] {
   --kk-face: #5fb0ff; /* 7.9:1 */
+  --kk-ink: #15161b;
 }
 
-.kk-landing .kk-billboard[data-face="pink"] {
+.kk-landing [data-face="pink"] {
   --kk-face: #ff7ab8; /* 7.5:1 */
+  --kk-ink: #15161b;
 }
 
-.kk-landing .kk-billboard[data-face="white"] {
+.kk-landing [data-face="white"] {
   --kk-face: #f5f5f7; /* 16.6:1 */
+  --kk-ink: #15161b;
 }
 
-.kk-landing .kk-billboard[data-face="lavender"] {
+.kk-landing [data-face="lavender"] {
   --kk-face: #b1a6ff; /* 8.4:1 */
+  --kk-ink: #15161b;
 }
 
 /* The lamps: a housing on a short arm, and a lit bulb under it. */
@@ -766,8 +779,10 @@
 }
 
 /* The controls, under the ground line: previous, pause or play, one dot for
-   each ad, next. They do nothing without the script, which shows them. */
-.kk-landing .kk-billboard__controls {
+   each ad, next. They do nothing without the script, which shows them. The
+   whiteboard has the same controls, so these rules draw both. */
+.kk-landing .kk-billboard__controls,
+.kk-landing .kk-whiteboard__controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -777,11 +792,14 @@
 }
 
 .kk-landing .kk-billboard__controls[hidden],
-.kk-landing .kk-billboard__ctl[hidden] {
+.kk-landing .kk-billboard__ctl[hidden],
+.kk-landing .kk-whiteboard__controls[hidden],
+.kk-landing .kk-whiteboard__ctl[hidden] {
   display: none;
 }
 
-.kk-landing .kk-billboard__ctl {
+.kk-landing .kk-billboard__ctl,
+.kk-landing .kk-whiteboard__ctl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -794,27 +812,33 @@
   transition: border-color 150ms;
 }
 
-.kk-landing .kk-billboard__ctl:hover {
+.kk-landing .kk-billboard__ctl:hover,
+.kk-landing .kk-whiteboard__ctl:hover {
   border-color: var(--kk-text-muted);
 }
 
-.kk-landing .kk-billboard__ctl:focus-visible {
+.kk-landing .kk-billboard__ctl:focus-visible,
+.kk-landing .kk-whiteboard__ctl:focus-visible {
   border-radius: 999px;
 }
 
 .kk-landing .kk-billboard.is-paused .kk-billboard__pause,
-.kk-landing .kk-billboard:not(.is-paused) .kk-billboard__play {
+.kk-landing .kk-billboard:not(.is-paused) .kk-billboard__play,
+.kk-landing .kk-whiteboard.is-paused .kk-whiteboard__pause,
+.kk-landing .kk-whiteboard:not(.is-paused) .kk-whiteboard__play {
   display: none;
 }
 
-.kk-landing .kk-billboard__dots {
+.kk-landing .kk-billboard__dots,
+.kk-landing .kk-whiteboard__dots {
   display: flex;
   gap: 2px;
 }
 
 /* A dot is a 10 px mark in a 28 by 44 px target. The shown ad's dot is filled
    with its paint. */
-.kk-landing .kk-billboard__dot {
+.kk-landing .kk-billboard__dot,
+.kk-landing .kk-whiteboard__dot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -823,7 +847,8 @@
   cursor: pointer;
 }
 
-.kk-landing .kk-billboard__dot::before {
+.kk-landing .kk-billboard__dot::before,
+.kk-landing .kk-whiteboard__dot::before {
   content: "";
   width: 10px;
   height: 10px;
@@ -831,8 +856,369 @@
   box-shadow: inset 0 0 0 1px var(--kk-border-strong);
 }
 
-.kk-landing .kk-billboard__dot[aria-current="true"]::before {
+.kk-landing .kk-billboard__dot[aria-current="true"]::before,
+.kk-landing .kk-whiteboard__dot[aria-current="true"]::before {
   background: var(--kk-face);
+}
+
+/* ------------------------------------------------------------- Whiteboard */
+
+/* How Kukeon works is a whiteboard: the billboard's indoor sibling. The billboard
+   sells Kukeon from the roadside; the whiteboard is the board in the team
+   room where someone draws how it works. It is a physical object like the
+   billboard's face, so it stays a light board on the dark page: a melamine
+   surface in a brushed aluminium frame, over a tray holding the markers.
+
+   It borrows the billboard's system and adds no new one: the same type, the
+   same controls (drawn by the billboard's own rules), and the same paints.
+   Each slide's headline is a sticky note in the paint its `data-face` names,
+   and the diagrams' notes use the same paints, with the same AA ink pairs.
+
+   The diagrams are inline SVG, drawn in five marker inks. Every ink meets
+   WCAG AA on the board, for text as well as lines (the ratios are beside
+   each one: on the clean board, then where the darkest ghosts overlap).
+   Commands, names and paths are the only monospace, as elsewhere on
+   the page. */
+.kk-landing .kk-whiteboard {
+  --kk-board: #f3f5f8; /* melamine, a cool white */
+  --kk-marker: #1d1f27; /* black, 15.1:1; 13.3:1 on the ghosts */
+  --kk-marker-blue: #1d5fbf; /* 5.6:1; 4.9:1 on the ghosts */
+  --kk-marker-red: #b3301a; /* 5.7:1; 5.1:1 on the ghosts */
+  --kk-marker-green: #066f56; /* 5.6:1; 5.0:1 on the ghosts */
+  --kk-marker-violet: #5b51bc; /* the tornado mark's violet; 5.7:1; 5.1:1 on the ghosts */
+  --kk-alu: linear-gradient(180deg, #e7e9ee, #b9bdc7 45%, #d6d9e0 55%, #9fa4b0);
+  margin-top: 48px;
+}
+
+/* The frame: brushed aluminium, a light rim the dark page sets off, and a
+   ceiling light's soft shadow under it. */
+.kk-landing .kk-whiteboard__board {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--kk-alu);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 35%) inset,
+    0 32px 64px -28px rgb(0 0 0 / 80%),
+    0 0 72px -24px rgb(243 245 248 / 14%);
+}
+
+/* The surface, with the faint ghosts of earlier drawings that no board ever
+   loses. The ghosts are weak enough to leave every ink above 4.5:1. */
+.kk-landing .kk-whiteboard__slides {
+  margin: 0;
+  padding: 0;
+  border-radius: 3px;
+  background-color: var(--kk-board);
+  background-image:
+    radial-gradient(ellipse 30% 18% at 22% 30%, rgb(29 31 39 / 4%), transparent 70%),
+    radial-gradient(ellipse 24% 14% at 78% 74%, rgb(29 95 191 / 4%), transparent 70%),
+    linear-gradient(100deg, transparent 58%, rgb(29 31 39 / 2.5%) 62%, transparent 70%);
+  box-shadow: inset 0 1px 4px rgb(0 0 0 / 30%);
+  color: var(--kk-marker);
+  list-style: none;
+}
+
+/* On the board, the focus ring and the links are marker ink: the page's
+   lilac can't be seen on white. */
+.kk-landing .kk-whiteboard__slides :focus-visible {
+  outline-color: var(--kk-marker);
+}
+
+.kk-landing .kk-whiteboard__slides a {
+  color: var(--kk-marker-blue);
+}
+
+.kk-landing .kk-whiteboard__slides a:hover {
+  color: var(--kk-marker);
+}
+
+.kk-landing .kk-whiteboard__slides code {
+  color: inherit;
+}
+
+/* A slide: the diagram, then the words. Without the script the slides are a
+   list, one under the other, each divided from the next by a ruled line. */
+.kk-landing .kk-slide {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+  margin: 0;
+  padding: 32px 40px;
+}
+
+.kk-landing .kk-slide + .kk-slide {
+  border-top: 2px solid rgb(29 31 39 / 10%);
+}
+
+/* Once the script has started, every slide sits in the same place and the
+   board is as tall as its tallest slide, so it never jumps. The others are
+   hidden, out of sight and out of reach of the Tab key and screen readers.
+   A new slide fades in as the last one is wiped off. */
+.kk-landing .kk-whiteboard.is-live .kk-whiteboard__slides {
+  display: grid;
+}
+
+.kk-landing .kk-whiteboard.is-live .kk-slide {
+  grid-area: 1 / 1;
+  border-top: 0;
+  transition: opacity 240ms 120ms;
+}
+
+.kk-landing .kk-whiteboard.is-live .kk-slide[hidden] {
+  display: grid;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms,
+    visibility 0s 200ms;
+}
+
+/* The diagram. Lines are marker strokes: round ends, one weight. */
+.kk-landing .kk-whiteboard__sketch {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  font-family: var(--kk-font-sans);
+}
+
+.kk-landing .kk-whiteboard__sketch :is(path, rect, circle, ellipse) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kk-landing .kk-whiteboard__sketch text {
+  fill: currentColor;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.kk-landing .kk-whiteboard__ink {
+  color: var(--kk-marker);
+}
+
+.kk-landing .kk-whiteboard__ink--blue {
+  color: var(--kk-marker-blue);
+}
+
+.kk-landing .kk-whiteboard__ink--red {
+  color: var(--kk-marker-red);
+}
+
+.kk-landing .kk-whiteboard__ink--green {
+  color: var(--kk-marker-green);
+}
+
+.kk-landing .kk-whiteboard__ink--violet {
+  color: var(--kk-marker-violet);
+}
+
+/* A cell's edge is dashed, as the boundary it is, not a box of its own. */
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__dash {
+  stroke-dasharray: 7 7;
+}
+
+/* A sticky note in the diagram: the paint, and type in its ink. */
+.kk-landing .kk-whiteboard__note path {
+  fill: var(--kk-face);
+  stroke: rgb(29 31 39 / 8%);
+  stroke-width: 1;
+  filter: drop-shadow(0 2px 1.5px rgb(29 31 39 / 22%));
+}
+
+.kk-landing .kk-whiteboard__note text {
+  fill: var(--kk-ink);
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__fill {
+  fill: currentColor;
+  fill-opacity: 0.3;
+  stroke: none;
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__big {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__small {
+  font-size: 14px;
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__tiny {
+  font-size: 11px;
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__mono {
+  font-family: var(--kk-font-mono);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__bold {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.kk-landing .kk-whiteboard__sketch .kk-whiteboard__prompt {
+  font-family: var(--kk-font-mono);
+  font-size: 30px;
+  font-weight: 800;
+}
+
+/* The draw-in, the first time a slide shows: the script measures each
+   stroke and sets --kk-len and its place in the order, --kk-at; the strokes
+   are drawn one after another, and the notes and the words fade in behind
+   them. */
+.kk-landing .kk-whiteboard__sketch.is-drawing .kk-draw {
+  stroke-dasharray: var(--kk-len) var(--kk-len);
+  stroke-dashoffset: var(--kk-len);
+  animation: kk-draw 520ms ease-in-out calc(var(--kk-at) * 70ms) forwards;
+}
+
+.kk-landing .kk-whiteboard__sketch.is-drawing :is(text, .kk-whiteboard__note, .kk-whiteboard__dash, .kk-whiteboard__fill) {
+  opacity: 0;
+  animation: kk-ink 360ms ease-out var(--kk-after) forwards;
+}
+
+@keyframes kk-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes kk-ink {
+  to {
+    opacity: 1;
+  }
+}
+
+/* The words: the headline on a sticky note held by a magnet, then one or
+   two sentences in black marker, then where to read more. */
+.kk-landing .kk-slide__text {
+  min-width: 0;
+}
+
+.kk-landing .kk-slide__claim {
+  position: relative;
+  display: inline-block;
+  padding: 18px 20px 14px;
+  background: var(--kk-face);
+  box-shadow:
+    0 0 0 1px rgb(29 31 39 / 8%),
+    0 10px 14px -10px rgb(29 31 39 / 45%);
+  color: var(--kk-ink);
+  font-size: clamp(24px, 16px + 1.4vw, 34px);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  transform: rotate(-1.2deg);
+}
+
+.kk-landing .kk-slide__claim::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f6f7fa, #9fa4b0 70%);
+  box-shadow: 0 2px 3px rgb(29 31 39 / 45%);
+}
+
+.kk-landing .kk-slide__support {
+  max-width: 44ch;
+  margin-top: 20px;
+  font-size: clamp(16px, 14px + 0.35vw, 18px);
+  font-weight: 500;
+  line-height: 1.55;
+}
+
+.kk-landing .kk-slide__more {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The tray under the board, with three markers and the eraser on it. It is
+   a picture, so screen readers skip it. */
+.kk-landing .kk-whiteboard__tray {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  height: 12px;
+  margin: 0 6%;
+  padding: 0 6%;
+  border-radius: 0 0 6px 6px;
+  background: var(--kk-alu);
+  box-shadow: 0 10px 18px -10px rgb(0 0 0 / 80%);
+}
+
+.kk-landing .kk-whiteboard__tray > span,
+.kk-landing .kk-whiteboard__tray > i {
+  position: relative;
+  bottom: 6px;
+  flex: none;
+}
+
+/* A marker: a white barrel and a cap in its ink. */
+.kk-landing .kk-whiteboard__tray > span {
+  width: 76px;
+  height: 11px;
+  border-radius: 3px 6px 6px 3px;
+  background: linear-gradient(90deg, var(--kk-cap) 0 22px, #fafbfc 22px, #d8dbe2);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 35%);
+}
+
+.kk-landing .kk-whiteboard__tray > span:nth-child(1) {
+  --kk-cap: var(--kk-marker);
+}
+
+.kk-landing .kk-whiteboard__tray > span:nth-child(2) {
+  --kk-cap: var(--kk-marker-blue);
+}
+
+.kk-landing .kk-whiteboard__tray > span:nth-child(3) {
+  --kk-cap: var(--kk-marker-red);
+}
+
+.kk-landing .kk-whiteboard__tray > span:nth-child(4) {
+  --kk-cap: var(--kk-marker-green);
+}
+
+/* The eraser: a felt pad under a dark handle, at the far end. */
+.kk-landing .kk-whiteboard__tray > i {
+  width: 64px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(#2b2d36 0 11px, #8d8f99 11px);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 35%);
+}
+
+/* The controls sit under the tray, as the billboard's sit under its posts. */
+.kk-landing .kk-whiteboard__controls {
+  margin-top: 24px;
+}
+
+/* Diagram beside the words from 768 px; below that the diagram stacks on
+   top. */
+@media screen and (min-width: 768px) {
+  .kk-landing .kk-slide {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 48px;
+    padding: 40px 48px;
+  }
 }
 
 /* ------------------------------------------------------------- Sections */
@@ -1148,8 +1534,23 @@
     font-size: 13px;
   }
 
+  /* The whiteboard on a phone: a thinner frame, less room around the
+     diagram, and two markers on the tray. */
+  .kk-landing .kk-whiteboard__board {
+    padding: 6px;
+  }
+
+  .kk-landing .kk-slide {
+    padding: 24px 16px;
+  }
+
+  .kk-landing .kk-whiteboard__tray > span:nth-child(n + 3) {
+    display: none;
+  }
+
   /* The three buttons on one row, and the dots on a row of their own. */
-  .kk-landing .kk-billboard__dots {
+  .kk-landing .kk-billboard__dots,
+  .kk-landing .kk-whiteboard__dots {
     order: 1;
     flex-basis: 100%;
     justify-content: center;
@@ -1207,7 +1608,8 @@
 /* Nothing moves: no entrance, no turning slats, no colour fades. The
    billboard's script reads the same setting: it doesn't advance the ads on
    its own, and it writes the command at once with a cursor that doesn't
-   blink. */
+   blink. The whiteboard's slides change only from its controls, without a
+   fade, and its diagrams are never drawn in. */
 @media (prefers-reduced-motion: reduce) {
   .kk-landing .kk-hero > * {
     animation: none;
@@ -1217,7 +1619,9 @@
   .kk-landing a.kk-btn,
   .kk-landing button,
   .kk-landing .kk-billboard__face,
-  .kk-landing .kk-billboard__slat {
+  .kk-landing .kk-billboard__slat,
+  .kk-landing .kk-whiteboard.is-live .kk-slide,
+  .kk-landing .kk-whiteboard.is-live .kk-slide[hidden] {
     transition: none;
   }
 }
