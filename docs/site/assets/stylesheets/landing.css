@@ -1149,7 +1149,7 @@
   font-weight: 600;
 }
 
-/* The tray under the board, with three markers and the eraser on it. It is
+/* The tray under the board, with four markers and the eraser on it. It is
    a picture, so screen readers skip it. */
 .kk-landing .kk-whiteboard__tray {
   position: relative;

@@ -504,11 +504,13 @@
     });
 
     // The first slide is drawn when the board comes into view, not while it
-    // is still under the fold.
+    // is still under the fold. An entry also arrives when the first pixel
+    // shows, so the ratio is checked as well as isIntersecting.
     if (!inView) {
       new window.IntersectionObserver(
         function (entries) {
-          inView = entries[entries.length - 1].isIntersecting;
+          var entry = entries[entries.length - 1];
+          inView = entry.isIntersecting && entry.intersectionRatio >= 0.35;
           if (inView) {
             draw(shown);
           }

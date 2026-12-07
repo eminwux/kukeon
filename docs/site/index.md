@@ -66,7 +66,7 @@ hide:
 
 </section>
 
-<section class="kk-section kk-room" markdown>
+<section class="kk-section" markdown>
 
 <p class="kk-label">Concepts</p>
 
@@ -103,7 +103,7 @@ hide:
 <svg class="kk-whiteboard__sketch" viewBox="0 0 400 260" role="img" aria-label="Three sticky notes, tf-prd, tf-dev and tf-test, each with its own key for its own secrets. An arrow leads from each note to a cell of its own."><g class="kk-whiteboard__note" data-face="yellow"><path d="M16 24 L124 20 L126 98 L18 102 Z"></path><text class="kk-whiteboard__mono kk-whiteboard__bold" x="30" y="54">tf-prd</text></g><g class="kk-whiteboard__note" data-face="sky"><path d="M146 22 L254 24 L252 100 L144 98 Z"></path><text class="kk-whiteboard__mono kk-whiteboard__bold" x="160" y="54">tf-dev</text></g><g class="kk-whiteboard__note" data-face="pink"><path d="M278 20 L386 24 L384 102 L276 98 Z"></path><text class="kk-whiteboard__mono kk-whiteboard__bold" x="290" y="54">tf-test</text></g><g class="kk-whiteboard__ink"><circle cx="40" cy="78" r="7"></circle><path d="M47 78 L74 78 M66 78 L66 86 M72 78 L72 84"></path><circle cx="170" cy="78" r="7"></circle><path d="M177 78 L204 78 M196 78 L196 86 M202 78 L202 84"></path><circle cx="300" cy="78" r="7"></circle><path d="M307 78 L334 78 M326 78 L326 86 M332 78 L332 84"></path></g><g class="kk-whiteboard__ink kk-whiteboard__ink--red"><path d="M70 110 Q66 132 70 154"></path><path d="M62 146 L70 156 L77 146"></path><path d="M200 110 Q204 132 200 154"></path><path d="M192 146 L200 156 L207 146"></path><path d="M330 110 Q326 132 330 154"></path><path d="M322 146 L330 156 L337 146"></path></g><g class="kk-whiteboard__ink kk-whiteboard__ink--blue"><path class="kk-whiteboard__dash" d="M16 164 L124 162 L126 238 L14 240 Z"></path><path class="kk-whiteboard__dash" d="M146 162 L254 164 L256 240 L144 238 Z"></path><path class="kk-whiteboard__dash" d="M276 164 L386 162 L384 238 L278 240 Z"></path><text x="30" y="186">cell</text><text x="160" y="186">cell</text><text x="290" y="186">cell</text></g><g class="kk-whiteboard__ink kk-whiteboard__ink--green"><text class="kk-whiteboard__prompt" x="30" y="224">&gt;_</text><text class="kk-whiteboard__prompt" x="160" y="224">&gt;_</text><text class="kk-whiteboard__prompt" x="290" y="224">&gt;_</text></g></svg>
 <div class="kk-slide__text">
 <h3 class="kk-slide__claim">One Config per environment.</h3>
-<p class="kk-slide__support">Write a Config for each environment you work in, such as <code>tf-prd</code>, <code>tf-dev</code> and <code>tf-test</code>. Each one fills in its own secrets and environment variables, so production credentials reach only production cells.</p>
+<p class="kk-slide__support">Write a Config for each environment you work in, such as the Terraform environments <code>tf-prd</code>, <code>tf-dev</code> and <code>tf-test</code>. Each one fills in its own secrets and environment variables, so production credentials reach only production cells.</p>
 <p class="kk-slide__more"><a class="kk-more" href="manifests/config/">Learn more about Configs</a></p>
 </div>
 </li>
