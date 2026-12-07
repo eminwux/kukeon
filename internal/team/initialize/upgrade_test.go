@@ -30,19 +30,34 @@ var (
 	commitB = strings.Repeat("b", 40)
 )
 
+// kukeonAt is the kukeon Source a kuke from before #1999 stored: no
+// transport.
 func kukeonAt(commit, tag string) config.Source {
 	return config.Source{Name: config.KukeonSourceName, URL: config.KukeonSourceURL, Commit: commit, Tag: tag}
+}
+
+// kukeonHTTPSAt is the kukeon Source as kuke team init stores it since
+// #1999: read over HTTPS.
+func kukeonHTTPSAt(commit, tag string) config.Source {
+	source := kukeonAt(commit, tag)
+	source.Transport = config.SourceTransportHTTPS
+	return source
 }
 
 // setupUpgrade stores the state --upgrade starts from, in the shape kukeond
 // stores since #1643: the kuke team (when withTeam) refers to the kukeon
 // Source, stored at sourcePin (nil: not stored), and the TeamDefaults lists
-// no sources. It returns --upgrade options pinned to commit B.
+// no sources. A sourcePin with a transport is a realm a kuke since #1999
+// initialized, which also stores kukeon-dev. It returns --upgrade options
+// pinned to commit B.
 func setupUpgrade(t *testing.T, withTeam bool, sourcePin *config.Source) (InitOptions, *fakeClient) {
 	t.Helper()
 	opts, f := setupInit(t)
 	if sourcePin != nil {
 		f.storeSource(config.KukeonSourceName, specOf(*sourcePin))
+		if sourcePin.Transport != "" {
+			f.storeSource(config.KukeonDevSourceName, config.KukeonDevSourceSpec())
+		}
 	}
 	storeRawDefaults(t, f, InitialDefaults(config.DefaultRealm))
 	if withTeam {
@@ -183,7 +198,7 @@ func TestUpgradeTagPinBecomesCommit(t *testing.T) {
 }
 
 func TestUpgradeAlreadyAtPinChangesNothing(t *testing.T) {
-	b := kukeonAt(commitB, "")
+	b := kukeonHTTPSAt(commitB, "")
 	opts, f := setupUpgrade(t, true, &b)
 	out, err := Init(t.Context(), opts)
 	if err != nil {
@@ -238,6 +253,7 @@ func TestUpgradeNeverCreatesTheKukeTeam(t *testing.T) {
 func TestUpgradeLeavesAForeignKukeonSource(t *testing.T) {
 	foreign := config.Source{Name: config.KukeonSourceName, URL: "github.com/someone/kukeon-fork", Commit: commitA}
 	opts, f := setupUpgrade(t, true, &foreign)
+	f.storeSource(config.KukeonDevSourceName, config.KukeonDevSourceSpec())
 	original := slices.Clone(f.sources[config.KukeonSourceName])
 	out, err := Init(t.Context(), opts)
 	if err != nil {
@@ -285,5 +301,184 @@ func TestUpgradeExcludesForceAndReapply(t *testing.T) {
 		if len(f.writes) != 0 {
 			t.Fatalf("%s: writes = %v", mode, f.writes)
 		}
+	}
+}
+
+// TestUpgradeMovesKukeonToHTTPS is #1999 AC6: a kukeon Source with no
+// transport and no git identity is set to https in the re-pin's write, a
+// missing kukeon-dev is stored, and a second run applies nothing.
+func TestUpgradeMovesKukeonToHTTPS(t *testing.T) {
+	a := kukeonAt(commitA, "")
+	opts, f := setupUpgrade(t, true, &a)
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := storedSource(t, f, config.KukeonSourceName)
+	if got.Commit != commitB || got.Transport != config.SourceTransportHTTPS {
+		t.Fatalf("kukeon Source = %+v, want commit B over https", got)
+	}
+	_, names := appliedDocs(t, f.byTeam["kuke"])
+	if !slices.Equal(names["Source"], []string{config.KukeonSourceName, config.KukeonDevSourceName}) {
+		t.Fatalf("the kuke team's apply stores Sources %v, want kukeon and kukeon-dev", names["Source"])
+	}
+	if dev := storedSource(t, f, config.KukeonDevSourceName); dev != config.KukeonDevSourceSpec() {
+		t.Fatalf("kukeon-dev Source = %+v", dev)
+	}
+	for _, note := range []string{
+		"Source kukeon: commit " + commitA + " -> commit " + commitB,
+		"Source kukeon: transport https", "Source kukeon-dev: stored",
+	} {
+		if !hasNote(out.Result.Notes, note) {
+			t.Fatalf("notes = %v, want %q", out.Result.Notes, note)
+		}
+	}
+
+	f.writes = nil
+	out, err = Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.writes) != 0 || out.Plan != nil {
+		t.Fatalf("a second upgrade wrote %v", f.writes)
+	}
+	if want := []string{"Source kukeon already at commit " + commitB}; !slices.Equal(out.Notes, want) {
+		t.Fatalf("notes = %v, want %v", out.Notes, want)
+	}
+}
+
+// TestUpgradeSetsTransportAtThePin: a kukeon Source already at the pin but
+// with no transport still gets https, so the early "already at" return
+// cannot skip it (#1999 D4).
+func TestUpgradeSetsTransportAtThePin(t *testing.T) {
+	b := kukeonAt(commitB, "")
+	opts, f := setupUpgrade(t, true, &b)
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := storedSource(t, f, config.KukeonSourceName); got.Commit != commitB ||
+		got.Transport != config.SourceTransportHTTPS {
+		t.Fatalf("kukeon Source = %+v", got)
+	}
+	if out.Result == nil || !hasNote(out.Result.Notes, "Source kukeon: transport https") ||
+		hasNote(out.Result.Notes, "already at") {
+		t.Fatalf("outcome = %+v", out)
+	}
+}
+
+// TestUpgradeKeepsAnOperatorsKukeonTransport is #1999 AC6: a kukeon Source
+// with a transport or a git identity of its own keeps it, with a note.
+func TestUpgradeKeepsAnOperatorsKukeonTransport(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*config.Source)
+		note string
+	}{
+		{"ssh", func(s *config.Source) { s.Transport = config.SourceTransportSSH }, "Source kukeon keeps transport ssh"},
+		{"git identity", func(s *config.Source) {
+			s.Git = &config.SourceGit{IdentityRef: &config.SecretRef{Name: "git-ssh", Realm: "default"}}
+		}, "Source kukeon has its own git identity; its transport is left as it is"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := kukeonAt(commitB, "")
+			tc.edit(&b)
+			opts, f := setupUpgrade(t, true, &b)
+			f.storeSource(config.KukeonDevSourceName, config.KukeonDevSourceSpec())
+			before := slices.Clone(f.sources[config.KukeonSourceName])
+			out, err := Init(t.Context(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, f.sources[config.KukeonSourceName]) || len(f.writes) != 0 {
+				t.Fatalf(
+					"kukeon Source changed or written: writes=%v\n%s",
+					f.writes,
+					f.sources[config.KukeonSourceName],
+				)
+			}
+			if !hasNote(out.Notes, tc.note) || !hasNote(out.Notes, "Source kukeon already at commit "+commitB) {
+				t.Fatalf("notes = %v, want %q", out.Notes, tc.note)
+			}
+		})
+	}
+}
+
+// TestUpgradeKeepsAStoredKukeonDev is #1999 AC5 for --upgrade.
+func TestUpgradeKeepsAStoredKukeonDev(t *testing.T) {
+	a := kukeonAt(commitA, "")
+	opts, f := setupUpgrade(t, true, &a)
+	f.storeSource(config.KukeonDevSourceName, config.SourceSpec{URL: "git@github.com:me/kukeon", Tag: "v1.0.0"})
+	before := slices.Clone(f.sources[config.KukeonDevSourceName])
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, f.sources[config.KukeonDevSourceName]) {
+		t.Fatalf("kukeon-dev changed:\n%s", f.sources[config.KukeonDevSourceName])
+	}
+	if _, names := appliedDocs(t, f.byTeam["kuke"]); slices.Contains(names["Source"], config.KukeonDevSourceName) {
+		t.Fatalf("the kuke team's apply re-sent kukeon-dev: %v", names["Source"])
+	}
+	if hasNote(out.Result.Notes, "Source kukeon-dev") {
+		t.Fatalf("notes = %v", out.Result.Notes)
+	}
+}
+
+// TestUpgradeNotesDeveloperTeams is #1999 AC7: a stored team other than kuke
+// and default whose project is Source kukeon is told to move to kukeon-dev
+// on every --upgrade, and is not changed; a team already on kukeon-dev is
+// not named.
+func TestUpgradeNotesDeveloperTeams(t *testing.T) {
+	a := kukeonAt(commitA, "")
+	opts, f := setupUpgrade(t, true, &a)
+	developer := inheritingTeam("kukeon")
+	developer.Spec.ProjectSource = &config.Source{Name: config.ProjectSourceName}
+	storeRawTeam(t, f, developer)
+	moved := inheritingTeam("kukeon2")
+	moved.Spec.ProjectSource = &config.Source{Name: config.ProjectSourceName, Stored: config.KukeonDevSourceName}
+	storeRawTeam(t, f, moved)
+	before := map[string][]byte{"kukeon": f.teams["kukeon"], "kukeon2": f.teams["kukeon2"]}
+
+	const note = "team kukeon clones its project from Source kukeon, which is read over HTTPS; " +
+		"to push over SSH set spec.projectSource.source: kukeon-dev and apply the team again"
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasNote(out.Result.Notes, note) || hasNote(out.Result.Notes, "team kukeon2 clones") ||
+		hasNote(out.Result.Notes, "team kuke clones") || hasNote(out.Result.Notes, "team default clones") {
+		t.Fatalf("notes = %v", out.Result.Notes)
+	}
+	// The note stays until the team moves, also when nothing is applied.
+	out, err = Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasNote(out.Notes, note) {
+		t.Fatalf("second upgrade notes = %v", out.Notes)
+	}
+	for name, raw := range before {
+		if !bytes.Equal(raw, f.teams[name]) {
+			t.Fatalf("team %s changed:\n%s", name, f.teams[name])
+		}
+	}
+}
+
+// TestUpgradeNotesNoDeveloperTeamOverSSH: a kukeon Source the operator keeps
+// on ssh still serves a developer team, so it gets no note.
+func TestUpgradeNotesNoDeveloperTeamOverSSH(t *testing.T) {
+	b := kukeonAt(commitB, "")
+	b.Transport = config.SourceTransportSSH
+	opts, f := setupUpgrade(t, true, &b)
+	developer := inheritingTeam("kukeon")
+	developer.Spec.ProjectSource = &config.Source{Name: config.ProjectSourceName}
+	storeRawTeam(t, f, developer)
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasNote(out.Notes, "clones its project") {
+		t.Fatalf("notes = %v", out.Notes)
 	}
 }

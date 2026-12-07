@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -60,10 +61,10 @@ func TestInitAppliesTheKukeTeamAndCreatesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two configs, the TeamDefaults, the kukeon Source and the Team. The
-	// harness Blueprints are written before, in a call of their own (issue
-	// #1731).
-	if out.Result == nil || out.Result.Resources != 5 || out.Result.Team != "kuke" {
+	// Two configs, the TeamDefaults, the kukeon and kukeon-dev Sources and
+	// the Team. The harness Blueprints are written before, in a call of their
+	// own (issue #1731).
+	if out.Result == nil || out.Result.Resources != 6 || out.Result.Team != "kuke" {
 		t.Fatalf("result = %+v", out.Result)
 	}
 	if !slices.Equal(f.writes, []string{"apply-harnesses", "apply-team kuke", "apply-team default"}) {
@@ -92,7 +93,8 @@ func TestInitAppliesTheKukeTeamAndCreatesDefaults(t *testing.T) {
 		t.Fatalf("kuke team kukeon entry = %+v, want a reference", team.Spec.Sources[0])
 	}
 	for _, note := range out.Result.Notes {
-		if strings.Contains(strings.ToLower(note), "git") {
+		// The notes on the Sources init stores name their addresses.
+		if !strings.HasPrefix(note, "Source ") && strings.Contains(strings.ToLower(note), "git") {
 			t.Fatalf("init printed a git note: %q", note)
 		}
 	}
@@ -240,7 +242,7 @@ func TestInitReappliesAndUpgradesTheDefaultTeam(t *testing.T) {
 		})
 	}
 	t.Run("upgrade at the pin creates a missing team", func(t *testing.T) {
-		b := kukeonAt(commitB, "")
+		b := kukeonHTTPSAt(commitB, "")
 		opts, f := setupUpgrade(t, true, &b)
 		delete(f.teams, "default")
 		if _, err := Init(t.Context(), opts); err != nil {
@@ -295,6 +297,7 @@ func TestInitForceResetsTheTeamAndNeverTheDefaults(t *testing.T) {
 		{Name: "custom", Source: "kukeon", Path: "team/roles/majordomo", Harness: "codex", InitialPath: "/opt/custom"},
 	}
 	storeTeam(t, f, custom)
+	f.storeSource(config.KukeonDevSourceName, config.KukeonDevSourceSpec())
 	defaults := config.EmptyDefaults(config.DefaultRealm)
 	defaults.Spec.Defaults.Sources = []config.Source{config.MajordomoSource()}
 	defaults.Spec.Defaults.Harnesses = config.MajordomoHarnesses()[:1]
@@ -492,5 +495,211 @@ func TestInitialDefaultsRunAProgramRole(t *testing.T) {
 	if _, err = addProgramRoleTeam(t, legacy); err == nil ||
 		!strings.Contains(err.Error(), `role "pipeline" declares none of the team's harnesses`) {
 		t.Fatalf("over codex/claude defaults: err = %v, want the pipeline role to pair with none", err)
+	}
+}
+
+// kukeonHTTPS is the address every host fetch of Source kukeon asks for
+// (#1999 AC4).
+const kukeonHTTPS = "https://github.com/eminwux/kukeon"
+
+// refuseFetches makes f record every fetch kuke asks kukeond to stage and
+// refuse it, so a test sees what would be fetched without a network.
+func refuseFetches(f *fakeClient) {
+	f.stage = func(kukeonv1.GitFetchRequest) (kukeonv1.StageGitFetchResult, error) {
+		return kukeonv1.StageGitFetchResult{}, errors.New("no network in tests")
+	}
+}
+
+// TestInitStoresBothBuiltinSources is #1999 AC1: a fresh init stores kukeon
+// at the build's revision over HTTPS and kukeon-dev over SSH at main, in the
+// kuke team's apply, and names both.
+func TestInitStoresBothBuiltinSources(t *testing.T) {
+	opts, f := setupInit(t)
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kukeon := storedSource(t, f, config.KukeonSourceName)
+	if !reflect.DeepEqual(kukeon, config.KukeonSourceSpec()) || kukeon.Transport != config.SourceTransportHTTPS {
+		t.Fatalf("kukeon Source = %+v, want the pin over https", kukeon)
+	}
+	dev := storedSource(t, f, config.KukeonDevSourceName)
+	want := config.SourceSpec{
+		URL:       "git@github.com:eminwux/kukeon",
+		Branch:    "main",
+		Transport: config.SourceTransportSSH,
+	}
+	if !reflect.DeepEqual(dev, want) {
+		t.Fatalf("kukeon-dev Source = %+v, want %+v", dev, want)
+	}
+	_, names := appliedDocs(t, f.byTeam["kuke"])
+	if !slices.Equal(names["Source"], []string{config.KukeonSourceName, config.KukeonDevSourceName}) {
+		t.Fatalf("kuke team's apply stores Sources %v, want kukeon and kukeon-dev", names["Source"])
+	}
+	if !hasNote(out.Result.Notes, "Source kukeon-dev: stored git@github.com:eminwux/kukeon at branch main, "+
+		"transport ssh; not fetched") || !hasNote(out.Result.Notes, "Source kukeon: stored github.com/eminwux/kukeon") {
+		t.Fatalf("notes = %v", out.Result.Notes)
+	}
+	// The system teams read kukeon, never kukeon-dev.
+	for _, team := range []string{"kuke", "default"} {
+		if raw := f.teams[team]; bytes.Contains(raw, []byte(config.KukeonDevSourceName)) {
+			t.Fatalf("team %s names kukeon-dev:\n%s", team, raw)
+		}
+	}
+}
+
+// TestInitDryRunListsBothBuiltinSources is #1999 AC1's dry run: both Sources
+// are named and nothing is stored.
+func TestInitDryRunListsBothBuiltinSources(t *testing.T) {
+	opts, f := setupInit(t)
+	opts.DryRun = true
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.writes) != 0 || len(f.sources) != 0 {
+		t.Fatalf("a dry run wrote: writes=%v sources=%v", f.writes, slices.Collect(maps.Keys(f.sources)))
+	}
+	for _, name := range []string{config.KukeonSourceName, config.KukeonDevSourceName} {
+		if !hasNote(out.Plan.Notes, "Source "+name+": would store ") {
+			t.Fatalf("plan notes = %v, want Source %s named", out.Plan.Notes, name)
+		}
+	}
+}
+
+// TestInitKeepsAStoredKukeonDev is #1999 AC5 for init: a stored kukeon-dev is
+// neither re-sent nor changed.
+func TestInitKeepsAStoredKukeonDev(t *testing.T) {
+	opts, f := setupInit(t)
+	mine := config.SourceSpec{URL: "git@github.com:me/kukeon", Branch: "feature", Transport: config.SourceTransportSSH}
+	f.storeSource(config.KukeonDevSourceName, mine)
+	before := slices.Clone(f.sources[config.KukeonDevSourceName])
+	out, err := Init(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, f.sources[config.KukeonDevSourceName]) {
+		t.Fatalf("kukeon-dev changed:\n%s", f.sources[config.KukeonDevSourceName])
+	}
+	_, names := appliedDocs(t, f.byTeam["kuke"])
+	if !slices.Equal(names["Source"], []string{config.KukeonSourceName}) {
+		t.Fatalf("kuke team's apply stores Sources %v, want kukeon only", names["Source"])
+	}
+	if hasNote(out.Result.Notes, "Source kukeon-dev") {
+		t.Fatalf("notes = %v", out.Result.Notes)
+	}
+}
+
+// TestInitFetchesNeitherKukeonDevNorOverSSH is #1999 AC1 and AC4 for init:
+// the new Sources' refs are discovered without staging kukeon-dev (it has a
+// branch), and the first fetch of kukeon, before any Source is stored, asks
+// for the HTTPS address.
+func TestInitFetchesNeitherKukeonDevNorOverSSH(t *testing.T) {
+	f := newFake()
+	refuseFetches(f)
+	created := make([]newSource, 0, 2)
+	for name, spec := range builtinSources(nil) {
+		created = append(created, newSource{name: name, spec: spec})
+	}
+	if len(created) != 2 {
+		t.Fatalf("builtinSources(nil) = %v, want kukeon and kukeon-dev", created)
+	}
+	if err := discoverCreatedRefs(t.Context(), identityOf(f, config.DefaultRealm), created); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.staged) != 0 {
+		t.Fatalf("staged = %+v, want no fetch", f.staged)
+	}
+
+	if _, _, _, err := fetchKukeon(t.Context(), f, nil, nil, config.KukeonSource()); err == nil {
+		t.Fatal("the refused fetch succeeded")
+	}
+	if len(f.staged) != 1 || f.staged[0].Address != kukeonHTTPS ||
+		f.staged[0].Transport != config.SourceTransportHTTPS {
+		t.Fatalf("staged = %+v, want one fetch of %s over https", f.staged, kukeonHTTPS)
+	}
+}
+
+// TestInitFailsNamingKukeonDev is #1999 AC2: kukeond refusing kukeon-dev
+// fails init with its name, and --upgrade stores it afterwards.
+func TestInitFailsNamingKukeonDev(t *testing.T) {
+	opts, f := setupInit(t)
+	f.failSource = config.KukeonDevSourceName
+	_, err := Init(t.Context(), opts)
+	if err == nil || !strings.Contains(err.Error(), "Source kukeon-dev") {
+		t.Fatalf("err = %v, want one naming Source kukeon-dev", err)
+	}
+	if _, ok := f.sources[config.KukeonDevSourceName]; ok {
+		t.Fatal("kukeon-dev stored by the failed init")
+	}
+
+	f.failSource, f.writes = "", nil
+	out, err := Init(t.Context(), upgradeTo(opts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := storedSource(t, f, config.KukeonDevSourceName); !reflect.DeepEqual(got, config.KukeonDevSourceSpec()) {
+		t.Fatalf("kukeon-dev Source = %+v", got)
+	}
+	if !hasNote(out.Notes, "Source kukeon-dev: stored") {
+		t.Fatalf("notes = %v", out.Notes)
+	}
+}
+
+// TestKukeonTeamFileUsesKukeonDev is #1999 AC8: the repository's own
+// kuketeam.yaml, applied on a realm kuke team init stored kukeon-dev in,
+// stores no Source and prints no note on one, and its cells clone the
+// project from kukeon's SSH address at /home/user/kukeon.
+func TestKukeonTeamFileUsesKukeonDev(t *testing.T) {
+	opts, f := setupInit(t)
+	if _, err := Init(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../../kuketeam.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := sourceFS()
+	sources["agents"], sources["project"] = fixtureAgentsTree(), sources["kukeon"]
+	before := maps.Clone(f.sources)
+	out, err := ApplyFile(t.Context(), Options{Client: f, Sources: sources}, raw, "kuketeam.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// agents is not stored on this realm; the team's file defines it.
+	if _, names := appliedDocs(t, f.byTeam["kukeon"]); !slices.Equal(names["Source"], []string{"agents"}) {
+		t.Fatalf("the team's apply stores Sources %v, want agents only", names["Source"])
+	}
+	delete(f.sources, "agents")
+	if !maps.EqualFunc(before, f.sources, bytes.Equal) {
+		t.Fatal("a stored Source changed")
+	}
+	for _, note := range out.Result.Notes {
+		if strings.Contains(note, "Source kukeon") {
+			t.Fatalf("note on a Source: %q", note)
+		}
+	}
+	if project := storedTeam(t, f, "kukeon").Spec.ProjectSource; project.Stored != config.KukeonDevSourceName {
+		t.Fatalf("stored projectSource = %+v, want a reference to kukeon-dev", project)
+	}
+	pairs := 0
+	for _, pair := range out.Plan.composed.Pairs {
+		if pair.Role != "dev" {
+			continue
+		}
+		pairs++
+		var project *api.CellConfigSource
+		for i := range pair.Config.Spec.Sources {
+			if pair.Config.Spec.Sources[i].Name == config.ProjectSourceName {
+				project = &pair.Config.Spec.Sources[i]
+			}
+		}
+		if project == nil || project.URL != "git@github.com:eminwux/kukeon" ||
+			project.Transport != config.SourceTransportSSH || project.Target != "/home/user/kukeon" {
+			t.Fatalf("%s project = %+v, want kukeon over ssh at /home/user/kukeon", pair.Config.Metadata.Name, project)
+		}
+	}
+	if pairs == 0 {
+		t.Fatal("the dev role composed no Config")
 	}
 }

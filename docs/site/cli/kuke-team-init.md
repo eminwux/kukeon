@@ -39,7 +39,7 @@ model, see [Teams](../concepts/team.md).
 | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--force`         | `false` | Replace the stored `kuke` and `default` teams with their initial declarations and apply them. Picks up a newer majordomo declaration (a new role need, a new harness); drops `spec.secrets`.                                                                                                                                                                             |
 | `--reapply`       | `false` | Recompose and apply the `kuke` and `default` teams from their stored Teams, at their recorded source commits; creates `default` when none is stored. Excludes `--force`.                                                                                                                                                                                                 |
-| `--upgrade`       | `false` | Re-pin the stored `kukeon` Source to this `kuke`'s revision, convert state stored before Sources were a kind, and recompose the `kuke` and `default` teams (creating `default` when none is stored). See [Upgrading the kuke team](#upgrading-the-kuke-team). Excludes `--force` and `--reapply`.                                                                        |
+| `--upgrade`       | `false` | Re-pin the stored `kukeon` Source to this `kuke`'s revision (and read it over HTTPS), store a missing `kukeon-dev`, convert state stored before Sources were a kind, and recompose the `kuke` and `default` teams (creating `default` when none is stored). See [Upgrading the kuke team](#upgrading-the-kuke-team). Excludes `--force` and `--reapply`.                 |
 | `--identity`      | —       | `CONNECTOR=host` points the default agent template and majordomo of a harness (`claude`, `codex`) at this host's own login, linking it as `host-CONNECTOR` when it is not linked yet; `CONNECTOR=standalone` points them back at their own logins. Repeatable. Works with every mode and on an initialized host. See [Using this host's login](#using-this-hosts-login). |
 | `--yes`, `-y`     | `false` | Accept the access warning of `--identity CONNECTOR=host`. Required: init never asks.                                                                                                                                                                                                                                                                                     |
 | `--host`          | —       | kukeond Unix endpoint. Overrides `KUKEON_HOST` and `ClientConfiguration.spec.host`.                                                                                                                                                                                                                                                                                      |
@@ -85,9 +85,27 @@ never writes a harness Blueprint. Only init, `kuke team init --upgrade` and
 [`kuke harness update NAME`](kuke-harness.md) do. See
 [Harness Blueprints](../concepts/team.md#shared-blueprints).
 
-In the same apply, init stores the [Source](../manifests/source.md) `kukeon`
-(`github.com/eminwux/kukeon` at the revision below) unless one of that name is
-stored, and, when the `default` realm has no `TeamDefaults`, creates one with
+In the same apply, init stores two [Sources](../manifests/source.md), each
+unless one of that name is stored:
+
+- `kukeon`: `github.com/eminwux/kukeon` at the revision below, with
+  `transport: https`. The `kuke` and `default` teams read it, and so do the
+  fetches `kuke` makes on the host (init itself, `--upgrade`, the harness
+  refresh, `kuke source show kukeon`). Over HTTPS they work on a host that
+  blocks outgoing SSH, whatever git identity the realm uses for `github.com`.
+- `kukeon-dev`: `git@github.com:eminwux/kukeon` at `branch: main`, with
+  `transport: ssh`: the same repository for a team that develops kukeon and
+  pushes to it, such as kukeon's own (`spec.projectSource.source: kukeon-dev`).
+  No system team reads it, and init does not fetch it, so init succeeds on a
+  host without SSH. An existing `kukeon-dev` is never changed.
+
+Init prints a line for each Source it stores, such as
+`Source kukeon-dev: stored git@github.com:eminwux/kukeon at branch main, transport ssh; not fetched`.
+`--dry-run` prints them as `would store` and stores nothing. If kukeond
+refuses one, init exits non-zero naming it, and `--upgrade` stores a missing
+`kukeon-dev` afterwards.
+
+In the same apply, when the `default` realm has no `TeamDefaults`, init creates one with
 the harnesses `codex`, `claude` and `script` and no default roles, so a
 project team needs only roles. An agent role pairs only with the harnesses it
 declares, so it skips `script`; a program role (one that declares only
@@ -141,6 +159,7 @@ metadata:
 spec:
   url: github.com/eminwux/kukeon
   tag: v0.10.0 # the revision this kuke was built from
+  transport: https
 ```
 
 The `kukeon` Source is pinned to the revision the running `kuke` was built
@@ -426,6 +445,21 @@ back, and the one-line installer runs it on a host that already has a daemon.
   `github.com/eminwux/kukeon` (over any transport), it gets the new `branch`,
   `tag` and `commit`; its `git` is kept. A `kukeon` Source with another address
   is the operator's: it is left alone and named in a note.
+- A `kukeon` Source of that address with no `transport` and no `git` of its
+  own gets `transport: https` in the same write as the re-pin, and the
+  upgrade prints `Source kukeon: transport https`; the harness refresh below
+  already fetches over HTTPS. One with a `transport` or its own `git` keeps
+  them, with a note: `Source kukeon keeps transport ssh`, or
+  `Source kukeon has its own git identity; its transport is left as it is`.
+- It stores `kukeon-dev` (`git@github.com:eminwux/kukeon`, `branch: main`,
+  `transport: ssh`) when no Source of that name is stored, without fetching
+  it. An existing `kukeon-dev` is never changed.
+- While Source `kukeon` is read over HTTPS, it prints a note for each stored
+  team other than `kuke` and `default` whose project is Source `kukeon`. The
+  note says that the team clones its project over HTTPS and cannot push over
+  SSH, and names the fix: set `spec.projectSource.source: kukeon-dev` and
+  apply the team again. It changes no such team, and prints the note on every
+  run until the team moves.
 - A stored `TeamDefaults` that lists `spec.defaults.sources` is refused with
   an error naming `kuke create source`, and nothing is written.
 - Before it recomposes a team, it renders every installed harness Blueprint
@@ -458,7 +492,7 @@ back, and the one-line installer runs it on a host that already has a daemon.
 
 ```bash
 kuke team init --upgrade
-kuke get sources                    # kukeon at the binary's revision
+kuke get sources                    # kukeon at the binary's revision over https, and kukeon-dev
 kuke team init --upgrade            # Source kukeon already at ...
 ```
 

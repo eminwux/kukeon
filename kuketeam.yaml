@@ -2,10 +2,16 @@ apiVersion: v1beta1
 kind: Team
 metadata: { name: kukeon }
 spec:
-  # The project is this repository: the Source named like the team, kukeon,
-  # which kuke team init stores already, pinned to the installed kuke's
-  # revision. `branch` overrides that pin for this team alone.
-  projectSource: { url: github.com/eminwux/kukeon, branch: main }
+  # The project is this repository over SSH, so the dev cells can push: the
+  # Source kukeon-dev, which kuke team init stores already. The system teams
+  # read the Source kukeon, the same repository over HTTPS, which cannot push.
+  # url and transport define kukeon-dev on a realm that has none stored;
+  # `branch` is this team's own ref.
+  projectSource:
+    source: kukeon-dev
+    url: git@github.com:eminwux/kukeon
+    transport: ssh
+    branch: main
   sources:
     - name: agents
       url: github.com/eminwux/agents

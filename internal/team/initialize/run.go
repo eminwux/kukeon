@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 
@@ -165,16 +166,14 @@ func initKuke(ctx context.Context, opts *InitOptions) (Outcome, error) {
 			return Outcome{}, fmt.Errorf("init: encode TeamDefaults: %w", err)
 		}
 	}
-	// The kukeon Source the kuke team reads is stored with it, unless one
-	// is stored.
+	// The built-in Sources are stored with the kuke team, each unless one
+	// of its name is stored: kukeon, which the kuke team reads, and
+	// kukeon-dev, which no system team reads and nothing fetches (#1999).
 	stored, err := Sources(ctx, opts.Client)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("init: %w", err)
 	}
-	var sources map[string]config.SourceSpec
-	if !hasSource(stored, config.KukeonSourceName) {
-		sources = map[string]config.SourceSpec{config.KukeonSourceName: config.KukeonSourceSpec()}
-	}
+	sources := builtinSources(stored)
 	// Every shipped harness is rendered and installed first; the teams
 	// compose against them (issue #1731).
 	rendered, cleanup, err := renderShipped(ctx, opts.Client, injectedSources(opts.Sources), stored)
@@ -194,14 +193,57 @@ func initKuke(ctx context.Context, opts *InitOptions) (Outcome, error) {
 		installed:   opts.installed,
 		write:       rendered,
 	})
-	note := installedNote(rendered, opts.DryRun)
+	notes := append([]string{installedNote(rendered, opts.DryRun)}, storedSourcesNotes(sources, opts.DryRun)...)
 	if out.Plan != nil {
-		out.Plan.Notes = append([]string{note}, out.Plan.Notes...)
+		out.Plan.Notes = append(slices.Clone(notes), out.Plan.Notes...)
 	}
 	if out.Result != nil {
-		out.Result.Notes = append([]string{note}, out.Result.Notes...)
+		out.Result.Notes = append(slices.Clone(notes), out.Result.Notes...)
 	}
 	return out, err
+}
+
+// builtinSources are the built-in Sources kuke team init stores when no
+// Source of their name is stored (#1643, #1999): kukeon at the running kuke's
+// revision over HTTPS, and kukeon-dev, the same repository over SSH at main.
+// Nil when both are stored.
+func builtinSources(stored map[string]config.SourceSpec) map[string]config.SourceSpec {
+	var sources map[string]config.SourceSpec
+	for name, spec := range map[string]func() config.SourceSpec{
+		config.KukeonSourceName:    config.KukeonSourceSpec,
+		config.KukeonDevSourceName: config.KukeonDevSourceSpec,
+	} {
+		if hasSource(stored, name) {
+			continue
+		}
+		if sources == nil {
+			sources = map[string]config.SourceSpec{}
+		}
+		sources[name] = spec()
+	}
+	return sources
+}
+
+// storedSourcesNotes names each Source init stores, its address, ref and
+// transport; kukeon-dev is stored without being fetched (#1999).
+func storedSourcesNotes(sources map[string]config.SourceSpec, dryRun bool) []string {
+	verb := "stored"
+	if dryRun {
+		verb = "would store"
+	}
+	notes := make([]string, 0, len(sources))
+	for _, name := range slices.Sorted(maps.Keys(sources)) {
+		spec := sources[name]
+		note := fmt.Sprintf("Source %s: %s %s at %s", name, verb, spec.URL, spec.Revision())
+		if spec.Transport != "" {
+			note += ", transport " + spec.Transport
+		}
+		if name == config.KukeonDevSourceName {
+			note += "; not fetched"
+		}
+		notes = append(notes, note)
+	}
+	return notes
 }
 
 // shortCommitLen is the length a commit is printed at in a note.

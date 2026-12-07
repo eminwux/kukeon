@@ -30,8 +30,13 @@ const (
 	KukeonSourceName = "kukeon"
 	KukeonSourceURL  = "github.com/eminwux/kukeon"
 	// KukeonDevBranch is the fallback revision for a build that cannot name the
-	// revision it was built from.
+	// revision it was built from, and the branch of Source kukeon-dev.
 	KukeonDevBranch = "main"
+	// KukeonDevSourceName and KukeonDevSourceURL identify the second built-in
+	// source (#1999): the same repository over SSH, at main, for a team that
+	// develops kukeon and pushes to it. The system teams never read it.
+	KukeonDevSourceName = "kukeon-dev"
+	KukeonDevSourceURL  = "git@github.com:eminwux/kukeon"
 
 	sha1CommitHexLength   = 40
 	sha256CommitHexLength = 64
@@ -53,9 +58,11 @@ func KukeonSource() Source {
 
 // kukeonSource selects the revision: a release build's tag, else the clean
 // commit a development build carries, else main for a build that knows
-// neither (a dirty tree, or no VCS stamp and no release version).
+// neither (a dirty tree, or no VCS stamp and no release version). It is read
+// over HTTPS whatever credential covers github.com (#1999), so a fresh install
+// works on a host that blocks outgoing SSH.
 func kukeonSource(version, commit string, modified bool) Source {
-	source := Source{Name: KukeonSourceName, URL: KukeonSourceURL}
+	source := Source{Name: KukeonSourceName, URL: KukeonSourceURL, Transport: SourceTransportHTTPS}
 	switch {
 	case releaseTag.MatchString(version) && !strings.HasSuffix(version, "-dirty"):
 		source.Tag = version
@@ -92,7 +99,16 @@ func (s Source) Revision() string {
 // the one kuke team init stores (#1643).
 func KukeonSourceSpec() SourceSpec {
 	source := KukeonSource()
-	return SourceSpec{URL: source.URL, Branch: source.Branch, Tag: source.Tag, Commit: source.Commit}
+	return SourceSpec{
+		URL: source.URL, Branch: source.Branch, Tag: source.Tag, Commit: source.Commit,
+		Transport: source.Transport,
+	}
+}
+
+// KukeonDevSourceSpec is the spec of the stored kukeon-dev Source kuke team
+// init stores beside kukeon (#1999): kukeon's repository over SSH at main.
+func KukeonDevSourceSpec() SourceSpec {
+	return SourceSpec{URL: KukeonDevSourceURL, Branch: KukeonDevBranch, Transport: SourceTransportSSH}
 }
 
 // Revision renders a stored Source's revision selector like Source.Revision.
