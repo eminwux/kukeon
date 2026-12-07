@@ -1,5 +1,5 @@
 /*
- * The billboard of the kukeon.io landing page (#1989).
+ * The billboard and the whiteboard of the kukeon.io landing page (#1989).
  *
  * docs/site/index.md holds the billboard and every word on it, and
  * docs/site/assets/stylesheets/landing.css draws it. overrides/home.html loads
@@ -15,15 +15,17 @@
  * Under `prefers-reduced-motion: reduce` nothing moves by itself: the ads
  * change only from the controls, with no turning, and the command is written
  * at once with a cursor that doesn't blink.
+ *
+ * The whiteboard, under the hero, explains how Kukeon works in eight slides.
+ * The script turns it into a carousel with the billboard's controls and the
+ * same pause rules, slower, and draws each diagram in the first time it
+ * shows. Without the script the slides are a list. Under reduced motion they
+ * change only from the controls and are never drawn in.
  */
 (function () {
   "use strict";
 
   var board = document.querySelector(".kk-billboard");
-  if (!board) {
-    return;
-  }
-
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------------------------------------------------------------- Ads */
@@ -320,6 +322,221 @@
     window.setTimeout(type, 700);
   }
 
-  carousel();
-  terminal();
+  /* --------------------------------------------------------- Whiteboard */
+
+  var SLIDE_EVERY = 9000; // ms each slide stays up: long enough to read a diagram
+  var STROKE = 520; // ms, one stroke drawn (landing.css: kk-draw)
+  var STROKE_STAGGER = 70; // ms between one stroke and the next (landing.css)
+  var INK = 360; // ms, the words and notes fading in (landing.css: kk-ink)
+
+  function whiteboard() {
+    var wb = document.querySelector(".kk-whiteboard");
+    var list = wb && wb.querySelector(".kk-whiteboard__slides");
+    var controls = wb && wb.querySelector(".kk-whiteboard__controls");
+    var slides = list ? Array.prototype.slice.call(list.children) : [];
+    if (slides.length < 2 || !controls) {
+      return;
+    }
+
+    var shown = 0;
+    var paused = reduce;
+    var keyboardInside = false;
+    var pointerInside = false;
+    var inView = !("IntersectionObserver" in window);
+    var drawn = [];
+    var timer = 0;
+
+    // The slides stay list items. Only the shown one is in the
+    // accessibility tree, so each says where it stands among all eight.
+    slides.forEach(function (slide, index) {
+      slide.setAttribute("aria-posinset", String(index + 1));
+      slide.setAttribute("aria-setsize", String(slides.length));
+    });
+
+    // One dot for each slide, named by its headline. The headline's
+    // permalink, which mkdocs adds and landing.css hides, is not part of it.
+    var dotsBox = controls.querySelector(".kk-whiteboard__dots");
+    var dots = slides.map(function (slide, index) {
+      var claim = slide.querySelector(".kk-slide__claim");
+      if (claim) {
+        claim = claim.cloneNode(true);
+        Array.prototype.forEach.call(claim.querySelectorAll(".headerlink"), function (link) {
+          link.remove();
+        });
+      }
+      var dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "kk-whiteboard__dot";
+      dot.setAttribute(
+        "aria-label",
+        "Show slide " + (index + 1) + " of " + slides.length + (claim ? ": " + text(claim) : "")
+      );
+      dot.addEventListener("click", function () {
+        show(index);
+      });
+      dotsBox.appendChild(dot);
+      return dot;
+    });
+
+    // The draw-in: every open stroke is drawn in order, then the notes and
+    // the words fade in. The class comes off once it is done, so a slide
+    // shown again is whole at once.
+    function draw(index) {
+      var sketch = slides[index].querySelector(".kk-whiteboard__sketch");
+      if (reduce || drawn[index] || !sketch) {
+        return;
+      }
+      drawn[index] = true;
+      var strokes = Array.prototype.slice.call(sketch.querySelectorAll("path, rect, circle, ellipse"));
+      var at = 0;
+      strokes.forEach(function (stroke) {
+        var skip =
+          stroke.closest(".kk-whiteboard__note") ||
+          stroke.classList.contains("kk-whiteboard__dash") ||
+          stroke.classList.contains("kk-whiteboard__fill");
+        if (skip || typeof stroke.getTotalLength !== "function") {
+          return;
+        }
+        var length;
+        try {
+          length = stroke.getTotalLength();
+        } catch (error) {
+          return;
+        }
+        stroke.classList.add("kk-draw");
+        stroke.style.setProperty("--kk-len", String(Math.ceil(length) + 1));
+        stroke.style.setProperty("--kk-at", String(at));
+        at += 1;
+      });
+      var after = Math.max(0, at - 1) * STROKE_STAGGER + STROKE;
+      sketch.style.setProperty("--kk-after", Math.round(after * 0.6) + "ms");
+      sketch.classList.add("is-drawing");
+      window.setTimeout(function () {
+        sketch.classList.remove("is-drawing");
+      }, after + INK + 100);
+    }
+
+    function paint(index) {
+      shown = index;
+      slides.forEach(function (slide, at) {
+        slide.hidden = at !== index;
+      });
+      dots.forEach(function (dot, at) {
+        dot.setAttribute("aria-current", at === index ? "true" : "false");
+      });
+      wb.setAttribute("data-face", slides[index].getAttribute("data-face") || "yellow");
+      if (inView) {
+        draw(index);
+      }
+    }
+
+    // The next slide comes SLIDE_EVERY after the last change, whatever made
+    // it, so a slide picked from the controls gets its full time too.
+    function schedule() {
+      window.clearTimeout(timer);
+      if (reduce) {
+        return;
+      }
+      timer = window.setTimeout(function tick() {
+        if (!paused && !keyboardInside && !pointerInside && inView && !document.hidden) {
+          show(shown + 1);
+        } else {
+          timer = window.setTimeout(tick, 1000);
+        }
+      }, SLIDE_EVERY);
+    }
+
+    function show(index) {
+      var next = ((index % slides.length) + slides.length) % slides.length;
+      if (next !== shown) {
+        paint(next);
+      }
+      schedule();
+    }
+
+    // A screen reader hears a slide change only while the slides are paused,
+    // as on the billboard: never on an automatic turn.
+    function announce() {
+      list.setAttribute("aria-live", paused ? "polite" : "off");
+    }
+
+    var toggle = controls.querySelector('[data-kk-do="toggle"]');
+
+    function setPaused(value) {
+      paused = value;
+      wb.classList.toggle("is-paused", paused);
+      toggle.setAttribute("aria-label", paused ? "Play whiteboard" : "Pause whiteboard");
+      announce();
+    }
+
+    controls.querySelector('[data-kk-do="prev"]').addEventListener("click", function () {
+      show(shown - 1);
+    });
+    controls.querySelector('[data-kk-do="next"]').addEventListener("click", function () {
+      show(shown + 1);
+    });
+    toggle.addEventListener("click", function () {
+      setPaused(!paused);
+      if (!paused) {
+        keyboardInside = false;
+        schedule();
+      }
+    });
+
+    // Unlike the billboard, the board waits under a resting pointer too: it
+    // is read, not glanced at. It also waits for a keyboard user inside it,
+    // and while it is out of view or its tab is hidden.
+    wb.addEventListener("mouseenter", function () {
+      pointerInside = true;
+    });
+    wb.addEventListener("mouseleave", function () {
+      pointerInside = false;
+    });
+    wb.addEventListener("focusin", function (event) {
+      try {
+        keyboardInside = event.target.matches(":focus-visible");
+      } catch (error) {
+        keyboardInside = true;
+      }
+    });
+    wb.addEventListener("focusout", function () {
+      keyboardInside = false;
+    });
+
+    // The first slide is drawn when the board comes into view, not while it
+    // is still under the fold. An entry also arrives when the first pixel
+    // shows, so the ratio is checked as well as isIntersecting.
+    if (!inView) {
+      new window.IntersectionObserver(
+        function (entries) {
+          var entry = entries[entries.length - 1];
+          inView = entry.isIntersecting && entry.intersectionRatio >= 0.35;
+          if (inView) {
+            draw(shown);
+          }
+        },
+        { threshold: 0.35 }
+      ).observe(wb);
+    }
+
+    list.setAttribute("aria-atomic", "true");
+    wb.classList.add("is-live");
+    paint(0);
+    controls.hidden = false;
+
+    if (reduce) {
+      // Nothing advances by itself, so there is nothing to pause or play.
+      toggle.hidden = true;
+      announce();
+      return;
+    }
+    setPaused(false);
+    schedule();
+  }
+
+  if (board) {
+    carousel();
+    terminal();
+  }
+  whiteboard();
 })();
