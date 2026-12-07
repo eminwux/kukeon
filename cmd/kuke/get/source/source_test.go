@@ -106,6 +106,32 @@ func TestGetSources(t *testing.T) {
 	}
 }
 
+// TestGetSourcesTransport: the TRANSPORT column after REF shows a Source's
+// transport, and - when it states none (#1998, AC9).
+func TestGetSourcesTransport(t *testing.T) {
+	fake := stored()
+	fake.sources[1].Summary.Transport = "https"
+	out, err := run(t, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 4 { // header, rule, two rows
+		t.Fatalf("output:\n%s", out)
+	}
+	header := strings.Fields(lines[0])
+	if len(header) != 5 || header[2] != "REF" || header[3] != "TRANSPORT" {
+		t.Fatalf("header = %v", header)
+	}
+	for line, want := range map[int]string{2: "-", 3: "https"} {
+		fields := strings.Fields(lines[line])
+		// REF spans two fields ("branch main"), so TRANSPORT is the next to last.
+		if got := fields[len(fields)-2]; got != want {
+			t.Errorf("row %d transport = %q, want %q:\n%s", line, got, want, out)
+		}
+	}
+}
+
 func TestGetSourceYAMLIsTheStoredDocument(t *testing.T) {
 	fake := stored()
 	out, err := run(t, fake, "kukeon", "-o", "yaml")

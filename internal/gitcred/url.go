@@ -204,6 +204,34 @@ func CloneURL(raw string) string {
 	return "https://" + raw
 }
 
+// TransportURL is the URL a source with the given transport is cloned and
+// fetched from (#1998, D4). With TransportHTTPS an https address is kept as
+// it is and any other remote becomes https://<host>/<path>, with no user and
+// no port; with TransportSSH an ssh address is kept and any other remote
+// becomes git@<host>:<path>. With no transport it is CloneURL(address). An
+// address that is not a remote (a local path) is returned as it is.
+func TransportURL(address, transport string) string {
+	clone := CloneURL(address)
+	remote := ParseRemote(clone)
+	if remote.Transport == TransportOther {
+		return address
+	}
+	switch transport {
+	case TransportHTTPS:
+		if remote.Transport == TransportHTTPS {
+			return clone
+		}
+		return remote.HTTPURL(TransportHTTPS, 0)
+	case TransportSSH:
+		if remote.Transport == TransportSSH {
+			return clone
+		}
+		return remote.SSHURL("", 0)
+	default:
+		return clone
+	}
+}
+
 // shortHost returns the host of a short-form address, or "" when raw is not
 // one.
 func shortHost(raw string) string {

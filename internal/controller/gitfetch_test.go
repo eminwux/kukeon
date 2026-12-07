@@ -148,7 +148,7 @@ func TestStageGitFetch(t *testing.T) {
 
 	// An SSH-key identity on the Source: an https address goes over ssh.
 	stage, err := ctrl.StageGitFetch("", "https://github.com/eminwux/agents",
-		&ext.ContainerSecretRef{Name: "git-ssh"}, uid)
+		&ext.ContainerSecretRef{Name: "git-ssh"}, "", uid)
 	if err != nil || !stage.Staged {
 		t.Fatalf("stage with an ssh identity = %+v, %v", stage, err)
 	}
@@ -170,7 +170,7 @@ func TestStageGitFetch(t *testing.T) {
 
 	// A basic-auth identity: an scp-like address goes over https.
 	stage, err = ctrl.StageGitFetch("default", "git@git.example.org:team/app",
-		&ext.ContainerSecretRef{Name: "git-https", Realm: "default"}, uid)
+		&ext.ContainerSecretRef{Name: "git-https", Realm: "default"}, "", uid)
 	if err != nil || !stage.Staged {
 		t.Fatalf("stage with a basic-auth identity = %+v, %v", stage, err)
 	}
@@ -189,7 +189,7 @@ func TestStageGitFetch(t *testing.T) {
 	}
 
 	// No identity: the realm default covers github.com.
-	stage, err = ctrl.StageGitFetch("", "github.com/eminwux/kukeon", nil, uid)
+	stage, err = ctrl.StageGitFetch("", "github.com/eminwux/kukeon", nil, "", uid)
 	if err != nil || !stage.Staged {
 		t.Fatalf("stage with the realm default = %+v, %v", stage, err)
 	}
@@ -197,25 +197,89 @@ func TestStageGitFetch(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 	// ... but not another host.
-	stage, err = ctrl.StageGitFetch("", "https://gitlab.com/team/app", nil, uid)
+	stage, err = ctrl.StageGitFetch("", "https://gitlab.com/team/app", nil, "", uid)
 	if err != nil || stage.Staged {
 		t.Fatalf("stage for a host the default does not cover = %+v, %v", stage, err)
 	}
 	// No realm default at all.
 	fx.realmGit = nil
-	if stage, err = fx.controller(t).StageGitFetch("", "github.com/eminwux/kukeon", nil, uid); err != nil ||
+	if stage, err = fx.controller(t).StageGitFetch("", "github.com/eminwux/kukeon", nil, "", uid); err != nil ||
 		stage.Staged {
 		t.Fatalf("stage without a realm default = %+v, %v", stage, err)
 	}
 	// An identity that does not exist is an error, not a silent fallback.
 	if _, err = ctrl.StageGitFetch("", "github.com/eminwux/kukeon",
-		&ext.ContainerSecretRef{Name: "absent"}, uid); !errors.Is(err, errdefs.ErrGitFetchStaging) {
+		&ext.ContainerSecretRef{Name: "absent"}, "", uid); !errors.Is(err, errdefs.ErrGitFetchStaging) {
 		t.Fatalf("stage with a missing identity = %v", err)
 	}
 	// An address that fails the check is refused and not repeated.
-	if _, err = ctrl.StageGitFetch("", "https://tok:en@github.com/x/y", nil, uid); err == nil ||
+	if _, err = ctrl.StageGitFetch("", "https://tok:en@github.com/x/y", nil, "", uid); err == nil ||
 		strings.Contains(err.Error(), "tok:en") {
 		t.Fatalf("stage of a credentialed url = %v", err)
+	}
+}
+
+// TestStageGitFetchTransport is #1998's AC6 and AC5: a Source's transport
+// stages only a credential of its kind, and fetches the address over it.
+func TestStageGitFetchTransport(t *testing.T) {
+	fx := newFetchFixture(t)
+	fx.storeSecret(t, "git-ssh", sshIdentity(fetchKey(t, ""), "github.com"))
+	fx.storeSecret(t, "git-token", intmodel.SecretSpec{
+		Type: intmodel.SecretTypeBasicAuth, BasicAuth: &intmodel.SecretBasicAuth{Username: "bot", Token: "t0ken"},
+		Connector: "git", Identity: map[string]string{"hosts": "github.com"},
+	})
+	uid := os.Getuid()
+	identity := func(name string) *intmodel.ContainerGit {
+		return &intmodel.ContainerGit{IdentityRef: &intmodel.ContainerSecretRef{Name: name, Realm: "default"}}
+	}
+
+	// An ssh-key realm default: an https Source stages nothing.
+	fx.realmGit = identity("git-ssh")
+	ctrl := fx.controller(t)
+	stage, err := ctrl.StageGitFetch("", "git@github.com:o/r", nil, "https", uid)
+	if err != nil || stage.Staged {
+		t.Fatalf("https stage over an ssh-key default = %+v, %v; want nothing staged", stage, err)
+	}
+	// ... and an ssh Source stages the key and fetches the SSH form.
+	stage, err = ctrl.StageGitFetch("", "github.com/o/r", nil, "ssh", uid)
+	if err != nil || !stage.Staged {
+		t.Fatalf("ssh stage over an ssh-key default = %+v, %v", stage, err)
+	}
+	if plan := stagedPlan(t, stage); !plan.SSHCommand || plan.Repos["source"].URL != "" {
+		t.Fatalf("plan = %+v, want the ssh command and the declared ssh url", plan)
+	}
+
+	// A basic-auth realm default: an https Source stages it.
+	fx.realmGit = identity("git-token")
+	ctrl = fx.controller(t)
+	stage, err = ctrl.StageGitFetch("", "git@github.com:o/r", nil, "https", uid)
+	if err != nil || !stage.Staged {
+		t.Fatalf("https stage over a basic-auth default = %+v, %v", stage, err)
+	}
+	if plan := stagedPlan(t, stage); plan.SSHCommand || plan.Repos["source"].URL != "" {
+		t.Fatalf("plan = %+v, want no ssh and the declared https url", plan)
+	}
+	// ... an ssh Source does not.
+	if stage, err = ctrl.StageGitFetch("", "github.com/o/r", nil, "ssh", uid); err != nil || stage.Staged {
+		t.Fatalf("ssh stage over a basic-auth default = %+v, %v; want nothing staged", stage, err)
+	}
+
+	// AC5: the Source's own identity of the other kind is an error naming
+	// the transport and the identity.
+	for _, tc := range []struct{ transport, identity string }{{"https", "git-ssh"}, {"ssh", "git-token"}} {
+		_, err = ctrl.StageGitFetch("", "github.com/o/r",
+			&ext.ContainerSecretRef{Name: tc.identity}, tc.transport, uid)
+		if !errors.Is(err, errdefs.ErrSourceTransportConflict) ||
+			!strings.Contains(err.Error(), "transport "+tc.transport) || !strings.Contains(err.Error(), tc.identity) {
+			t.Fatalf("%s stage with identity %s = %v, want the transport conflict", tc.transport, tc.identity, err)
+		}
+	}
+	// A transport that is neither is refused.
+	if _, err = ctrl.StageGitFetch("", "github.com/o/r", nil, "git", uid); !errors.Is(
+		err,
+		errdefs.ErrRepoTransportInvalid,
+	) {
+		t.Fatalf("stage over transport git = %v", err)
 	}
 }
 
@@ -228,7 +292,7 @@ func TestReleaseGitFetch(t *testing.T) {
 	uid := os.Getuid()
 	ref := &ext.ContainerSecretRef{Name: "git-ssh"}
 
-	stage, err := ctrl.StageGitFetch("", "github.com/a/b", ref, uid)
+	stage, err := ctrl.StageGitFetch("", "github.com/a/b", ref, "", uid)
 	if err != nil || !stage.Staged {
 		t.Fatalf("stage = %+v, %v", stage, err)
 	}
@@ -247,7 +311,7 @@ func TestReleaseGitFetch(t *testing.T) {
 		t.Fatalf("second release = %v, want nothing to do", err)
 	}
 
-	stale, err := ctrl.StageGitFetch("", "github.com/a/b", ref, uid)
+	stale, err := ctrl.StageGitFetch("", "github.com/a/b", ref, "", uid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +319,7 @@ func TestReleaseGitFetch(t *testing.T) {
 	if err = os.Chtimes(stale.Dir, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = ctrl.StageGitFetch("", "github.com/a/b", ref, uid); err != nil {
+	if _, err = ctrl.StageGitFetch("", "github.com/a/b", ref, "", uid); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(stale.Dir); !os.IsNotExist(err) {

@@ -206,9 +206,13 @@ func resolveRepo(
 // applyRepoConfig writes the planned repo-local config into the checkout and
 // points origin at the effective URL. Entries are applied in order: a plain
 // entry replaces every value of its key, an Add entry appends one.
+//
+// origin is compared with what the checkout has, not with the declared URL:
+// a checkout an earlier plan pointed at another transport follows its
+// source back once the plan stops rewriting it (#1998, D7).
 func applyRepoConfig(ctx context.Context, repo v1beta1.ContainerRepo, rg repoGit) error {
-	if rg.url != repo.URL {
-		if err := runGit(ctx, rg.env, repo.Target, "remote", "set-url", "origin", rg.url); err != nil {
+	if current, err := originURL(ctx, rg.env, repo.Target); err != nil || current != rg.url {
+		if err = runGit(ctx, rg.env, repo.Target, "remote", "set-url", "origin", rg.url); err != nil {
 			return err
 		}
 	}
@@ -284,6 +288,17 @@ func fetchRepo(ctx context.Context, repo v1beta1.ContainerRepo, rg repoGit) erro
 		}
 	}
 	return runGit(ctx, rg.env, repo.Target, "pull", "--ff-only")
+}
+
+// originURL is the URL the checkout at target fetches origin from.
+func originURL(ctx context.Context, env []string, target string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", target, "remote", "get-url", "origin")
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // repoHead returns the full HEAD commit SHA of the checkout at target.

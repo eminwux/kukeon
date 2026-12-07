@@ -49,7 +49,8 @@ func (a *teamAPI) registerSources(mux *http.ServeMux, read, op routeWrap) {
 // routeWrap turns a team handler into a route.
 type routeWrap func(func(context.Context, kukeonv1.Client, *http.Request) (any, error)) http.HandlerFunc
 
-// sourceView is a Source: its address, ref and git identity by name.
+// sourceView is a Source: its address, ref, git identity by name and
+// transport.
 type sourceView struct {
 	Name     string `json:"name"`
 	URL      string `json:"url"`
@@ -57,11 +58,14 @@ type sourceView struct {
 	Tag      string `json:"tag,omitempty"`
 	Commit   string `json:"commit,omitempty"`
 	Identity string `json:"identity,omitempty"`
+	// Transport is the Source's spec.transport, https or ssh (#1998).
+	Transport string `json:"transport,omitempty"`
 }
 
 func toSourceView(s config.Source) sourceView {
 	return sourceView{
 		Name: s.Name, URL: s.URL, Branch: s.Branch, Tag: s.Tag, Commit: s.Commit, Identity: identityName(s.Git),
+		Transport: s.Transport,
 	}
 }
 
@@ -160,7 +164,7 @@ func (a *teamAPI) listSources(ctx context.Context, client kukeonv1.Client, _ *ht
 		item := storedSourceView{
 			sourceView: sourceView{
 				Name: name, URL: spec.URL, Branch: spec.Branch, Tag: spec.Tag, Commit: spec.Commit,
-				Identity: identityName(spec.Git),
+				Identity: identityName(spec.Git), Transport: spec.Transport,
 			},
 			UsedBy: usesView(users[name]), DefaultRoles: []selectionView{},
 		}
@@ -183,7 +187,10 @@ type sourceRequest struct {
 	Tag      string `json:"tag"`
 	Commit   string `json:"commit"`
 	Identity string `json:"identity"`
-	Force    bool   `json:"force"`
+	// Transport is https, ssh or empty. An edit that names none keeps the
+	// stored Source's (#1998).
+	Transport string `json:"transport"`
+	Force     bool   `json:"force"`
 }
 
 func (r sourceRequest) identity() *config.SecretRef {
@@ -225,7 +232,9 @@ func (a *teamAPI) createSource(ctx context.Context, client kukeonv1.Client, r *h
 	change, err := initialize.CreateSource(ctx, initialize.SourceOptions{
 		Options: a.options(client, false), Name: name, URL: strings.TrimSpace(req.URL),
 		Branch: req.Branch, Tag: req.Tag, Commit: req.Commit, Identity: req.identity(), Force: req.Force,
-		// The form shows the identity's name only; an edit keeps the rest.
+		Transport: strings.TrimSpace(req.Transport),
+		// The form shows the identity's name only; an edit keeps the rest,
+		// and the transport when the request names none.
 		KeepGit: true,
 	})
 	if err != nil {
@@ -233,7 +242,7 @@ func (a *teamAPI) createSource(ctx context.Context, client kukeonv1.Client, r *h
 	}
 	source := toSourceView(config.Source{
 		Name: name, URL: change.Source.URL, Branch: change.Source.Branch, Tag: change.Source.Tag,
-		Commit: change.Source.Commit, Git: change.Source.Git,
+		Commit: change.Source.Commit, Git: change.Source.Git, Transport: change.Source.Transport,
 	})
 	return sourceChangeView{
 		Action: change.Action, Source: source, UsedBy: usesView(change.Users),
@@ -248,7 +257,10 @@ func (a *teamAPI) inspectAddress(ctx context.Context, client kukeonv1.Client, r 
 	if err := decodeJSONBody(r, maxConnectorBody, &req); err != nil {
 		return nil, err
 	}
-	spec := config.SourceSpec{URL: strings.TrimSpace(req.URL), Branch: req.Branch, Tag: req.Tag, Commit: req.Commit}
+	spec := config.SourceSpec{
+		URL: strings.TrimSpace(req.URL), Branch: req.Branch, Tag: req.Tag, Commit: req.Commit,
+		Transport: strings.TrimSpace(req.Transport),
+	}
 	if ref := req.identity(); ref != nil {
 		spec.Git = &config.SourceGit{IdentityRef: ref}
 	}

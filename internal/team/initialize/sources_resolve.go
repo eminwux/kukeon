@@ -106,7 +106,7 @@ func applySources(
 func specOf(source config.Source) config.SourceSpec {
 	return config.SourceSpec{
 		URL: source.URL, Branch: source.Branch, Tag: source.Tag, Commit: source.Commit,
-		Git: source.Git.Clone(),
+		Git: source.Git.Clone(), Transport: source.Transport,
 	}
 }
 
@@ -125,10 +125,13 @@ func storedName(entry config.Source, team string, project bool) string {
 
 func hasRef(s config.Source) bool { return s.Branch != "" || s.Tag != "" || s.Commit != "" }
 
-// fill is entry with the address and git of spec, and spec's ref when the
-// entry states none (D4).
+// fill is entry with the address, git and transport of spec, and spec's ref
+// when the entry states none (D4).
 func fill(entry config.Source, spec config.SourceSpec) config.Source {
-	out := config.Source{Name: entry.Name, URL: spec.URL, ClonePath: entry.ClonePath, Git: spec.Git.Clone()}
+	out := config.Source{
+		Name: entry.Name, URL: spec.URL, ClonePath: entry.ClonePath, Git: spec.Git.Clone(),
+		Transport: spec.Transport,
+	}
 	if hasRef(entry) {
 		out.Branch, out.Tag, out.Commit = entry.Branch, entry.Tag, entry.Commit
 	} else {
@@ -328,6 +331,11 @@ func normalize(
 				return fmt.Errorf("%s (%s): git belongs to the stored Source %s; set it with "+
 					"kuke create source %s --url ADDRESS --identity ID --force", field, entry.Name, name, name)
 			}
+			if entry.Transport != "" {
+				return fmt.Errorf("%s (%s): transport belongs to the stored Source %s; set it with "+
+					"kuke create source %s --url ADDRESS --transport %s --force",
+					field, entry.Name, name, name, entry.Transport)
+			}
 		} else {
 			spec := specOf(*entry)
 			if have, ok := stored[name]; ok {
@@ -339,6 +347,12 @@ func normalize(
 						"identity is used, not this entry's git block. Change it with kuke create source %s "+
 						"--url ADDRESS --identity ID --force", field, entry.Name, name, name))
 				}
+				if entry.Transport != "" && entry.Transport != have.Transport {
+					unused = append(unused, fmt.Sprintf("%s (%s): Source %s is already stored; its "+
+						"transport (%s) is used, not this entry's (%s). Change it with kuke create source %s "+
+						"--url ADDRESS --transport %s --force",
+						field, entry.Name, name, transportName(have.Transport), entry.Transport, name, entry.Transport))
+				}
 			} else if i, seen := byName[name]; seen {
 				if !gitcred.SameRepository(created[i].spec.URL, spec.URL) {
 					return clash(field, entry.Name, name, spec.URL, created[i].spec.URL)
@@ -346,6 +360,11 @@ func normalize(
 				if entry.Git != nil && !reflect.DeepEqual(entry.Git, created[i].spec.Git) {
 					unused = append(unused, fmt.Sprintf("%s (%s): Source %s is defined by %s; its git "+
 						"identity is used, not this entry's git block", field, entry.Name, name, created[i].field))
+				}
+				if entry.Transport != "" && entry.Transport != created[i].spec.Transport {
+					unused = append(unused, fmt.Sprintf("%s (%s): Source %s is defined by %s; its "+
+						"transport (%s) is used, not this entry's (%s)", field, entry.Name, name,
+						created[i].field, transportName(created[i].spec.Transport), entry.Transport))
 				}
 			} else {
 				byName[name] = len(created)
@@ -368,17 +387,34 @@ func normalize(
 	notes := make([]string, 0, len(created)+len(unused))
 	for _, source := range created {
 		notes = append(notes, fmt.Sprintf("stores Source %s (%s, %s), defined by %s",
-			source.name, gitcred.ShortForm(source.spec.URL), source.spec.Revision(), source.field))
+			source.name, addressOf(source.spec.URL, source.spec.Transport), source.spec.Revision(), source.field))
 	}
 	notes = append(notes, unused...)
 	return out, created, notes, nil
 }
 
+// transportName is a Source's transport as notes print it.
+func transportName(transport string) string {
+	if transport == "" {
+		return "unset"
+	}
+	return transport
+}
+
+// addressOf is an address in its short form with the transport the short
+// form drops (#1998).
+func addressOf(url, transport string) string {
+	if transport == "" {
+		return gitcred.ShortForm(url)
+	}
+	return gitcred.ShortForm(url) + " over " + transport
+}
+
 // toReference turns entry into a reference to the stored Source name: its
-// address and git go, and the source field stays only when the name differs
-// from the alias (always, for the project).
+// address, git and transport go, and the source field stays only when the
+// name differs from the alias (always, for the project).
 func toReference(entry *config.Source, name string, project bool) {
-	entry.URL, entry.Git = "", nil
+	entry.URL, entry.Git, entry.Transport = "", nil, ""
 	switch {
 	case project:
 		entry.Stored = name
@@ -403,7 +439,9 @@ func discoverCreatedRefs(ctx context.Context, stage identity, created []newSourc
 		if spec.Branch != "" || spec.Tag != "" || spec.Commit != "" {
 			continue
 		}
-		branch, err := defaultBranch(ctx, stage, config.Source{Name: created[i].name, URL: spec.URL, Git: spec.Git})
+		branch, err := defaultBranch(ctx, stage, config.Source{
+			Name: created[i].name, URL: spec.URL, Git: spec.Git, Transport: spec.Transport,
+		})
 		if err != nil {
 			return fmt.Errorf("source %s: %w", created[i].name, err)
 		}

@@ -316,6 +316,39 @@ spec:
 	}
 }
 
+// TestSourceTransportValidation is #1998's AC1 for team entries and stored
+// Sources: transport takes https or ssh, unset is accepted as before.
+func TestSourceTransportValidation(t *testing.T) {
+	team := func(transport string) string {
+		return "apiVersion: v1beta1\nkind: Team\nmetadata: {name: root}\nspec:\n  sources:\n" +
+			"    - {name: roles, url: https://example.test/roles, tag: v2" + transport + "}\n"
+	}
+	for _, transport := range []string{"", ", transport: https", ", transport: ssh"} {
+		decoded, err := config.DecodeTeam(strings.NewReader(team(transport)))
+		if err != nil {
+			t.Fatalf("transport %q: %v", transport, err)
+		}
+		if want := strings.TrimPrefix(transport, ", transport: "); decoded.Spec.Sources[0].Transport != want {
+			t.Fatalf("transport = %q, want %q", decoded.Spec.Sources[0].Transport, want)
+		}
+	}
+	if _, err := config.DecodeTeam(strings.NewReader(team(", transport: git"))); err == nil ||
+		!strings.Contains(err.Error(), "spec.sources[0].transport") {
+		t.Fatalf("team transport not validated: %v", err)
+	}
+	spec := config.SourceSpec{URL: "github.com/o/r", Branch: "main"}
+	for _, transport := range []string{"", config.SourceTransportHTTPS, config.SourceTransportSSH} {
+		spec.Transport = transport
+		if err := config.ValidateSource("r", spec); err != nil {
+			t.Fatalf("source transport %q: %v", transport, err)
+		}
+	}
+	spec.Transport = "HTTPS"
+	if err := config.ValidateSource("r", spec); err == nil || !strings.Contains(err.Error(), "spec.transport") {
+		t.Fatalf("source transport not validated: %v", err)
+	}
+}
+
 func TestProjectSourceIsAdditiveAndRetainsInheritance(t *testing.T) {
 	cfg := &config.TeamDefaults{
 		APIVersion: config.APIVersion,

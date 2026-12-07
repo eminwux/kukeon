@@ -1668,6 +1668,9 @@ type SourceSummary struct {
 	// Identity names the stored git identity the Source states, written
 	// name[@realm]; empty when it states none.
 	Identity string `json:"identity,omitempty"`
+	// Transport is the Source's spec.transport, "https" or "ssh"; empty
+	// when it states none (#1998).
+	Transport string `json:"transport,omitempty"`
 }
 
 type GetSourceArgs struct {
@@ -1720,6 +1723,10 @@ type GitFetchRequest struct {
 	Address string
 	// IdentityRef is the Source's own git identity, when it states one.
 	IdentityRef *v1beta1.ContainerSecretRef
+	// Transport is the Source's transport, "https" or "ssh", when it states
+	// one (#1998): only a credential of its kind is staged, and none of the
+	// other kind, so the fetch never goes over the other transport.
+	Transport string `json:",omitempty"`
 }
 
 type StageGitFetchArgs struct {

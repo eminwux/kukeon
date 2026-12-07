@@ -302,6 +302,8 @@ type ContainerRepo struct {
 	// Git is this source's own identity; unset fields fall back to the
 	// container's Git default. Issue #1472.
 	Git *RepoGit
+	// Transport is "https", "ssh" or unset (#1998).
+	Transport string
 }
 
 // GitSignTarget enumerates the artefacts ContainerGit.Sign can enable signing

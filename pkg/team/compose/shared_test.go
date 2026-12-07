@@ -864,6 +864,54 @@ func TestSSHSourcesAreReported(t *testing.T) {
 	}
 }
 
+// TestSSHSourcesFollowTransport: a source's transport (#1998, AC8) decides
+// whether it is an SSH clone, whatever form its address is written in, and
+// the Config's source entry carries the transport and the URL it gives.
+func TestSSHSourcesFollowTransport(t *testing.T) {
+	for _, tc := range []struct {
+		name, url, transport, wantURL string
+		want                          []string
+	}{
+		{
+			"https-over-scp-address", "git@github.com:eminwux/agents", config.SourceTransportHTTPS,
+			"https://github.com/eminwux/agents", nil,
+		},
+		{
+			"ssh-over-short-address", "github.com/eminwux/agents", config.SourceTransportSSH,
+			"git@github.com:eminwux/agents",
+			[]string{"agents"},
+		},
+		{
+			"unset-short-address", "github.com/eminwux/agents", "",
+			"https://github.com/eminwux/agents", nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, opts := fixture(t)
+			cfg.Spec.Defaults.Sources = append(cfg.Spec.Defaults.Sources, config.Source{
+				Name: "agents", URL: tc.url, Branch: "main", ClonePath: "/home/user/agents", Transport: tc.transport,
+			})
+			result, err := composeInstalled(t, cfg, selectedTeam(cfg), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(result.SSHSources, tc.want) {
+				t.Fatalf("ssh sources = %v, want %v", result.SSHSources, tc.want)
+			}
+			fill, _ := sourceOf(result.Pairs[0].Config, "agents")
+			if fill.URL != tc.wantURL || fill.Transport != tc.transport {
+				t.Fatalf(
+					"agents fill = %q over %q, want %q over %q",
+					fill.URL,
+					fill.Transport,
+					tc.wantURL,
+					tc.transport,
+				)
+			}
+		})
+	}
+}
+
 // Values composition derives from the role and source selections cannot be
 // overridden through spec.parameters: the shared form's answers must match the
 // repos and volumes actually bound.

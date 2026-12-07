@@ -157,3 +157,27 @@ func TestShortForm(t *testing.T) {
 		}
 	}
 }
+
+func TestTransportURL(t *testing.T) {
+	tests := []struct {
+		address, https, ssh, unset string
+	}{
+		{"github.com/o/r", "https://github.com/o/r", "git@github.com:o/r", "https://github.com/o/r"},
+		{"git@github.com:o/r", "https://github.com/o/r", "git@github.com:o/r", "git@github.com:o/r"},
+		{
+			"ssh://git@h.example:2222/o/r.git", "https://h.example/o/r.git",
+			"ssh://git@h.example:2222/o/r.git", "ssh://git@h.example:2222/o/r.git",
+		},
+		{"https://h.example:8443/o/r", "https://h.example:8443/o/r", "git@h.example:o/r", "https://h.example:8443/o/r"},
+		{"/srv/git/repo.git", "/srv/git/repo.git", "/srv/git/repo.git", "/srv/git/repo.git"},
+	}
+	for _, tt := range tests {
+		for transport, want := range map[string]string{
+			gitcred.TransportHTTPS: tt.https, gitcred.TransportSSH: tt.ssh, "": tt.unset,
+		} {
+			if got := gitcred.TransportURL(tt.address, transport); got != want {
+				t.Errorf("TransportURL(%q, %q) = %q, want %q", tt.address, transport, got, want)
+			}
+		}
+	}
+}

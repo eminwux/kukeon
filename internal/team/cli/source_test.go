@@ -120,6 +120,24 @@ func TestCreateSourceDryRunAndIdentity(t *testing.T) {
 	}
 }
 
+// TestCreateSourceTransport is #1998's AC9: --transport is the Source's
+// spec.transport, and a bad value is refused before anything is stored.
+func TestCreateSourceTransport(t *testing.T) {
+	h := sourceHarness(t)
+	out, err := h.run(t, "create", "source", "extra", "--url", extraURL, "--branch", "main", "--transport", "ssh")
+	if err != nil || !strings.Contains(out, "over ssh") {
+		t.Fatalf("transport: %v\n%s", err, out)
+	}
+	if raw := string(h.store.sources["extra"]); !strings.Contains(raw, "transport: ssh") {
+		t.Fatalf("stored Source:\n%s", raw)
+	}
+	h = sourceHarness(t)
+	_, err = h.run(t, "create", "source", "extra", "--url", extraURL, "--branch", "main", "--transport", "git")
+	if err == nil || !strings.Contains(err.Error(), `invalid transport "git"`) || h.store.writes != 0 {
+		t.Fatalf("bad transport: err=%v writes=%d", err, h.store.writes)
+	}
+}
+
 func TestCreateSourceValidates(t *testing.T) {
 	for _, args := range [][]string{
 		{"create", "source", "project", "--url", extraURL, "--branch", "main"},

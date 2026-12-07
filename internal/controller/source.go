@@ -37,6 +37,8 @@ type SourceRecord struct {
 // SourceSummary mirrors kukeonv1.SourceSummary.
 type SourceSummary struct {
 	Name, Realm, URL, Ref, Identity string
+	// Transport is the Source's spec.transport; empty when unset (#1998).
+	Transport string
 }
 
 func validateSourceRef(name, realm string) error {
@@ -210,10 +212,11 @@ func summarizeSource(source intmodel.Source) (SourceSummary, error) {
 		return SourceSummary{}, fmt.Errorf("%w: %w", errdefs.ErrGetSource, err)
 	}
 	summary := SourceSummary{
-		Name:  source.Metadata.Name,
-		Realm: source.Metadata.Realm,
-		URL:   doc.Spec.URL,
-		Ref:   doc.Spec.Revision(),
+		Name:      source.Metadata.Name,
+		Realm:     source.Metadata.Realm,
+		URL:       doc.Spec.URL,
+		Ref:       doc.Spec.Revision(),
+		Transport: doc.Spec.Transport,
 	}
 	if git := doc.Spec.Git; git != nil && git.IdentityRef != nil {
 		summary.Identity = git.IdentityRef.Name

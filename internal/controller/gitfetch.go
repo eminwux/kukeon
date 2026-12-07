@@ -76,8 +76,12 @@ func (b *Exec) gitFetchRoot() string {
 // kuke fetches with the caller's own git configuration. The bundle is the one
 // a cell gets (gitcred.BuildAt), rooted at its staging directory; only the
 // credential is planned — a fetch needs no author or signing key.
+//
+// A transport ("https" or "ssh", #1998) fixes the one the fetch uses: only a
+// credential of its kind is staged, the realm default's others are ignored,
+// and a Source identity of the other kind is ErrSourceTransportConflict.
 func (b *Exec) StageGitFetch(
-	realm, address string, identityRef *v1beta1.ContainerSecretRef, uid int,
+	realm, address string, identityRef *v1beta1.ContainerSecretRef, transport string, uid int,
 ) (GitFetchStage, error) {
 	realm = teamRealm(realm)
 	if !config.ValidScopeName(realm) {
@@ -89,8 +93,12 @@ func (b *Exec) StageGitFetch(
 	if _, err := gitremote.URL(address); err != nil {
 		return GitFetchStage{}, fmt.Errorf("%w: %w", errdefs.ErrGitFetchStaging, err)
 	}
-	url := gitcred.CloneURL(address)
-	spec, ok, err := b.gitFetchSpec(realm, url, identityRef)
+	if !config.ValidTransport(transport) {
+		return GitFetchStage{}, fmt.Errorf("%w: %w (%q)",
+			errdefs.ErrGitFetchStaging, errdefs.ErrRepoTransportInvalid, transport)
+	}
+	url := gitcred.TransportURL(address, transport)
+	spec, ok, err := b.gitFetchSpec(realm, url, identityRef, transport)
 	if err != nil || !ok {
 		return GitFetchStage{}, err
 	}
@@ -127,12 +135,12 @@ func (b *Exec) StageGitFetch(
 }
 
 // gitFetchSpec is the one-repo container a fetch bundle renders, and whether
-// any credential applies to url.
+// any credential applies to url over transport.
 func (b *Exec) gitFetchSpec(
-	realm, url string, identityRef *v1beta1.ContainerSecretRef,
+	realm, url string, identityRef *v1beta1.ContainerSecretRef, transport string,
 ) (intmodel.ContainerSpec, bool, error) {
 	expander := &gitIdentityExpander{s: b.store}
-	repo := intmodel.ContainerRepo{Name: gitFetchRepo, URL: url}
+	repo := intmodel.ContainerRepo{Name: gitFetchRepo, URL: url, Transport: transport}
 	spec := intmodel.ContainerSpec{}
 	if identityRef != nil {
 		ref := *identityRef
@@ -145,6 +153,10 @@ func (b *Exec) gitFetchSpec(
 		}
 		if expanded == nil || expanded.Credential == nil {
 			return spec, false, nil // An author-only identity authenticates nothing.
+		}
+		if fits, kind := b.credentialFits(expanded.Credential, transport); !fits {
+			return spec, false, fmt.Errorf("%w: %w: transport %s, identity %s is a %s Secret",
+				errdefs.ErrGitFetchStaging, errdefs.ErrSourceTransportConflict, transport, ref.Name, kind)
 		}
 		repo.Git = apischeme.RepoGitToInternal(&v1beta1.RepoGit{Credential: expanded.Credential})
 		spec.Repos = []intmodel.ContainerRepo{repo}
@@ -168,13 +180,43 @@ func (b *Exec) gitFetchSpec(
 	// it would without one, as a cell's does when its git connector is
 	// optional.
 	expanded := expander.container(v1beta1.RenderOriginRealm, doc.Spec.Defaults.Git)
-	git := apischeme.GitToInternal(&v1beta1.ContainerGit{Credentials: expanded.Credentials})
+	credentials := make([]v1beta1.GitCredential, 0, len(expanded.Credentials))
+	for i := range expanded.Credentials {
+		if fits, _ := b.credentialFits(&expanded.Credentials[i], transport); fits {
+			credentials = append(credentials, expanded.Credentials[i])
+		}
+	}
+	git := apischeme.GitToInternal(&v1beta1.ContainerGit{Credentials: credentials})
 	if !gitcred.HasCredential(git, url) {
 		return spec, false, nil
 	}
 	spec.Git = git
 	spec.Repos = []intmodel.ContainerRepo{repo}
 	return spec, true, nil
+}
+
+// credentialFits reports whether cred may authenticate a fetch over
+// transport: any credential when it is unset, an ssh-key one for ssh, a
+// basic-auth one for https. kind is the credential's Secret type; a Secret
+// that cannot be read fits no transport, so it is never staged for one.
+func (b *Exec) credentialFits(cred *v1beta1.GitCredential, transport string) (bool, string) {
+	if transport == "" {
+		return true, ""
+	}
+	if cred == nil || cred.SecretRef == nil {
+		return false, ""
+	}
+	secret, err := readableSecret(b.store, *cred.SecretRef)
+	if err != nil {
+		return false, "unreadable"
+	}
+	switch transport {
+	case config.SourceTransportSSH:
+		return secret.Type == v1beta1.SecretTypeSSHKey, secret.Type
+	case config.SourceTransportHTTPS:
+		return secret.Type == v1beta1.SecretTypeBasicAuth, secret.Type
+	}
+	return false, secret.Type
 }
 
 // ReleaseGitFetch removes one staging by its id (issue #1643, D10). The id is

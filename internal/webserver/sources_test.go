@@ -17,6 +17,7 @@
 package webserver
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -227,6 +228,57 @@ spec:
 			}
 			if (git.IdentityRef == nil) != (tc.want == nil) || (tc.want != nil && *git.IdentityRef != *tc.want) {
 				t.Fatalf("identity = %+v, want %+v", git.IdentityRef, tc.want)
+			}
+		})
+	}
+}
+
+// TestSourceEditKeepsTransport is #1998's AC11: an edit that names no
+// transport keeps the stored one, one that names it replaces it, and the
+// source views report it.
+func TestSourceEditKeepsTransport(t *testing.T) {
+	c, h := teamFixture(t)
+	const stored = `apiVersion: v1beta1
+kind: Source
+metadata: {name: extra, realm: default}
+spec:
+  url: https://example.test/extra.git
+  branch: main
+  transport: https
+`
+	for _, tc := range []struct{ name, transport, want string }{
+		{"none named", "", "https"},
+		{"another named", "ssh", "ssh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.sources["extra"] = []byte(stored)
+			w := connectorRequest(t, h, http.MethodPost, "/api/sources", jsonBody(t, map[string]any{
+				"name": "extra", "url": "https://example.test/extra.git", "tag": "v1",
+				"transport": tc.transport, "force": true,
+			}))
+			if w.Code != http.StatusOK {
+				t.Fatalf("edit: %d %s", w.Code, w.Body)
+			}
+			var doc struct {
+				Spec config.SourceSpec `yaml:"spec"`
+			}
+			if err := yaml.Unmarshal(c.sources["extra"], &doc); err != nil {
+				t.Fatal(err)
+			}
+			if doc.Spec.Transport != tc.want {
+				t.Fatalf("stored = %s", c.sources["extra"])
+			}
+			var change struct {
+				Source struct {
+					Transport string `json:"transport"`
+				} `json:"source"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &change); err != nil || change.Source.Transport != tc.want {
+				t.Fatalf("edit view = %s (%v), want transport %s", w.Body, err, tc.want)
+			}
+			w = connectorRequest(t, h, http.MethodGet, "/api/sources", "")
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"transport":"`+tc.want+`"`) {
+				t.Fatalf("list: %d %s", w.Code, w.Body)
 			}
 		})
 	}

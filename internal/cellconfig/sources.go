@@ -25,6 +25,7 @@ import (
 	"github.com/eminwux/kukeon/internal/errdefs"
 	"github.com/eminwux/kukeon/internal/util/naming"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
 // RoleSourceDirParameter is the blueprint parameter a harness reads its role
@@ -63,6 +64,10 @@ func ValidateSources(sources []v1beta1.CellConfigSource) error {
 				name,
 				errdefs.ErrRepoBranchRefMutex,
 			)
+		}
+		if !config.ValidTransport(src.Transport) {
+			return fmt.Errorf("%w: spec.sources[%d] %q: %w (transport %q)",
+				errdefs.ErrConfigSource, i, name, errdefs.ErrRepoTransportInvalid, src.Transport)
 		}
 		if err := apischeme.ValidateRepoGit(src.Git); err != nil {
 			return fmt.Errorf("%w: spec.sources[%d] %q: %w", errdefs.ErrConfigSource, i, name, err)
@@ -131,13 +136,14 @@ func SourceRepos(
 		}
 		targets[target] = name
 		repos = append(repos, v1beta1.ContainerRepo{
-			Name:     name,
-			Target:   target,
-			URL:      strings.TrimSpace(src.URL),
-			Branch:   strings.TrimSpace(src.Branch),
-			Ref:      strings.TrimSpace(src.Ref),
-			Required: src.Required,
-			Git:      src.Git,
+			Name:      name,
+			Target:    target,
+			URL:       strings.TrimSpace(src.URL),
+			Branch:    strings.TrimSpace(src.Branch),
+			Ref:       strings.TrimSpace(src.Ref),
+			Required:  src.Required,
+			Git:       src.Git,
+			Transport: src.Transport,
 		})
 	}
 	return repos, nil

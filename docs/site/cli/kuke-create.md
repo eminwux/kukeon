@@ -704,7 +704,7 @@ named `<team>-<role>-<harness>-<task>`. See [Tasks](../concepts/team.md#tasks).
 ## kuke create source
 
 ```
-kuke create source NAME --url ADDRESS [--branch B | --tag T | --commit C] [--identity ID] [--force] [--dry-run]
+kuke create source NAME --url ADDRESS [--branch B | --tag T | --commit C] [--identity ID] [--transport https|ssh] [--force] [--dry-run]
 ```
 
 Store a [Source](../manifests/source.md): a Git repository teams name for
@@ -714,17 +714,18 @@ with its git identity and stores it in realm `default`. A team names it in its
 `spec.sources` or as its project, and a role or harness in it is named as
 `SOURCE:PATH`.
 
-| Flag              | Description                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `--url`           | Git address: `host/owner/repo`, SCP-style SSH, `ssh://`, or HTTPS. Required.                                       |
-| `--branch`        | Select a branch (default: the remote's default branch).                                                            |
-| `--tag`           | Select a tag.                                                                                                      |
-| `--commit`        | Select a full commit object ID.                                                                                    |
-| `--identity`      | The stored git identity (a Secret in realm `default`) to fetch and clone the source with (`spec.git.identityRef`). |
-| `--force`         | Replace a stored Source of the same name.                                                                          |
-| `--dry-run`       | Fetch and check the source; store nothing.                                                                         |
-| `--host`          | kukeond Unix endpoint. Overrides `KUKEON_HOST` and `ClientConfiguration.spec.host`.                                |
-| `--configuration` | kuke `ClientConfiguration` path. Defaults to `KUKE_CONFIGURATION`, then `~/.kuke/kuke.yaml`.                       |
+| Flag              | Description                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--url`           | Git address: `host/owner/repo`, SCP-style SSH, `ssh://`, or HTTPS. Required.                                                                                                                                                                                                                                                                                |
+| `--branch`        | Select a branch (default: the remote's default branch).                                                                                                                                                                                                                                                                                                     |
+| `--tag`           | Select a tag.                                                                                                                                                                                                                                                                                                                                               |
+| `--commit`        | Select a full commit object ID.                                                                                                                                                                                                                                                                                                                             |
+| `--identity`      | The stored git identity (a Secret in realm `default`) to fetch and clone the source with (`spec.git.identityRef`).                                                                                                                                                                                                                                          |
+| `--transport`     | `https` or `ssh`: fetch and clone the source over it, whatever form the address is written in ([`spec.transport`](../manifests/source.md#spectransport-string-optional)). Default: the transport of the credential that covers the address. The check and the fetch `create source` makes use it too; any other value is refused before anything is stored. |
+| `--force`         | Replace a stored Source of the same name.                                                                                                                                                                                                                                                                                                                   |
+| `--dry-run`       | Fetch and check the source; store nothing.                                                                                                                                                                                                                                                                                                                  |
+| `--host`          | kukeond Unix endpoint. Overrides `KUKEON_HOST` and `ClientConfiguration.spec.host`.                                                                                                                                                                                                                                                                         |
+| `--configuration` | kuke `ClientConfiguration` path. Defaults to `KUKE_CONFIGURATION`, then `~/.kuke/kuke.yaml`.                                                                                                                                                                                                                                                                |
 
 The name uses lowercase letters, digits, dots or hyphens; `project` is
 reserved. A Source has no clone path: a team sets one per entry

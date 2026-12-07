@@ -162,7 +162,9 @@ func exportEntry(
 			out.Stored = stored
 		}
 	}
-	out.URL = gitcred.ShortForm(spec.URL)
+	// The short form drops the transport an scp or https address implies, so
+	// a Source that states one keeps it next to the address (#1998).
+	out.URL, out.Transport = gitcred.ShortForm(spec.URL), spec.Transport
 	if hasRef(entry) || opts.HostFields {
 		out.Branch, out.Tag, out.Commit = entry.Branch, entry.Tag, entry.Commit
 	} else {

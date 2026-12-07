@@ -1244,13 +1244,14 @@ func reposToInternal(in []ext.ContainerRepo) []intmodel.ContainerRepo {
 	out := make([]intmodel.ContainerRepo, len(in))
 	for i, r := range in {
 		out[i] = intmodel.ContainerRepo{
-			Name:     r.Name,
-			Target:   r.Target,
-			Branch:   r.Branch,
-			Ref:      r.Ref,
-			URL:      r.URL,
-			Required: r.Required,
-			Git:      RepoGitToInternal(r.Git),
+			Name:      r.Name,
+			Target:    r.Target,
+			Branch:    r.Branch,
+			Ref:       r.Ref,
+			URL:       r.URL,
+			Required:  r.Required,
+			Git:       RepoGitToInternal(r.Git),
+			Transport: r.Transport,
 		}
 	}
 	return out
@@ -1264,13 +1265,14 @@ func reposToExternal(in []intmodel.ContainerRepo) []ext.ContainerRepo {
 	out := make([]ext.ContainerRepo, len(in))
 	for i, r := range in {
 		out[i] = ext.ContainerRepo{
-			Name:     r.Name,
-			Target:   r.Target,
-			Branch:   r.Branch,
-			Ref:      r.Ref,
-			URL:      r.URL,
-			Required: r.Required,
-			Git:      RepoGitToExternal(r.Git),
+			Name:      r.Name,
+			Target:    r.Target,
+			Branch:    r.Branch,
+			Ref:       r.Ref,
+			URL:       r.URL,
+			Required:  r.Required,
+			Git:       RepoGitToExternal(r.Git),
+			Transport: r.Transport,
 		}
 	}
 	return out

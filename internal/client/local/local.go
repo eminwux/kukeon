@@ -932,7 +932,7 @@ func (c *Client) DeleteSource(_ context.Context, ref kukeonv1.SourceRef) (kukeon
 func (c *Client) StageGitFetch(
 	ctx context.Context, req kukeonv1.GitFetchRequest,
 ) (kukeonv1.StageGitFetchResult, error) {
-	stage, err := c.ctrl.StageGitFetch(req.Realm, req.Address, req.IdentityRef, callerUID(ctx))
+	stage, err := c.ctrl.StageGitFetch(req.Realm, req.Address, req.IdentityRef, req.Transport, callerUID(ctx))
 	return kukeonv1.StageGitFetchResult{Staged: stage.Staged, ID: stage.ID, Dir: stage.Dir}, err
 }
 
@@ -955,6 +955,7 @@ func sourceResult(record controller.SourceRecord) kukeonv1.GetSourceResult {
 		Document: record.Source.Document,
 		Summary: kukeonv1.SourceSummary{
 			Name: s.Name, Realm: s.Realm, URL: s.URL, Ref: s.Ref, Identity: s.Identity,
+			Transport: s.Transport,
 		},
 	}
 }
