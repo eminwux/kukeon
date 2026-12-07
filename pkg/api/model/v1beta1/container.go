@@ -436,35 +436,40 @@ type VolumeRef struct {
 type ContainerRepo struct {
 	// Name is the operator-facing identifier for the repo, echoed back in
 	// per-repo status. Required.
-	Name string `json:"name"               yaml:"name"`
+	Name string `json:"name"                yaml:"name"`
 	// Target is the absolute in-container path the repo is cloned into.
 	// Required.
-	Target string `json:"target"             yaml:"target"`
+	Target string `json:"target"              yaml:"target"`
 	// Branch is the branch to check out (moving target). Empty clones the
 	// remote's default branch. Mutually exclusive with Ref.
-	Branch string `json:"branch,omitempty"   yaml:"branch,omitempty"`
+	Branch string `json:"branch,omitempty"    yaml:"branch,omitempty"`
 	// Ref is an immutable pin — a tag name or full commit SHA. When set,
 	// kuketty checks out a detached HEAD at the resolved ref and skips the
 	// fast-forward step on subsequent restarts, so an in-place restart of
 	// an already-cloned cell stays idempotent instead of failing on
 	// `git pull` against a detached HEAD. Mutually exclusive with Branch.
-	Ref string `json:"ref,omitempty"      yaml:"ref,omitempty"`
+	Ref string `json:"ref,omitempty"       yaml:"ref,omitempty"`
 	// URL is the clone URL. In phases 1–3 it is supplied via scalar
 	// ${PARAM} substitution; phase 4 (#423) enables structural slot fill
 	// from a CellConfig. Required.
-	URL string `json:"url"                yaml:"url"`
+	URL string `json:"url"                 yaml:"url"`
 	// Required gates failure handling. When true, a clone/fetch failure
 	// makes kuketty exit non-zero before sbsh starts, so the daemon
 	// observes the container task as Failed. When false (the default) the
 	// failure is logged but the container proceeds.
-	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
+	Required bool `json:"required,omitempty"  yaml:"required,omitempty"`
 	// Git is this source's own git identity: author, committer, credential
 	// and signing. Any field left unset falls back to the container's `git`
 	// default. kuketty clones with the source's credential and writes the
 	// identity into the repo's local config, so later commits and pushes in
 	// that checkout use it too — two repos in one container may use different
 	// identities. Issue #1472, step 7.
-	Git *RepoGit `json:"git,omitempty"      yaml:"git,omitempty"`
+	Git *RepoGit `json:"git,omitempty"       yaml:"git,omitempty"`
+	// Transport fixes the transport the repo is cloned, fetched and pushed
+	// over: "https" or "ssh". Unset, the transport follows the credential
+	// that covers the URL. With a transport, only a credential of its kind
+	// applies: basic-auth for https, ssh-key for ssh (#1998).
+	Transport string `json:"transport,omitempty" yaml:"transport,omitempty"`
 }
 
 // GitSignTarget enumerates the artefacts ContainerGit.Sign can enable signing

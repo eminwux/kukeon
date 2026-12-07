@@ -186,14 +186,14 @@ Sources: kuke get sources
 
 ## Sources
 
-`kuke get sources` prints each stored [Source](../manifests/source.md) with its address, ref and the git identity it names; `-o json` prints the same summaries. `kuke get source NAME -o yaml` prints the stored document, and `kuke get sources -o yaml` every one, separated by `---`. A name no Source stores fails and names `kuke get sources`.
+`kuke get sources` prints each stored [Source](../manifests/source.md) with its address, ref, the [transport](../manifests/source.md#spectransport-string-optional) it states (`-` when it states none) and the git identity it names; `-o json` prints the same summaries. `kuke get source NAME -o yaml` prints the stored document, and `kuke get sources -o yaml` every one, separated by `---`. A name no Source stores fails and names `kuke get sources`.
 
 ```bash
 kuke get sources
-NAME    ADDRESS                    REF          IDENTITY
-agents  github.com/eminwux/agents  branch main  -
-kukeon  github.com/eminwux/kukeon  commit 3f2a9c1d…  -
-web     git@github.com:acme/web    tag v2.1.0   acme-deploy-key
+NAME    ADDRESS                    REF                TRANSPORT  IDENTITY
+agents  github.com/eminwux/agents  branch main        https      -
+kukeon  github.com/eminwux/kukeon  commit 3f2a9c1d…  -          -
+web     git@github.com:acme/web    tag v2.1.0         -          acme-deploy-key
 
 kuke get source agents -o yaml
 ```

@@ -107,6 +107,30 @@ func TestExport(t *testing.T) {
 	}
 }
 
+// TestExportTransport is #1998's AC9: the short form drops the transport,
+// so a Source that states one is exported with it.
+func TestExportTransport(t *testing.T) {
+	f, _ := storedFixtureTeam(t)
+	f.storeSource("agents", config.SourceSpec{
+		URL: "git@github.com:eminwux/agents", Branch: "main", Transport: config.SourceTransportSSH,
+	})
+	raw, err := Export(t.Context(), f, "kukeon", ExportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := config.DecodeTeamDeclaration(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("export does not decode: %v\n%s", err, raw)
+	}
+	got := team.Spec.Sources[0]
+	if got.URL != "github.com/eminwux/agents" || got.Transport != config.SourceTransportSSH {
+		t.Fatalf("agents = %+v, want the short form over ssh", got)
+	}
+	if team.Spec.ProjectSource.Transport != "" || strings.Count(string(raw), "transport:") != 1 {
+		t.Fatalf("a Source without a transport is exported with one:\n%s", raw)
+	}
+}
+
 // TestExportExplicitDefaults: the lists a team inherits are written out,
 // with a definition for each source they read.
 func TestExportExplicitDefaults(t *testing.T) {

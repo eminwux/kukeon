@@ -257,25 +257,29 @@ type CellConfigSource struct {
 	// Name identifies the source, unique within the Config. It names the
 	// checkout in the container's repo status and, without Target, the
 	// directory under the sources root. Required.
-	Name string `json:"name"               yaml:"name"`
+	Name string `json:"name"                yaml:"name"`
 	// URL is the clone URL. Required.
-	URL string `json:"url"                yaml:"url"`
+	URL string `json:"url"                 yaml:"url"`
 	// Branch is the branch to check out. Empty clones the remote's default.
 	// Mutually exclusive with Ref.
-	Branch string `json:"branch,omitempty"   yaml:"branch,omitempty"`
+	Branch string `json:"branch,omitempty"    yaml:"branch,omitempty"`
 	// Ref is an immutable pin (tag or full commit SHA) — see
 	// ContainerRepo.Ref. Mutually exclusive with Branch.
-	Ref string `json:"ref,omitempty"      yaml:"ref,omitempty"`
+	Ref string `json:"ref,omitempty"       yaml:"ref,omitempty"`
 	// Target is where the source is cloned: an absolute path inside the
 	// sources root, or a path relative to it. Empty clones at
 	// <root>/<name>. Targets are unique within the Config.
-	Target string `json:"target,omitempty"   yaml:"target,omitempty"`
+	Target string `json:"target,omitempty"    yaml:"target,omitempty"`
 	// Required makes a failed clone fail the container, as
 	// ContainerRepo.Required does. False logs the failure and goes on.
-	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
+	Required bool `json:"required,omitempty"  yaml:"required,omitempty"`
 	// Git is this source's own git identity (author, committer, credential,
 	// signing). Unset fields fall back to the cell's default identity.
-	Git *RepoGit `json:"git,omitempty"      yaml:"git,omitempty"`
+	Git *RepoGit `json:"git,omitempty"       yaml:"git,omitempty"`
+	// Transport is the transport the source is cloned over: "https" or
+	// "ssh". Unset, it follows the credential (#1998). See
+	// ContainerRepo.Transport.
+	Transport string `json:"transport,omitempty" yaml:"transport,omitempty"`
 }
 
 // CellConfigSecretFill fills a structural secret slot the referenced blueprint

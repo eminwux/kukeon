@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 )
@@ -368,5 +369,76 @@ func TestProcessRepos_RequiredFailureAfterSuccessStillPropagates(t *testing.T) {
 	}
 	if statuses[1].Name != "bad" || statuses[1].State != v1beta1.RepoStateFailed {
 		t.Errorf("status[1] = %+v, want bad/failed", statuses[1])
+	}
+}
+
+func originOf(t *testing.T, target string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", target, "remote", "get-url", "origin").Output()
+	if err != nil {
+		t.Fatalf("git remote get-url origin: %v", err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestProcessRepos_RepointsStaleOrigin is #1998's AC12: a checkout whose
+// origin an earlier plan pointed at another transport is re-pointed at the
+// effective URL on the next start, even when that URL is the declared one,
+// and the fetch then runs over it.
+func TestProcessRepos_RepointsStaleOrigin(t *testing.T) {
+	src := makeSourceRepo(t, "README.md")
+	target := filepath.Join(t.TempDir(), "checkout")
+	repos := []v1beta1.ContainerRepo{{Name: "project", Target: target, Branch: "main", URL: src, Required: true}}
+	if _, err := processRepos(context.Background(), repos, nil, discardLogger(), nil); err != nil {
+		t.Fatalf("clone: %v", err)
+	}
+	// An earlier plan rewrote origin to SSH; this one does not rewrite it.
+	gitRun(t, target, "remote", "set-url", "origin", "git@github.com:o/r")
+	if err := os.WriteFile(filepath.Join(src, "second.txt"), []byte("more\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, src, "add", ".")
+	gitRun(t, src, "commit", "-m", "second")
+
+	statuses, err := processRepos(context.Background(), repos, nil, discardLogger(), nil)
+	if err != nil || len(statuses) != 1 || statuses[0].State != v1beta1.RepoStateFetched {
+		t.Fatalf("restart = %+v, %v", statuses, err)
+	}
+	if got := originOf(t, target); got != src {
+		t.Fatalf("origin = %q, want %q", got, src)
+	}
+	if _, err = os.Stat(filepath.Join(target, "second.txt")); err != nil {
+		t.Errorf("the fetch did not run over the re-pointed origin: %v", err)
+	}
+}
+
+// TestProcessRepos_MatchingOriginIsLeftAlone: a checkout whose origin is
+// already the effective URL gets no set-url, so its config is not rewritten.
+func TestProcessRepos_MatchingOriginIsLeftAlone(t *testing.T) {
+	src := makeSourceRepo(t, "README.md")
+	target := filepath.Join(t.TempDir(), "checkout")
+	repos := []v1beta1.ContainerRepo{{Name: "project", Target: target, Branch: "main", URL: src, Required: true}}
+	if _, err := processRepos(context.Background(), repos, nil, discardLogger(), nil); err != nil {
+		t.Fatalf("clone: %v", err)
+	}
+	configPath := filepath.Join(target, ".git", "config")
+	before, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err = os.Chtimes(configPath, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = processRepos(context.Background(), repos, nil, discardLogger(), nil); err != nil {
+		t.Fatalf("restart: %v", err)
+	}
+	info, err := os.Stat(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(configPath)
+	if !info.ModTime().Equal(past) || string(after) != string(before) {
+		t.Errorf("a matching origin rewrote .git/config (mtime %v, want %v)", info.ModTime(), past)
 	}
 }

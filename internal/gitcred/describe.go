@@ -62,9 +62,19 @@ func Describe(spec intmodel.ContainerSpec, typeOf SecretTyper) []SourceIdentity 
 	for i := range spec.Repos {
 		repo := spec.Repos[i]
 		remote := ParseRemote(repo.URL)
+		url := strings.TrimSpace(repo.URL)
+		// A repo with a transport is cloned over it, and only a credential of
+		// its kind applies (#1998, D5), as in planRepo.
+		if repo.Transport != "" {
+			url = TransportURL(repo.URL, repo.Transport)
+			remote = ParseRemote(url)
+		}
+		fits := func(c *intmodel.GitCredential) bool {
+			return repo.Transport == "" || (c.SecretRef != nil && typeFits(typeOf(*c.SecretRef), repo.Transport))
+		}
 		id := SourceIdentity{
 			Repo:      repo.Name,
-			URL:       strings.TrimSpace(repo.URL),
+			URL:       url,
 			Author:    Field{Value: formatIdentity(git.Author)},
 			Committer: Field{Value: formatIdentity(git.Committer)},
 			Signing:   Field{Value: describeSigning(git)},
@@ -91,6 +101,9 @@ func Describe(spec intmodel.ContainerSpec, typeOf SecretTyper) []SourceIdentity 
 			bestLen := -1
 			for j := range git.Credentials {
 				t := parseCredentialTarget(git.Credentials[j].Host)
+				if !fits(&git.Credentials[j]) {
+					continue
+				}
 				if n, ok := t.matches(remote); ok && n > bestLen {
 					cred, target, bestLen = &git.Credentials[j], t, n
 					id.CredentialHost = git.Credentials[j].Host
@@ -104,6 +117,11 @@ func Describe(spec intmodel.ContainerSpec, typeOf SecretTyper) []SourceIdentity 
 				label = "missing"
 			}
 			id.Credential.Value = label + " " + DescribeRef(cred.SecretRef)
+			if !fits(cred) {
+				// AC5: the source's own credential of the other kind fails the
+				// render; the URL stays on the source's transport.
+				secretType = ""
+			}
 			switch secretType {
 			case intmodel.SecretTypeSSHKey:
 				port, user := cred.Port, cred.User
@@ -133,6 +151,19 @@ func Describe(spec intmodel.ContainerSpec, typeOf SecretTyper) []SourceIdentity 
 		out = append(out, id)
 	}
 	return out
+}
+
+// typeFits reports whether a secret of secretType may authenticate a repo
+// over transport (#1998).
+func typeFits(secretType, transport string) bool {
+	switch transport {
+	case TransportSSH:
+		return secretType == intmodel.SecretTypeSSHKey
+	case TransportHTTPS:
+		return secretType == intmodel.SecretTypeBasicAuth
+	default:
+		return true
+	}
 }
 
 func formatIdentity(id *intmodel.GitIdentity) string {

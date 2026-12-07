@@ -88,6 +88,21 @@ func TestMaterialize_SourcesListClonesEveryEntry(t *testing.T) {
 	}
 }
 
+// A source's transport reaches its repo, so the cell's git plan sees it
+// (#1998, D3).
+func TestMaterialize_SourceTransportReachesTheRepo(t *testing.T) {
+	cfg := sourcesConfig("/home/user/agents/team", v1beta1.CellConfigSource{
+		Name: "agents", URL: "https://github.com/o/r", Branch: "main", Transport: "https",
+	})
+	cell, err := MaterializeWithName(cfg, sourcesBlueprint("/home/user"), "agent-1")
+	if err != nil {
+		t.Fatalf("materialize: %v", err)
+	}
+	if got := cell.Spec.Containers[0].Repos[0].Transport; got != "https" {
+		t.Fatalf("repo transport = %q", got)
+	}
+}
+
 // A root left to a ${PARAM} is checked once it is resolved.
 func TestMaterialize_SourcesRootFromParameter(t *testing.T) {
 	bp := sourcesBlueprint("${HOME_DIR}")

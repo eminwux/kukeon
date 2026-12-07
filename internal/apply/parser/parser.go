@@ -982,6 +982,9 @@ func validateBlueprintRepos(repos []v1beta1.ContainerRepo) error {
 		if strings.TrimSpace(r.Branch) != "" && strings.TrimSpace(r.Ref) != "" {
 			return fmt.Errorf("%w (repos[%d] %q)", errdefs.ErrRepoBranchRefMutex, i, name)
 		}
+		if !config.ValidTransport(r.Transport) {
+			return fmt.Errorf("%w (repos[%d] %q transport %q)", errdefs.ErrRepoTransportInvalid, i, name, r.Transport)
+		}
 	}
 	return nil
 }
@@ -1267,6 +1270,9 @@ func validateRepos(repos []v1beta1.ContainerRepo) error {
 		}
 		if strings.TrimSpace(r.Branch) != "" && strings.TrimSpace(r.Ref) != "" {
 			return fmt.Errorf("%w (repos[%d] %q)", errdefs.ErrRepoBranchRefMutex, i, name)
+		}
+		if !config.ValidTransport(r.Transport) {
+			return fmt.Errorf("%w (repos[%d] %q transport %q)", errdefs.ErrRepoTransportInvalid, i, name, r.Transport)
 		}
 	}
 	return nil

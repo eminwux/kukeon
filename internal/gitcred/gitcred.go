@@ -75,13 +75,16 @@ type Bundle struct {
 }
 
 // Needed reports whether a container declares any git identity, credential or
-// signing config and therefore gets a staged bundle.
+// signing config, or a repo whose transport moves its URL to another form
+// (#1998), and therefore gets a staged bundle.
 func Needed(spec intmodel.ContainerSpec) bool {
 	if spec.Git != nil {
 		return true
 	}
 	for i := range spec.Repos {
-		if spec.Repos[i].Git != nil {
+		repo := spec.Repos[i]
+		if repo.Git != nil ||
+			(repo.Transport != "" && TransportURL(repo.URL, repo.Transport) != strings.TrimSpace(repo.URL)) {
 			return true
 		}
 	}
@@ -621,6 +624,53 @@ func matchCredential(defaults []resolvedCredential, remote Remote) (resolvedCred
 	return best, found
 }
 
+// credentialFits reports whether a resolved credential may authenticate a
+// repo with the given transport: any kind when it is unset, an ssh-key one
+// for ssh, a basic-auth one for https.
+func credentialFits(rc resolvedCredential, transport string) bool {
+	switch transport {
+	case TransportSSH:
+		return rc.key != nil
+	case TransportHTTPS:
+		return rc.basic != ""
+	default:
+		return true
+	}
+}
+
+// credentialsFor is the default credentials a repo with the given transport
+// may use: all of them when it is unset, else those of its kind. Filtering
+// before the longest-prefix match keeps a longer prefix of the other kind
+// from hiding one that applies.
+func credentialsFor(defaults []resolvedCredential, transport string) []resolvedCredential {
+	if transport == "" {
+		return defaults
+	}
+	out := make([]resolvedCredential, 0, len(defaults))
+	for i := range defaults {
+		if credentialFits(defaults[i], transport) {
+			out = append(out, defaults[i])
+		}
+	}
+	return out
+}
+
+// transportConflict is AC5's error (#1998): the source's own identity is a
+// credential its transport never uses.
+func transportConflict(source, transport string, cred intmodel.GitCredential) error {
+	secret := ""
+	if cred.SecretRef != nil {
+		secret = cred.SecretRef.Name
+	}
+	want := intmodel.SecretTypeBasicAuth
+	if transport == TransportSSH {
+		want = intmodel.SecretTypeSSHKey
+	}
+	return fmt.Errorf("%w: source %s has transport %s, and its own git identity is Secret %q, "+
+		"not a %s credential; drop the transport or give the source a %s identity",
+		errdefs.ErrSourceTransportConflict, source, transport, secret, want, want)
+}
+
 // HasCredential reports whether git — a container's default git block, with
 // its identity references expanded — holds a credential that covers the
 // remote at url: the one Build would authenticate a repo of that URL with
@@ -651,9 +701,17 @@ func (b *builder) planRepo(
 	repo intmodel.ContainerRepo, index int, git *intmodel.ContainerGit,
 	defaults, hostCreds []resolvedCredential,
 ) error {
-	remote := ParseRemote(repo.URL)
 	repoID := "r" + strconv.Itoa(index)
 	var entry gitplan.Repo
+	// A repo with a transport is cloned over it whatever form its URL is
+	// written in, and only a credential of the transport's kind applies to
+	// it (#1998, D5). Without one, the credential's kind sets the transport.
+	transport := repo.Transport
+	remote := ParseRemote(repo.URL)
+	if transport != "" {
+		entry.URL = TransportURL(repo.URL, transport)
+		remote = ParseRemote(entry.URL)
+	}
 
 	var (
 		rc              resolvedCredential
@@ -668,8 +726,11 @@ func (b *builder) planRepo(
 		if err != nil {
 			return fmt.Errorf("git.credential: %w", err)
 		}
+		if !credentialFits(rc, transport) {
+			return transportConflict(repo.Name, transport, *repo.Git.Credential)
+		}
 		bound, specific = true, true
-	} else if rc, bound = matchCredential(defaults, remote); bound {
+	} else if rc, bound = matchCredential(credentialsFor(defaults, transport), remote); bound {
 		// A prefix-scoped credential the cell-global config cannot express per
 		// path is written into this checkout instead.
 		specific = !isGlobal(rc, hostCreds)

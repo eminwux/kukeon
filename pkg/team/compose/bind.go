@@ -662,8 +662,8 @@ func bindSources(plan *pairPlan, cc *api.CellConfigDoc, team *config.Team) error
 			name = roleSourceEntry
 		}
 		cc.Spec.Sources = append(cc.Spec.Sources, api.CellConfigSource{
-			Name: name, URL: gitcred.CloneURL(source.URL), Branch: source.Branch, Ref: ref,
-			Target: source.ClonePath, Required: role, Git: repoGit(source.Git),
+			Name: name, URL: gitcred.TransportURL(source.URL, source.Transport), Branch: source.Branch, Ref: ref,
+			Target: source.ClonePath, Required: role, Git: repoGit(source.Git), Transport: source.Transport,
 		})
 	}
 	if !slices.ContainsFunc(cc.Spec.Sources, func(s api.CellConfigSource) bool {
@@ -730,13 +730,15 @@ func StoredSourceEntry(name string, spec config.SourceSpec) api.CellConfigSource
 		ref = spec.Commit
 	}
 	return api.CellConfigSource{
-		Name: name, URL: gitcred.CloneURL(spec.URL), Branch: spec.Branch, Ref: ref, Git: repoGit(spec.Git),
+		Name: name, URL: gitcred.TransportURL(spec.URL, spec.Transport), Branch: spec.Branch, Ref: ref,
+		Git: repoGit(spec.Git), Transport: spec.Transport,
 	}
 }
 
 // sshSources names every runtime-cloned source that clones over SSH and
 // states no credential of its own: its cells need a git identity with a key
-// for the host (issue #1591).
+// for the host (issue #1591). A source's transport, when it states one,
+// decides; otherwise its address does (#1998).
 func sshSources(sources []config.Source) []string {
 	var names []string
 	for _, source := range sources {
@@ -744,7 +746,8 @@ func sshSources(sources []config.Source) []string {
 			(source.Git != nil && (source.Git.Credential != nil || source.Git.IdentityRef != nil)) {
 			continue
 		}
-		if gitcred.ParseRemote(gitcred.CloneURL(source.URL)).Transport == gitcred.TransportSSH {
+		url := gitcred.TransportURL(source.URL, source.Transport)
+		if gitcred.ParseRemote(url).Transport == gitcred.TransportSSH {
 			names = append(names, source.Name)
 		}
 	}

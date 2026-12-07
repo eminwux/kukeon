@@ -636,6 +636,13 @@ var (
 	// fast-forward step that breaks on a detached HEAD — so the spec must
 	// pick one (#1034).
 	ErrRepoBranchRefMutex = errors.New("repo cannot set both branch and ref")
+	// ErrRepoTransportInvalid fires when a repo or Config source states a
+	// transport other than https or ssh (#1998).
+	ErrRepoTransportInvalid = errors.New("repo transport must be https or ssh")
+	// ErrSourceTransportConflict fires when a source's own git identity is a
+	// credential of the kind its transport never uses: an ssh-key Secret on
+	// an https source, a basic-auth Secret on an ssh one (#1998).
+	ErrSourceTransportConflict = errors.New("source identity does not match its transport")
 
 	// CellBlueprint kind (kind: CellBlueprint) storage-primitive errors
 	// (issue #620, phase 4a-i of #423).

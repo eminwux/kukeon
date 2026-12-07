@@ -198,6 +198,12 @@ credentials:
 
 **The transport follows the credential.** A host bound to an `ssh-key` secret is reached over SSH even when a repo's URL is written `https://github.com/…`; one bound to `basic-auth` is reached over HTTPS. You never have to rewrite URLs to match a key, and an HTTPS URL cannot make a push pick up some other token.
 
+**Unless the Source sets one.** A [Source's `spec.transport`](../manifests/source.md#spectransport-string-optional) fixes its transport, `https` or `ssh`, for its clones in every cell and for the fetches `kuke` makes on the host. Only a credential of that kind applies to it: with `transport: https` an `ssh-key` default is ignored and the repository is cloned anonymously unless a `basic-auth` credential covers it. On a host that blocks outgoing SSH, keep your SSH key as the default for the repositories you push to and move a read-only Source onto HTTPS:
+
+```sh
+kuke create source agents --url github.com/eminwux/agents --transport https --force
+```
+
 Per-host SSH details go on the credential:
 
 ```yaml
@@ -267,10 +273,10 @@ kuke create source web --url github.com/acme/web --identity app-deploy
 Composing a team reads its repositories on the host before any cell exists: `kuke create team`, `kuke team apply`, `kuke apply -f` of a Team, a preview, `kuke create source` and `kuke source show` all fetch, in `kuke` or `kuke serve`. Each fetch picks its credential in this order:
 
 1. The Source's `spec.git.identityRef` (`kuke create source --identity`, or `kuke create team --identity` for the project's Source it creates).
-2. The realm's default git identity (`spec.defaults.git.identityRef`), when it has a credential for the address's host.
+2. The realm's default git identity (`spec.defaults.git.identityRef`), when it has a credential for the address's host — of the Source's [transport's](../manifests/source.md#spectransport-string-optional) kind, when it states one.
 3. Otherwise the caller's own git configuration, as for any `git fetch`: credential helpers for HTTPS, your OpenSSH configuration and agent for SSH. Public repositories need nothing.
 
-With a stored identity (1 or 2), kukeond renders the same credential files a cell gets into a directory beside its socket (`<socket dir>/gitfetch/<id>`), owned by the user who asked — read from the socket's peer credentials, never from the request — and readable by no one else. `kuke` fetches with those files alone: the transport follows the credential (an SSH key fetches over SSH even for an `https://` address; a token over HTTPS even for `git@host:path`), an SSH key with a passphrase is unlocked in a private `ssh-agent`, and your own SSH agent, credential helpers and git configuration are not used. The directory is removed when the fetch ends, and any left behind by a killed `kuke` after ten minutes. No reply from kukeond carries key or token bytes, and git's output never reaches an error message.
+With a stored identity (1 or 2), kukeond renders the same credential files a cell gets into a directory beside its socket (`<socket dir>/gitfetch/<id>`), owned by the user who asked — read from the socket's peer credentials, never from the request — and readable by no one else. `kuke` fetches with those files alone: the transport follows the credential (an SSH key fetches over SSH even for an `https://` address; a token over HTTPS even for `git@host:path`) unless the Source states its own, an SSH key with a passphrase is unlocked in a private `ssh-agent`, and your own SSH agent, credential helpers and git configuration are not used. The directory is removed when the fetch ends, and any left behind by a killed `kuke` after ten minutes. No reply from kukeond carries key or token bytes, and git's output never reaches an error message.
 
 Git runs non-interactively (`BatchMode=yes`, no terminal, prompts disabled) with a one-minute deadline per subprocess.
 

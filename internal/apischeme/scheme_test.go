@@ -869,6 +869,34 @@ func TestContainerRoundTripReposV1Beta1(t *testing.T) {
 	}
 }
 
+// TestContainerRoundTripRepoTransportV1Beta1: a repo's transport (#1998)
+// survives Normalize and Build.
+func TestContainerRoundTripRepoTransportV1Beta1(t *testing.T) {
+	repo := ext.ContainerRepo{Name: "p", Target: "/w/p", URL: "https://github.com/o/r", Transport: "https"}
+	input := ext.ContainerDoc{
+		APIVersion: ext.APIVersionV1Beta1, Kind: ext.KindContainer, Metadata: ext.ContainerMetadata{Name: "work"},
+		Spec: ext.ContainerSpec{
+			ID: "work", RealmID: "realm0", SpaceID: "space0", StackID: "stack0", CellID: "cell0",
+			Image: "alpine:latest", Repos: []ext.ContainerRepo{repo},
+		},
+		Status: ext.ContainerStatus{State: ext.ContainerStatePending},
+	}
+	internal, version, err := apischeme.NormalizeContainer(input)
+	if err != nil {
+		t.Fatalf("NormalizeContainer failed: %v", err)
+	}
+	if got := internal.Spec.Repos[0].Transport; got != "https" {
+		t.Fatalf("internal transport = %q", got)
+	}
+	output, err := apischeme.BuildContainerExternalFromInternal(internal, version)
+	if err != nil {
+		t.Fatalf("BuildContainerExternalFromInternal failed: %v", err)
+	}
+	if output.Spec.Repos[0] != repo {
+		t.Fatalf("repo = %+v, want %+v", output.Spec.Repos[0], repo)
+	}
+}
+
 // TestContainerRoundTripVolumeKindTmpfsV1Beta1 pins the tmpfs path on
 // VolumeMount: a YAML author who writes `kind: tmpfs` with size/mode must see
 // those fields survive Normalize → controller → Build with no drops, alongside

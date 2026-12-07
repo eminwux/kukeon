@@ -78,6 +78,9 @@ func NewCreateSourceCommandWith(deps Deps) *cobra.Command {
 	cmd.Flags().StringVar(&opts.Commit, "commit", "", "Select a full commit object ID")
 	cmd.Flags().StringVar(&identity, "identity", "",
 		"The stored git identity (a Secret in realm default) to fetch and clone the source with")
+	cmd.Flags().StringVar(&opts.Transport, "transport", "",
+		"Clone and fetch the source over https or ssh, whatever form the address is written in "+
+			"(default: the transport of the credential that covers the address)")
 	cmd.Flags().BoolVar(&opts.Force, "force", false, "Replace a stored Source of the same name")
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Fetch and check the source; store nothing")
 	cmd.MarkFlagsMutuallyExclusive("branch", "tag", "commit")
@@ -93,6 +96,9 @@ func printSourceChange(out io.Writer, name string, change initialize.SourceChang
 	}
 	what := fmt.Sprintf("Source %s %s: %s, %s", name, action, gitcred.ShortForm(change.Source.URL),
 		change.Source.Revision())
+	if transport := change.Source.Transport; transport != "" {
+		what += ", over " + transport
+	}
 	if git := change.Source.Git; git != nil && git.IdentityRef != nil {
 		what += ", identity " + git.IdentityRef.Name
 	}

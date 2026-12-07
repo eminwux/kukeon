@@ -114,6 +114,7 @@ func sourceColumns() shared.Columns[kukeonv1.GetSourceResult] {
 			{Header: "NAME", Value: func(s *kukeonv1.GetSourceResult) string { return s.Summary.Name }},
 			{Header: "ADDRESS", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.URL) }},
 			{Header: "REF", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.Ref) }},
+			{Header: "TRANSPORT", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.Transport) }},
 			{Header: "IDENTITY", Value: func(s *kukeonv1.GetSourceResult) string { return dash(s.Summary.Identity) }},
 		},
 	}

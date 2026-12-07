@@ -265,8 +265,13 @@ and the error names both addresses: store the definition under another name
 with `source:` in the entry (`{ name: agents, source: agents-fork, url: … }`;
 roles keep saying `source: agents`), or remove its `url` to use the stored
 Source. A definition's `git` belongs to the stored Source: set it with
-`kuke create source NAME --url ADDRESS --identity ID`. Each Source created this
-way is named in the plan's notes
+`kuke create source NAME --url ADDRESS --identity ID`. So does its
+[`transport`](../manifests/source.md#spectransport-string-optional) (`https` or
+`ssh`): a definition stores it on the Source it creates, an entry without `url`
+cannot state one, and a definition whose `transport` differs from the stored
+Source's gets a note and the stored one is used; change it with
+`kuke create source NAME --url ADDRESS --transport T --force`. Each Source
+created this way is named in the plan's notes
 (`stores Source agents (github.com/eminwux/agents, branch main), defined by spec.sources[0]`).
 
 `kuke get team NAME -o yaml` prints the stored Team, ready to edit and pass to

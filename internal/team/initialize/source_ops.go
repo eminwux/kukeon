@@ -41,6 +41,10 @@ type SourceOptions struct {
 	// Identity names the stored git identity the Source is fetched and
 	// cloned with (spec.git.identityRef); nil sets none.
 	Identity *config.SecretRef
+	// Transport is the transport the Source is fetched and cloned over
+	// (spec.transport, #1998): https, ssh, or empty to follow the
+	// credential. Under KeepGit an empty one keeps the stored transport.
+	Transport string
 	// Force replaces a stored Source of the name.
 	Force bool
 	// KeepGit makes a replacement keep the stored spec.git settings no
@@ -111,6 +115,10 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 	if err := validateRevision(AddOptions{Branch: opts.Branch, Tag: opts.Tag, Commit: opts.Commit}); err != nil {
 		return SourceChange{}, err
 	}
+	if !config.ValidTransport(opts.Transport) {
+		return SourceChange{}, fmt.Errorf("%w: create source: invalid transport %q (want %s or %s)",
+			errdefs.ErrInvalidSource, opts.Transport, config.SourceTransportHTTPS, config.SourceTransportSSH)
+	}
 	got, err := opts.Client.GetSource(ctx, kukeonv1.SourceRef{Name: opts.Name, Realm: config.DefaultRealm})
 	if err != nil {
 		return SourceChange{}, requestError("lookup", "source "+opts.Name, err)
@@ -119,7 +127,9 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 		return SourceChange{}, fmt.Errorf("%w: source %s is stored (%s, %s); use --force to replace it",
 			errdefs.ErrSourceExists, opts.Name, gitcred.ShortForm(got.Summary.URL), got.Summary.Ref)
 	}
-	spec := config.SourceSpec{URL: opts.URL, Branch: opts.Branch, Tag: opts.Tag, Commit: opts.Commit}
+	spec := config.SourceSpec{
+		URL: opts.URL, Branch: opts.Branch, Tag: opts.Tag, Commit: opts.Commit, Transport: opts.Transport,
+	}
 	if opts.Identity != nil {
 		ref := *opts.Identity
 		if ref.Realm == "" {
@@ -136,6 +146,9 @@ func CreateSource(ctx context.Context, opts SourceOptions) (SourceChange, error)
 			return SourceChange{}, err
 		}
 		spec.Git = keepGit(stored.Git, spec.Git)
+		if spec.Transport == "" {
+			spec.Transport = stored.Transport
+		}
 	}
 	source := sourceOf(opts.Name, spec)
 	stage := identityOf(opts.Client, config.DefaultRealm)
@@ -269,6 +282,10 @@ func InspectSource(ctx context.Context, opts Options, spec config.SourceSpec) (*
 	}
 	if err := validateRevision(AddOptions{Branch: spec.Branch, Tag: spec.Tag, Commit: spec.Commit}); err != nil {
 		return nil, err
+	}
+	if !config.ValidTransport(spec.Transport) {
+		return nil, fmt.Errorf("%w: invalid transport %q (want %s or %s)",
+			errdefs.ErrInvalidSource, spec.Transport, config.SourceTransportHTTPS, config.SourceTransportSSH)
 	}
 	if spec.Git != nil && spec.Git.IdentityRef != nil && spec.Git.IdentityRef.Realm == "" {
 		ref := *spec.Git.IdentityRef

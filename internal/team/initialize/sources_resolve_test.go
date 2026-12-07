@@ -242,6 +242,89 @@ func TestNormalize(t *testing.T) {
 	})
 }
 
+// TestNormalizeTransport is #1998's AC2: a definition's transport is its
+// Source's, a reference cannot state one, and a definition whose transport
+// differs from the stored Source's gets a note while the stored one is used.
+func TestNormalizeTransport(t *testing.T) {
+	definition := config.Source{
+		Name: "agents", URL: agentsURL, Branch: "main", ClonePath: "/home/user/agents",
+		Transport: config.SourceTransportHTTPS,
+	}
+	transportNotes := func(notes []string) []string {
+		var out []string
+		for _, note := range notes {
+			if strings.Contains(note, "transport") && !strings.HasPrefix(note, "stores Source") {
+				out = append(out, note)
+			}
+		}
+		return out
+	}
+
+	t.Run("a definition stores its transport", func(t *testing.T) {
+		team, created, notes, err := normalize(resolveTeam("app", "agents", definition), storedKukeon())
+		if err != nil || len(created) != 1 || created[0].spec.Transport != config.SourceTransportHTTPS {
+			t.Fatalf("created = %+v, err = %v", created, err)
+		}
+		if team.Spec.Sources[0].Transport != "" {
+			t.Fatalf("the stored entry keeps transport %q", team.Spec.Sources[0].Transport)
+		}
+		if len(notes) == 0 || !strings.Contains(notes[0], "over https") {
+			t.Fatalf("notes = %v, want the transport next to the short address", notes)
+		}
+	})
+
+	t.Run("a reference cannot state a transport", func(t *testing.T) {
+		entry := config.Source{Name: "agents", Transport: config.SourceTransportSSH}
+		_, _, _, err := normalize(resolveTeam("app", "agents", entry), storedKukeon())
+		if err == nil || !strings.Contains(err.Error(), "stored Source agents") ||
+			!strings.Contains(err.Error(), "kuke create source agents --url ADDRESS --transport ssh --force") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("a differing transport is noted and the stored one used", func(t *testing.T) {
+		stored := storedKukeon()
+		stored["agents"] = config.SourceSpec{URL: agentsURL, Branch: "main", Transport: config.SourceTransportSSH}
+		_, created, notes, err := normalize(resolveTeam("app", "agents", definition), stored)
+		if err != nil || len(created) != 0 {
+			t.Fatalf("created = %+v, err = %v", created, err)
+		}
+		got := transportNotes(notes)
+		if len(got) != 1 || !strings.Contains(got[0], "Source agents is already stored") ||
+			!strings.Contains(got[0], "transport (ssh) is used") ||
+			!strings.Contains(got[0], "kuke create source agents --url ADDRESS --transport https --force") {
+			t.Fatalf("notes = %v", notes)
+		}
+		hydrated := hydrateOne(t, stored)
+		if got := findSource(t, hydrated, "agents"); got.Transport != config.SourceTransportSSH {
+			t.Fatalf("hydrated agents = %+v, want the stored transport", got)
+		}
+	})
+
+	t.Run("the same transport adds no note", func(t *testing.T) {
+		stored := storedKukeon()
+		stored["agents"] = config.SourceSpec{URL: agentsURL, Branch: "main", Transport: config.SourceTransportHTTPS}
+		_, _, notes, err := normalize(resolveTeam("app", "agents", definition), stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := transportNotes(notes); len(got) != 0 {
+			t.Fatalf("transport notes = %v, want none", got)
+		}
+	})
+}
+
+// hydrateOne hydrates a team that reads source agents from stored.
+func hydrateOne(t *testing.T, stored map[string]config.SourceSpec) []config.Source {
+	t.Helper()
+	team := resolveTeam("app", "agents", config.Source{Name: "agents"})
+	_, out, err := hydrate(InitialDefaults(config.DefaultRealm), team, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Spec.Sources
+}
+
 // TestHydrate is the resolution half of #1643 Step 4's table.
 func TestHydrate(t *testing.T) {
 	defaults := InitialDefaults(config.DefaultRealm)

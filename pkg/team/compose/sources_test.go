@@ -143,3 +143,17 @@ func TestSourceOutsideHomeRefusedOnApply(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestStoredSourceEntryTransport: a stored Source's transport reaches the
+// Config's entry, with its address over it (#1998, D4); unset keeps the
+// clone URL as before.
+func TestStoredSourceEntryTransport(t *testing.T) {
+	spec := config.SourceSpec{URL: "git@github.com:o/r", Branch: "main", Transport: config.SourceTransportHTTPS}
+	if got := compose.StoredSourceEntry("r", spec); got.URL != "https://github.com/o/r" || got.Transport != "https" {
+		t.Fatalf("entry = %+v", got)
+	}
+	spec.Transport = ""
+	if got := compose.StoredSourceEntry("r", spec); got.URL != "git@github.com:o/r" || got.Transport != "" {
+		t.Fatalf("entry without transport = %+v", got)
+	}
+}

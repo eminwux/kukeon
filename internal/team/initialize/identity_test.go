@@ -113,3 +113,27 @@ func TestWithIdentity(t *testing.T) {
 		}
 	})
 }
+
+// TestWithIdentityTransport is #1998's D6 on the client side: kuke asks for
+// the address over the source's transport and names the transport, and
+// with nothing staged fetches that URL.
+func TestWithIdentityTransport(t *testing.T) {
+	client := newFake()
+	source := config.Source{
+		Name:      "kukeon",
+		URL:       "git@github.com:eminwux/kukeon",
+		Transport: config.SourceTransportHTTPS,
+	}
+	ctx, release, err := withIdentity(t.Context(), client, "default", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if len(client.staged) != 1 || client.staged[0].Address != "https://github.com/eminwux/kukeon" ||
+		client.staged[0].Transport != config.SourceTransportHTTPS {
+		t.Fatalf("staged = %+v", client.staged)
+	}
+	if got := gitremote.Remote(ctx, fetchAddress(source)); got != "https://github.com/eminwux/kukeon" {
+		t.Errorf("Remote = %q, want the https URL", got)
+	}
+}

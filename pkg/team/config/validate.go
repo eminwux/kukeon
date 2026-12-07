@@ -131,7 +131,19 @@ func ValidateSource(name string, spec SourceSpec) error {
 	if err := revisionSelectors("spec", spec.Branch, spec.Tag, spec.Commit, true); err != nil {
 		return err
 	}
+	if err := validateTransport("spec.transport", spec.Transport); err != nil {
+		return err
+	}
 	return validateSourceGit("spec.git", spec.Git)
+}
+
+// validateTransport checks a source's transport: unset, https or ssh.
+func validateTransport(field, transport string) error {
+	if !ValidTransport(transport) {
+		return fmt.Errorf("%s: invalid transport %q (want %s or %s)",
+			field, transport, SourceTransportHTTPS, SourceTransportSSH)
+	}
+	return nil
 }
 
 // revisionSelectors checks that at most one (exactly one when exact) of
@@ -288,6 +300,9 @@ func validateTeamSources(spec *TeamSpec) error {
 			}
 		}
 		if err := revisionSelectors(field, source.Branch, source.Tag, source.Commit, false); err != nil {
+			return err
+		}
+		if err := validateTransport(field+".transport", source.Transport); err != nil {
 			return err
 		}
 		if source.ClonePath != "" {

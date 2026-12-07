@@ -215,6 +215,10 @@ type Source struct {
 	ClonePath string `yaml:"clonePath,omitempty"`
 	// Git states this source's own git identity; unset fields use the default.
 	Git *SourceGit `yaml:"git,omitempty"`
+	// Transport is the transport the source is cloned and fetched over
+	// (SourceTransportHTTPS or SourceTransportSSH); unset, it follows the
+	// credential (#1998).
+	Transport string `yaml:"transport,omitempty"`
 }
 
 type Role struct {
@@ -555,6 +559,23 @@ type SourceSpec struct {
 	Tag    string     `yaml:"tag,omitempty"`
 	Commit string     `yaml:"commit,omitempty"`
 	Git    *SourceGit `yaml:"git,omitempty"`
+	// Transport overrides the transport the address is cloned and fetched
+	// over (#1998): SourceTransportHTTPS or SourceTransportSSH. Unset, the
+	// transport follows the credential that covers the address.
+	Transport string `yaml:"transport,omitempty"`
+}
+
+// The transports a Source may state (#1998). They are the strings
+// internal/gitcred uses for the same transports.
+const (
+	SourceTransportHTTPS = "https"
+	SourceTransportSSH   = "ssh"
+)
+
+// ValidTransport reports whether transport is unset or one a Source may
+// state.
+func ValidTransport(transport string) bool {
+	return transport == "" || transport == SourceTransportHTTPS || transport == SourceTransportSSH
 }
 
 // Metadata names a Team or a TeamDefaults and the realm it lives in. A

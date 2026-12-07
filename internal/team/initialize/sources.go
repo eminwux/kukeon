@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eminwux/kukeon/internal/gitcred"
 	"github.com/eminwux/kukeon/internal/team/gitremote"
 	"github.com/eminwux/kukeon/pkg/api/kukeonv1"
 	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
@@ -93,7 +94,7 @@ func noIdentity(ctx context.Context, _ config.Source) (context.Context, func(), 
 func withIdentity(
 	ctx context.Context, client Client, realm string, source config.Source,
 ) (context.Context, func(), error) {
-	req := kukeonv1.GitFetchRequest{Realm: realm, Address: source.URL}
+	req := kukeonv1.GitFetchRequest{Realm: realm, Address: fetchAddress(source), Transport: source.Transport}
 	if source.Git != nil && source.Git.IdentityRef != nil {
 		ref := source.Git.IdentityRef
 		req.IdentityRef = &api.ContainerSecretRef{
@@ -180,7 +181,14 @@ func defaultBranch(ctx context.Context, stage identity, source config.Source) (s
 		return "", err
 	}
 	defer release()
-	return gitremote.DefaultBranch(ctx, source.URL)
+	return gitremote.DefaultBranch(ctx, fetchAddress(source))
+}
+
+// fetchAddress is the address kuke fetches a source from: its address over
+// the transport it states (#1998, D4), else its address. A staged identity
+// may still rewrite it (gitremote.Remote).
+func fetchAddress(source config.Source) string {
+	return gitcred.TransportURL(source.URL, source.Transport)
 }
 
 // fetchStaged fetches one source under the identity stage prepares, at
@@ -216,7 +224,7 @@ func fetchStagedAt(
 		return "", err
 	}
 	defer release()
-	tag, branch, err := namedRef(ctx, gitremote.Remote(ctx, source.URL), ref)
+	tag, branch, err := namedRef(ctx, gitremote.Remote(ctx, fetchAddress(source)), ref)
 	if err != nil {
 		return "", fmt.Errorf("materialize source %q: %w", source.Name, err)
 	}
@@ -266,7 +274,7 @@ func namedRef(ctx context.Context, remote, name string) (string, string, error) 
 // The remote is the one a staged identity rewrote the address to, else the
 // address expanded.
 func fetchSource(ctx context.Context, source config.Source, at, dir string) (string, error) {
-	url := gitremote.Remote(ctx, source.URL)
+	url := gitremote.Remote(ctx, fetchAddress(source))
 	ref, commit := source.Commit, source.Commit
 	switch {
 	case at != "":
