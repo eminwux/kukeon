@@ -141,7 +141,7 @@ You log in once per harness, and majordomo and every New agent use that login wi
 
 **Adding the other harness, or the other kind of login.** Once one harness has a login, the Log in step counts as done, but its row can still be opened, and it stays open after a login while the other harness has none. Open it to set up the second harness, or to add a host or kukeon login next to the one you have, in either order.
 
-**Enabling majordomo and creating agents.** Because majordomo shares the login you just set up, **Enable majordomo** starts it with no "Log in first, or continue" question, and a New agent starts with no second login.
+**Enabling majordomo and creating agents.** Because majordomo shares the login you just set up, **Enable majordomo** starts it with no "Log in first, or continue" question, and a New agent starts with no second login. When a harness has both a host login and a kukeon login, enabling majordomo and creating a New agent preselect the kukeon login, and you can pick the host login instead; the login you pick is the new cell's.
 
 **Coming back.** Every Get started action that opens another page (Log in, New Git identity, Enable majordomo) returns you to Get started, so you can keep going down the checklist.
 

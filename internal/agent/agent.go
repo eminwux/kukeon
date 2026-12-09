@@ -368,10 +368,17 @@ func unsafeScope(kind, value string) error {
 }
 
 // CreateCell creates the first cell of a stored agent Config, stopped, with
-// the daemon's generated name. A failure is a StepError.
-func CreateCell(ctx context.Context, c kukeonv1.Client, cfg v1beta1.CellConfigMetadata) (v1beta1.CellDoc, error) {
+// the daemon's generated name. logins picks, for this cell only, the login
+// identity of a connector (issue #2008: New agent's choice between this
+// host's login and the kukeon login); nil keeps the Config's. A failure is a
+// StepError.
+func CreateCell(
+	ctx context.Context, c kukeonv1.Client, cfg v1beta1.CellConfigMetadata,
+	logins map[string]v1beta1.ContainerSecretRef,
+) (v1beta1.CellDoc, error) {
+	config := v1beta1.CellConfigMetadata{Name: cfg.Name, Realm: cfg.Realm, Space: cfg.Space, Stack: cfg.Stack}
 	created, err := c.CreateCellFromConfig(ctx, kukeonv1.CellFromConfigRequest{
-		Config: v1beta1.CellConfigMetadata{Name: cfg.Name, Realm: cfg.Realm, Space: cfg.Space, Stack: cfg.Stack},
+		Config: config, ConnectorOverrides: logins,
 	})
 	if err != nil {
 		return v1beta1.CellDoc{}, &StepError{Step: StepCreateCell, Config: cfg, Err: err}
@@ -406,7 +413,7 @@ func Create(ctx context.Context, c kukeonv1.Client, req Request, opts Options) (
 	if err != nil {
 		return Result{}, err
 	}
-	cell, err := CreateCell(ctx, c, cfg.Metadata)
+	cell, err := CreateCell(ctx, c, cfg.Metadata, nil)
 	if err != nil {
 		return Result{Config: cfg}, err
 	}

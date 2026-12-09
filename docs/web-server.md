@@ -730,6 +730,15 @@ is created. If the start fails after creation, the row shows the new cell
 with its state, the error and **Start**. A majordomo cell whose Config is no
 longer listed gets a row of its own, **Config not found**.
 
+When the Config's harness has both kinds of login (#2008), the kukeon login
+(`default-agent-<harness>-state`, holding a login) and this host's login
+identity (linked, not known to be empty), the row offers **<Harness> login**
+before **Enable**: **The kukeon login** is preselected and **This host's
+login** can be picked instead. The picked login is the new cell's, for that
+cell only: it is sent as the create-from-config `connectors` pick when it is
+not the Config's own, and **Enable** then asks nothing about logging in. With
+one kind of login nothing is offered.
+
 With no majordomo Config the page says majordomo is not installed and offers
 [**Initialize**](#initialize), with `kuke team init` as the command to run on
 the host instead. While the Configs load the page says so, and a failed read
@@ -2813,6 +2822,12 @@ While the login the chosen harness's template logs in through is empty,
 **Log in first** is shown next to **Create**, on the Name step: it opens the identity cell of
 that state volume, like **Log in** on the connector's page. **Create** works
 either way; an agent created without a login asks for it in its own terminal.
+When the harness has both a kukeon login and this host's login (#2008), the
+Name step offers **<Harness> login** instead, as the
+[Majordomo page](#majordomo-page)'s **Enable** does: **The kukeon login**
+preselected, **This host's login** to pick. The picked login is the first
+cell's (`POST /api/agents` with `connectors`, sent only when it is not the
+template's own); the stored Config keeps the template's.
 
 **Sources** lists the stored Sources (`GET /api/sources`), each with its address
 and ref; none is picked by default, and the step is never blocking. Each picked
@@ -2843,12 +2858,12 @@ annotation; it never restarts, recreates or marks a cell OutOfSync. Agent
 templates carry a **Template** badge in the Configs catalog, cannot be renamed
 and are not listed as agents.
 
-| Method | Path                                                                          | Purpose                                                                                                                                                                                         |
-| ------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/agents/templates`                                                       | `{ "templates": [{ "harness", "name", "realm", "space", "stack", "exists" }] }`: each harness's agent template and whether it is stored.                                                        |
-| `POST` | `/api/agents`                                                                 | New agent. Body `{ "harness", "displayName"?, "sources"?: [name], "project"?, "scope"?: { "realm", "space", "stack" } }`. Response `{ "config", "cell" }`, each with its scope and annotations. |
-| `POST` | `/api/configs/display-name`                                                   | Rename an agent. Body `{ "config": { "name", "realm", "space", "stack" }, "displayName" }`; an empty `displayName` clears it. Response `{ "config" }`.                                          |
-| `POST` | `/api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/display-name` | Rename an instance. Body `{ "displayName" }`. Response `{ "cell" }`.                                                                                                                            |
+| Method | Path                                                                          | Purpose                                                                                                                                                                                                                                                                                                                            |
+| ------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/agents/templates`                                                       | `{ "templates": [{ "harness", "name", "realm", "space", "stack", "exists" }] }`: each harness's agent template and whether it is stored.                                                                                                                                                                                           |
+| `POST` | `/api/agents`                                                                 | New agent. Body `{ "harness", "displayName"?, "sources"?: [name], "project"?, "connectors"?: { connector: { "name", "realm", "space"?, "stack"? } }, "scope"?: { "realm", "space", "stack" } }`; `connectors` picks the first cell's login identity (#2008). Response `{ "config", "cell" }`, each with its scope and annotations. |
+| `POST` | `/api/configs/display-name`                                                   | Rename an agent. Body `{ "config": { "name", "realm", "space", "stack" }, "displayName" }`; an empty `displayName` clears it. Response `{ "config" }`.                                                                                                                                                                             |
+| `POST` | `/api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/display-name` | Rename an instance. Body `{ "displayName" }`. Response `{ "cell" }`.                                                                                                                                                                                                                                                               |
 
 **Sync hold.** The cell page's **Sync** row shows whether a cell with a
 `kukeon.io/config` label is held (`kukeon.io/sync-hold: "true"`, the `kuke

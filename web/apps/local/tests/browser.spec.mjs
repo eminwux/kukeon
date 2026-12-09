@@ -12259,6 +12259,45 @@ test("a connector without identities says Not set up, recommended for what its d
   await expect(content(page).getByRole("region", { name: "Repo connector" }).getByRole("note")).toHaveCount(0);
 });
 
+// Commit 4 of #2008 (row 4): with both a kukeon login and this host's login for the harness, New agent offers
+// the choice, the kukeon login preselected, and the picked login is the first cell's; with one kind, nothing
+// asks.
+for (const pickHost of [false, true]) {
+  test(`New agent with both logins preselects the kukeon login${pickHost ? ", and this host's can be picked" : ""} (#2008)`, async ({ page }) => {
+    const host = onboardingHost({ initialized: true });
+    host.endLogin("default-agent-demo-state");
+    host.logins.push({ connector: "demo", method: "login", volume: { name: "host-demo", realm: "default" }, exists: true, tagged: true, host: true, hostPath: "/home/me/.demo", login: { state: "logged in" }, usedBy: [] });
+    await host.install(page);
+    await page.goto(`${server.url}#/agents/new`);
+    const form = page.getByRole("region", { name: "Standalone agent" });
+    await form.getByRole("button", { name: "Next" }).click();
+    await form.getByRole("button", { name: "Next" }).click();
+    const pick = form.getByRole("combobox", { name: "Demo login" });
+    await expect(pick.locator("option")).toHaveText(["The kukeon login (default-agent-demo-state)", "This host's login (host-demo)"]);
+    await expect(pick.locator("option:checked")).toHaveText("The kukeon login (default-agent-demo-state)");
+    // Both hold a login: no Log in first.
+    await expect(form.getByRole("button", { name: /^Log in first/ })).toHaveCount(0);
+    if (pickHost) await pick.selectOption({ label: "This host's login (host-demo)" });
+    await form.getByRole("button", { name: "Create" }).click();
+    await expect.poll(() => host.posts("/api/agents").length).toBe(1);
+    const body = JSON.parse(host.posts("/api/agents")[0].body);
+    // The template's own login is the kukeon one: only another pick is sent.
+    expect(body.connectors).toEqual(pickHost ? { demo: { name: "host-demo", realm: "default" } } : undefined);
+  });
+}
+
+test("New agent with one kind of login offers no choice of login (#2008)", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.endLogin("default-agent-demo-state");
+  await host.install(page);
+  await page.goto(`${server.url}#/agents/new`);
+  const form = page.getByRole("region", { name: "Standalone agent" });
+  await form.getByRole("button", { name: "Next" }).click();
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("button", { name: "Create" })).toBeEnabled();
+  await expect(form.getByRole("combobox", { name: "Demo login" })).toHaveCount(0);
+});
+
 test("New agent offers Log in first while the template's login is empty, and Create still works", async ({ page }) => {
   const host = onboardingHost({ initialized: true });
   await host.install(page);

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"testing"
 
@@ -188,6 +189,15 @@ func TestCreateAgentRefusals(t *testing.T) {
 		"project not picked": {
 			`{"harness":"claude","sources":["sbsh"],"project":"agents"}`, http.StatusBadRequest, codeInvalidRequest,
 		},
+		// A login pick (#2008) is checked before anything is stored.
+		"bad login pick": {
+			`{"harness":"claude","connectors":{"claude":{"name":"../x","realm":"default"}}}`,
+			http.StatusBadRequest, codeInvalidRequest,
+		},
+		"bad login connector": {
+			`{"harness":"claude","connectors":{"Bad Name":{"name":"host-claude","realm":"default"}}}`,
+			http.StatusBadRequest, codeInvalidRequest,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newAgentClient("claude")
@@ -201,6 +211,31 @@ func TestCreateAgentRefusals(t *testing.T) {
 				t.Fatal("a config was stored")
 			}
 		})
+	}
+}
+
+// TestCreateAgentLoginPick is issue #2008: the login picked on New agent is
+// the first cell's, for that cell only; the stored Config keeps the template's.
+func TestCreateAgentLoginPick(t *testing.T) {
+	c := newAgentClient("claude")
+	w := postCreate(t, agentHandler(t, c), "/api/agents", map[string]any{
+		"harness":    "claude",
+		"connectors": map[string]any{"claude": map[string]string{"name": "host-claude", "realm": "default"}},
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	want := map[string]v1beta1.ContainerSecretRef{"claude": {Name: "host-claude", Realm: "default"}}
+	if len(c.cells) != 1 || !reflect.DeepEqual(c.cells[0].ConnectorOverrides, want) {
+		t.Fatalf("cell requests = %+v", c.cells)
+	}
+	// Without a pick the cell keeps the Config's login.
+	c = newAgentClient("claude")
+	if w = postCreate(t, agentHandler(t, c), "/api/agents", map[string]any{"harness": "claude"}); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if len(c.cells) != 1 || c.cells[0].ConnectorOverrides != nil {
+		t.Fatalf("cell requests = %+v", c.cells)
 	}
 }
 

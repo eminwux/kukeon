@@ -294,6 +294,19 @@ export function cleanSkillsWarning(value, host, path = "") {
 export function isSharedLogin(ref) {
   return text(ref?.realm) === "default" && /^default-agent-.+-state$/.test(text(ref?.name));
 }
+// loginPick is the choice of login a new cell of a harness offers (#2008) when that harness has both kinds:
+// the kukeon login holding a login, and this host's login identity (linked, not known to be empty). The kukeon
+// login comes first and is preselected. Undefined with one kind or none: nothing asks.
+export function loginPick(logins, connector) {
+  const items = loginIdentitiesFor(logins, connector);
+  const kukeon = items.find(item => isSharedLogin(item.volume) && item.state === loginLoggedIn);
+  const host = items.find(item => item.host === true && item.state !== loginEmpty);
+  return kukeon && host ? [kukeon, host] : undefined;
+}
+// loginPickLabel words one login of a loginPick.
+export function loginPickLabel(item) {
+  return item?.host === true ? `This host's login (${text(item.volume?.name)})` : `The kukeon login (${text(item?.volume?.name)})`;
+}
 // identityMode words what a login identity is (#1878): "host" for the login
 // folder this host keeps for the harness, "standalone" for a login kukeon
 // keeps itself.

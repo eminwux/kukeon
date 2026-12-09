@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LoginButton } from "./connector-ui";
-import { loginEmpty, type Connector } from "./connectors.mjs";
+import { loginEmpty, loginPick, sameRef, type Connector, type SecretRef } from "./connectors.mjs";
+import { LoginPickField, pickedLogin } from "./login-pick";
 import { configLogin, harnessConnector } from "./onboarding.mjs";
 import { displayNameError, harnessTitle, ownDisplayName } from "./cells.mjs";
 import type { Doc } from "./inventory";
@@ -66,7 +67,13 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
   }, [loginRunning]);
   const connector = harnessConnector(catalog.data, harness);
   const login = configLogin(logins.data, connector, available.find(template => template.harness === harness));
-  const loginFirst = connector && login && (login.state === loginEmpty || login.session) ? login : undefined;
+  // With both a kukeon login and this host's login for the harness (#2008), the first cell's login is picked:
+  // the kukeon login preselected. It is sent only when it is not the template's own.
+  const choices = connector ? loginPick(logins.data, connector.name) : undefined;
+  const [picks, setPicks] = useState<Record<string, SecretRef>>({});
+  const chosen = choices ? pickedLogin(choices, picks[harness]) : undefined;
+  const connectors = connector && chosen && !sameRef(chosen, login?.volume) ? { [connector.name]: chosen } : undefined;
+  const loginFirst = !choices && connector && login && (login.state === loginEmpty || login.session) ? login : undefined;
   const nameError = displayNameError(name);
   const named = !!configs.data || !!configs.error;
   async function create() {
@@ -81,7 +88,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
         () => setFailure(failed));
     };
     try {
-      const response = await apiFetch("/agents", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(agentPayload({ harness, displayName, sources: answers.sources, project: answers.project })) });
+      const response = await apiFetch("/agents", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(agentPayload({ harness, displayName, sources: answers.sources, project: answers.project, connectors })) });
       let body: { error?: AgentFailure } & Partial<CreatedAgent> = {};
       try { body = await response.json(); } catch { /* Use the HTTP status below. */ }
       if (!response.ok) { fail(body.error ?? { message: `Request failed (HTTP ${response.status})` }); return; }
@@ -106,6 +113,7 @@ export function NewAgentPage({ revision, answers, onAnswers, onCreated, onChange
       <Field label="Name" hint={<>Any name, spaces included. Empty uses {named ? <code>{defaultName}</code> : "the default"}.</>} error={nameError || undefined}>
         <Input type="text" value={named ? name : ""} maxLength={63} placeholder={named ? defaultName : undefined} disabled={pending || !named} onChange={event => onAnswers({ name: event.target.value })} />
       </Field>
+      {connector && choices && <LoginPickField title={connector.title || connector.name} choices={choices} picked={picks[harness]} disabled={pending} onPick={ref => setPicks(old => ({ ...old, [harness]: ref }))} />}
       {connector && loginFirst && <p className="description new-agent-login" role="note">{connector.title || connector.name} is not logged in for agents yet. Log in first, or create the agent and log in from its terminal.</p>}
     </> },
   ];

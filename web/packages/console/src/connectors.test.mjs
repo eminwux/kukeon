@@ -5,7 +5,7 @@ import {
   groupComponents, identitiesFor, listedConnectors, identityErrors, identityFields, identityPayload, importPayload, importsFromHost, isRegistry, loginMethods, methodChoices, methodStatuses, originLabel, refKey, refLabel,
   emptySecretForm, registryEntries, sameRef, scopeAt, scopeFromParts, scopeLevel, scopeQuery, secretErrors, secretPayload, secretRef, secretTypeOf, storesNoValue, takesIdentity, targetScope, teamOf, unresolvedConnectors, usageFor,
   harnessEphemeral, harnessPersistent, keepsLogin, loginBody, loginEmpty, loginIdentitiesFor, loginLoggedIn, loginNameError, loginStateText, loginTone, picksIdentity, sessionScope, stateText, statusIdentity,
-  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload, hostAccessWarning, hostSupport, identityMode, cleanSkillsDefault, cleanSkillsWarning, newIdentityRoute, returnPath, isSharedLogin
+  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload, hostAccessWarning, hostSupport, identityMode, cleanSkillsDefault, cleanSkillsWarning, newIdentityRoute, returnPath, isSharedLogin, loginPick, loginPickLabel
 } from "./connectors.mjs";
 import { blueprintForm, buildSpec, componentsWithoutIdentity, connectorsWithoutIdentity, emptyAnswers, formSections, groupChoice, missingAnswers } from "./config-form.mjs";
 
@@ -718,4 +718,21 @@ test("isSharedLogin is the kukeon login of a harness: default-agent-<harness>-st
   assert.equal(isSharedLogin({ name: "default-agent-claude-state", realm: "default", space: "default", stack: "default" }), true);
   assert.equal(isSharedLogin({ name: "default-agent-codex-state", realm: "default" }), true);
   for (const ref of [{ name: "default-agent-claude-state", realm: "other" }, { name: "default-agent--state", realm: "default" }, { name: "kuke-majordomo-claude-state", realm: "default" }, { name: "host-claude", realm: "default" }, {}, undefined]) assert.equal(isSharedLogin(ref), false, JSON.stringify(ref));
+});
+
+test("loginPick offers the kukeon login, then this host's, only when the harness has both (#2008)", () => {
+  const kukeon = { connector: "claude", method: "manual", volume: { name: "default-agent-claude-state", realm: "default", space: "default", stack: "default" }, login: { state: "logged in" } };
+  const host = { connector: "claude", method: "manual", volume: { name: "host-claude", realm: "default" }, host: true, hostPath: "/home/me/.claude", login: { state: "unknown" } };
+  const codex = { ...kukeon, connector: "codex", volume: { ...kukeon.volume, name: "default-agent-codex-state" } };
+  const both = loginPick([host, codex, kukeon], "claude");
+  assert.deepEqual(both.map(item => item.volume.name), ["default-agent-claude-state", "host-claude"]);
+  assert.equal(loginPickLabel(both[0]), "The kukeon login (default-agent-claude-state)");
+  assert.equal(loginPickLabel(both[1]), "This host's login (host-claude)");
+  // One kind only: the kukeon login is empty, or this host's is, or either is missing.
+  assert.equal(loginPick([host, { ...kukeon, login: { state: "empty" } }], "claude"), undefined);
+  assert.equal(loginPick([{ ...host, login: { state: "empty" } }, kukeon], "claude"), undefined);
+  assert.equal(loginPick([kukeon], "claude"), undefined);
+  assert.equal(loginPick([host], "claude"), undefined);
+  assert.equal(loginPick([host, kukeon], "codex"), undefined);
+  assert.equal(loginPick(undefined, "claude"), undefined);
 });

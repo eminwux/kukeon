@@ -45,7 +45,7 @@ function teamConfigs({ suspend = true, status } = {}) {
 // initConfigs is what Initialize (POST /api/teams/init, #1694) stores; logins answers GET
 // /api/connectors/logins and takes the login an identity cell is started for.
 async function world(page, { cells = [], configs = [], reports = [], createError, daemon, attach = {}, initConfigs, logins = [] } = {}) {
-  const state = { cells: [...cells], configs, reports, requests: [], sockets: [], messages: [], createError, sweeps: [], logins, loginPosts: [] };
+  const state = { cells: [...cells], configs, reports, requests: [], bodies: [], sockets: [], messages: [], createError, sweeps: [], logins, loginPosts: [] };
   const named = name => state.cells.find(item => item.metadata.name === name);
   await page.route("**/api/realms**", async route => {
     const request = route.request();
@@ -82,6 +82,7 @@ async function world(page, { cells = [], configs = [], reports = [], createError
     const body = route.request().postDataJSON();
     const action = new URL(route.request().url()).pathname.split("/").at(-1);
     state.requests.push(`${action} ${body.config.name} as ${body.name}`);
+    state.bodies.push({ action, ...body });
     if (state.createError) return route.fulfill({ status: 400, json: { error: { code: "invalid_request", message: state.createError } } });
     const created = cell(body.name, "Stopped", { ...majordomoLabels, "kukeon.io/config": body.config.name });
     if (action === "preview") return route.fulfill({ json: { document: created, preview: "token-1", digest: "d1", values: {} } });
@@ -296,6 +297,54 @@ test("with majordomo on the kukeon login, Enable starts it at once, with no Log 
   await expect(claude.getByRole("group", { name: "Log in first" })).toHaveCount(0);
   expect(state.requests).toEqual(["preview kuke-majordomo-claude as majordomo", "create kuke-majordomo-claude as majordomo", "POST cells/majordomo/start"]);
   expect(state.loginPosts ?? []).toEqual([]);
+});
+
+// Commit 4 of #2008 (row 4): with both a kukeon login and this host's login for the harness, Enable offers the
+// choice, the kukeon login preselected; the picked login is the new cell's, sent only when it is not the
+// Config's. With one kind nothing asks.
+const sharedVolume = { name: "default-agent-claude-state", realm: scope[0], space: scope[1], stack: scope[2] };
+const kukeonLogin = { connector: "claude", method: "manual", volume: sharedVolume, exists: true, tagged: true, login: { state: "logged in" }, usedBy: [] };
+const hostLogin = { connector: "claude", method: "manual", volume: { name: "host-claude", realm: "default" }, exists: true, tagged: true, host: true, hostPath: "/home/me/.claude", login: { state: "logged in" }, usedBy: [] };
+const onLogin = volume => [config("kuke-majordomo-claude", { ...majordomoLabels, "kukeon.io/harness": "claude" }, { status: { connectors: [{ ...loginStatus("logged in").connectors[0], volume: volume.name, volumeRef: volume }] } })];
+
+test("with both logins, Enable preselects the kukeon login and sends nothing more for it (#2008)", async ({ page }) => {
+  const state = await world(page, { configs: onLogin(sharedVolume), logins: [hostLogin, kukeonLogin] });
+  await page.goto(`${server.url}#/majordomo`);
+  const claude = configRow(page, "kuke-majordomo-claude");
+  const pick = claude.getByRole("combobox", { name: "Claude login" });
+  await expect(pick.locator("option")).toHaveText(["The kukeon login (default-agent-claude-state)", "This host's login (host-claude)"]);
+  await expect(pick.locator("option:checked")).toHaveText("The kukeon login (default-agent-claude-state)");
+  await claude.getByRole("button", { name: "Enable" }).click();
+  await expect(connection(page)).toHaveText("Attached");
+  expect(state.bodies.map(body => body.connectors)).toEqual([undefined, undefined]);
+});
+
+test("with both logins, this host's login can be picked on Enable and is the new cell's (#2008)", async ({ page }) => {
+  const state = await world(page, { configs: onLogin(sharedVolume), logins: [kukeonLogin, hostLogin] });
+  await page.goto(`${server.url}#/majordomo`);
+  const claude = configRow(page, "kuke-majordomo-claude");
+  await claude.getByRole("combobox", { name: "Claude login" }).selectOption({ label: "This host's login (host-claude)" });
+  await claude.getByRole("button", { name: "Enable" }).click();
+  await expect(connection(page)).toHaveText("Attached");
+  expect(state.bodies.map(body => body.connectors)).toEqual([{ claude: hostLogin.volume }, { claude: hostLogin.volume }]);
+  expect(state.requests).toEqual(["preview kuke-majordomo-claude as majordomo", "create kuke-majordomo-claude as majordomo", "POST cells/majordomo/start"]);
+});
+
+test("with both logins and the Config on this host's, Enable sends the preselected kukeon login (#2008)", async ({ page }) => {
+  const state = await world(page, { configs: onLogin(hostLogin.volume), logins: [kukeonLogin, hostLogin] });
+  await page.goto(`${server.url}#/majordomo`);
+  await configRow(page, "kuke-majordomo-claude").getByRole("button", { name: "Enable" }).click();
+  await expect(connection(page)).toHaveText("Attached");
+  expect(state.bodies.map(body => body.connectors)).toEqual([{ claude: sharedVolume }, { claude: sharedVolume }]);
+});
+
+test("with one kind of login, Enable offers no choice (#2008)", async ({ page }) => {
+  // This host's login is linked but the kukeon login holds none, so there is nothing to pick.
+  await world(page, { configs: onLogin(hostLogin.volume), logins: [{ ...kukeonLogin, login: { state: "empty" } }, hostLogin] });
+  await page.goto(`${server.url}#/majordomo`);
+  const claude = configRow(page, "kuke-majordomo-claude");
+  await expect(claude.getByRole("button", { name: "Enable" })).toBeVisible();
+  await expect(claude.getByRole("combobox", { name: "Claude login" })).toHaveCount(0);
 });
 
 test("Enable creates and starts a cell named majordomo from a labelled Config, which joins and opens the side panel; a further one is named after its Config", async ({ page }) => {

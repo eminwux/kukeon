@@ -33,4 +33,5 @@ export type SourcePicks = { sources: string[]; project: string };
 export function pickedSources(picks: string[] | undefined, project: string | undefined, stored: { name: string }[] | undefined): SourcePicks;
 export function toggleSource(picks: string[] | undefined, project: string | undefined, name: string): SourcePicks;
 export function samePicks(a: Partial<SourcePicks> | undefined, b: Partial<SourcePicks> | undefined): boolean;
-export function agentPayload(input: { harness: string; displayName: string; sources?: string[]; project?: string }): { harness: string; displayName: string; sources?: string[]; project?: string };
+export type LoginPicks = Record<string, { name: string; realm: string; space?: string; stack?: string }>;
+export function agentPayload(input: { harness: string; displayName: string; sources?: string[]; project?: string; connectors?: LoginPicks }): { harness: string; displayName: string; sources?: string[]; project?: string; connectors?: LoginPicks };

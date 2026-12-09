@@ -206,9 +206,11 @@ export function toggleSource(picks, project, name) {
 
 // agentPayload is the POST /api/agents body: sources and project only when picked, so creating with none
 // sends what it sent before.
-export function agentPayload({ harness, displayName, sources = [], project = "" }) {
+export function agentPayload({ harness, displayName, sources = [], project = "", connectors }) {
   const body = { harness, displayName };
   if (sources.length) body.sources = [...sources];
   if (project && sources.includes(project)) body.project = project;
+  // The login picked for the first cell (#2008), when it is not the template's.
+  if (connectors && Object.keys(connectors).length) body.connectors = { ...connectors };
   return body;
 }
