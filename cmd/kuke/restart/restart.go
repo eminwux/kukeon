@@ -58,6 +58,10 @@ func NewRestartCmd() *cobra.Command {
 			"is also a reconcile — equivalent to `kuke stop` + `kuke start`. " +
 			"The cell does not need to be marked OutOfSync first: a restart " +
 			"straight after a Config edit runs the new spec. " +
+			"A cell whose sync is held (`kuke hold`) starts on its current spec " +
+			"instead and the Config is not applied; a cell whose Config cannot be " +
+			"rendered (Unsyncable) starts on its stored spec. Either case prints a " +
+			"notice. " +
 			"Severs any active attach session as a side effect of the stop step. " +
 			"With `-l <selector>` (mutually exclusive with a positional name) the " +
 			"restart fans out across every cell whose labels match, reconciling " +
@@ -225,6 +229,12 @@ func restartOne(cmd *cobra.Command, client kukeonv1.Client, doc v1beta1.CellDoc)
 		cmd.Printf("Restarted cell %q from stack %q\n", cellName, stackName)
 	} else {
 		cmd.Printf("Started cell %q from stack %q\n", cellName, stackName)
+	}
+	if result.Cell.Metadata.Name == "" {
+		result.Cell.Metadata.Name = cellName
+	}
+	for _, notice := range kukeshared.StartNotices(&result.Cell) {
+		cmd.Println(notice)
 	}
 	return nil
 }

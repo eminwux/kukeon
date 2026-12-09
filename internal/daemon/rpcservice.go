@@ -447,6 +447,11 @@ func (s *KukeonV1Service) SetDisplayName(args *kukeonv1.SetDisplayNameArgs, repl
 	return serve(s, "SetDisplayName", reply, s.core.SetDisplayName, args.Request)
 }
 
+// SetSyncHold sets or clears a Config-lineage cell's sync hold (issue #2003).
+func (s *KukeonV1Service) SetSyncHold(args *kukeonv1.SetSyncHoldArgs, reply *kukeonv1.SetSyncHoldReply) error {
+	return serve(s, "SetSyncHold", reply, s.core.SetSyncHold, args.Request)
+}
+
 func (s *KukeonV1Service) GetTeamDefaults(
 	args *kukeonv1.GetTeamDefaultsArgs, reply *kukeonv1.GetTeamDefaultsReply,
 ) error {

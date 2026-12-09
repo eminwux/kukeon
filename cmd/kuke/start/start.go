@@ -38,9 +38,17 @@ import (
 // matched cell individually — unmatched cells are untouched.
 func NewStartCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:           "start [name]",
-		Aliases:       []string{"sta"},
-		Short:         "Start a cell (or a fleet via -l <selector>)",
+		Use:     "start [name]",
+		Aliases: []string{"sta"},
+		Short:   "Start a cell (or a fleet via -l <selector>)",
+		Long: "Start a cell. When the cell carries a `kukeon.io/config=<name>` " +
+			"lineage label, the start renders the Config and, when the render " +
+			"changes the cell, starts the freshly materialised spec. A cell whose " +
+			"sync is held (`kuke hold`) starts on its current spec instead, and " +
+			"a cell whose Config cannot be rendered (Unsyncable) starts on its " +
+			"stored spec; either case prints a notice. With `-l <selector>` " +
+			"(mutually exclusive with a positional name) the start fans out across " +
+			"every cell whose labels match.",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -139,6 +147,12 @@ func startOne(cmd *cobra.Command, client kukeonv1.Client, doc v1beta1.CellDoc) e
 		stackName = doc.Spec.StackID
 	}
 	cmd.Printf("Started cell %q from stack %q\n", cellName, stackName)
+	if result.Cell.Metadata.Name == "" {
+		result.Cell.Metadata.Name = cellName
+	}
+	for _, notice := range kukeshared.StartNotices(&result.Cell) {
+		cmd.Println(notice)
+	}
 	return nil
 }
 

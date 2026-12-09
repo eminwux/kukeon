@@ -286,20 +286,21 @@ func renderLiveCell(t *testing.T, ctrl *controller.Exec) intmodel.Cell {
 }
 
 // TestReconcileCells_OutOfSync_DefaultsChangeNamesLevel: editing a level's
-// spec.defaults marks the dependent cell OutOfSync with a reason naming the
-// level, even when the edit leaves the rendered spec unchanged.
+// spec.defaults in a value the container uses marks the dependent cell
+// OutOfSync with a reason naming the level. Editing a key the Blueprint does
+// not reference changes no workload, so the cell stays Synced and the new
+// realm defaults stamp and render digest are back-filled (issue #2006).
 func TestReconcileCells_OutOfSync_DefaultsChangeNamesLevel(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		mutate func(*renderScope)
-		reason string
+		reason string // empty: the cell stays Synced and its record is back-filled
 	}{
 		{
 			name: "realm",
 			mutate: func(s *renderScope) {
 				s.realmDefaults = &intmodel.ScopeDefaults{Values: map[string]string{"UNUSED": "x"}}
 			},
-			reason: "realm defaults changed",
 		},
 		{
 			name: "space",
@@ -322,6 +323,7 @@ func TestReconcileCells_OutOfSync_DefaultsChangeNamesLevel(t *testing.T) {
 			live := renderLiveCell(t, setupTestController(t, mock))
 
 			tc.mutate(scope)
+			fresh := renderLiveCell(t, setupTestController(t, mock))
 			mock.ListRealmsFn = func() ([]intmodel.Realm, error) {
 				return []intmodel.Realm{buildTestRealm("kuke-system", "")}, nil
 			}
@@ -334,7 +336,20 @@ func TestReconcileCells_OutOfSync_DefaultsChangeNamesLevel(t *testing.T) {
 			mock.ReconcileCellFn = passthroughReconcile
 			_, captured := runOutOfSyncHarness(t, live, mock)
 			if captured == nil {
-				t.Fatal("no OutOfSync write after a defaults change")
+				t.Fatal("no write after a defaults change")
+			}
+			if tc.reason == "" {
+				if captured.Status.OutOfSync {
+					t.Errorf("unused default marked the cell OutOfSync: %q", captured.Status.OutOfSyncReason)
+				}
+				for _, key := range []string{
+					cellconfig.AnnotationRenderRealmDefaults, cellconfig.AnnotationRenderDigest,
+				} {
+					if got, want := captured.Metadata.Annotations[key], fresh.Metadata.Annotations[key]; got != want {
+						t.Errorf("%s = %q, want the fresh render's %q", key, got, want)
+					}
+				}
+				return
 			}
 			if !captured.Status.OutOfSync || !strings.Contains(captured.Status.OutOfSyncReason, tc.reason) {
 				t.Errorf("OutOfSync=%v reason=%q, want reason containing %q",

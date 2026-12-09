@@ -25,21 +25,10 @@ import (
 	"github.com/eminwux/kukeon/cmd/config"
 	"github.com/eminwux/kukeon/cmd/kuke/get/shared"
 	kukeshared "github.com/eminwux/kukeon/cmd/kuke/shared"
-	"github.com/eminwux/kukeon/internal/cellconfig"
 	"github.com/eminwux/kukeon/internal/errdefs"
 	v1beta1 "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-)
-
-const (
-	// syncStateSynced / syncStateOutOfSync / syncStateNone are the SYNC
-	// column verdicts. syncStateNone follows the established `-` convention
-	// for cells without kukeon.io/config lineage — the reconciler does not
-	// track sync state for hand-built or -b-lineage cells.
-	syncStateSynced    = "Synced"
-	syncStateOutOfSync = "OutOfSync"
-	syncStateNone      = "-"
 )
 
 func NewCellCmd() *cobra.Command {
@@ -53,10 +42,18 @@ The default table is ` + "`NAME REALM SPACE STACK STATE SYNC AGE`" + `.
 The SYNC column carries the reconciler-detected sync verdict for each
 cell relative to its lineage Config:
 
-  Synced     - the live spec matches what the lineage Config materializes
-  OutOfSync  - divergence detected (or the lineage Config was deleted)
+  Synced     - the cell runs what its lineage Config renders
+  OutOfSync  - the next start would change the running workload (or the
+               lineage Config was deleted)
+  Unsyncable - the lineage Config cannot be rendered (a missing Blueprint,
+               a slot fill the Blueprint does not declare, ...); the cell
+               starts and recovers from its stored spec
   -          - the cell carries no kukeon.io/config lineage label, so the
                Config reconciler does not track sync state for it
+
+A cell whose sync is held (` + "`kuke hold`" + `) shows ` + "` (held)`" + ` after its state, as
+in ` + "`Synced (held)`" + `, ` + "`OutOfSync (held)`" + ` or ` + "`Unsyncable (held)`" + `: its starts
+run its current spec and skip the Config.
 
 ` + "`-o wide`" + ` appends four cell-only signals:
 
@@ -64,8 +61,9 @@ cell relative to its lineage Config:
               state == Ready over the total length
   BRIDGE      status.network.bridgeName (the canonical k-{13hex}
               form) or "-" when empty
-  DIVERGENCE  short divergence summary from status.outOfSyncReason
-              (blank for Synced or no-lineage rows)
+  DIVERGENCE  short divergence summary from status.outOfSyncReason for
+              OutOfSync rows, the render error from status.outOfSyncError
+              for Unsyncable rows (blank for Synced or no-lineage rows)
   DISPLAY NAME the cell's own kukeon.io/display-name annotation, the
               name a person gave this instance, or "-"
 
@@ -202,19 +200,11 @@ func renderBridge(c *v1beta1.CellDoc) string {
 	return "-"
 }
 
-// renderSync returns the SYNC column verdict. Cells without
-// kukeon.io/config lineage render `-` (the reconciler does not track sync
-// state for them); Config-lineage cells render `Synced` or `OutOfSync`
-// from Status.OutOfSync. OutOfSyncError details surface separately under
-// `-o yaml` / `-o json`.
+// renderSync returns the SYNC column: Synced, OutOfSync or Unsyncable for a
+// Config-lineage cell, with " (held)" when its sync is held, and `-` for a
+// cell without kukeon.io/config lineage (issues #2003, #2007).
 func renderSync(c *v1beta1.CellDoc) string {
-	if !hasConfigLineage(c) {
-		return syncStateNone
-	}
-	if c.Status.OutOfSync {
-		return syncStateOutOfSync
-	}
-	return syncStateSynced
+	return kukeshared.CellSyncColumn(c)
 }
 
 // displayNameColumn renders the DISPLAY NAME column of `-o wide` (issue
@@ -226,23 +216,18 @@ func displayNameColumn(annotations map[string]string) string {
 	return "-"
 }
 
-// renderDivergence returns the DIVERGENCE column value for `-o wide`.
-// Returns Status.OutOfSyncReason for OutOfSync rows, empty string for
-// Synced or no-lineage rows (the column stays width-aligned via the
-// header label).
+// renderDivergence returns the DIVERGENCE column value for `-o wide`:
+// Status.OutOfSyncReason for OutOfSync rows, Status.OutOfSyncError for
+// Unsyncable rows (issue #2007), and an empty string for Synced or no-lineage
+// rows (the column stays width-aligned via the header label).
 func renderDivergence(c *v1beta1.CellDoc) string {
-	if hasConfigLineage(c) && c.Status.OutOfSync {
+	switch kukeshared.CellSyncState(c) {
+	case kukeshared.SyncStateOutOfSync:
 		return c.Status.OutOfSyncReason
+	case kukeshared.SyncStateUnsyncable:
+		return c.Status.OutOfSyncError
 	}
 	return ""
-}
-
-// hasConfigLineage reports whether a cell carries the kukeon.io/config
-// back-reference label (mirroring the configLineage helper in
-// internal/controller/reconcile_outofsync.go). Replicated inline rather
-// than imported to keep the CLI leaf off internal/controller.
-func hasConfigLineage(c *v1beta1.CellDoc) bool {
-	return strings.TrimSpace(c.Metadata.Labels[cellconfig.LabelConfig]) != ""
 }
 
 // filterCellsBySelector returns the subset of cells whose

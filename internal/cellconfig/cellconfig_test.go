@@ -18,6 +18,7 @@ package cellconfig_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
@@ -176,5 +177,55 @@ func TestValidateSlotFill_InlineRepoNotASlot(t *testing.T) {
 	}
 	if err := cellconfig.ValidateSlotFill(cfg, bp); !errors.Is(err, errdefs.ErrConfigUnknownRepoSlot) {
 		t.Fatalf("err = %v, want ErrConfigUnknownRepoSlot (inline-url repo is not a slot)", err)
+	}
+}
+
+// TestValidateSlotFill_UnknownSlotsReportedInSortedOrder: a Config that fills
+// several slots the blueprint does not declare always reports the first one by
+// name, so the drift check's OutOfSyncError text is the same on every tick
+// (issue #2007).
+func TestValidateSlotFill_UnknownSlotsReportedInSortedOrder(t *testing.T) {
+	bp := blueprintWithSlots(nil, nil)
+	ref := &v1beta1.ContainerSecretRef{Name: "t", Realm: "r"}
+	cfg := v1beta1.CellConfigDoc{
+		Spec: v1beta1.CellConfigSpec{
+			Repos: map[string]v1beta1.CellConfigRepoFill{
+				"role-source": {URL: "git@x:a.git"},
+				"project":     {URL: "git@x:b.git"},
+				"zeta":        {URL: "git@x:c.git"},
+				"alpha":       {URL: "git@x:d.git"},
+			},
+			Secrets: map[string]v1beta1.CellConfigSecretFill{
+				"z-token": {SecretRef: ref},
+				"a-token": {SecretRef: ref},
+			},
+		},
+	}
+	first := cellconfig.ValidateSlotFill(cfg, bp)
+	if first == nil || !strings.Contains(first.Error(), `repo slot "alpha"`) {
+		t.Fatalf("err = %v, want the first repo slot by name", first)
+	}
+	for range 50 {
+		if err := cellconfig.ValidateSlotFill(cfg, bp); err == nil || err.Error() != first.Error() {
+			t.Fatalf("err = %v, want the same text every call: %v", err, first)
+		}
+	}
+
+	cfg.Spec.Repos = nil
+	if err := cellconfig.ValidateSlotFill(cfg, bp); err == nil ||
+		!strings.Contains(err.Error(), `secret slot "a-token"`) {
+		t.Fatalf("err = %v, want the first secret slot by name", err)
+	}
+}
+
+// TestValidateSlotFill_RequiredSlotsReportedInSortedOrder: several unfilled
+// required slots report the first one by name.
+func TestValidateSlotFill_RequiredSlotsReportedInSortedOrder(t *testing.T) {
+	bp := blueprintWithSlots(map[string]bool{"zeta": true, "beta": true, "mid": true}, nil)
+	for range 50 {
+		err := cellconfig.ValidateSlotFill(v1beta1.CellConfigDoc{}, bp)
+		if err == nil || !strings.Contains(err.Error(), `repo slot "beta"`) {
+			t.Fatalf("err = %v, want the first required slot by name", err)
+		}
 	}
 }

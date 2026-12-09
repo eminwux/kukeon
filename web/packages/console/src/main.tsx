@@ -15,9 +15,10 @@ import { UserMenu } from "./user-menu";
 import { gridGroupingKey, sidebarGroupingKey, useCellFilter } from "./cell-filter";
 import { SettingsNav } from "./settings-nav";
 import { SettingsPage } from "./settings-page";
-import { activeCells, configDisplayName, instanceLabels, matchesState, matchesSync, ownDisplayName, syncFilters } from "./cells.mjs";
+import { activeCells, configDisplayName, instanceLabels, isSyncHeld, matchesState, matchesSync, ownDisplayName, syncFilter, syncFilters } from "./cells.mjs";
 import { useTabVisible, useUnread } from "./use-unread";
 import { RenameControl, renameCell, renameConfig } from "./display-name";
+import { SyncHoldControl, setSyncHold } from "./sync-hold";
 import { useInventory, type Inventory, type InventoryResource, type Doc, type Row, type RuntimeStatus } from "./inventory";
 import { apiPath, catalogTitles, daemonLink, healthLink, homeLink, imagesLink, kinds, listLink, newLink, newTeamLink, overviewLink, readRoute, resourceLink, settingsLink, sourcesLink, teamsLink, titles, workspaceLink, type Route } from "./routes";
 import type { CreatedAgent } from "./new-agent";
@@ -90,7 +91,7 @@ function validTime(value?: string): value is string {
 const configDeletedReason = "lineage Config deleted";
 // Runtime status (#1951): one row of facts, State and what the daemon counts (Restarts, or the cgroup and
 // container observations of a cell) and the times it reports, instead of a card per value.
-function StatusSummary({ status, kind, scope, revision = 0 }: { status?: RuntimeStatus; kind: string; scope?: string[]; revision?: number }) {
+function StatusSummary({ status, kind, scope, revision = 0, held = false }: { status?: RuntimeStatus; kind: string; scope?: string[]; revision?: number; held?: boolean }) {
   const container = kind === "container";
   const observations = status?.containers ?? [];
   const finished = validTime(status?.finishTime) && ["Stopped", "Failed", "Exited", "Error"].includes(status?.state ?? "");
@@ -110,7 +111,7 @@ function StatusSummary({ status, kind, scope, revision = 0 }: { status?: Runtime
       {status ? <FactList className="status-facts" facts={facts} /> : <p className="description">The daemon has not reported status for this resource.</p>}
       {(status?.reason || status?.message) && <div className="status-message"><strong>{status.reason || "Status message"}</strong>{status.message && <p>{status.message}</p>}</div>}
       {scope?.length === 4 && failureStates.includes(status?.state ?? "") && <div className="status-ask"><span>This cell is {status?.state}.</span><AskMajordomo prominent question={cellQuestion(scope, status)} subject={`cell ${scope.join(" / ")}`} /></div>}
-      {(status?.outOfSync || status?.outOfSyncError) && <div className="error"><strong>{status.outOfSyncError ? "Configuration comparison failed" : "Configuration out of sync"}</strong><p>{status.outOfSyncError || status.outOfSyncReason || "The daemon reports a configuration mismatch."}</p>{scope?.length === 4 && status.outOfSync && !status.outOfSyncError && status.outOfSyncReason !== configDeletedReason && <DriftDiff scope={scope} revision={revision} />}</div>}
+      {(status?.outOfSync || status?.outOfSyncError) && <div className="error"><strong>{status.outOfSyncError ? "Unsyncable: the Config cannot be rendered" : "Configuration out of sync"}{held ? " (held)" : ""}</strong><p>{status.outOfSyncError || status.outOfSyncReason || "The daemon reports a configuration mismatch."}</p>{status.outOfSyncError && <p className="description">The cell starts and recovers from its stored spec until its Config renders again.</p>}{held && <p className="description">This cell's sync is held: a start or restart runs its current spec and does not apply its Config.</p>}{scope?.length === 4 && status.outOfSync && !status.outOfSyncError && status.outOfSyncReason !== configDeletedReason && <DriftDiff scope={scope} revision={revision} />}</div>}
       {container && ([ ["Repository setup", status?.repos], ["Create stages", status?.stages] ] as const).map(([label, items]) => !!items?.length && <div className="setup-status" key={label}><h3>{label}</h3><ul className="state-list">{items.map((item, i) => <li key={i}><div><strong>{item.name ?? `Stage ${item.index ?? i}`}</strong>{item.error && <p className="setup-error">{item.error}</p>}</div><StateBadge state={item.state} /></li>)}</ul></div>)}
     </div>
   </section>;
@@ -128,14 +129,14 @@ function Dashboard({ inventory, reports }: { inventory: Resource<Inventory>; rep
   const cells = inventory.data?.rows[3] ?? [];
   const states = new Map<string, number>();
   for (const row of cells) { const state = row.doc.status?.state || "Not reported"; states.set(state, (states.get(state) ?? 0) + 1); }
-  // A Ready cell that is out of sync with its Config, or whose comparison failed, needs attention too.
+  // A Ready cell that is out of sync with its Config, or that is Unsyncable (its Config cannot be rendered), needs attention too.
   const attention = cells.filter(row => row.doc.status?.state !== "Ready" || hasDrift(row.doc.status));
   const tileNote = inventory.loading && !inventory.data ? "Loading…" : partial ? "Incomplete or stale data" : undefined;
   const tile = (depth: number) => <Tile key={titles[depth]} label={titles[depth]} href={listLink(depth)} value={inventory.data ? inventory.data.rows[depth].length : "—"}
     detail={tileNote ?? (depth === 3 && states.size > 0 ? <span className="tile-states" aria-label="Cell states">{[...states].map(([state, count]) => `${count} ${state}`).join(" · ")}</span> : undefined)} />;
   return <>
     <Section title="Needs attention" label="Cells needing attention" className="attention-panel" actions={<span className="count tabular-nums">{partial ? "Incomplete" : `${attention.length} of ${cells.length} cells`}</span>}>
-      {attention.length ? <ul className="attention-list">{attention.map(row => <li key={JSON.stringify(row.scope)}><a className="resource-name" href={resourceLink(row.scope)}>{row.doc.metadata.name}</a><span className="mono-id">{row.scope.slice(0, 3).join(" / ")}</span><span className="attention-badges"><StateBadge state={row.doc.status?.state} /><DriftBadge status={row.doc.status} /></span>{hasDrift(row.doc.status) && <p className="attention-reason">{driftReason(row.doc.status)}</p>}</li>)}</ul>
+      {attention.length ? <ul className="attention-list">{attention.map(row => <li key={JSON.stringify(row.scope)}><a className="resource-name" href={resourceLink(row.scope)}>{row.doc.metadata.name}</a><span className="mono-id">{row.scope.slice(0, 3).join(" / ")}</span><span className="attention-badges"><StateBadge state={row.doc.status?.state} /><DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} /></span>{hasDrift(row.doc.status) && <p className="attention-reason">{driftReason(row.doc.status, isSyncHeld(row.doc))}</p>}</li>)}</ul>
         : <p className="attention-empty" role="status">{inventory.loading && !inventory.data ? "Loading cell states…" : partial ? "Cell states could not be fully loaded." : cells.length ? <><StateBadge state="Ready" /> All cells Ready</> : "No cells found."}</p>}
     </Section>
     <div className="tile-row">{tile(3)}{[0, 1, 2].map(tile)}<HealthTile reports={reports} /><OverviewCards /></div>
@@ -180,7 +181,7 @@ function parentBulkActions(depth: number, operations: Record<string, LifecycleFe
   ];
 }
 // The Cells table's Sync filter (#1817), in the DriftBadge wording.
-const syncLabels: Record<string, string> = { "in-sync": "In sync", drift: "Drift", unknown: "Drift unknown" };
+const syncLabels: Record<string, string> = { "in-sync": "In sync", drift: "Drift", unsyncable: "Unsyncable" };
 
 // The list views by depth, and what each kind is: the empty list says so (#1952).
 const listViews = ["realms", "spaces", "stacks", "cells"];
@@ -212,7 +213,7 @@ function ResourceList({ depth, inventory, parent, state: initialState, sync: ini
   const [realm, setRealm] = useState("");
   useEffect(() => { onRealmFilter(realm); return () => onRealmFilter(""); }, [realm, onRealmFilter]);
   const [state, setState] = useState(initialState ?? "");
-  const [sync, setSync] = useState(depth === 3 && syncFilters.includes(initialSync ?? "") ? initialSync! : "");
+  const [sync, setSync] = useState(depth === 3 ? syncFilter(initialSync) : "");
   const [page, setPage] = useState(0);
   const rows = inventory.data?.rows[depth] ?? [];
   const scoped = rows.filter(row => parent.every((name, i) => row.scope[i] === name));
@@ -245,7 +246,7 @@ function ResourceList({ depth, inventory, parent, state: initialState, sync: ini
     { key: "select", header: <SelectAllBox selection={selection} matching={matchingKeys} label={`Select all ${listNouns[depth](matchingKeys.length)} matching`} />, label: "", className: "bulk-column",
       cell: row => <SelectRowBox selection={selection} rowKey={keyOf(row.scope)} label={`Select ${kinds[depth]} ${row.scope.join(" / ")}`} /> },
     { key: "name", header: "Name", cell: row => <a className="resource-name" href={resourceLink(row.scope)}>{row.doc.metadata.name}</a> },
-    { key: "state", header: "State", cell: row => <><StateBadge state={row.doc.status?.state} />{depth === 3 && <DriftBadge status={row.doc.status} />}{depth === 3 && scheduledRun(row.doc) && <span className="tag scheduled-badge" title={`Scheduled run of Config ${scheduledRun(row.doc)!.config}`}>Scheduled</span>}{depth === 3 && failureStates.includes(row.doc.status?.state ?? "") && <AskMajordomo question={cellQuestion(row.scope, row.doc.status)} subject={`cell ${row.scope.join(" / ")}`} />}</> },
+    { key: "state", header: "State", cell: row => <><StateBadge state={row.doc.status?.state} />{depth === 3 && <DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} />}{depth === 3 && scheduledRun(row.doc) && <span className="tag scheduled-badge" title={`Scheduled run of Config ${scheduledRun(row.doc)!.config}`}>Scheduled</span>}{depth === 3 && failureStates.includes(row.doc.status?.state ?? "") && <AskMajordomo question={cellQuestion(row.scope, row.doc.status)} subject={`cell ${row.scope.join(" / ")}`} />}</> },
     ...depth === 1 ? [{ key: "cidr", header: "CIDR", kind: "mono" as const, className: "space-cidr", cell: (row: Row) => <SpaceCIDR subnet={subnets[JSON.stringify(row.scope)]} /> }] : [],
     ...depth > 0 ? [{ key: "scope", header: "Scope", className: "scope-cell", cell: (row: Row) => <ScopePath parts={row.scope.slice(0, -1)} /> }] : [],
   ];
@@ -385,7 +386,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
   const cellState = detail.data?.status?.state ?? inventoryState;
   const operation = operations[scopeKey];
   const terminalView = view === "terminal";
-  const status = detail.data && <StatusSummary status={detail.data.status} kind="cell" scope={scope ?? undefined} revision={revision} />;
+  const status = detail.data && <StatusSummary status={detail.data.status} kind="cell" scope={scope ?? undefined} revision={revision} held={isSyncHeld(detail.data)} />;
   // Detail loading and failures live in a fixed-size badge in the title row, so nothing renders between
   // the row and the terminal and the row's height never changes.
   const detailState = !scope ? null
@@ -451,6 +452,8 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
       {/* The agent's and the instance's display names (#1692) ride on the Config and Name rows, so the
           overview keeps its height. */}
       <dt>Config</dt><dd className={sourceConfig ? "display-name-row" : undefined}>{sourceConfig ? <><a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.join(" / ")}</a>{agentName && <span className="badge agent-display-name">Agent: {agentName}</span>}<RenameControl subject={`agent ${sourceConfigScope.join(" / ")}`} current={ownDisplayName(agentConfig)} onSave={async value => { const ref = { name: sourceConfig.name ?? "", realm: sourceConfig.realm ?? scope[0], space: sourceConfig.space, stack: sourceConfig.stack }; inventory.setConfigAnnotations(ref, await renameConfig(ref, value)); onChanged(); }} /></> : "Not created from a Config"}</dd>
+      {/* The sync hold (#2003) is offered where the daemon accepts it: on a cell with a kukeon.io/config label. */}
+      {detail.data.metadata?.labels?.["kukeon.io/config"] && <><dt>Sync</dt><dd className="sync-hold-row"><SyncHoldControl subject={`instance ${scope.join(" / ")}`} held={isSyncHeld(inventoryDoc ?? detail.data)} onToggle={async hold => { inventory.setCellAnnotations(scope, await setSyncHold(scope, hold, (inventoryDoc ?? detail.data)?.metadata?.annotations)); onChanged(); }} /></dd></>}
       {ipRow}
       {scheduleRow}
       <dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd>
@@ -458,7 +461,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
       {/* The CRUDL guideline's reason why there is no Edit, on this row for the same height: a cell created
           from a Config changes through it and takes the change on its next start (#1915). */}
       <dt>Kind</dt><dd>{detail.data.kind ?? "cell"} <span className="description cell-edit-note">{sourceConfig
-        ? <>Change this cell through its Config, <a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.at(-1)}</a>, then restart it.{detail.data.status?.outOfSync && !detail.data.status.outOfSyncError ? " Its Config has changed: a restart applies the change." : ""}</>
+        ? <>Change this cell through its Config, <a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.at(-1)}</a>, then restart it.{isSyncHeld(detail.data) ? " Its sync is held: a restart runs its current spec, so release the hold first." : detail.data.status?.outOfSync && !detail.data.status.outOfSyncError ? " Its Config has changed: a restart applies the change." : ""}</>
         : "This cell has no Config, so it cannot be changed. Create a new cell to run other settings."}</span></dd>
       <dt>Scope</dt><dd className="mono-id">{scope.join(" / ")}</dd>
       <dt>API version</dt><dd>{detail.data.apiVersion ?? "Not reported"}</dd>

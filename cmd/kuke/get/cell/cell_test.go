@@ -332,11 +332,15 @@ func TestNewCellCmd_WideColumns(t *testing.T) {
 func TestNewCellCmd_SyncColumn(t *testing.T) {
 	const reason = "image pin drift"
 
+	const renderErr = `config contains unknown repo slot: repo slot "project"`
+
 	tests := []struct {
 		name         string
 		labels       map[string]string
+		annotations  map[string]string
 		outOfSync    bool
 		reason       string
+		outOfSyncErr string
 		wantSync     string
 		wantInWide   []string // substrings that must appear in -o wide output
 		denyFromWide []string // substrings that must NOT appear in -o wide output
@@ -362,6 +366,43 @@ func TestNewCellCmd_SyncColumn(t *testing.T) {
 			wantSync:   "OutOfSync",
 			wantInWide: []string{reason},
 		},
+		{
+			name:         "lineage + render error renders Unsyncable and the error in DIVERGENCE",
+			labels:       map[string]string{"kukeon.io/config": "prod"},
+			outOfSyncErr: renderErr,
+			wantSync:     "Unsyncable",
+			wantInWide:   []string{renderErr},
+		},
+		{
+			name:         "held + synced renders Synced (held)",
+			labels:       map[string]string{"kukeon.io/config": "prod"},
+			annotations:  map[string]string{v1beta1.AnnotationSyncHold: "true"},
+			wantSync:     "Synced (held)",
+			denyFromWide: []string{reason},
+		},
+		{
+			name:        "held + out of sync renders OutOfSync (held)",
+			labels:      map[string]string{"kukeon.io/config": "prod"},
+			annotations: map[string]string{v1beta1.AnnotationSyncHold: "true"},
+			outOfSync:   true,
+			reason:      reason,
+			wantSync:    "OutOfSync (held)",
+			wantInWide:  []string{reason},
+		},
+		{
+			name:         "held + render error renders Unsyncable (held)",
+			labels:       map[string]string{"kukeon.io/config": "prod"},
+			annotations:  map[string]string{v1beta1.AnnotationSyncHold: "true"},
+			outOfSyncErr: renderErr,
+			wantSync:     "Unsyncable (held)",
+			wantInWide:   []string{renderErr},
+		},
+		{
+			name:         "held annotation on a no-lineage cell renders dash",
+			annotations:  map[string]string{v1beta1.AnnotationSyncHold: "true"},
+			wantSync:     "-",
+			denyFromWide: []string{"(held)"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -370,12 +411,13 @@ func TestNewCellCmd_SyncColumn(t *testing.T) {
 
 			listFn := func(_, _, _ string) ([]v1beta1.CellDoc, error) {
 				return []v1beta1.CellDoc{{
-					Metadata: v1beta1.CellMetadata{Name: "ce1", Labels: tt.labels},
+					Metadata: v1beta1.CellMetadata{Name: "ce1", Labels: tt.labels, Annotations: tt.annotations},
 					Spec:     v1beta1.CellSpec{RealmID: "r1", SpaceID: "s1", StackID: "st1"},
 					Status: v1beta1.CellStatus{
 						State:           v1beta1.CellStateReady,
 						OutOfSync:       tt.outOfSync,
 						OutOfSyncReason: tt.reason,
+						OutOfSyncError:  tt.outOfSyncErr,
 					},
 				}}, nil
 			}
@@ -675,4 +717,15 @@ func (f *fakeClient) ListCells(_ context.Context, realm, space, stack string) ([
 		return nil, errors.New("unexpected ListCells call")
 	}
 	return f.listCellsFn(realm, space, stack)
+}
+
+// TestNewCellCmd_HelpListsSyncStates: the help text lists every SYNC value,
+// Unsyncable (issue #2007) and the (held) marker (issue #2003) included.
+func TestNewCellCmd_HelpListsSyncStates(t *testing.T) {
+	long := cell.NewCellCmd().Long
+	for _, want := range []string{"Synced", "OutOfSync", "Unsyncable", "(held)", "kuke hold"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("help text missing %q", want)
+		}
+	}
 }

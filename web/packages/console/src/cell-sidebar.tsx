@@ -6,7 +6,7 @@ import type { TerminalState } from "./terminal";
 import type { CellFilter } from "./cell-filter";
 import type { CellListStyle } from "./settings";
 import { Icon } from "@kukeon/ui";
-import { activeCells, agentGroups, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, rollupState, teamGroups, type Agent, type TeamGroup } from "./cells.mjs";
+import { activeCells, agentGroups, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, isSyncHeld, rollupState, teamGroups, type Agent, type TeamGroup } from "./cells.mjs";
 import { unreadAmount, unreadLabel } from "./unread.mjs";
 import type { Unread } from "./use-unread";
 
@@ -73,7 +73,7 @@ function CellRow({ row, selectedScope, terminalStates, showScope, showTerminalSt
     <span className="cell-link-name">{label ?? row.doc.metadata.name}</span>
     {label && <span className="cell-link-cell mono-id">{row.doc.metadata.name}</span>}
     {showScope && scopeOf(row) !== listScope && <span className="cell-link-scope"><ScopePath parts={row.scope.slice(0, 3)} /></span>}
-    <DriftBadge status={row.doc.status} />
+    <DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} />
     {showTerminalStatus && terminalState && <TerminalMark state={terminalState} />}
     <RollupDot state={row.doc.status?.state} />
     {unreadBytes > 0 && <UnreadMark bytes={unreadBytes} showBytes={showUnreadBytes} />}
@@ -160,7 +160,7 @@ export function CellSidebar({ inventory, selectedScope, terminalStates, filter, 
       const fullName = row.scope.join(" / ");
       const terminalState = terminalStates[JSON.stringify(row.scope)];
       return <section className="cell-group cell-agent" key={id} aria-label={`${agent.displayName} agent`}>
-        <a className={`agent-row agent-link${unreadClass}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`${agent.displayName}: open ${fullName} (${state || "state not reported"})${unreadSuffix}`} title={fullName}>{name}{count}<RollupDot state={state} /><DriftBadge status={row.doc.status} />{showTerminalStatus && terminalState && <TerminalMark state={terminalState} />}</a>
+        <a className={`agent-row agent-link${unreadClass}`} href={workspaceLink(row.scope)} aria-current={sameScope(row.scope, selectedScope) ? "page" : undefined} aria-label={`${agent.displayName}: open ${fullName} (${state || "state not reported"})${unreadSuffix}`} title={fullName}>{name}{count}<RollupDot state={state} /><DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} />{showTerminalStatus && terminalState && <TerminalMark state={terminalState} />}</a>
       </section>;
     }
     const isCollapsed = collapsed.includes(id);

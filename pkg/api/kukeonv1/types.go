@@ -1804,3 +1804,35 @@ type SetDisplayNameArgs struct {
 
 // SetDisplayNameReply is the wire response for SetDisplayName.
 type SetDisplayNameReply = Reply[SetDisplayNameResult]
+
+// ---- Sync hold (issue #2003) ----
+
+// SyncHoldTarget names the cell a SetSyncHold holds or releases, by its name
+// and full scope.
+type SyncHoldTarget struct {
+	Name  string
+	Realm string
+	Space string
+	Stack string
+}
+
+// SetSyncHoldRequest sets (Hold true) or clears the sync hold of Target.
+type SetSyncHoldRequest struct {
+	Target SyncHoldTarget
+	Hold   bool
+}
+
+// SetSyncHoldResult is whether the cell is held after the call, and whether
+// its stored document changed.
+type SetSyncHoldResult struct {
+	Held    bool
+	Changed bool
+}
+
+// SetSyncHoldArgs is the wire request for SetSyncHold.
+type SetSyncHoldArgs struct {
+	Request SetSyncHoldRequest
+}
+
+// SetSyncHoldReply is the wire response for SetSyncHold.
+type SetSyncHoldReply = Reply[SetSyncHoldResult]

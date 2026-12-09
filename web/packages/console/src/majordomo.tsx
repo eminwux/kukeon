@@ -155,7 +155,7 @@ function statusText(status?: RuntimeStatus): string {
   const parts = [`state ${status?.state || "not reported"}`];
   if (status?.reason) parts.push(`reason: ${status.reason}`);
   if (status?.message) parts.push(`message: ${status.message}`);
-  if (status?.outOfSyncError) parts.push(`config comparison failed: ${status.outOfSyncError}`);
+  if (status?.outOfSyncError) parts.push(`Unsyncable, its Config cannot be rendered: ${status.outOfSyncError}`);
   else if (status?.outOfSync) parts.push(`out of sync with its config: ${status.outOfSyncReason || "reason not reported"}`);
   return parts.join("; ");
 }

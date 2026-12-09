@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeCells, agentGroups, attentionFirst, cellMatches, configDisplayName, displayNameError, filterAgents, groupCells, groupingKeys, instanceLabels, isActiveCell, matchesState, matchesSync, needsAttention, noTeam, rollupState, screenTail, teamGroups, teamOf } from "./cells.mjs";
+import { activeCells, agentGroups, attentionFirst, cellMatches, configDisplayName, displayNameError, filterAgents, groupCells, groupingKeys, instanceLabels, isActiveCell, matchesState, isSyncHeld, matchesSync, needsAttention, noTeam, rollupState, screenTail, syncFilter, syncFilters, teamGroups, teamOf, withSyncHold } from "./cells.mjs";
 
 const row = (name, state, extra = {}) => ({ scope: ["r", "s", "k", name], doc: { metadata: { name, labels: extra.labels }, status: { state, ...extra.status } } });
 const names = rows => rows.map(item => item.doc.metadata.name);
@@ -51,11 +51,11 @@ test("matchesSync puts each cell under exactly one Sync filter, after the DriftB
     both: { state: "Ready", outOfSync: true, outOfSyncError: "compare failed" },
   };
   const expected = {
-    neither: { "": true, "in-sync": true, drift: false, unknown: false },
-    falseFlags: { "": true, "in-sync": true, drift: false, unknown: false },
-    drift: { "": true, "in-sync": false, drift: true, unknown: false },
-    unknown: { "": true, "in-sync": false, drift: false, unknown: true },
-    both: { "": true, "in-sync": false, drift: false, unknown: true },
+    neither: { "": true, "in-sync": true, drift: false, unsyncable: false, unknown: false },
+    falseFlags: { "": true, "in-sync": true, drift: false, unsyncable: false, unknown: false },
+    drift: { "": true, "in-sync": false, drift: true, unsyncable: false, unknown: false },
+    unknown: { "": true, "in-sync": false, drift: false, unsyncable: true, unknown: true },
+    both: { "": true, "in-sync": false, drift: false, unsyncable: true, unknown: true },
   };
   for (const [name, status] of Object.entries(statuses)) {
     for (const [filter, match] of Object.entries(expected[name])) assert.equal(matchesSync(status, filter), match, `${name} / ${filter || "all"}`);
@@ -65,6 +65,22 @@ test("matchesSync puts each cell under exactly one Sync filter, after the DriftB
   assert.equal(matchesSync(undefined, "drift"), false);
   assert.equal(matchesSync(undefined, "unknown"), false);
   assert.equal(matchesSync(statuses.drift, "bogus"), true);
+  // The filter is named after the Unsyncable badge (#2007); the old "unknown" value of a link still works.
+  assert.deepEqual(syncFilters, ["in-sync", "drift", "unsyncable"]);
+  assert.deepEqual(["unknown", "unsyncable", "drift", "bogus", undefined].map(syncFilter), ["unsyncable", "unsyncable", "drift", "", ""]);
+});
+
+test("isSyncHeld and withSyncHold read and write the sync hold annotation (#2003)", () => {
+  assert.equal(isSyncHeld({ metadata: { annotations: { "kukeon.io/sync-hold": "true" } } }), true);
+  assert.equal(isSyncHeld({ metadata: { annotations: { "kukeon.io/sync-hold": "false" } } }), false);
+  assert.equal(isSyncHeld({ metadata: {} }), false);
+  assert.equal(isSyncHeld(undefined), false);
+  const named = { "kukeon.io/display-name": "Docs" };
+  assert.deepEqual(withSyncHold(named, true), { "kukeon.io/display-name": "Docs", "kukeon.io/sync-hold": "true" });
+  assert.deepEqual(named, { "kukeon.io/display-name": "Docs" });
+  assert.deepEqual(withSyncHold({ ...named, "kukeon.io/sync-hold": "true" }, false), named);
+  assert.equal(withSyncHold({ "kukeon.io/sync-hold": "true" }, false), undefined);
+  assert.deepEqual(withSyncHold(undefined, true), { "kukeon.io/sync-hold": "true" });
 });
 
 test("screenTail on an empty string", () => {

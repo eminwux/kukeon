@@ -33,14 +33,33 @@ export function matchesState(state, filter) {
 }
 
 // Sync filter values of the Cells table (#1817), after the DriftBadge wording: "" (all), "in-sync",
-// "drift" (status.outOfSync) and "unknown" (status.outOfSyncError, the badge's Drift unknown). A cell with
-// both fields shows Drift unknown, so it matches "unknown" only; each cell matches exactly one value.
-export const syncFilters = ["in-sync", "drift", "unknown"];
+// "drift" (status.outOfSync) and "unsyncable" (status.outOfSyncError, the badge's Unsyncable, #2007). A cell
+// with both fields shows Unsyncable, so it matches "unsyncable" only; each cell matches exactly one value.
+// "unknown", the value before #2007, still selects the Unsyncable cells from an old link.
+export const syncFilters = ["in-sync", "drift", "unsyncable"];
+export function syncFilter(value) {
+  return value === "unknown" ? "unsyncable" : syncFilters.includes(value ?? "") ? value : "";
+}
 export function matchesSync(status, filter) {
-  if (!syncFilters.includes(filter)) return true;
-  const unknown = !!status?.outOfSyncError;
-  const drift = !!status?.outOfSync && !unknown;
-  return filter === "unknown" ? unknown : filter === "drift" ? drift : !unknown && !drift;
+  filter = syncFilter(filter);
+  if (!filter) return true;
+  const unsyncable = !!status?.outOfSyncError;
+  const drift = !!status?.outOfSync && !unsyncable;
+  return filter === "unsyncable" ? unsyncable : filter === "drift" ? drift : !unsyncable && !drift;
+}
+
+// The sync hold of a Config-lineage cell (#2003): kukeon.io/sync-hold "true" makes every start run the
+// cell's current spec and skip its Config. isSyncHeld reads it off a cell document; withSyncHold returns
+// the annotations after a hold or a release, without changing the input.
+export const syncHoldAnnotation = "kukeon.io/sync-hold";
+export function isSyncHeld(doc) {
+  return (doc?.metadata?.annotations?.[syncHoldAnnotation] ?? "").trim().toLowerCase() === "true";
+}
+export function withSyncHold(annotations, hold) {
+  const next = { ...(annotations ?? {}) };
+  if (hold) next[syncHoldAnnotation] = "true";
+  else delete next[syncHoldAnnotation];
+  return Object.keys(next).length ? next : undefined;
 }
 
 // screenTail returns the last `rows` lines of a terminal screen: line ends trimmed, trailing blank

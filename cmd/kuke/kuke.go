@@ -38,6 +38,7 @@ import (
 	getcmd "github.com/eminwux/kukeon/cmd/kuke/get"
 	harnesscmd "github.com/eminwux/kukeon/cmd/kuke/harness"
 	healthcmd "github.com/eminwux/kukeon/cmd/kuke/health"
+	holdcmd "github.com/eminwux/kukeon/cmd/kuke/hold"
 	imagecmd "github.com/eminwux/kukeon/cmd/kuke/image"
 	initcmd "github.com/eminwux/kukeon/cmd/kuke/init"
 	killcmd "github.com/eminwux/kukeon/cmd/kuke/kill"
@@ -176,6 +177,8 @@ func SetupKukeCmd(rootCmd *cobra.Command) error {
 	rootCmd.AddCommand(purgecmd.NewPurgeCmd())
 	rootCmd.AddCommand(refreshcmd.NewRefreshCmd())
 	rootCmd.AddCommand(restartcmd.NewRestartCmd())
+	rootCmd.AddCommand(holdcmd.NewHoldCmd())
+	rootCmd.AddCommand(holdcmd.NewUnholdCmd())
 	rootCmd.AddCommand(runcmd.NewRunCmd())
 	rootCmd.AddCommand(attachcmd.NewAttachCmd())
 	rootCmd.AddCommand(execcmd.NewExecCmd())

@@ -28,6 +28,9 @@ import (
 // apply.DiffCell; the OutOfSync reconciler reads the blueprint, config,
 // values, defaults and image ones explicitly to name the input that drifted.
 const (
+	// AnnotationRenderPrefix is the key prefix every render provenance
+	// annotation below shares.
+	AnnotationRenderPrefix = "kukeon.io/render-"
 	// AnnotationRenderDigest is the digest of the rendered cell (identity,
 	// labels and spec). Preview and create of the same inputs produce the
 	// same value.

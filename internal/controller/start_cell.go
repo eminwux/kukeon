@@ -42,7 +42,9 @@ type StartCellResult struct {
 // `kuke stop` followed by `kuke start` produces the same end state as `kuke
 // restart`, straight after a Config edit. The reapply is daemon-side so every
 // client that issues StartCell (CLI, future API consumers) gets the
-// reconcile-on-start behaviour.
+// reconcile-on-start behaviour. A cell whose sync is held
+// (v1beta1.AnnotationSyncHold, issue #2003) skips the reapply on every path and
+// runs its on-disk spec; the reconcile tick still reports its drift.
 func (b *Exec) StartCell(cell intmodel.Cell) (StartCellResult, error) {
 	var res StartCellResult
 
@@ -226,14 +228,24 @@ func (lr lineageRender) specChanged() bool {
 // renderLineage renders a Config-lineage cell from its lineage Config and
 // compares the result with the live cell. It returns false when there is
 // nothing to render from — no lineage label, the lineage Config is gone, or
-// the lookup or render failed — and the caller then works from the on-disk
-// spec. Neither Status.OutOfSync nor Status.OutOfSyncError gates it (issue
+// the lookup or render failed — or when the cell's sync is held
+// (v1beta1.AnnotationSyncHold, issue #2003), and the caller then works from
+// the on-disk spec: the Stopped / Exited path starts it, the Failed / Error /
+// Degraded path recreates from it. Neither Status.OutOfSync nor Status.OutOfSyncError gates it (issue
 // #1569): the decision is made from this render, so a start right after a
 // Config edit applies it without waiting for the reconcile tick, and a Config
 // fixed after a render error is picked up on the next start.
 func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 	configName, hasLineage := configLineage(cell)
 	if !hasLineage {
+		return lineageRender{}, false
+	}
+	if CellSyncHeld(cell) {
+		b.logger.InfoContext(b.ctx,
+			"lineage reapply skipped: cell sync is held; starting cell with on-disk spec",
+			"cell", cell.Metadata.Name,
+			"config", configName,
+		)
 		return lineageRender{}, false
 	}
 
