@@ -156,7 +156,7 @@ See [Git credentials](guides/git-credentials.md) for git identities.
 
 === "Web UI"
 
-    Optional. Opens the majordomo panel, where **Enable majordomo** creates and starts kukeon's own assistant. The panel says whether its harness is logged in; majordomo keeps a login of its own. Done when a majordomo cell exists.
+    Optional. Opens **Manage › Majordomo**, where majordomo is enabled: **Enable** on a harness Config creates and starts kukeon's own assistant, whose cell opens in the side panel. Each Config's row says whether its harness is logged in; majordomo keeps a login of its own. Done when a majordomo cell exists.
 
 === "CLI"
 

@@ -103,15 +103,12 @@ test("[get-started] Workbench with the Get started card: Initialize done, the ne
   await shoot(page, "get-started", [page.locator(".page-heading"), card]);
 });
 
-test("[majordomo] Majordomo panel open beside a cell", async ({ page }) => {
-  await open(page, cellPath("debian-1"));
-  await expect(terminalState(page)).toHaveText("Attached");
-  await page.locator(".toolbar").getByRole("button", { name: "Show majordomo panel" }).click();
-  const panel = page.getByRole("complementary", { name: "Majordomo panel" });
-  await expect(panel).toContainText("Majordomo is kukeon's own assistant: ask it for help, and it changes things only when you ask.");
-  await expect(panel.getByRole("button", { name: "Enable majordomo" })).toBeEnabled();
-  // The whole page content: the panel, and beside it the whole terminal of the cell.
-  await shoot(page, "majordomo", [content(page), panel], { pad: 0 });
+test("[majordomo] The Majordomo page: one row per harness Config, ready to enable", async ({ page }) => {
+  await open(page, "#/majordomo");
+  const configs = content(page).getByRole("table", { name: "Majordomo configs" });
+  await expect(configs.getByRole("row", { name: "kuke-majordomo-claude", exact: true })).toContainText("Not enabled");
+  await expect(configs.getByRole("button", { name: "Enable" })).toHaveCount(2);
+  await shoot(page, "majordomo", [page.locator(".page-heading"), content(page).locator(".majordomo-page")]);
 });
 
 test("[new] New: what to start", async ({ page }) => {

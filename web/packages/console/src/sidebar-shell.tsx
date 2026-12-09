@@ -112,20 +112,19 @@ export function VersionRows({ info, warn = true }: { info: ReturnType<typeof ver
   </div>;
 }
 
-// Collapsed icon rail: brand mark, expand button, majordomo, then in Workbench one state dot per listed cell,
+// Collapsed icon rail: brand mark, expand button, then in Workbench one state dot per listed cell,
 // then the connection dot. In Manage and Settings the rail carries no per-kind icons (#1635): collapsing
 // there is only a way to get the width back. In agent style (#1686) each agent is its glyph, toned by the
 // roll-up state, followed by one dot per instance; a single-instance agent is only its glyph, which links
 // to that cell. Dividers separate the agents, and the dots of the other cells come last. A cell with unread
 // terminal output (#1696) gets a ring on its dot, and an agent glyph when any instance has one; the rail
 // shows no amount, only its tooltips and accessible names carry it with Show unread bytes on.
-export function SidebarRail({ view, inventory, selectedScope, connection, onExpand, majordomo, listStyle = "default", unread = {}, showUnreadBytes = false, showStopped = true }: {
+export function SidebarRail({ view, inventory, selectedScope, connection, onExpand, listStyle = "default", unread = {}, showUnreadBytes = false, showStopped = true }: {
   view: View;
   showStopped?: boolean;
   unread?: Record<string, Unread>;
   showUnreadBytes?: boolean;
   listStyle?: CellListStyle;
-  majordomo?: ReactNode;
   inventory: InventoryResource;
   selectedScope: string[];
   connection: { status: string; tone: string; info: ReturnType<typeof versionInfo> };
@@ -151,7 +150,6 @@ export function SidebarRail({ view, inventory, selectedScope, connection, onExpa
   return <div className="sidebar-rail">
     <a className="rail-brand" href={homeLink()} aria-label="kukeon home" title="kukeon"><BrandMark /></a>
     <SidebarToggle collapsed onToggle={onExpand} />
-    {majordomo}
     {view !== "workbench" ? <div className="rail-spacer" /> : <nav className="rail-cells" aria-label="Cell shortcuts">
       {listStyle === "agent" ? <ul>
         {agents.map(agent => {
