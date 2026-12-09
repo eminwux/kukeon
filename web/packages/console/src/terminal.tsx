@@ -12,6 +12,7 @@ import { Button, Icon } from "@kukeon/ui";
 import { ContainerLog } from "./container-log";
 import { ExecButton, ExecPanel } from "./exec";
 import { ReplayButton, ReplayPanel } from "./replay";
+import { SidePanelToggle } from "./side-panel-toggle";
 import { availableLifecycleActions } from "./lifecycle-policy.js";
 import type { LifecycleAction, LifecycleFeedback } from "./lifecycle";
 import { terminalFont, terminalPalette } from "./terminal-palette.js";
@@ -414,9 +415,9 @@ export function TerminalSession({ session, active, expanded, update, pending, on
 // well, over its own session: this workspace renders and attaches only the main view's sessions.
 // autoAttach is the Profile's Auto-attach terminals setting (#1745): on, the selected attachable container
 // attaches whenever the cell is started and nothing is attached or connecting; off, only Attach does.
-// inPanel says whether the cell is in the side panel; onOpenInPanel, when given, offers Open in side panel
-// for a cell that is not.
-export function TerminalWorkspace({ scope, revision, inventory, manager, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onOpenInPanel, operation, onLifecycleAction, onSessionActions }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onOpenInPanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void; onSessionActions?: (actions: SessionAction[]) => void }) {
+// inPanel says whether the cell is in the side panel; onTogglePanel, when given, offers the Show in side
+// panel toggle (#2005), which adds the cell to the side panel or removes it.
+export function TerminalWorkspace({ scope, revision, inventory, manager, autoAttach = true, visible = true, controlsHost, onExpandedChange, inPanel = false, onTogglePanel, operation, onLifecycleAction, onSessionActions }: { scope: string[] | null; revision: number; inventory: InventoryResource; manager: Manager; autoAttach?: boolean; visible?: boolean; controlsHost: HTMLDivElement | null; onExpandedChange: (expanded: boolean) => void; inPanel?: boolean; onTogglePanel?: (scope: string[]) => void; operation?: LifecycleFeedback; onLifecycleAction?: (scope: string[], action: LifecycleAction, state?: string) => void; onSessionActions?: (actions: SessionAction[]) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [{ attachScreens, skipBootScreen, terminalLimit }] = useSettings();
   const [skipAutoAttachFor, setSkipAutoAttachFor] = useState("");
@@ -552,7 +553,7 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, autoAtt
         {!logs && connectSlot}
         {selectedEligible && <ReplayButton container={selected} open={replayOpen} onToggle={() => { setExecFor(""); setReplayFor(replayOpen ? "" : currentId); }} />}
         {selectedListed && <ExecButton container={selected} open={execOpen} reason={unavailable ? `Exec unavailable: cell is ${cellState}.` : ""} onToggle={() => { setReplayFor(""); setExecFor(execOpen ? "" : currentId); }} />}</>}
-      {!inPanel && onOpenInPanel && <button type="button" className="icon-button" aria-label="Open in side panel" data-tooltip="Open in side panel" onClick={() => onOpenInPanel(scope)}><Icon name="sidePanel" /></button>}
+      {onTogglePanel && <SidePanelToggle shown={inPanel} onToggle={() => onTogglePanel(scope)} />}
       {!empty && <button ref={expandButton} type="button" className="icon-button" aria-label={expanded ? "Collapse terminal" : "Expand terminal"} data-tooltip={expanded ? "Collapse terminal" : "Expand terminal"} aria-expanded={expanded} aria-controls="terminal-screens" onClick={toggleExpanded}><Icon name={expanded ? "collapse" : "expand"} /></button>}
     </div>
   </div>;
@@ -568,7 +569,7 @@ export function TerminalWorkspace({ scope, revision, inventory, manager, autoAtt
   }
   if (scope && options.length && selectedEligible) items.push({ id: "replay", label: replayOpen ? "Close Replay" : "Replay", run: () => { setExecFor(""); setReplayFor(replayOpen ? "" : currentId); } });
   if (scope && options.length && selectedListed) items.push({ id: "exec", label: execOpen ? "Close Exec" : "Exec", disabled: !!unavailable, run: () => { setReplayFor(""); setExecFor(execOpen ? "" : currentId); } });
-  if (scope && !inPanel && onOpenInPanel) items.push({ id: "panel", label: "Open in side panel", run: () => onOpenInPanel(scope) });
+  if (scope && onTogglePanel) items.push({ id: "panel", label: inPanel ? "Remove from side panel" : "Show in side panel", run: () => onTogglePanel(scope) });
   if (scope && !empty) items.push({ id: "expand", label: expanded ? "Collapse terminal" : "Expand terminal", run: toggleExpanded });
   const handlers = useRef<Record<string, () => void>>({});
   handlers.current = Object.fromEntries(items.map(item => [item.id, item.run]));

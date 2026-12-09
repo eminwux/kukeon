@@ -153,7 +153,7 @@ test("a fresh host is set up from the browser: Initialize, git, a login, a first
     await expect(row.getByRole("status", { name: `${harnessTitle} login` })).toHaveText(`${harnessTitle}: not logged in`, { timeout: minutes(1) });
     await row.getByRole("button", { name: "Enable" }).click();
     await row.getByRole("group", { name: "Log in first" }).getByRole("button", { name: "Continue anyway" }).click();
-    await expect(page.getByRole("complementary", { name: "Majordomo panel" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Side panel" })).toBeVisible();
     await expect.poll(() => cellState("majordomo"), { timeout: minutes(5), message: "the majordomo cell reaches Ready" }).toBe("Ready");
     await expect(row.getByRole("link", { name: "majordomo", exact: true })).toBeVisible({ timeout: minutes(1) });
     await expect(row.locator(".state-badge")).toHaveText("Ready", { timeout: minutes(1) });

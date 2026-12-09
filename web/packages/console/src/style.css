@@ -132,7 +132,7 @@ pre { font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.8
 
 .sidebar-close { display: none; }
 .sidebar-scrim { display: none; }
-/* The phone drawer and its scrim sit above the toolbar actions and the Majordomo panel; toasts stay on top. */
+/* The phone drawer and its scrim sit above the toolbar actions and the side panel; toasts stay on top. */
 @media (max-width: 760px) {
   .sidebar-close { display: block; position: absolute; right: 12px; top: 20px; }
   .sidebar { z-index: calc(var(--z-overlay) + 1); }
@@ -652,8 +652,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .scope-action-warning { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger-border); border-radius: var(--radius-md); background: var(--color-danger-bg); }
 .cell-action-dialog p.scope-action-warning { color: var(--color-danger); }
 .scope-action-warning code { font-family: var(--font-mono); font-size: var(--text-sm); }
-/* Majordomo: docked panel, Ask actions (#1509), and the Majordomo page (#2004). */
+/* The docked side panel (#1777, #2005), the Ask majordomo actions (#1509), and the Majordomo page (#2004). */
 .ask-majordomo svg, .majordomo-header h2 svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.side-panel-toggle[aria-pressed="true"] { color: var(--color-accent); background: var(--color-fill-selected); }
 .majordomo-toolbar-button[aria-pressed="true"] { color: var(--color-accent); border-color: var(--color-accent); background: var(--color-fill-selected); }
 /* Docked, the panel reserves its width; in overlay mode (.majordomo-overlay, when the main column would
    drop below contentMinWidth) it floats over the content and reserves nothing. */
@@ -1286,6 +1287,10 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .cell-tile-screen { height: calc(8 * var(--leading-sm) * var(--text-sm) + var(--space-3) * 2 + 2px); line-height: var(--leading-sm); }
 .cell-tile-empty { font-family: var(--font-sans); }
 .cell-tile-foot .drift-badge { padding: 0 var(--space-2); }
+/* Show in side panel (#2005) sits over a tile's top-right corner, a sibling of the tile's link. */
+.cell-tile-frame { position: relative; height: 100%; }
+.cell-tile-frame .cell-tile-head { padding-right: calc(var(--space-7) + var(--space-2)); }
+.cell-tile-panel-toggle { position: absolute; top: var(--space-2); right: var(--space-2); }
 
 /* Get started: once the required steps are done, the card is one line. */
 .get-started > .panel-heading > button { margin-left: 0; }
@@ -1295,7 +1300,7 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .get-started.is-strip .get-started-complete + button { margin-left: 0; }
 
 /* The cell toolbar: the session group, a separator, the lifecycle group. The heading is a size container, so
-   the toolbar folds by the room it has (the sidebar and a docked Majordomo panel take theirs), not by the
+   the toolbar folds by the room it has (the sidebar and a docked side panel take theirs), not by the
    viewport. */
 .cell-page-heading { container: cell-heading / inline-size; }
 .cell-page-title-row h1 { min-width: 6rem; flex: 0 1 auto; }

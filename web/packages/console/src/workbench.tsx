@@ -6,9 +6,10 @@ import type { CellListStyle } from "./settings";
 import { Icon } from "@kukeon/ui";
 import { newLink, workspaceLink } from "./routes";
 import { DriftBadge, RollupDot, ScopePath, StateBadge, hasDrift } from "@kukeon/ui";
-import { unavailableStates, type TerminalState } from "./terminal";
+import { cellId, unavailableStates, type TerminalState } from "./terminal";
 import { useCellScreens, type Screen } from "./screens";
 import { StoppedCellsLink, TerminalMark } from "./cell-sidebar";
+import { SidePanelToggle } from "./side-panel-toggle";
 import { unreadAmount, unreadLabel } from "./unread.mjs";
 import type { Unread } from "./use-unread";
 
@@ -22,7 +23,8 @@ export const tileRows = 8;
 // next. group names the tile's group when the group has no heading of its own (a group of one tile). The
 // thumbnail is the well's surface; a tile without a screen shows the cell's state instead. A cell with unread
 // terminal output (#1696) carries the unread dot, and "Unread · <amount>" in its name with Show unread bytes on.
-function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, showUnreadBytes = false }: { row: Row; label?: string; group?: ReactNode; screen?: Screen; terminalState?: TerminalState; unreadBytes?: number; showUnreadBytes?: boolean }) {
+// With onTogglePanel the tile carries the Show in side panel toggle (#2005), pressed while inPanel.
+function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, showUnreadBytes = false, inPanel = false, onTogglePanel }: { row: Row; label?: string; group?: ReactNode; screen?: Screen; terminalState?: TerminalState; unreadBytes?: number; showUnreadBytes?: boolean; inPanel?: boolean; onTogglePanel?: (scope: string[]) => void }) {
   const state = row.doc.status?.state;
   const unreadSuffix = unreadLabel(unreadBytes, showUnreadBytes);
   const fullName = row.scope.join(" / ");
@@ -35,8 +37,11 @@ function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, s
     {text ? <pre className="cell-tile-screen" aria-hidden="true">{text}</pre> : <span className="cell-tile-screen cell-tile-empty"><StateBadge state={state} /></span>}
     {(hasDrift(row.doc.status) || screen?.stale || terminalState) && <span className="cell-tile-foot"><DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} />{screen?.stale && <span className="badge cell-tile-stale" title="The last screen refresh failed">Stale</span>}{terminalState && <TerminalMark state={terminalState} />}</span>}
   </>;
-  // A tile always opens the cell screen, also for a cell that is in the side panel (#1777).
-  return <a className="cell-tile" data-scope={key(row.scope)} href={workspaceLink(row.scope)} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadSuffix}`} title={fullName}>{body}</a>;
+  // A tile always opens the cell screen, also for a cell that is in the side panel (#1777). The toggle is the
+  // link's sibling, never inside it, and sits over the tile's top-right corner.
+  const link = <a className="cell-tile" data-scope={key(row.scope)} href={workspaceLink(row.scope)} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadSuffix}`} title={fullName}>{body}</a>;
+  if (!onTogglePanel) return link;
+  return <div className="cell-tile-frame">{link}<SidePanelToggle shown={inPanel} name={label ? `${label} (${fullName})` : fullName} className="cell-tile-panel-toggle" onToggle={() => onTogglePanel(row.scope)} /></div>;
 }
 
 // The grid's own search field and Group by select (#1686), separate from the sidebar's. Each is rendered
@@ -54,7 +59,7 @@ function GridControls({ filter, keys, showSearch, showGroupBy }: { filter: CellF
 // filtered and grouped by the grid's own search and Group by (#1686), attention first inside each group.
 // In agent style the sections are the agents (Configs) with their instance tiles, Other cells last, and
 // no Group by is offered.
-export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "default", showSearch = true, showGroupBy = true, unread = {}, showUnreadBytes = false, screenSeconds = 5 }: {
+export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "default", showSearch = true, showGroupBy = true, unread = {}, showUnreadBytes = false, screenSeconds = 5, panelCells = [], onTogglePanel }: {
   inventory: InventoryResource;
   filter: CellFilter;
   terminalStates: Record<string, TerminalState>;
@@ -64,6 +69,9 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
   unread?: Record<string, Unread>;
   showUnreadBytes?: boolean;
   screenSeconds?: number;
+  // The side panel's cells, by cellId, and the Show in side panel toggle's action (#2005).
+  panelCells?: string[];
+  onTogglePanel?: (scope: string[]) => void;
 }) {
   const agentStyle = listStyle === "agent";
   const all = inventory.data?.rows[3] ?? [];
@@ -126,7 +134,7 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
         const headed = !!section.heading && section.rows.length > 1;
         return <section className="cell-grid-group" key={section.id} aria-label={section.heading ? section.name : undefined}>
           {headed && <h2 className="cell-grid-heading">{section.heading} <small>{section.rows.length}{section.rollup && <span className="sr-only"> {section.rows.length === 1 ? "instance" : "instances"}</span>}</small>{section.rollup && <RollupDot state={section.state} />}</h2>}
-          <ul className="cell-grid">{section.rows.map(row => <li key={key(row.scope)}><CellTile row={row} label={labels.get(key(row.scope))} group={!headed && section.heading ? section.heading : undefined} screen={screens[key(row.scope)]} terminalState={terminalStates[key(row.scope)]} unreadBytes={unread[key(row.scope)]?.unreadBytes} showUnreadBytes={showUnreadBytes} /></li>)}</ul>
+          <ul className="cell-grid">{section.rows.map(row => <li key={key(row.scope)}><CellTile row={row} label={labels.get(key(row.scope))} group={!headed && section.heading ? section.heading : undefined} screen={screens[key(row.scope)]} terminalState={terminalStates[key(row.scope)]} unreadBytes={unread[key(row.scope)]?.unreadBytes} showUnreadBytes={showUnreadBytes} inPanel={panelCells.includes(cellId(row.scope))} onTogglePanel={onTogglePanel} /></li>)}</ul>
         </section>;
       })}
     </div>

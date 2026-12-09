@@ -5,6 +5,7 @@ import type { Doc, InventoryResource, Row } from "./inventory";
 import { apiPath, configPageLink, healthLink, workspaceLink } from "./routes";
 import { cellId, unavailableStates } from "./terminal";
 import { InitializePrompt } from "./initialize";
+import { SidePanelToggle } from "./side-panel-toggle";
 import { loginEmpty, loginLoggedIn } from "./connectors.mjs";
 import { MajordomoLogin, configScope, fromConfig, harnessLabel, harnessLogin, majordomoCellName, postJSON, type ConfigDoc, type Majordomo, type MajordomoDock } from "./majordomo";
 
@@ -27,7 +28,7 @@ async function startCell(scope: string[]) {
   if (!started.ok) throw new Error(started.body.error?.message ?? `HTTP ${started.status}`);
 }
 
-export function MajordomoPage({ major, dock, inventory, onChanged }: { major: Majordomo; dock: MajordomoDock; inventory: InventoryResource; onChanged: () => void }) {
+export function MajordomoPage({ major, dock, inventory, onTogglePanel, onChanged }: { major: Majordomo; dock: MajordomoDock; inventory: InventoryResource; onTogglePanel: (scope: string[]) => void; onChanged: () => void }) {
   // pending is the one request in flight: "enable" and a Config's key, or "start" and a cell's id.
   const [pending, setPending] = useState("");
   const [failures, setFailures] = useState<Record<string, RowFailure>>({});
@@ -78,11 +79,6 @@ export function MajordomoPage({ major, dock, inventory, onChanged }: { major: Ma
     catch (error) { fail(row.key, { title: "Majordomo did not start", message: failureText(error) }); }
     finally { setPending(""); onChanged(); }
   }
-  function openInPanel(cell: Row) {
-    major.add(cellId(cell.scope), true);
-    dock.setOpen(true);
-  }
-
   const columns: Column<ConfigRow>[] = [
     { key: "config", header: "Config", cell: row => row.config ? <a className="resource-name mono-id" href={configPageLink(configScope(row.config), row.config.metadata.name)}>{row.config.metadata.name}</a> : <span className="description">Config not found</span> },
     { key: "harness", header: "Harness", kind: "mono", cell: row => row.config?.metadata.labels?.[harnessLabel] || "—" },
@@ -105,7 +101,7 @@ export function MajordomoPage({ major, dock, inventory, onChanged }: { major: Ma
             <a className="resource-name mono-id" href={workspaceLink(cell.scope)} title={cell.scope.join(" / ")}>{cell.doc.metadata.name}</a>
             <StateBadge state={state} />
             {!running && <Button size="sm" busy={starting} disabled={!!pending} onClick={() => void start(row, cell)}>{starting ? "Starting…" : "Start"}</Button>}
-            {!inPanel.has(id) && <Button size="sm" onClick={() => openInPanel(cell)}>Open in side panel</Button>}
+            <SidePanelToggle shown={inPanel.has(id)} name={cell.doc.metadata.name} onToggle={() => onTogglePanel(cell.scope)} />
           </li>;
         })}</ul> : <div className="majordomo-not-enabled">
           <span className="description">Not enabled</span>

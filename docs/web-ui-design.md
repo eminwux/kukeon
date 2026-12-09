@@ -119,7 +119,7 @@ and Cell lineage, not generated names; incomplete inventory and failed resource
 reads remain visible as partial or stale results.
 
 First run. Until the host is initialized, the Workbench shows the Get started
-card alone: no sidebar, no icon rail, no majordomo panel or button. The sidebar
+card alone: no sidebar, no icon rail, no side panel or its button. The sidebar
 and majordomo appear once the host is initialized, whether or not a harness is
 logged in (#1924): a login is an agent's prerequisite, and the agent paths
 offer it themselves, while a Shell or a cell from a Config needs none. The state
@@ -167,7 +167,7 @@ action when the identity needs it (a login identity not Logged in, an Incomplete
 Secret). The page title names the identity once; the content is two columns, the
 identity's card beside **Used by**, which stack, card first, when the content
 area is under about 760px — measured on the content area, not the viewport,
-since the sidebar and a docked Majordomo panel narrow it. The card has no heading. It opens with a state zone, the page's one
+since the sidebar and a docked side panel narrow it. The card has no heading. It opens with a state zone, the page's one
 coloured block, in the state's `--status-*` tone (neutral for Unknown): the
 state word, the **Host** or **Standalone** label of a login identity, at most
 one of **Login running** and **Not created yet**, the login date or checked

@@ -169,13 +169,13 @@ export function catalogQuestion(kind: string, scope: string[], state: string): s
 type Ask = (question: string) => void;
 const AskContext = createContext<Ask | null>(null);
 export const AskProvider = AskContext.Provider;
-// useAsk is the ask action AskMajordomo runs, or null where no majordomo panel is mounted. While a majordomo
+// useAsk is the ask action AskMajordomo runs, or null where no side panel is mounted. While a majordomo
 // cell exists it opens the panel on it; with none it opens the Majordomo page with the question waiting.
 export function useAsk(): Ask | null {
   return useContext(AskContext);
 }
 
-// Opens the majordomo panel and pastes the question into its terminal without submitting it.
+// Opens the side panel on a majordomo cell and pastes the question into its terminal without submitting it.
 export function AskMajordomo({ question, subject, prominent = false }: { question: string; subject: string; prominent?: boolean }) {
   const ask = useContext(AskContext);
   if (!ask) return null;
@@ -242,9 +242,10 @@ export function useMajordomoDock(viewport: number, sidebarWidth: number) {
 }
 export type MajordomoDock = ReturnType<typeof useMajordomoDock>;
 
+// The top bar's button that opens and collapses the side panel.
 export function MajordomoToolbarButton({ dock }: { dock: MajordomoDock }) {
-  const label = dock.open ? "Hide majordomo panel" : "Show majordomo panel";
-  return <button type="button" className="icon-button majordomo-toolbar-button" aria-label={label} title={label} aria-pressed={dock.open} aria-controls="majordomo-panel" onClick={() => dock.setOpen(!dock.open)}><Icon name="majordomo" /></button>;
+  const label = dock.open ? "Hide side panel" : "Show side panel";
+  return <button type="button" className="icon-button majordomo-toolbar-button" aria-label={label} title={label} aria-pressed={dock.open} aria-controls="majordomo-panel" onClick={() => dock.setOpen(!dock.open)}><Icon name="sidePanel" /></button>;
 }
 
 export async function postJSON(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: { error?: { code?: string; message?: string }; [key: string]: unknown } }> {
@@ -285,7 +286,7 @@ function Resizer({ width, max, onResize }: { width: number; max: number; onResiz
     event.preventDefault();
     onResize(next);
   }
-  return <div className="majordomo-resizer" role="separator" aria-orientation="vertical" aria-label="Resize majordomo panel" aria-controls="majordomo-panel"
+  return <div className="majordomo-resizer" role="separator" aria-orientation="vertical" aria-label="Resize side panel" aria-controls="majordomo-panel"
     aria-valuenow={width} aria-valuemin={dockWidth.min} aria-valuemax={max} tabIndex={0}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} />;
 }
@@ -453,6 +454,16 @@ export function MajordomoPanel({ major, dock, manager, revision, onChanged }: {
     dock.clearQuestion();
   }, [dock.question, activeMajordomo, current?.id, current?.state]);
   useEffect(() => { if (!major.candidates.length) setPicking(false); }, [major.candidates.length]);
+  // A cell taken out of the panel, here or by Show in side panel elsewhere, forgets its Detach, so adding it
+  // back attaches again.
+  const panelList = inPanel.join("\n");
+  useEffect(() => setDetached(old => {
+    const stale = Object.keys(old).filter(id => !inPanel.includes(id));
+    if (!stale.length) return old;
+    const next = { ...old };
+    for (const id of stale) delete next[id];
+    return next;
+  }), [panelList]);
 
   async function startCell() {
     if (!scope || pending) return;
@@ -503,17 +514,17 @@ export function MajordomoPanel({ major, dock, manager, revision, onChanged }: {
   </div> : null;
   const showTabs = major.panel.length > 1 || (!!active && !activeMajordomo);
 
-  return <aside className="majordomo-panel" id="majordomo-panel" aria-label="Majordomo panel" hidden={!dock.open} style={{ width: dock.effectiveWidth }}>
+  return <aside className="majordomo-panel" id="majordomo-panel" aria-label="Side panel" hidden={!dock.open} style={{ width: dock.effectiveWidth }}>
     <Resizer width={dock.effectiveWidth} max={dock.maxWidth} onResize={dock.setWidth} />
     <header className="majordomo-header">
-      <h2><Icon name="majordomo" />Majordomo</h2>
+      <h2><Icon name="sidePanel" />Side panel</h2>
       <span className={`terminal-connection-state ${connection.tone}`} role="status" title={connection.label}><span className="state-dot" aria-hidden="true" /><span className="majordomo-connection-label">{connection.label}</span></span>
       <div className="majordomo-header-actions">
         {major.candidates.length > 0 && !emptyShown && <button type="button" className="icon-button" aria-label="Add cell" title="Add a cell to the side panel" aria-expanded={picking} onClick={() => setPicking(value => !value)}><Icon name="sidePanel" /></button>}
         {canReconnect && <button type="button" className="icon-button" aria-label={`Reconnect ${subject}`} title="Reconnect" onClick={reconnect}><Icon name="reconnect" /></button>}
         {live && current && <button type="button" className="icon-button" aria-label={`Detach ${subject}`} title="Detach" onClick={() => { setDetached(old => ({ ...old, [key]: true })); manager.detach(current.id); }}><Icon name="detach" /></button>}
         {active && <button type="button" className="icon-button" aria-label={`Remove ${active.doc.metadata.name} from the side panel`} title="Remove from the side panel (the cell and its cell screen's terminal stay)" onClick={() => takeOut(active)}><Icon name="remove" /></button>}
-        <button type="button" className="icon-button" aria-label="Collapse majordomo panel" title="Collapse (the session stays attached)" onClick={() => dock.setOpen(false)}><Icon name="sidebarExpand" /></button>
+        <button type="button" className="icon-button" aria-label="Collapse side panel" title="Collapse (the session stays attached)" onClick={() => dock.setOpen(false)}><Icon name="sidebarExpand" /></button>
       </div>
     </header>
     {showTabs && <PanelTabs major={major} />}
