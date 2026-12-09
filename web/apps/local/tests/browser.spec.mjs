@@ -11507,6 +11507,14 @@ function onboardingHost({ initialized = false } = {}) {
       host.cells.push(cell);
       return { config, cell };
     },
+    // A second harness, Other, with its agent template and its login identity, both like Demo's (#2008).
+    addOther() {
+      const demo = host.connectors.find(connector => connector.name === "demo");
+      host.connectors.push({ ...structuredClone(demo), name: "other", title: "Other", harness: "other", group: "other-auth", methods: demo.methods.map(method => ({ ...method, component: method.component.replace("demo", "other"), ...(method.slot ? { slot: method.slot.replace("demo", "other") } : {}) })) });
+      host.templates.push({ harness: "other", name: "default-agent-other", ...scope, exists: true });
+      host.configs.push({ apiVersion: "v1beta1", kind: "CellConfig", metadata: { name: "default-agent-other", ...scope, labels: { "kukeon.io/team": "default", "kukeon.io/role": "agent", "kukeon.io/harness": "other", "kukeon.io/template": "true" } }, spec: { blueprint: { name: "demo-host", realm: "default" } }, status: { connectors: [{ connector: "other", title: "Other", component: "other-login", method: "login", delivery: "stateVolume", state: "resolved", volume: "default-agent-other-state", volumeRef: { name: "default-agent-other-state", ...scope }, login: { state: "empty" } }] } });
+      host.logins.push({ connector: "other", method: "login", volume: { name: "default-agent-other-state", ...scope }, exists: false, tagged: false, login: { state: "empty" }, usedBy: [{ name: "default-agent-other", ...scope, role: "default/agent" }] });
+    },
     // The identity cell of a login session ends: the volume holds a login and the cell is gone.
     endLogin(volume) {
       const item = host.logins.find(entry => entry.volume.name === volume);
@@ -11957,6 +11965,61 @@ test("Get started opens only the next step, any row opens and closes by click or
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 1400, height: 900 });
   }
+});
+
+// The Log in row stays reachable (#2008): after the first harness logs in from it, the row stays open while
+// another harness has no login, so both are set up from it in either order, also when that login completes
+// every required step.
+const harnessRow = (page, name) => startedStep(page, "login").getByRole("group", { name, exact: true });
+async function logInFromCard(page, host, name, title) {
+  await harnessRow(page, title).getByRole("button", { name: new RegExp(`^Log in: ${title} identity`) }).click();
+  await expect(page).toHaveURL(new RegExp(`login-${name}$`));
+  host.endLogin(name);
+  await expect(page).toHaveURL(/#\/$/, { timeout: 10000 });
+}
+
+for (const [first, second] of [[["default-agent-demo-state", "Demo"], ["default-agent-other-state", "Other"]], [["default-agent-other-state", "Other"], ["default-agent-demo-state", "Demo"]]]) {
+  test(`the Log in row stays open after ${first[1]} logs in, and ${second[1]} is set up from it (#2008)`, async ({ page }) => {
+    const host = onboardingHost({ initialized: true });
+    host.addOther();
+    await host.install(page);
+    await page.goto(server.url);
+    await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo or Other: To do");
+    await logInFromCard(page, host, ...first);
+    // The step is done and git is next, but the Log in row stays open on the harness still to set up.
+    await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo or Other: Done");
+    await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
+    await expect.poll(() => openSteps(page)).toEqual(["login", "git-identity"]);
+    await expect(harnessRow(page, first[1]).locator(".get-started-harness-state")).toHaveText("Logged in");
+    await logInFromCard(page, host, ...second);
+    // Both are set up: the row folds to its Done line, and opens again on click.
+    await expect.poll(() => openSteps(page)).toEqual(["git-identity"]);
+    await expect(startedStep(page, "login").locator(".get-started-glance")).toHaveText("Demo logged in · Other logged in");
+    await toggleStep(page, "login");
+    await expect(harnessRow(page, second[1]).locator(".get-started-harness-state")).toHaveText("Logged in");
+  });
+}
+
+test("a first login that completes every required step keeps the Log in row open instead of folding the card (#2008)", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.addOther();
+  // An agent and a git identity exist already: the first login completes the card.
+  host.launchAgent();
+  host.secrets.push({ metadata: { name: "repo-key", realm: "default" }, spec: { connector: "repo", type: "ssh-key" } });
+  await host.install(page);
+  await page.goto(server.url);
+  await logInFromCard(page, host, "default-agent-demo-state", "Demo");
+  // Not the strip: the Log in row is open on Other.
+  await expect(getStarted(page)).not.toHaveClass(/is-strip/);
+  await expect(getStarted(page).getByRole("status")).toContainText("You are set up.");
+  await expect.poll(() => openSteps(page)).toEqual(["login"]);
+  await expect(harnessRow(page, "Other").getByRole("button", { name: /^Log in: Other identity/ })).toBeVisible();
+  // Closing the row forgets it: the card folds to its strip, and Show steps opens the row again.
+  await toggleStep(page, "login");
+  await expect(getStarted(page)).toHaveClass(/is-strip/);
+  await getStarted(page).getByRole("button", { name: "Show steps" }).click();
+  await toggleStep(page, "login");
+  await expect(harnessRow(page, "Other").getByRole("button", { name: /^Log in: Other identity/ })).toBeVisible();
 });
 
 test("Get started resets the open rows on every next-step change, also back to an earlier next step (#1939)", async ({ page }) => {

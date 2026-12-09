@@ -80,7 +80,11 @@ in place, it folds to its **Done** line and the next step opens. Once the
 **Log in** step is done, its line still names each harness's state (for
 example "Claude logged in · Codex not logged in"), and opening it shows each
 harness's **Log in again** and **Use a token**. On a narrow screen that line
-is hidden.
+is hidden. After a login started or chosen in the **Log in** row, the row stays
+open while another harness has no login yet, also when that login completes
+every required step (the card then does not fold to its one line), so the other
+harness can be set up next, in either order. Closing the row, or **Hide
+steps**, folds it as usual; it opens again with a click.
 
 | Step                          | Kind        | Done when                                                                                                | Action                                                                                                        |
 | ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |

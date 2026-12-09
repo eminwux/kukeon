@@ -53,18 +53,21 @@ export function HostAccessDialog({ title, login, warning, onCancel, onAccept, us
 // onSeparate is called when the user picks "Log in separately" before choosing host: the row then shows its
 // usual login controls. One component holds the outcome across the switch, so a choice that reached only
 // one team keeps its report and its Retry.
-export function HostLoginChoice({ connector, title, login, using, path, warning, onSeparate, onChanged }: {
+export function HostLoginChoice({ connector, title, login, using, path, warning, onChosen, onSeparate, onChanged }: {
   connector: string;
   title: string;
   login?: HostLogin;
   using: boolean;
   path?: string;
   warning: string;
+  // onChosen is called when a choice is sent.
+  onChosen?: () => void;
   onSeparate: () => void;
   onChanged: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const { pending, result, error, choose, last } = useHostChoice(connector, onChanged);
+  const { pending, result, error, choose: send, last } = useHostChoice(connector, onChanged);
+  const choose = (mode: HostLoginMode) => { onChosen?.(); return send(mode); };
   return <div className="host-login-choice" role="group" aria-label={`${title} login`}>
     {using ? <p className="description">Uses this host's login{path ? <> in <code>{path}</code></> : ""}.</p>
       : login && <p className="description">Found {login.login || "a login"} in <code>{login.path}</code>.</p>}

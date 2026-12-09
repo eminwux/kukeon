@@ -22,6 +22,14 @@ import { harnessState, hostChoiceOffered, hostLoginFor, nextStep, progress, requ
 // homePath is the route path of the Workbench: the actions that open another page return to it (#2008).
 const homePath = "/";
 
+// loginKept: the user acted in the Log in row (a login started there, or a login chosen there) in this page
+// session (#2008). While another harness has no login yet, the done Log in row then stays open and the card
+// does not fold to its strip, so the other harness can be set up next, in either order. A login started here
+// unmounts the card, so this lives outside it, in memory only; closing the row, or Hide steps, forgets it.
+let loginKept = false;
+function keepLogin() { loginKept = true; }
+function forgetLogin() { loginKept = false; }
+
 // glanceWords words a harness state for the done Log in row's one-line glance.
 const glanceWords: Record<string, string> = { "logged-in": "logged in", token: "uses a token", unknown: "login unknown" };
 
@@ -91,11 +99,16 @@ export function GetStarted({ onboarding, onChanged }: {
   if (!shown) return null;
   const complete = ready && !requiredOpen(items).length;
   const step = (id: string) => items.find(item => item.id === id) as Step;
-  const row = (id: string, children: ReactNode, { keepActions = false, glance }: { keepActions?: boolean; glance?: string } = {}) =>
-    <StepRow step={step(id)} next={next === id} open={rows[id] ?? id === next} keepActions={keepActions} glance={glance}
-      onToggle={open => setOpened(old => ({ next, rows: { ...(old.next === next ? old.rows : {}), [id]: open } }))}>{children}</StepRow>;
   const login = step(stepLogin);
   const states = harnesses.map(entry => ({ entry, state: harnessState(entry.connector, secrets, entry.login, entry.template) }));
+  // The done Log in row stays open after the user acted in it while a harness still has no login (#2008).
+  const keptOpen = loginKept && login.done && states.some(({ state }) => state === "none");
+  const row = (id: string, children: ReactNode, { keepActions = false, glance }: { keepActions?: boolean; glance?: string } = {}) =>
+    <StepRow step={step(id)} next={next === id} open={rows[id] ?? (id === next || (id === stepLogin && keptOpen))} keepActions={keepActions} glance={glance}
+      onToggle={open => {
+        if (id === stepLogin && !open) forgetLogin();
+        setOpened(old => ({ next, rows: { ...(old.next === next ? old.rows : {}), [id]: open } }));
+      }}>{children}</StepRow>;
   const glance = login.done ? states.map(({ entry, state }) => `${entry.connector.title || entry.connector.name} ${glanceWords[state] ?? "not logged in"}`).join(" · ") : undefined;
   const count = progress(items);
   // The count is of the required steps only (#1921), and says so.
@@ -103,11 +116,11 @@ export function GetStarted({ onboarding, onChanged }: {
   const dismiss = <Button size="sm" onClick={() => set("showGetStarted", false)}>Dismiss</Button>;
   const left = items.filter(item => item.kind !== "required" && !item.done).length;
   const doneNote = <p className="get-started-complete" role="status">You are set up.{left ? ` ${left} more ${left === 1 ? "step is" : "steps are"} recommended or optional.` : ""}</p>;
-  if (complete && !expanded) return <section ref={card} className="panel get-started is-strip" aria-label="Get started">
+  if (complete && !expanded && !keptOpen) return <section ref={card} className="panel get-started is-strip" aria-label="Get started">
     <div className="panel-heading"><h2>Get started</h2>{badge}{doneNote}<Button size="sm" aria-expanded={false} onClick={() => setExpanded(true)}>Show steps</Button>{dismiss}</div>
   </section>;
   return <section ref={card} className="panel get-started" aria-label="Get started">
-    <div className="panel-heading"><h2>Get started</h2>{badge}{complete && <Button size="sm" aria-expanded onClick={() => setExpanded(false)}>Hide steps</Button>}{dismiss}</div>
+    <div className="panel-heading"><h2>Get started</h2>{badge}{complete && <Button size="sm" aria-expanded onClick={() => { forgetLogin(); setExpanded(false); }}>Hide steps</Button>}{dismiss}</div>
     {complete && doneNote}
     <ol className="get-started-list">
       {row(stepInitialize, <div className="get-started-actions"><InitializePrompt onChanged={onChanged} /></div>)}
@@ -126,9 +139,10 @@ export function GetStarted({ onboarding, onChanged }: {
         return <div className="get-started-harness" key={connector.name} role="group" aria-label={title}>
           <span className="get-started-harness-name">{title}{badge && <> {badge}</>}</span>
           {usesHostLogin(entry) || choosing ? <HostLoginChoice connector={connector.name} title={title} login={found} using={usesHostLogin(entry)} path={identity?.hostPath} warning={hostWarning} onChanged={onChanged}
+              onChosen={keepLogin}
               onSeparate={() => setSeparate(value => ({ ...value, [connector.name]: true }))} />
             : <div className="get-started-actions">
-              {identity ? <LoginButton connector={connector.name} title={title} volume={identity.volume} state={identity.state} running={!!identity.session} method={identity.method || undefined} size={again ? "sm" : "md"} returnTo={homeLink()} onStarted={onChanged} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
+              {identity ? <LoginButton connector={connector.name} title={title} volume={identity.volume} state={identity.state} running={!!identity.session} method={identity.method || undefined} size={again ? "sm" : "md"} returnTo={homeLink()} onStarted={() => { keepLogin(); onChanged(); }} /> : <span className="description">{initialized ? "uses a token" : "after Initialize"}</span>}
               <a className="text-link" href={identitiesLink(connector.name)} aria-label={`Use a token for ${title}`}>Use a token</a>
             </div>}
         </div>;
