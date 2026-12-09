@@ -473,6 +473,32 @@ test("a stopped majordomo cell has Start on the page, and its Show in side panel
   expect(state.cells).toHaveLength(1);
 });
 
+// #2015: Show in side panel takes a cell out the same as the header's Remove, so a "did not start" alert
+// of the removed cell is not left on the next tab.
+test("removing a cell whose start failed with its Show in side panel toggle clears the panel's alert", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const api = JSON.stringify([...scope, "api"]);
+  await page.addInitScript(id => {
+    localStorage.setItem("kukeon-majordomo-open", "true");
+    localStorage.setItem("kukeon-panel-cells", JSON.stringify({ added: [id], removed: [] }));
+  }, api);
+  await world(page, { configs: teamConfigs(), cells: [cell("majordomo", "Stopped", { ...majordomoLabels, "kukeon.io/config": "kuke-majordomo-claude" }), cell("api", "Ready")] });
+  await page.route(url => url.pathname.endsWith("/cells/majordomo/start"), route => route.fulfill({ status: 409, json: { error: { code: "disk_pressure", message: "the host is low on disk" } } }));
+  await page.goto(`${server.url}#/majordomo`);
+  await expect(tabs(page)).toHaveText([/^kuke-majordomo-claude/, /^api/]);
+  await tabs(page).nth(0).click();
+  await panel(page).getByRole("button", { name: "Start", exact: true }).click();
+  await expect(panel(page).getByRole("alert")).toContainText("Majordomo did not start");
+  await expect(panel(page).getByRole("alert")).toContainText("the host is low on disk");
+
+  const toggle = configRow(page, "kuke-majordomo-claude").getByRole("button", { name: "Show majordomo in side panel" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(tabs(page)).toHaveText([/^api/]);
+  await expect(connection(page)).toContainText("Attached");
+  await expect(panel(page).getByRole("alert")).toHaveCount(0);
+});
+
 test("a majordomo cell whose Config is not listed is still shown, with Start", async ({ page }) => {
   const state = await world(page, { configs: teamConfigs(), cells: [cell("butler", "Stopped", majordomoLabels)] });
   await page.goto(`${server.url}#/majordomo`);
@@ -1095,6 +1121,35 @@ test("Show in side panel on a cell's screen adds the cell, removes it and adds i
   await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => socketsOf("majordomo").at(-1) && bracketed(socketsOf("majordomo").at(-1)).length).toBe(1);
   expect(socketsOf("api").flatMap(bracketed)).toHaveLength(0);
+});
+
+// #2014: a cell detached in the panel forgets its Detach once it leaves the panel by any route, so the cell
+// toolbar's Show in side panel adding it back attaches the panel again (#2016).
+test("a cell detached in the panel, removed with Show in side panel and added back, attaches a new panel session", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await world(page, { configs: teamConfigs(), cells: [runningMajordomo(), cell("api", "Ready")] });
+  const socketsOf = name => state.sockets.filter(socket => socket.url === attachPath(name));
+  await page.goto(`${server.url}#/workspace/default/default/default/api`);
+  await expect(mainTools(page).locator(".terminal-connection-state")).toHaveClass(/attached/);
+  await cellAction(page, "Show in side panel");
+  await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(connection(page)).toContainText("Attached");
+  await expect.poll(() => socketsOf("api")).toHaveLength(2);
+  const [mainSession, panelSession] = socketsOf("api");
+
+  await panel(page).getByRole("button", { name: "Detach api" }).click();
+  await expect(connection(page)).toContainText("Detached");
+  await expect.poll(() => panelSession.closed).toBe(true);
+
+  await cellAction(page, "Show in side panel", "Remove from side panel");
+  await expect(panel(page).getByRole("tablist", { name: "Panel cells" })).toHaveCount(0);
+  await cellAction(page, "Show in side panel");
+  await expect(tabs(page)).toHaveText([/^kuke-majordomo-claude/, /^api/]);
+  await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(connection(page)).toContainText("Attached");
+  await expect.poll(() => socketsOf("api")).toHaveLength(3);
+  expect(socketsOf("api")[2].closed).toBe(false);
+  expect(mainSession.closed).toBe(false);
 });
 
 // #2005: when the cell toolbar folds its icons, its More menu carries the same toggle.

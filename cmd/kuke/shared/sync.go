@@ -85,7 +85,9 @@ func CellSyncColumn(c *v1beta1.CellDoc) string {
 // the cell a start returned. A notice never fails the start.
 //
 //   - Unsyncable (issue #2007): the Config could not be rendered, so the cell
-//     was started on its stored spec.
+//     was started on its stored spec. kukeond sets OutOfSyncError on the cell
+//     a start returns from the render that start did, not from the last
+//     reconcile tick (issue #2011).
 //   - Held and OutOfSync (issue #2003): the Config changes were not applied.
 func StartNotices(c *v1beta1.CellDoc) []string {
 	name := c.Metadata.Name

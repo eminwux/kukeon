@@ -183,9 +183,13 @@ func (b *Exec) StartCell(cell intmodel.Cell) (StartCellResult, error) {
 	// container overlay preserved (epic:cell-identity P7, #1095). If the
 	// reapply already brought the cell back to Ready, the caller is done;
 	// otherwise fall through to the regular runner.StartCell.
-	if reapplied, started, ok := b.reapplyLineageOnStart(internalCell); ok {
+	// The returned cell carries the render's Unsyncable outcome, which
+	// `kuke start` / `kuke restart` base their notice on (issue #2011).
+	reapplied, started, ok, outcome := b.reapplyLineageOnStart(internalCell)
+	if ok {
 		internalCell = reapplied
 		if started {
+			outcome.apply(&internalCell)
 			res.Cell = internalCell
 			res.Started = true
 			return res, nil
@@ -200,6 +204,7 @@ func (b *Exec) StartCell(cell intmodel.Cell) (StartCellResult, error) {
 		return res, fmt.Errorf("failed to start cell containers: %w", err)
 	}
 
+	outcome.apply(&internalCell)
 	res.Cell = internalCell
 	res.Started = true
 	return res, nil
@@ -217,6 +222,32 @@ type lineageRender struct {
 	// imageDrift reports a realm image rebuilt under the same reference,
 	// which DiffCell cannot see but which needs fresh containers.
 	imageDrift bool
+	// sync is the Unsyncable outcome of this render, set even when
+	// renderLineage returns false.
+	sync renderSync
+}
+
+// renderSync is what a start-time render says about a cell's Unsyncable
+// state (Status.OutOfSyncError, issue #2011). The stored field is written by
+// the reconcile tick only, so a start that rendered the Config reports its
+// own outcome on the cell it returns: a Config fixed since the last tick
+// shows no stale render error, and one broken since then shows its error.
+// The tick still corrects the stored state within one interval.
+type renderSync struct {
+	// rendered reports that the start looked up and rendered the lineage
+	// Config. It is false with no lineage and for a held cell, which skips
+	// the render; the stored field then stands.
+	rendered bool
+	// err is the render failure, worded as the tick words it; empty when
+	// the Config rendered or is deleted.
+	err string
+}
+
+// apply sets cell's OutOfSyncError from the start-time render, if there was one.
+func (s renderSync) apply(cell *intmodel.Cell) {
+	if s.rendered {
+		cell.Status.OutOfSyncError = s.err
+	}
 }
 
 // specChanged reports whether applying the render changes the cell's
@@ -257,7 +288,10 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 			"config", configName,
 			"error", err,
 		)
-		return lineageRender{}, false
+		// Worded as renderLineageDiff words it for the tick.
+		return lineageRender{
+			sync: renderSync{rendered: true, err: fmt.Sprintf("read lineage config %q: %v", configName, err)},
+		}, false
 	}
 	if !found {
 		// Lineage Config deleted — nothing to materialise from.
@@ -266,7 +300,7 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 			"cell", cell.Metadata.Name,
 			"config", configName,
 		)
-		return lineageRender{}, false
+		return lineageRender{sync: renderSync{rendered: true}}, false
 	}
 
 	desired, err := materializeCellFromConfig(b.runner, b.store, cfg, bindingFromCell(cell))
@@ -277,7 +311,7 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 			"config", configName,
 			"error", err,
 		)
-		return lineageRender{}, false
+		return lineageRender{sync: renderSync{rendered: true, err: err.Error()}}, false
 	}
 
 	// The materialised cell carries the Config's view of identity; the live
@@ -296,6 +330,7 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 		diff:       apply.DiffCell(desired, cell),
 		drift:      renderProvenanceDrift(desired, cell),
 		imageDrift: len(imageDigestDrift(desired, cell)) > 0,
+		sync:       renderSync{rendered: true},
 	}, true
 }
 
@@ -305,11 +340,21 @@ func (b *Exec) renderLineage(cell intmodel.Cell) (lineageRender, bool) {
 // the change class, since these states need a recreate anyway; if that
 // recreate fails, or there is nothing to apply, or no render is available,
 // the cell is recreated from its on-disk spec. A recreate that reflects the
-// render finishes with recordReapply (issue #1569).
+// render finishes with recordReapply (issue #1569). The returned cell carries
+// the render's Unsyncable outcome (renderSync, issue #2011).
 func (b *Exec) recoverCell(internalCell intmodel.Cell) (intmodel.Cell, error) {
+	lr, rendered := b.renderLineage(internalCell)
+	recovered, err := b.recoverCellFrom(internalCell, lr, rendered)
+	if err == nil {
+		lr.sync.apply(&recovered)
+	}
+	return recovered, err
+}
+
+// recoverCellFrom is recoverCell's body, given the start-time render.
+func (b *Exec) recoverCellFrom(internalCell intmodel.Cell, lr lineageRender, rendered bool) (intmodel.Cell, error) {
 	state := v1beta1.CellState(internalCell.Status.State)
 
-	lr, rendered := b.renderLineage(internalCell)
 	if rendered && lr.specChanged() {
 		if volErr := b.ensurePerCellVolumes(lr.desired); volErr != nil {
 			b.logger.WarnContext(b.ctx,
@@ -392,35 +437,39 @@ func (b *Exec) recoverCell(internalCell intmodel.Cell) (intmodel.Cell, error) {
 //     with the on-disk spec — the runtime is still bounced
 //     as the operator asked, matching the CLI restart
 //     fall-through (cmd/kuke/restart).
-func (b *Exec) reapplyLineageOnStart(cell intmodel.Cell) (intmodel.Cell, bool, bool) {
+//
+// The last result is the render's Unsyncable outcome on every path (issue
+// #2011); StartCell applies it to the cell it returns.
+func (b *Exec) reapplyLineageOnStart(cell intmodel.Cell) (intmodel.Cell, bool, bool, renderSync) {
 	lr, ok := b.renderLineage(cell)
 	if !ok {
-		return intmodel.Cell{}, false, false
+		return intmodel.Cell{}, false, false, lr.sync
 	}
 	if !lr.diff.HasChanges && len(lr.drift) == 0 {
 		// The live spec already matches the render — a pure bounce. Any
-		// stale OutOfSync flag is left to the next tick.
-		return intmodel.Cell{}, false, false
+		// stale OutOfSync flag is left to the next tick; the returned cell
+		// still drops a stale render error through lr.sync.
+		return intmodel.Cell{}, false, false, lr.sync
 	}
 
 	switch {
 	case lr.diff.ChangeType == apply.ChangeTypeBreaking || lr.imageDrift:
 		out, started, applied := b.reapplyBreaking(cell, lr.desired, lr.configName)
 		if !applied {
-			return out, started, false
+			return out, started, false, lr.sync
 		}
-		return b.recordReapply(out, lr), started, true
+		return b.recordReapply(out, lr), started, true, lr.sync
 	case lr.diff.HasChanges:
 		out, started, applied := b.reapplyCompatibleInPlace(cell, lr.desired, lr.configName)
 		if applied {
 			out = b.recordReapply(out, lr)
 		}
-		return out, started, started || applied
+		return out, started, started || applied, lr.sync
 	default:
 		// Only provenance moved and the rendered spec is unchanged: nothing
 		// to rebuild, just record the new provenance and let the caller
 		// start the cell on its on-disk spec.
-		return b.recordReapply(cell, lr), false, true
+		return b.recordReapply(cell, lr), false, true, lr.sync
 	}
 }
 

@@ -383,8 +383,10 @@ controller-managed identity keys (`realm.kukeon.io`, `space.kukeon.io`,
 scope or are unique per cell; a key of that kind stays listed only while it is
 the stored selection. **Default Group by** offers **None** and the same keys
 over every cell in the inventory, stopped ones included, and always
-`kukeon.io/config` and its current value. A cell that is out of sync with its Config, or whose
-comparison failed, shows a **Drift** or **Drift unknown** badge after its state. Group
+`kukeon.io/config` and its current value. A cell that is out of sync with its Config shows a
+**Drift** badge after its state, and a cell whose Config cannot be rendered an
+**Unsyncable** one; a cell whose sync is held (**Sync hold**, under
+[New agent](#new-agent)) adds ` (held)` to either. Group
 headers expand and collapse. The sidebar initially shows 25 groups and 100 cells
 per group, with controls to reveal more. The selected key and collapsed groups are stored only in
 this browser. If inventory becomes unavailable, retained cells are marked stale.
@@ -400,9 +402,10 @@ a cell a schedule created carries a **Scheduled** badge beside its state, and a
 each state present; `?state=` (`active`, `inactive` or a state name)
 preselects it. Beside it a **Sync** filter, in the drift badge's wording,
 offers **All**, **In sync** (neither badge), **Drift** (`status.outOfSync`) and
-**Drift unknown** (`status.outOfSyncError`; a cell with both shows and matches
-only Drift unknown); `?sync=` (`in-sync`, `drift` or `unknown`) preselects it,
-and another value reads as All. Like the other filters it combines with
+**Unsyncable** (`status.outOfSyncError`; a cell with both shows and matches
+only Unsyncable); `?sync=` (`in-sync`, `drift` or `unsyncable`; `unknown`, the
+value before Unsyncable, is a legacy alias of `unsyncable`) preselects it, and
+another value reads as All. Like the other filters it combines with
 Search, Realm and State and returns to the first page. Starting a cell
 re-renders it from its Config, so to re-sync every drifted cell pick
 **Drift**, check the header box (it selects every matching cell on every page)
@@ -615,8 +618,8 @@ every other route.
 
 Open **Manage** for the Overview and the [Manage navigation](#manage-sidebar).
 The Overview leads with **Needs attention**: every cell that is not Ready, and every Ready
-cell that is out of sync with its Config or whose comparison failed, with the
-reason. The cell count and daemon-reported cell states follow, then the realm,
+cell that is out of sync with its Config (Drift) or Unsyncable (its Config
+cannot be rendered), with the reason. The cell count and daemon-reported cell states follow, then the realm,
 space and stack counts and the Health card. Containers are reached through
 their cell details. Select a resource kind to open its list across scopes.
 Lists show name, reported state, and parent scope. Search by name or scope, filter
