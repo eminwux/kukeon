@@ -142,7 +142,8 @@ its scope on the next. Below it are the last 8 non-blank rows of its terminal
 screen as plain text on the terminal's surface, clipped on the right and never
 wrapped (no colours, no terminal instance per tile), and a drift badge when the
 cell has drift. A tile always opens the cell's terminal in the main view, also for a
-cell that is in the [side panel](#docked-panel). Above the tiles the grid has its own **Search grid** field and
+cell that is in the [side panel](#docked-panel); the tile's **Show in side panel**
+toggle (see [Panel cells](#panel-cells)) sits over its top-right corner. Above the tiles the grid has its own **Search grid** field and
 **Group grid by** select, separate from the sidebar's: text typed in one list
 never filters the other, and each list keeps its own grouping. Settings →
 Profile → **Show search in grid** and **Show Group by in grid** (both on by
@@ -429,13 +430,13 @@ state can be restored.
 ## Cell lifecycle actions
 
 The cell toolbar beside the title has two groups with a separator: the
-session group (view switch, container, Attach or Detach, Replay, Exec, Open in
+session group (view switch, container, Attach or Detach, Replay, Exec, Show in
 side panel, Expand, Ask majordomo) and the lifecycle group (Start or Stop,
 Restart and **More actions**). Stop is neutral; red appears at its
 confirmation and on the destructive actions in **More actions**. A stopped
 cell has one **Start**, labelled, in the terminal's notice. **More actions** contains Kill under **Operations**
 and Delete and Purge under **Destructive actions**. When the toolbar is too
-narrow for both groups — at 390px, or beside a docked Majordomo panel — it keeps
+narrow for both groups — at 390px, or beside a docked side panel — it keeps
 the title, the container, Start or Stop and **More actions**, and the menu
 lists the rest under **Session**. Each action shows the full realm / space / stack / cell target
 and requires a confirmation step. The UI prevents duplicate actions for the
@@ -694,10 +695,10 @@ The page lists every interactive majordomo Config, one row each:
   before the label existed.
 - **Harness login**: see [Harness login](#harness-login).
 - **Cells**: each majordomo cell created from the Config, linked to its cell
-  screen, with its state. A cell that is not running has **Start**, and one
-  that is not in the side panel has **Open in side panel**, which adds it back
-  and opens the panel. A Config without a cell reads **Not enabled**, with
-  **Enable**.
+  screen, with its state. A cell that is not running has **Start**. Each cell
+  has the **Show in side panel** toggle (see [Panel cells](#panel-cells)),
+  pressed while the cell is in the side panel. A Config without a cell reads
+  **Not enabled**, with **Enable**.
 
 **Enable** creates a cell from the Config, through the same
 create-from-config requests as [Create a Cell](#create-a-cell), and starts it.
@@ -761,14 +762,16 @@ so logging in for agents (the Get started step) does not log majordomo in.
 
 ### Docked panel
 
-The panel docks on the right of every page. Open it from the toolbar button,
-which also hides it. With no cell in it the panel says it holds no terminals
-and offers **Add cell**; while no majordomo cell exists it also links to the
-[Majordomo page](#majordomo-page).
+The **Side panel** docks on the right of every page. Open it from the top bar's
+**Show side panel** button, which reads **Hide side panel** and is pressed while
+the panel is open. The panel's header reads **Side panel**; its own controls are
+**Collapse side panel** and **Resize side panel**. With no cell in it the panel
+says it holds no terminals and offers **Add cell**; while no majordomo cell
+exists it also links to the [Majordomo page](#majordomo-page).
 
 - **Collapsing does not detach.** The terminal session stays connected while
-  the panel is hidden and across every navigation, so majordomo's screen is as
-  you left it. Closing the browser tab ends the attach, not the cell.
+  the panel is hidden and across every navigation, so each panel cell's screen
+  is as you left it. Closing the browser tab ends the attach, not the cell.
 - **Resize** by dragging the panel's left edge, or focus it and use the arrow
   keys (`Home`/`End` for the widest and narrowest). The width is remembered.
 - **Connection state** is shown in the panel header. When the connection drops,
@@ -799,19 +802,25 @@ majordomo cell was removed from the panel it adds it back first.
 
 ### Panel cells
 
-The panel holds any cell. Majordomo cells are in it by default; you add any
-other cell and remove any cell, majordomo cells included.
+The side panel holds any cell. Majordomo cells are in it by default; you add
+any other cell and remove any cell, majordomo cells included.
 
 - **Add cell** in the panel header picks one of the inventory's cells that are
   not in the panel (by scope). The cell gets a tab, becomes the active tab and
   attaches per **Auto-attach terminals**.
-- **Open in side panel** in a cell screen's terminal toolbar, for a cell that is
-  not in the panel, adds it, opens the panel and makes it the active tab.
+- **Show in side panel** is a toggle, pressed while the cell is in the side
+  panel. It is in a cell screen's terminal toolbar, on each cell of the
+  [Majordomo page](#majordomo-page), and on each [Workbench grid](#workbench-grid)
+  tile, beside the tile's link (its name there names the cell). Pressing it on
+  a cell that is not in the panel adds the cell, opens the panel and makes the
+  cell the active tab. Pressing it on a cell in the panel removes the cell, as
+  the header's Remove does. When the cell toolbar folds into **More actions**,
+  the menu item reads **Show in side panel** or **Remove from side panel**.
 - **Remove `<cell>` from the side panel** in the panel header takes the active
-  tab's cell out, also when it is the only one. It closes the panel's session
-  only; the cell and its main-view session are untouched. A removed majordomo
-  cell stays out across reloads until **Add cell**, or **Open in side panel** on
-  the Majordomo page, adds it back.
+  tab's cell out, also when it is the only one. Removing a cell, here or with
+  the toggle, closes the panel's session only; the cell and its main-view
+  session are untouched. A removed majordomo cell stays out across reloads
+  until **Add cell** or **Show in side panel** adds it back.
 - A panel cell that is not running shows its state and **Start**.
 - With no cell in it the panel shows an empty state with **Add cell**, and a
   link to the Majordomo page while no majordomo cell exists.

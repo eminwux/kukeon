@@ -70,7 +70,7 @@ A **Shell** is a plain interactive cell from any image: pick the **Image**, an o
 
 ![The Majordomo page in Manage: a Configs table lists kuke-majordomo-claude and kuke-majordomo-codex with their harnesses, claude and codex, each Not enabled with an Enable button, and a link to Daemon › Health for the health sweeps](../assets/screenshots/majordomo.png)
 
-Majordomo is Kukeon's own assistant. It is enabled from **Manage › Majordomo**, which lists its harness Configs: **Enable** creates and starts a cell from one, and the cell opens in the side panel beside the page you are on. **Ask majordomo** on a cell or a Config pastes a question about it into that panel without sending it. In the web UI's words, it changes things only when you ask.
+Majordomo is Kukeon's own assistant. It is enabled from **Manage › Majordomo**, which lists its harness Configs: **Enable** creates and starts a cell from one, and the cell opens in the **Side panel** beside the page you are on. The side panel holds any cell: **Show in side panel** on a cell's toolbar or its Workbench tile adds it, and pressing it again removes it. **Ask majordomo** on a cell or a Config pastes a question about it into a majordomo cell in the side panel without sending it. In the web UI's words, it changes things only when you ask.
 
 Its limits come from its instructions, not from a permission model. Its connection to kukeond can change runtime resources, and which target and operation are authorized comes from your request. `kuke screenshot` and `kuke write` reach any attachable cell with no per-cell check; majordomo shows the exact `kuke write` command and runs it only after you approve it. See [Agents as operators](../vision.md#agents-as-operators).
 

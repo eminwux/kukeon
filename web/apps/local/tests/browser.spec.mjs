@@ -6978,7 +6978,7 @@ test("an identity page leads with its state, names the defaults using it, and st
   // Wide: the card on the left, Used by beside it.
   await expect.poll(beside).toBe(true);
   // A docked panel reserving most of the width narrows the content area on the same wide screen: the
-  // columns stack, card first. (The shell reserves a docked Majordomo panel's width this way.)
+  // columns stack, card first. (The shell reserves a docked side panel's width this way.)
   await page.locator(".app-shell").evaluate(shell => { shell.classList.add("majordomo-open"); shell.style.setProperty("--majordomo-width", "700px"); });
   await expect.poll(stacked).toBe(true);
   await page.locator(".app-shell").evaluate(shell => { shell.classList.remove("majordomo-open"); shell.style.removeProperty("--majordomo-width"); });
@@ -8802,7 +8802,7 @@ test("the Teams list keeps each team on one line at 1024 and stacks it into four
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto(`${server.url}#/teams`);
   await expect(page.locator("#cell-sidebar")).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Majordomo panel" })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Side panel" })).toHaveCount(0);
   const list = page.getByRole("region", { name: "Teams list" });
   const rows = list.locator("tbody tr");
   await expect(rows).toHaveCount(3);
@@ -9483,8 +9483,8 @@ test("each route family shows its view's sidebar and side of the switch", async 
     }
     // No page renders a horizontal navigation row.
     await expect(page.locator(".resources-nav, .nav-more"), hash).toHaveCount(0);
-    // New, Majordomo, refresh and the user menu stay in the top bar.
-    for (const name of [/^New$/, /majordomo panel/, /^Refresh$/, /^User menu/]) await expect(page.locator(".toolbar").getByRole(name.source === "^New$" ? "link" : "button", { name }), `${hash} ${name}`).toHaveCount(1);
+    // New, Show side panel, refresh and the user menu stay in the top bar.
+    for (const name of [/^New$/, /side panel/, /^Refresh$/, /^User menu/]) await expect(page.locator(".toolbar").getByRole(name.source === "^New$" ? "link" : "button", { name }), `${hash} ${name}`).toHaveCount(1);
   }
   // The switch links home and to the Overview, and the breadcrumb root follows the view.
   await expect(page.locator(".view-switch").getByRole("link", { name: "Workbench" })).toHaveAttribute("href", "#/");
@@ -11782,7 +11782,7 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await startedStep(page, "majordomo").getByRole("link", { name: "Enable majordomo" }).click();
   await expect(page).toHaveURL(/#\/majordomo$/);
   await expect(page.locator(".majordomo-page").getByRole("button", { name: "Enable" })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Majordomo panel" })).toBeHidden();
+  await expect(page.getByRole("complementary", { name: "Side panel" })).toBeHidden();
   await page.goto(`${server.url}#/`);
 
   // The first agent completes the required steps. Get started is one switch (#1745): the card stays until
@@ -13714,7 +13714,7 @@ test("five active cells in five groups fill one row of the grid, each naming its
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
 });
 
-test("every sidebar cell row is one line, at the default width and with the Majordomo panel docked", async ({ page }) => {
+test("every sidebar cell row is one line, at the default width and with the side panel docked", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await defaultStyle(page);
   await mock(page, path => {
@@ -13799,7 +13799,7 @@ test("the cell toolbar is two groups with a separator at 1440px and one row at 3
   await more.click();
   const folded = page.locator(".cell-folded-actions");
   await expect(folded).toBeVisible();
-  await expect(folded.getByRole("button")).toHaveText(["View cell details", "Detach", "Replay", "Exec", "Open in side panel", "Expand terminal", "Ask majordomo", "Restart"]);
+  await expect(folded.getByRole("button")).toHaveText(["View cell details", "Detach", "Replay", "Exec", "Show in side panel", "Expand terminal", "Ask majordomo", "Restart"]);
   await expect(page.locator(".cell-advanced-menu").getByRole("button", { name: "Kill cell…" })).toBeVisible();
   await folded.getByRole("button", { name: "Detach" }).click();
   await expect(page.locator(".cell-advanced-actions")).not.toHaveAttribute("open", "");
@@ -13832,7 +13832,7 @@ test("a Degraded cell keeps its one Start in the toolbar on the terminal view", 
   await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(1);
 });
 
-test("with the Majordomo panel docked at 1440px the cell name stays in the page header", async ({ page }) => {
+test("with the side panel docked at 1440px the cell name stays in the page header", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mock(page, path => {
     if (path.endsWith("/containers")) return { json: [{ id: "shell", attachable: true }] };
