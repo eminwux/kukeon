@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { startServer, signIn } from "./server.mjs";
 
-// Majordomo in the web UI (#1509): the permanent sidebar entry and enable flow, the docked panel,
+// Majordomo in the web UI (#1509): the Majordomo page and its enable flow (#2004), the docked panel,
 // the "Ask majordomo" actions and the Health page. kuke serve runs for real with no daemon; every
 // API call and the attach WebSocket are answered here.
 
@@ -130,150 +130,271 @@ async function world(page, { cells = [], configs = [], reports = [], createError
 }
 
 const panel = page => page.getByRole("complementary", { name: "Majordomo panel" });
-const entryRegion = page => page.getByRole("region", { name: "Majordomo", exact: true });
-const entry = page => entryRegion(page).locator(".majordomo-entry-button");
+// The top bar's button opens the panel, unless it is open already (kept per browser): the sidebar has no
+// Majordomo entry any more (#2004).
+async function openPanel(page) {
+  const toggle = page.locator(".toolbar .majordomo-toolbar-button");
+  await expect(toggle).toBeVisible();
+  if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
+  await expect(panel(page)).toBeVisible();
+}
 const connection = page => panel(page).locator(".terminal-connection-state");
 const pasted = state => state.messages.filter(message => Buffer.isBuffer(message)).map(message => message.toString());
 const runningMajordomo = () => cell("majordomo", "Ready", { ...majordomoLabels, "kukeon.io/config": "kuke-majordomo-claude" });
+// The Majordomo page (#2004): one row per interactive majordomo Config, named by the Config.
+const majordomoPage = page => page.locator(".majordomo-page");
+const configs = page => page.getByRole("table", { name: "Majordomo configs" });
+const configRow = (page, name) => configs(page).getByRole("row", { name, exact: true });
+const rowNames = page => configs(page).locator("tbody tr").evaluateAll(rows => rows.map(row => row.getAttribute("aria-label")));
 
-test("the Majordomo sidebar entry is permanent and offers Initialize when kuke team init is needed", async ({ page }) => {
+test("the Majordomo page is in Manage after Teams and offers Initialize when kuke team init is needed; no sidebar entry or rail button", async ({ page }) => {
   // The only config carries the name but not the labels, so majordomo is not installed.
   const state = await world(page, { configs: [config("kuke-majordomo-claude", { team: "platform" })] });
   await page.goto(`${server.url}#/resources`);
-  await expect(entry(page)).toContainText("Majordomo");
-  await expect(entry(page)).toContainText("Not initialized");
-  // The entry carries the button itself (#1694); the command stays in the panel as secondary text.
-  await expect(entryRegion(page).getByRole("button", { name: "Initialize", exact: true })).toBeVisible();
-  await expect(entryRegion(page)).not.toContainText("kuke team init");
-  await page.goto(`${server.url}#/configs`);
-  await expect(entry(page)).toBeVisible();
-  await entry(page).click();
-  await expect(panel(page)).toContainText("Majordomo is not installed on this host.");
-  await expect(panel(page).locator(".initialize-cli")).toHaveText("Or run kuke team init on the host.");
-  await expect(panel(page).getByRole("button", { name: "Enable majordomo" })).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "Manage navigation" });
+  const links = await nav.getByRole("link").allTextContents();
+  expect(links.slice(links.indexOf("Teams"), links.indexOf("Teams") + 2)).toEqual(["Teams", "Majordomo"]);
+  // Neither the sidebar nor the collapsed rail carries majordomo.
+  await expect(page.locator("#cell-sidebar")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Majordomo", exact: true })).toHaveCount(0);
+  await expect(page.locator(".majordomo-entry, .rail-majordomo")).toHaveCount(0);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.locator(".sidebar-rail")).toBeVisible();
+  await expect(page.locator(".sidebar-rail").getByRole("button", { name: /majordomo/i })).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+
+  await nav.getByRole("link", { name: "Majordomo" }).click();
+  await expect(page).toHaveURL(/#\/majordomo$/);
+  await expect(nav.getByRole("link", { name: "Majordomo" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "Majordomo" })).toBeVisible();
+  await expect(majordomoPage(page)).toContainText("Majordomo is not installed on this host.");
+  await expect(majordomoPage(page).locator(".initialize-cli")).toHaveText("Or run kuke team init on the host.");
+  await expect(configs(page)).toHaveCount(0);
+  await expect(majordomoPage(page).getByRole("link", { name: "Daemon › Health" })).toHaveAttribute("href", "#/daemon/health");
   expect(state.requests).toEqual([]);
-  // Initialize from the panel applies the configs: the entry and the panel follow without a reload.
-  await panel(page).getByRole("button", { name: "Initialize", exact: true }).click();
-  await expect(entry(page)).toContainText("Not enabled");
-  await expect(entryRegion(page).getByRole("button", { name: "Initialize", exact: true })).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: "Enable majordomo" })).toBeVisible();
-  await expect(panel(page).getByLabel("Harness").locator("option")).toHaveText(["kuke-majordomo-claude", "assistant-b"]);
+  // Initialize applies the configs: the page lists them without a reload, by label, not by name.
+  await majordomoPage(page).getByRole("button", { name: "Initialize", exact: true }).click();
+  await expect.poll(() => rowNames(page)).toEqual(["kuke-majordomo-claude", "assistant-b"]);
+  await expect(majordomoPage(page)).not.toContainText("Majordomo is not installed");
+  await expect(configRow(page, "kuke-majordomo-claude")).toContainText("Not enabled");
+  await expect(configRow(page, "kuke-majordomo-claude").getByRole("link", { name: "kuke-majordomo-claude" })).toHaveAttribute("href", "#/configs/default/default/default/kuke-majordomo-claude");
   expect(state.requests).toEqual(["POST teams/init"]);
+});
+
+test("#/majordomo shadows the short link to a realm named majordomo, and the page says while its Configs load and when the read fails", async ({ page }) => {
+  await world(page, { configs: teamConfigs() });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let fail = false;
+  await page.route(url => url.pathname === "/api/catalog/configs", async route => {
+    await held;
+    if (fail) return route.fulfill({ status: 500, json: { error: { code: "internal", message: "the catalog could not be read" } } });
+    return route.fallback();
+  });
+  await page.goto(`${server.url}#/majordomo`);
+  await expect(majordomoPage(page).getByRole("status").filter({ hasText: "Loading majordomo configs" })).toBeVisible();
+  release();
+  await expect.poll(() => rowNames(page)).toEqual(["kuke-majordomo-claude", "assistant-b"]);
+  // #/resource/majordomo still opens a realm of that name.
+  await page.goto(`${server.url}#/resource/majordomo`);
+  await expect(page.getByRole("heading", { level: 1, name: "majordomo" })).toBeVisible();
+  await expect(majordomoPage(page)).toHaveCount(0);
+  // A failed read shows the error.
+  fail = true;
+  await page.goto(`${server.url}#/majordomo`);
+  await page.reload();
+  await expect(majordomoPage(page).getByRole("alert")).toContainText("the catalog could not be read");
+  await expect(configs(page)).toHaveCount(0);
 });
 
 // The majordomo Config as kukeond reports it since #1685: its harness keeps its login in a state volume,
 // and status.connectors says whether that volume holds one.
 const majordomoVolume = { name: "kuke-majordomo-claude", realm: scope[0], space: scope[1], stack: scope[2] };
 const loginStatus = state => ({ connectors: [{ connector: "claude", title: "Claude", component: "claude-manual", method: "manual", delivery: "stateVolume", state: "resolved", volume: majordomoVolume.name, volumeRef: majordomoVolume, login: { state } }] });
-const withLogin = state => [config("kuke-majordomo-claude", majordomoLabels, { status: loginStatus(state) }), config("assistant-b", majordomoLabels)];
+const withLogin = state => [config("kuke-majordomo-claude", { ...majordomoLabels, "kukeon.io/harness": "claude" }, { status: loginStatus(state) }), config("assistant-b", majordomoLabels)];
 const majordomoLogin = (state = "empty") => ({ connector: "claude", method: "manual", volume: { ...majordomoVolume }, exists: true, tagged: true, login: { state }, usedBy: [{ name: "kuke-majordomo-claude", realm: scope[0], space: scope[1], stack: scope[2] }] });
-const loginLine = page => panel(page).getByRole("status", { name: "Claude login" });
+const loginLine = (page, name = "kuke-majordomo-claude") => configRow(page, name).getByRole("status", { name: "Claude login" });
 
-test("the majordomo panel says whether its harness is logged in and logs in through the identity cell", async ({ page }) => {
+test("each Config's row shows its harness and harness login, and Log in returns to the page through the identity cell", async ({ page }) => {
+  // Docked, not overlaid: the open panel must not cover the page.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const state = await world(page, { cells: [runningMajordomo()], configs: withLogin("empty"), logins: [majordomoLogin()] });
-  await page.goto(`${server.url}#/resources`);
-  await entry(page).click();
-  await expect(connection(page)).toHaveText("Attached");
+  await page.goto(`${server.url}#/majordomo`);
+  const claude = configRow(page, "kuke-majordomo-claude");
+  // The harness comes from the kukeon.io/harness label; a Config without it reads "—".
+  await expect(claude.locator("td").nth(1)).toHaveText("claude");
+  await expect(configRow(page, "assistant-b").locator("td").nth(1)).toHaveText("—");
   await expect(loginLine(page)).toHaveText("Claude: not logged in");
-  const logIn = panel(page).getByRole("button", { name: "Log in to Claude for majordomo" });
-  await logIn.click();
-  // Log in starts the identity cell of the majordomo state volume and opens its terminal beside the panel.
+  // assistant-b reports no login state volume: no line.
+  await expect(configRow(page, "assistant-b").getByRole("status", { name: /login/ })).toHaveCount(0);
+  // The panel has no login line any more.
+  await openPanel(page);
+  await expect(connection(page)).toHaveText("Attached");
+  await expect(panel(page).getByRole("status", { name: "Claude login" })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /Log in/ })).toHaveCount(0);
+
+  await claude.getByRole("button", { name: "Log in to Claude for majordomo" }).click();
+  // Log in starts the identity cell of the majordomo state volume and opens its terminal.
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-kuke-majordomo-claude$/);
   expect(state.loginPosts).toEqual([{ connector: "claude", name: "kuke-majordomo-claude", scope: { realm: "default", space: "default", stack: "default" }, method: "manual" }]);
-  await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: "Log in to Claude for majordomo" })).toHaveText("Open login session");
-  await expect(loginLine(page)).toHaveText("Claude: not logged in");
-  // The identity cell ends: the volume holds a login, and the line follows without a refresh.
+  await expect(page.getByRole("region", { name: "Terminal workspace" })).toBeVisible();
+  // The identity cell ends with a login: the screen returns to the Majordomo page, whose line follows.
   delete state.logins[0].session;
   state.logins[0].login = { state: "logged in" };
   state.cells = state.cells.filter(item => !item.metadata.name.startsWith("login-"));
   state.configs = withLogin("logged in");
-  await expect(loginLine(page)).toHaveText("Claude: logged in", { timeout: 10000 });
-  await expect(panel(page).getByRole("button", { name: "Log in to Claude for majordomo" })).toHaveCount(0);
-  // The majordomo session was never detached.
+  await expect(page).toHaveURL(/#\/majordomo$/, { timeout: 10000 });
+  await expect(loginLine(page)).toHaveText("Claude: logged in");
+  await expect(claude.getByRole("button", { name: "Log in to Claude for majordomo" })).toHaveCount(0);
+  // The majordomo session in the panel was never detached.
   await expect(connection(page)).toHaveText("Attached");
 });
 
-test("Enable majordomo asks to log in first while its harness has no login, with Continue anyway", async ({ page }) => {
+test("Enable asks to log in first while its harness has no login, with Continue anyway", async ({ page }) => {
   const state = await world(page, { configs: withLogin("empty"), logins: [majordomoLogin()] });
-  await page.goto(`${server.url}#/resources`);
-  await entry(page).click();
-  // The line shows before anything is enabled, for the harness the form selects.
+  await page.goto(`${server.url}#/majordomo`);
+  const claude = configRow(page, "kuke-majordomo-claude");
+  // The line shows before anything is enabled.
   await expect(loginLine(page)).toHaveText("Claude: not logged in");
-  const prompt = panel(page).getByRole("group", { name: "Log in first" });
+  const prompt = claude.getByRole("group", { name: "Log in first" });
   await expect(prompt).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "Enable majordomo" }).click();
+  await claude.getByRole("button", { name: "Enable" }).click();
   await expect(prompt).toContainText("Majordomo starts without a login");
   await expect(prompt.getByRole("button", { name: "Log in to Claude for majordomo" })).toBeVisible();
   // Nothing was created yet.
   expect(state.requests).toEqual([]);
   await prompt.getByRole("button", { name: "Continue anyway" }).click();
+  await expect(panel(page)).toBeVisible();
   await expect(connection(page)).toHaveText("Attached");
   expect(state.requests).toEqual(["preview kuke-majordomo-claude as majordomo", "create kuke-majordomo-claude as majordomo", "POST cells/majordomo/start"]);
   await expect(prompt).toHaveCount(0);
 });
 
-test("Enable majordomo does not ask when the harness is logged in or reports no login", async ({ page }) => {
+test("Enable does not ask when the harness is logged in or reports no login", async ({ page }) => {
   const state = await world(page, { configs: withLogin("logged in"), logins: [majordomoLogin("logged in")] });
-  await page.goto(`${server.url}#/resources`);
-  await entry(page).click();
+  await page.goto(`${server.url}#/majordomo`);
   await expect(loginLine(page)).toHaveText("Claude: logged in");
-  await expect(panel(page).getByRole("button", { name: "Log in to Claude for majordomo" })).toHaveCount(0);
+  await expect(configRow(page, "kuke-majordomo-claude").getByRole("button", { name: "Log in to Claude for majordomo" })).toHaveCount(0);
   // A Config that reports no login state volume shows no line and enables at once.
-  await panel(page).getByLabel("Harness").selectOption({ label: "assistant-b" });
-  await expect(loginLine(page)).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "Enable majordomo" }).click();
+  await configRow(page, "assistant-b").getByRole("button", { name: "Enable" }).click();
   await expect(connection(page)).toHaveText("Attached");
   expect(state.requests).toEqual(["preview assistant-b as majordomo", "create assistant-b as majordomo", "POST cells/majordomo/start"]);
 });
 
-test("Enable majordomo picks a labelled harness config, creates and starts one cell named majordomo", async ({ page }) => {
+test("Enable creates and starts a cell named majordomo from a labelled Config, which joins and opens the side panel; a further one is named after its Config", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const state = await world(page, { configs: teamConfigs() });
-  await page.goto(`${server.url}#/resources`);
-  await expect(entry(page)).toContainText("Not enabled");
-  await entry(page).click();
-  // Configs are found by label: the lookalike name and the sweep task config are not offered.
-  const harness = panel(page).getByLabel("Harness");
-  await expect(harness.locator("option")).toHaveText(["kuke-majordomo-claude", "assistant-b"]);
-  await harness.selectOption({ label: "assistant-b" });
-  await panel(page).getByRole("button", { name: "Enable majordomo" }).click();
+  await page.goto(`${server.url}#/majordomo`);
+  // Configs are found by label: the lookalike name and the sweep task config are not listed.
+  await expect.poll(() => rowNames(page)).toEqual(["kuke-majordomo-claude", "assistant-b"]);
+  await expect(configRow(page, "assistant-b")).toContainText("Not enabled");
+  await expect(panel(page)).toBeHidden();
+  await configRow(page, "assistant-b").getByRole("button", { name: "Enable" }).click();
+  await expect(panel(page)).toBeVisible();
   await expect(connection(page)).toContainText("Attached");
   expect(state.requests).toEqual(["preview assistant-b as majordomo", "create assistant-b as majordomo", "POST cells/majordomo/start"]);
-  expect(state.cells.map(item => item.metadata.name)).toEqual(["majordomo"]);
-  // With a cell present there is nothing left to enable, so a second cell cannot be created.
-  await expect(panel(page).getByRole("button", { name: "Enable majordomo" })).toHaveCount(0);
-  await expect(entry(page)).toContainText("Ready");
   expect(state.sockets.map(socket => socket.url)).toEqual(["/api/realms/default/spaces/default/stacks/default/cells/majordomo/containers/agent/attach"]);
+  // The row now shows its cell, with its state and a link to its cell screen; it is in the panel already.
+  const row = configRow(page, "assistant-b");
+  await expect(row).not.toContainText("Not enabled");
+  await expect(row.getByRole("button", { name: "Enable" })).toHaveCount(0);
+  await expect(row.locator(".majordomo-cells li")).toHaveCount(1);
+  await expect(row.getByRole("link", { name: "majordomo", exact: true })).toHaveAttribute("href", "#/workspace/default/default/default/majordomo");
+  await expect(row.locator(".state-badge")).toHaveText("Ready");
+  await expect(row.getByRole("button", { name: "Open in side panel" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Start" })).toHaveCount(0);
+
+  // A further majordomo is named after its Config, and becomes the panel's active tab. (These cells report no
+  // creation time, so the tabs follow their scopes.)
+  await configRow(page, "kuke-majordomo-claude").getByRole("button", { name: "Enable" }).click();
+  await expect.poll(() => state.requests.slice(3)).toEqual(["preview kuke-majordomo-claude as kuke-majordomo-claude", "create kuke-majordomo-claude as kuke-majordomo-claude", "POST cells/kuke-majordomo-claude/start"]);
+  await expect(tabs(page)).toHaveText([/^kuke-majordomo-claude/, /^assistant-b/]);
+  await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(connection(page)).toContainText("Attached");
+  expect(state.cells.map(item => item.metadata.name)).toEqual(["majordomo", "kuke-majordomo-claude"]);
+  // The panel offers no setup: no Add majordomo, no harness select.
+  await expect(panel(page).getByRole("button", { name: /Add majordomo|Enable majordomo/ })).toHaveCount(0);
+  await expect(panel(page).getByLabel("Harness")).toHaveCount(0);
 });
 
-test("a creation error shows the daemon's message with the missing prerequisite", async ({ page }) => {
+test("a failed Enable shows kukeond's error in the row and creates nothing; a failed start shows the cell, the error and Start", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const message = "config kuke-majordomo-claude: secret slot \"claude-code-oauth-token\" references secret default/claude-code-oauth-token, which does not exist";
   const state = await world(page, { configs: teamConfigs(), createError: message });
-  await page.goto(`${server.url}#/resources`);
-  await entry(page).click();
-  await panel(page).getByRole("button", { name: "Enable majordomo" }).click();
-  await expect(panel(page).getByRole("alert")).toContainText("Majordomo could not be enabled");
-  await expect(panel(page).getByRole("alert")).toContainText(message);
+  await page.goto(`${server.url}#/majordomo`);
+  const row = configRow(page, "kuke-majordomo-claude");
+  await row.getByRole("button", { name: "Enable" }).click();
+  await expect(row.getByRole("alert")).toContainText("Majordomo could not be enabled");
+  await expect(row.getByRole("alert")).toContainText(message);
+  await expect(configRow(page, "assistant-b").getByRole("alert")).toHaveCount(0);
   expect(state.cells).toEqual([]);
-  await expect(panel(page).getByRole("button", { name: "Enable majordomo" })).toBeEnabled();
+  await expect(row).toContainText("Not enabled");
+  await expect(row.getByRole("button", { name: "Enable" })).toBeEnabled();
+
+  // Created, but the start fails: the row shows the new cell with its state, the error and Start.
+  state.createError = undefined;
+  let starts = 0;
+  await page.route(url => url.pathname.endsWith("/cells/majordomo/start"), route => {
+    starts++;
+    if (starts === 1) return route.fulfill({ status: 409, json: { error: { code: "disk_pressure", message: "the host is low on disk" } } });
+    return route.fallback();
+  });
+  await row.getByRole("button", { name: "Enable" }).click();
+  await expect(row.getByRole("alert")).toContainText("Majordomo did not start");
+  await expect(row.getByRole("alert")).toContainText("the host is low on disk");
+  await expect(row.getByRole("link", { name: "majordomo", exact: true })).toBeVisible();
+  await expect(row.locator(".state-badge")).toHaveText("Stopped");
+  await row.getByRole("button", { name: "Start" }).click();
+  await expect(row.locator(".state-badge")).toHaveText("Ready");
+  await expect(row.getByRole("alert")).toHaveCount(0);
+  expect(state.cells.map(item => item.metadata.name)).toEqual(["majordomo"]);
+  await expect(connection(page)).toContainText("Attached");
 });
 
-test("a stopped majordomo cell offers Start and a running one opens", async ({ page }) => {
-  const state = await world(page, { configs: teamConfigs(), cells: [cell("butler", "Stopped", majordomoLabels)] });
-  await page.goto(`${server.url}#/resources`);
-  // The cell is recognized by its labels, whatever it is called.
-  await expect(entry(page)).toContainText("Stopped");
-  await entry(page).click();
-  await expect(panel(page)).toContainText("default / default / default / butler");
-  await expect(panel(page).getByRole("button", { name: "Enable majordomo" })).toHaveCount(0);
+test("a stopped majordomo cell has Start on the page, and one taken out of the side panel has Open in side panel", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const state = await world(page, { configs: teamConfigs(), cells: [cell("majordomo", "Stopped", { ...majordomoLabels, "kukeon.io/config": "kuke-majordomo-claude" })] });
+  await page.goto(`${server.url}#/majordomo`);
+  const row = configRow(page, "kuke-majordomo-claude");
+  await expect(row.locator(".state-badge")).toHaveText("Stopped");
+  await expect(row.getByRole("button", { name: "Enable" })).toHaveCount(0);
+  // The other Config has no cell and stays enableable.
+  await expect(configRow(page, "assistant-b")).toContainText("Not enabled");
+  await row.getByRole("button", { name: "Start" }).click();
+  await expect(row.locator(".state-badge")).toHaveText("Ready");
+  await expect(row.getByRole("button", { name: "Start" })).toHaveCount(0);
+  expect(state.requests).toEqual(["POST cells/majordomo/start"]);
   expect(state.sockets).toEqual([]);
-  await panel(page).getByRole("button", { name: "Start" }).click();
+
+  // Taken out of the side panel, the cell offers Open in side panel, which adds it back and opens the panel.
+  await openPanel(page);
   await expect(connection(page)).toContainText("Attached");
-  expect(state.requests).toEqual(["POST cells/butler/start"]);
+  await panel(page).getByRole("button", { name: "Remove majordomo from the side panel" }).click();
+  await expect(panel(page)).toContainText("The side panel holds no terminals.");
+  await panel(page).getByRole("button", { name: "Collapse majordomo panel" }).click();
+  await row.getByRole("button", { name: "Open in side panel" }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(connection(page)).toContainText("Attached");
+  await expect(row.getByRole("button", { name: "Open in side panel" })).toHaveCount(0);
   expect(state.cells).toHaveLength(1);
 });
 
-test("the docked panel opens from the sidebar and the header, collapses without detaching, resizes and keeps its session across navigation", async ({ page }) => {
+test("a majordomo cell whose Config is not listed is still shown, with Start", async ({ page }) => {
+  const state = await world(page, { configs: teamConfigs(), cells: [cell("butler", "Stopped", majordomoLabels)] });
+  await page.goto(`${server.url}#/majordomo`);
+  // The cell is recognized by its labels, whatever it is called.
+  const row = configRow(page, "Cells without a listed Config");
+  await expect(row).toContainText("Config not found");
+  await expect(row.getByRole("link", { name: "butler" })).toHaveAttribute("href", "#/workspace/default/default/default/butler");
+  await row.getByRole("button", { name: "Start" }).click();
+  await expect(row.locator(".state-badge")).toHaveText("Ready");
+  expect(state.requests).toEqual(["POST cells/butler/start"]);
+  // A majordomo cell exists, so a Config enabled now is named after itself.
+  await configRow(page, "assistant-b").getByRole("button", { name: "Enable" }).click();
+  await expect.poll(() => state.requests.slice(1)).toEqual(["preview assistant-b as assistant-b", "create assistant-b as assistant-b", "POST cells/assistant-b/start"]);
+});
+
+test("the docked panel opens from the top bar, collapses without detaching, resizes and keeps its session across navigation", async ({ page }) => {
   // Wide enough that the stepped widths below all fit next to the 800px main column floor.
   await page.setViewportSize({ width: 1920, height: 1080 });
   const state = await world(page, { configs: teamConfigs(), cells: [runningMajordomo(), cell("api", "Ready")] });
@@ -289,11 +410,11 @@ test("the docked panel opens from the sidebar and the header, collapses without 
   await expect(panel(page).locator(".xterm-rows")).toContainText("majordomo>");
   expect(state.sockets).toHaveLength(1);
 
-  // Collapse from the panel, reopen from the sidebar entry: the same socket stays open.
+  // Collapse from the panel, reopen from the top bar: the same socket stays open.
   await panel(page).getByRole("button", { name: "Collapse majordomo panel" }).click();
   await expect(panel(page)).toBeHidden();
   expect(state.sockets[0].closed).toBe(false);
-  await entry(page).click();
+  await openPanel(page);
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).locator(".xterm-rows")).toContainText("majordomo>");
 
@@ -335,7 +456,7 @@ test("the docked panel opens from the sidebar and the header, collapses without 
 });
 
 test("Majordomo dock never squeezes main below its floor and overlays the content when it cannot dock", async ({ page }) => {
-  // No majordomo cell: the panel shows its setup, so the only terminal is the api cell's.
+  // No majordomo cell: the panel shows its empty state, so the only terminal is the api cell's.
   const state = await world(page, { configs: teamConfigs(), cells: [cell("api", "Ready")] });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("kukeon-majordomo-open", "true"); } });
@@ -577,15 +698,56 @@ test("Ask majordomo is on the cell list's failed rows and on config, blueprint, 
   expect(asked).toContain("error: dial unix /run/kukeon/kukeond.sock: connect: connection refused");
 });
 
-test("a question asked before majordomo runs waits in the panel and can be discarded", async ({ page }) => {
-  const state = await world(page, { configs: teamConfigs(), cells: [cell("api", "Failed")] });
-  await page.goto(`${server.url}#/resource/default/default/default/api`);
-  await page.locator(".cell-page-title-row").getByRole("button", { name: /Ask majordomo/ }).click();
-  await expect(panel(page).locator(".majordomo-question")).toContainText("Waiting to paste: About the cell api");
-  await expect(panel(page).getByRole("button", { name: "Enable majordomo" })).toBeVisible();
-  await panel(page).getByRole("button", { name: "Discard" }).click();
-  await expect(panel(page).locator(".majordomo-question")).toHaveCount(0);
-  expect(state.messages).toEqual([]);
+test("Ask majordomo with no majordomo cell opens the Majordomo page with the question waiting; Discard drops it, and Enable pastes it once attached", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const state = await world(page, { configs: teamConfigs(), cells: [cell("api", "Failed")], attach: { promptDelay: 300 } });
+  const ask = async () => {
+    await page.goto(`${server.url}#/resource/default/default/default/api`);
+    await page.locator(".cell-page-title-row").getByRole("button", { name: /Ask majordomo/ }).click();
+    await expect(page).toHaveURL(/#\/majordomo$/);
+  };
+  const waiting = majordomoPage(page).getByRole("status").filter({ hasText: "Waiting to paste" });
+  await ask();
+  await expect(waiting).toContainText(question("api"));
+  // Nothing opened the panel, which has nothing to paste into.
+  await expect(panel(page)).toBeHidden();
+  await waiting.getByRole("button", { name: "Discard" }).click();
+  await expect(waiting).toHaveCount(0);
+
+  await ask();
+  await expect(waiting).toBeVisible();
+  await configRow(page, "kuke-majordomo-claude").getByRole("button", { name: "Enable" }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(connection(page)).toContainText("Attached");
+  // Pasted once, bracketed, into the new cell's panel terminal, and never submitted.
+  await expect.poll(() => pasted(state)).toHaveLength(1);
+  expect(pasted(state)[0]).toBe(`\x1b[200~${question("api")}\x1b[201~`);
+  expect(pasted(state).join("")).not.toMatch(/[\r\n]/);
+  await expect(waiting).toHaveCount(0);
+  expect(state.sockets.map(socket => socket.url)).toEqual([attachPath("majordomo")]);
+});
+
+test("an empty side panel says it holds no terminals, offers Add cell, and links to the Majordomo page while no majordomo cell exists", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const state = await world(page, { configs: teamConfigs(), cells: [cell("api", "Ready")] });
+  await page.goto(`${server.url}#/resources`);
+  await openPanel(page);
+  await expect(panel(page)).toContainText("The side panel holds no terminals.");
+  await expect(connection(page)).toHaveText("No cell in the panel");
+  // No setup in the panel: no harness, no Enable, no Initialize, no login line.
+  await expect(panel(page).getByLabel("Harness")).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /Enable|Add majordomo|Initialize|Log in/ })).toHaveCount(0);
+  const link = panel(page).getByRole("link", { name: "Enable it on the Majordomo page" });
+  await expect(link).toHaveAttribute("href", "#/majordomo");
+  await link.click();
+  await expect(page).toHaveURL(/#\/majordomo$/);
+  await expect(configRow(page, "kuke-majordomo-claude")).toContainText("Not enabled");
+  // Add cell puts any cell in the panel.
+  await panel(page).getByRole("button", { name: "Add cell", exact: true }).click();
+  await panel(page).getByRole("group", { name: "Add cell to the panel" }).getByRole("button", { name: "Add to panel" }).click();
+  await expect(connection(page)).toContainText("Attached");
+  expect(state.sockets.map(socket => socket.url)).toEqual([attachPath("api")]);
+  expect(state.requests).toEqual([]);
 });
 
 const reports = [
@@ -618,8 +780,7 @@ test("each majordomo cell is a tab ordered by creation; switching keeps every se
   // majordomo sorts first by name, but assistant-b was created first.
   const state = await world(page, { configs: teamConfigs(), cells: [majordomoCell("majordomo", "kuke-majordomo-claude", "2026-11-02T10:00:00Z"), majordomoCell("assistant-b", "assistant-b", "2026-11-01T10:00:00Z"), failed] });
   await page.goto(`${server.url}#/resources`);
-  await expect(page.getByRole("region", { name: "Majordomo", exact: true }).locator(".majordomo-count")).toHaveText("2");
-  await entry(page).click();
+  await openPanel(page);
   await expect(tabs(page)).toHaveText([/^assistant-b/, /^kuke-majordomo-claude/]);
   await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
   await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "false");
@@ -675,31 +836,9 @@ test("each majordomo cell is a tab ordered by creation; switching keeps every se
 
   // The choice survives a reload.
   await page.reload();
-  await entry(page).click();
+  await openPanel(page);
   await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(tabs(page).nth(1)).toContainText("assistant-b");
-});
-
-test("Add majordomo offers only the harness configs no cell was created from and opens the new cell in its own tab", async ({ page }) => {
-  const state = await world(page, { configs: teamConfigs(), cells: [majordomoCell("majordomo", "kuke-majordomo-claude", "2026-11-01T10:00:00Z")] });
-  await page.goto(`${server.url}#/resources`);
-  await entry(page).click();
-  await expect(connection(page)).toContainText("Attached");
-  // One cell: no tab strip.
-  await expect(panel(page).getByRole("tablist")).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "Add majordomo" }).click();
-  const add = panel(page).getByRole("group", { name: "Add majordomo" });
-  await expect(add.getByLabel("Harness").locator("option")).toHaveText(["assistant-b"]);
-  await add.getByRole("button", { name: "Add majordomo" }).click();
-  await expect.poll(() => state.requests).toEqual(["preview assistant-b as assistant-b", "create assistant-b as assistant-b", "POST cells/assistant-b/start"]);
-  await expect(tabs(page)).toHaveText([/^kuke-majordomo-claude/, /^assistant-b/]);
-  await expect(tabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  await expect(connection(page)).toContainText("Attached");
-  await expect.poll(() => state.sockets.map(socket => socket.url)).toEqual([attachPath("majordomo"), attachPath("assistant-b")]);
-  expect(state.sockets[0].closed).toBe(false);
-  // Every harness config now has a cell: nothing is left to add.
-  await expect(panel(page).getByRole("button", { name: "Add majordomo" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Majordomo", exact: true }).locator(".majordomo-count")).toHaveText("2");
 });
 
 const cellKey = name => JSON.stringify([...scope, name]);
@@ -742,11 +881,9 @@ test("Add cell adds any cell, Remove takes any out, majordomo included, and the 
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await world(page, { configs: teamConfigs(), cells: [runningMajordomo(), cell("api", "Ready"), cell("web", "Stopped")] });
   await page.goto(`${server.url}#/resources`);
-  await entry(page).click();
+  await openPanel(page);
   await expect(connection(page)).toContainText("Attached");
   await expect(panel(page).getByRole("tablist")).toHaveCount(0);
-  // Add cell and Add majordomo are separate controls.
-  await expect(panel(page).getByRole("button", { name: "Add majordomo", exact: true })).toBeVisible();
   await panel(page).getByRole("button", { name: "Add cell", exact: true }).click();
   const picker = panel(page).getByRole("group", { name: "Add cell to the panel" });
   await expect(picker.getByLabel("Cell").locator("option")).toHaveText(["default / default / default / api", "default / default / default / web"]);
@@ -783,17 +920,14 @@ test("Add cell adds any cell, Remove takes any out, majordomo included, and the 
   await expect.poll(() => state.sockets[0].closed).toBe(true);
   await expect(tabs(page)).toHaveText([/^web/]);
   await panel(page).getByRole("button", { name: "Remove web from the side panel" }).click();
-  await expect(panel(page)).toContainText("The side panel holds no cells.");
+  await expect(panel(page)).toContainText("The side panel holds no terminals.");
   await expect(connection(page)).toContainText("No cell in the panel");
-  // Removing majordomo never offers its Config again; the sidebar entry still reports it.
-  await panel(page).getByRole("button", { name: "Add majordomo", exact: true }).click();
-  await expect(panel(page).getByRole("group", { name: "Add majordomo" }).getByLabel("Harness").locator("option")).toHaveText(["assistant-b"]);
-  await panel(page).getByRole("group", { name: "Add majordomo" }).getByRole("button", { name: "Cancel" }).click();
-  await expect(entry(page)).toContainText("Ready");
+  // A majordomo cell exists, removed or not: the empty panel does not send to the Majordomo page.
+  await expect(panel(page).getByRole("link", { name: "Enable it on the Majordomo page" })).toHaveCount(0);
 
   // The choice survives a reload, and is stored per browser.
   await page.reload();
-  await expect(panel(page)).toContainText("The side panel holds no cells.");
+  await expect(panel(page)).toContainText("The side panel holds no terminals.");
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem("kukeon-panel-cells")))).toEqual({ added: [], removed: [cellKey("majordomo")] });
   // The empty state's Add cell brings majordomo back.
   await panel(page).getByRole("button", { name: "Add cell", exact: true }).click();
@@ -845,9 +979,6 @@ test("Open in side panel adds a cell from its screen; Ask majordomo pastes only 
   await expect(tabs(page).nth(0)).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => socketsOf("majordomo").at(-1) && bracketed(socketsOf("majordomo").at(-1)).length).toBe(1);
   expect(socketsOf("api").flatMap(bracketed)).toHaveLength(0);
-  // The sidebar entry and rail button still count majordomo cells only.
-  await expect(entry(page)).toContainText("Ready");
-  await expect(entryRegion(page).locator(".majordomo-count")).toHaveCount(0);
 });
 
 // #1777, C: reading a cell in the panel counts as reading it.
@@ -876,7 +1007,7 @@ test("the majordomo cell's unread mark and byte count clear within one poll whil
   await expect(row.locator(".cell-unread-count")).toHaveText("47 KiB");
 
   // Shown and attached in the panel: cleared within one poll, and the marker moves to every reading.
-  await entry(page).click();
+  await openPanel(page);
   await expect(connection(page)).toContainText("Attached");
   await tick();
   await expect(row).not.toHaveClass(/has-unread/);
@@ -1049,11 +1180,11 @@ test("with the majordomo panel docked at 1440×900 the Manage sidebar and a list
     await page.goto(`${server.url}${hash}`);
     await expect(panel(page), hash).toBeVisible();
     const manage = page.getByRole("navigation", { name: "Manage navigation" });
-    await expect(manage.getByRole("link"), hash).toHaveCount(14);
+    await expect(manage.getByRole("link"), hash).toHaveCount(15);
     // One vertical list: every link is on its own line and inside the sidebar.
     const boxes = await manage.getByRole("link").evaluateAll(links => links.map(link => link.getBoundingClientRect()).map(box => ({ left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top) })));
     expect(new Set(boxes.map(box => box.left)).size, hash).toBe(1);
-    expect(new Set(boxes.map(box => box.top)).size, hash).toBe(14);
+    expect(new Set(boxes.map(box => box.top)).size, hash).toBe(15);
     const sidebar = await page.locator("#cell-sidebar").boundingBox();
     for (const box of boxes) expect(box.right, hash).toBeLessThanOrEqual(Math.round(sidebar.x + sidebar.width));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), hash).toBe(true);

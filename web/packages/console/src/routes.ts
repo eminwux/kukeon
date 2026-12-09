@@ -95,6 +95,9 @@ export function readRoute(): Route {
     // #/teams lists the stored teams; #/teams/<name> opens one team, #/teams/<name>/edit and
     // #/teams/<name>/export its Edit team and Export screens (#1644).
     if (parts[0] === "teams") return { view: "teams", scope: parts.slice(1, 2), parent: [], document: false, action: parts[1] && (parts[2] === "edit" || parts[2] === "export") ? parts[2] : undefined };
+    // #/majordomo is the Majordomo page (#2004): its interactive Configs, their cells and Enable. It shadows the
+    // historical short link to a realm named majordomo, which #/resource/majordomo keeps opening.
+    if (parts[0] === "majordomo") return { view: "majordomo", scope: [], parent: [], document: false };
     // #/new-team opens the New team wizard, like #/new-config: no team name is reserved.
     if (parts[0] === "new-team") return { view: "new-team", scope: [], parent: [], document: false };
     // #/sources lists the stored Sources; #/sources/<name> opens one, #/sources/<name>/edit its form (#1858).
@@ -160,6 +163,9 @@ export function catalogPageLink(kind: string, scope: string[], options: { docume
 }
 export function settingsLink(): string {
   return routeHref("/settings");
+}
+export function majordomoLink(): string {
+  return routeHref("/majordomo");
 }
 export function healthLink(): string {
   return routeHref("/daemon/health");

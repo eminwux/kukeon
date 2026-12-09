@@ -87,7 +87,7 @@ is hidden.
 | **Initialize**                | required    | `GET /api/teams` lists the `kuke` and `default` teams.                                                   | **Initialize** (see [Initialize](#initialize)).                                                               |
 | **Log in to Claude or Codex** | required    | A login identity of a harness connector is `logged in`, or a Secret tagged with one is stored (a token). | Per harness: **Log in**, which opens the identity cell's terminal, and **Use a token**, the connector's page. |
 | **Set up Git and GitHub**     | recommended | A Secret tagged with the git connector, or with a connector whose token can serve git, is stored.        | **New Git identity**: the New identity wizard opened on the git connector, with its cards.                    |
-| **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the panel.                                                                         |
+| **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the [Majordomo page](#majordomo-page).                                             |
 | **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** opens the [Standalone agent](#standalone-agent) path.                                           |
 
 The step titles come from the connector catalog: a harness connector is one
@@ -118,8 +118,8 @@ the kukeon Source. `kuke init`, which creates the daemon, stays a CLI and
 installer step.
 
 Every empty state that depends on those teams shows the button, with the
-command as secondary text: the Get started card, the sidebar's Majordomo entry
-and the majordomo panel, the Teams list, **New Config** without Blueprints,
+command as secondary text: the Get started card, the
+[Majordomo page](#majordomo-page), the Teams list, **New Config** without Blueprints,
 **Standalone agent** without templates, the Sources list, and the Health page's sweep
 schedule. They share one run: while it is in progress each of them shows
 **Initializing… fetching kukeon source**, and when it ends the inventory and
@@ -308,7 +308,7 @@ and report `unsupported`: they are never marked until they are restarted.
 
 On a Manage page the sidebar is one flat list, the **Manage navigation**:
 Overview, Realms, Spaces, Stacks, Cells, Blueprints, Configs, Volumes, Secrets,
-Identities, Teams, Sources, Images and Daemon. The current page's link is marked: the
+Identities, Teams, Majordomo, Sources, Images and Daemon. The current page's link is marked: the
 kind's link on its list and detail pages, Realms, Spaces and Stacks on New
 realm, New space and New stack, Blueprints on New blueprint, Configs
 on New Config, Volumes on New volume, Secrets on New secret, Identities on its identity forms, Teams on New team and on a team's Edit
@@ -329,9 +329,9 @@ last report id shown is stored under `kukeon-health-seen`, in this browser only.
 
 ### Sidebar layout
 
-Both sidebars carry the majordomo entry and the **Connected** section. On
+Both sidebars carry the **Connected** section. On
 wider screens, the sidebar's collapse button reduces it to an icon rail with
-the kukeon mark, an expand button, the majordomo button, in Workbench one state
+the kukeon mark, an expand button, in Workbench one state
 dot per cell the sidebar lists (named by its full scope and state; see **Show
 stopped cells in sidebar**), and the connection dot. In [agent style](#agents-and-instances) each agent is its glyph, coloured
 by the roll-up state and named by the agent and its instance count, followed by
@@ -681,25 +681,45 @@ The UI finds majordomo by label, never by name: configs and cells labelled
 `kukeon.io/task` label. A project team named `kukeon` (kukeon's own) is not
 majordomo, even if it selects that role.
 
-### Sidebar entry and enabling
+### Majordomo page
 
-A **Majordomo** entry is always at the top of the sidebar (and on the collapsed
-rail). It shows the active majordomo cell's state — with a count badge when there is
-more than one — **Not enabled** when the configs exist but no cell does, or
-**Not initialized** when no majordomo config is found, with an
-[**Initialize**](#initialize) button under the entry. Clicking the entry opens
-the panel.
+**Manage → Majordomo** (`#/majordomo`, after **Teams** in the Manage sidebar)
+is where majordomo is set up. The side panel holds its cells but no longer
+sets it up, and the sidebar has no Majordomo entry.
 
-- **No majordomo configs**: the panel says majordomo is not installed and
-  offers **Initialize**, with `kuke team init` as the command to run on the
-  host instead.
-- **Configs, no cell**: pick a harness config and click **Enable majordomo**.
-  This creates one cell named `majordomo` from that config, through the same
-  create-from-config requests as [Create a Cell](#create-a-cell), and starts
-  it. If creation fails, the panel shows kukeond's error, which names the
-  missing prerequisite (for example a secret that does not exist).
-- **Stopped cell**: the panel shows its state and a **Start** button.
-- **Running cell**: the panel attaches.
+The page lists every interactive majordomo Config, one row each:
+
+- **Config**: the Config's name, linked to its page.
+- **Harness**: the `kukeon.io/harness` label, or "—" for a Config rendered
+  before the label existed.
+- **Harness login**: see [Harness login](#harness-login).
+- **Cells**: each majordomo cell created from the Config, linked to its cell
+  screen, with its state. A cell that is not running has **Start**, and one
+  that is not in the side panel has **Open in side panel**, which adds it back
+  and opens the panel. A Config without a cell reads **Not enabled**, with
+  **Enable**.
+
+**Enable** creates a cell from the Config, through the same
+create-from-config requests as [Create a Cell](#create-a-cell), and starts it.
+The first majordomo cell is named `majordomo`; a later one is named after its
+Config. The new cell joins the side panel as its active tab, and the panel
+opens. If creation fails, the row shows kukeond's error, which names the
+missing prerequisite (for example a secret that does not exist), and nothing
+is created. If the start fails after creation, the row shows the new cell
+with its state, the error and **Start**. A majordomo cell whose Config is no
+longer listed gets a row of its own, **Config not found**.
+
+With no majordomo Config the page says majordomo is not installed and offers
+[**Initialize**](#initialize), with `kuke team init` as the command to run on
+the host instead. While the Configs load the page says so, and a failed read
+shows the error. Majordomo's health sweeps run from their own Configs, which
+the page leaves to [Daemon › Health](#health-page) and links to.
+
+`#/majordomo` shadows the historical short link to a realm named `majordomo`,
+as `#/teams` and `#/sources` do; `#/resource/majordomo` still opens such a
+realm.
+
+### Panel tabs
 
 Every interactive majordomo cell is in the panel by default — one created by
 hand from another harness Config as well — and any other cell can be added (see
@@ -714,41 +734,37 @@ The active tab is stored in this browser (`kukeon-majordomo-active`) and changes
 only when you change it: another cell appearing, starting or sorting first never
 takes the panel. If the active cell is gone from the panel, the panel falls back
 to the first Ready one. Switching tabs detaches nothing: a tab's session
-attaches the first time it is shown and stays attached afterwards.
-
-Whenever a majordomo Config has no cell, the header's **Add majordomo** button
-shows the setup form restricted to those Configs, with **Cancel** — also while
-the panel shows other cells. It creates and starts a cell named after the
-chosen Config (the first cell is still `majordomo`) and makes it the active
-tab. No limit is enforced; the layout is designed for four tabs, and more wrap.
+attaches the first time it is shown and stays attached afterwards. No limit is
+enforced; the layout is designed for four tabs, and more wrap.
 
 ### Harness login
 
 A majordomo Config whose harness keeps its login in a state volume reports that
-login in `status.connectors` (`login.state`). The panel shows it as a status
-line under its header, for the Config of the setup form while nothing is
-enabled and for the active cell's Config afterwards: **Claude: logged in** or
-**Claude: not logged in**. A Config on a token method, or one that reports no
-login, shows no line.
+login in `status.connectors` (`login.state`). The
+[Majordomo page](#majordomo-page) shows it as a status line in the Config's
+row: **Claude: logged in** or **Claude: not logged in**. A Config on a token
+method, or one that reports no login, shows "—".
 
 - **Log in**, shown while the login is empty, starts the identity cell of the
   majordomo state volume (`POST /api/connectors/{connector}/login`) and opens
-  its terminal in the main view; the panel stays docked. While that session
-  runs the button reads **Open login session** and the login identities are
-  re-read every three seconds; when the identity cell ends the Configs are
-  re-read and the line follows.
-- **Enable majordomo** (and **Add majordomo**) on a Config whose login is
-  empty asks first: the same line and **Log in**, with **Continue anyway**,
-  which creates and starts the cell as usual. Its harness then asks for the
-  login in majordomo's terminal.
+  its terminal in the main view; the panel stays docked. When the identity cell
+  ends, the login screen returns to the Majordomo page and the Configs are
+  re-read, so the line follows. While the line stays on screen during the
+  session, the button reads **Open login session** and the login identities
+  are re-read every three seconds.
+- **Enable** on a Config whose login is empty asks first: the same line and
+  **Log in**, with **Continue anyway**, which creates and starts the cell as
+  usual. Its harness then asks for the login in majordomo's terminal.
 
 Majordomo's login is its own: each role has its own login identity by default,
 so logging in for agents (the Get started step) does not log majordomo in.
 
 ### Docked panel
 
-The panel docks on the right of every page. Open it from the sidebar entry or
-the toolbar button; the toolbar button also hides it.
+The panel docks on the right of every page. Open it from the toolbar button,
+which also hides it. With no cell in it the panel says it holds no terminals
+and offers **Add cell**; while no majordomo cell exists it also links to the
+[Majordomo page](#majordomo-page).
 
 - **Collapsing does not detach.** The terminal session stays connected while
   the panel is hidden and across every navigation, so majordomo's screen is as
@@ -788,24 +804,22 @@ other cell and remove any cell, majordomo cells included.
 
 - **Add cell** in the panel header picks one of the inventory's cells that are
   not in the panel (by scope). The cell gets a tab, becomes the active tab and
-  attaches per **Auto-attach terminals**. **Add cell** and **Add majordomo** are
-  separate controls.
+  attaches per **Auto-attach terminals**.
 - **Open in side panel** in a cell screen's terminal toolbar, for a cell that is
   not in the panel, adds it, opens the panel and makes it the active tab.
 - **Remove `<cell>` from the side panel** in the panel header takes the active
   tab's cell out, also when it is the only one. It closes the panel's session
   only; the cell and its main-view session are untouched. A removed majordomo
-  cell stays out across reloads until **Add cell** adds it back, and removing it
-  never makes **Add majordomo** offer its Config again.
+  cell stays out across reloads until **Add cell**, or **Open in side panel** on
+  the Majordomo page, adds it back.
 - A panel cell that is not running shows its state and **Start**.
-- With every cell removed (and a majordomo cell to add back) the panel shows an
-  empty state with **Add cell**.
+- With no cell in it the panel shows an empty state with **Add cell**, and a
+  link to the Majordomo page while no majordomo cell exists.
 
 The added and removed cells are stored in this browser
 (`kukeon-panel-cells`: `{ "added": [...], "removed": [...] }`, cell keys in the
 order added) and survive a reload; entries for cells that are no longer in a
-complete inventory are pruned. The sidebar's **Majordomo** entry and rail
-button keep reporting majordomo cells only.
+complete inventory are pruned.
 
 ### Ask majordomo
 
@@ -814,8 +828,8 @@ pages. On a failure it is highlighted and repeated next to the failure: a
 `Failed`, `Error` or `Degraded` cell (also on its row in the Cells table) and a
 failed daemon check.
 
-It opens the panel and pastes a question into majordomo's terminal **without
-sending it**, so you can edit it first. The question carries the resource's
+While a majordomo cell exists, it opens the panel and pastes a question into
+majordomo's terminal **without sending it**, so you can edit it first. The question carries the resource's
 full scoped identity and current state, for example:
 
 ```
@@ -826,6 +840,11 @@ The text is a single line, pasted as one bracketed paste when the harness has
 enabled bracketed paste (Claude and Codex do). If majordomo is not running yet,
 the question waits in the panel until a session is attached, and can be
 discarded.
+
+With no majordomo cell, **Ask majordomo** opens the
+[Majordomo page](#majordomo-page) instead, where the question is shown waiting,
+with **Discard**. **Enable** then pastes it into the new cell's panel terminal
+once that terminal is attached, still without sending it.
 
 ### Health page
 
@@ -2149,8 +2168,7 @@ curl -H "Authorization: Bearer $PASSWORD" http://127.0.0.1:5129/api/realms
 
 ## Layout and appearance
 
-The sidebar holds the kukeon brand (a link to the Workbench grid), the
-majordomo entry, the view's own list (the cells in Workbench, the Manage
+The sidebar holds the kukeon brand (a link to the Workbench grid), the view's own list (the cells in Workbench, the Manage
 navigation in Manage, and on the Settings page the Manage navigation with the Settings navigation below it), and daemon connection and version information. The
 toolbar holds the **Workbench | Manage** switch, **New**, **Majordomo**,
 **Refresh**, and the user menu; its breadcrumb starts at **Workbench** or

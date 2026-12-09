@@ -557,7 +557,7 @@ test("the Workbench grid is home and the Overview keeps resource summaries and t
     await expect(nav(page).getByRole("link", { name: type, exact: true })).toBeVisible();
   }
   // One flat list, no group headings (#1635).
-  await expect(nav(page).getByRole("link")).toHaveText(["Overview", "Realms", "Spaces", "Stacks", "Cells", "Blueprints", "Configs", "Volumes", "Secrets", "Identities", "Teams", "Sources", "Images", "Daemon"]);
+  await expect(nav(page).getByRole("link")).toHaveText(["Overview", "Realms", "Spaces", "Stacks", "Cells", "Blueprints", "Configs", "Volumes", "Secrets", "Identities", "Teams", "Majordomo", "Sources", "Images", "Daemon"]);
   await expect(nav(page).getByRole("group")).toHaveCount(0);
   await expect(nav(page).getByRole("heading")).toHaveCount(0);
   await expect(page.getByText(/^(Operate|Configure)$/i)).toHaveCount(0);
@@ -1709,7 +1709,7 @@ test("phone drawer shows the Manage navigation on Manage pages and reaches every
   const drawer = page.getByRole("complementary", { name: "Manage sidebar" });
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("navigation", { name: "Cell navigation" })).toHaveCount(0);
-  await expect(nav(page).getByRole("link")).toHaveCount(14);
+  await expect(nav(page).getByRole("link")).toHaveCount(15);
   for (const link of await nav(page).getByRole("link").all()) await expect(link).toBeVisible();
   await nav(page).getByRole("link", { name: "Daemon" }).click();
   await expect(drawer).toBeHidden();
@@ -5372,13 +5372,14 @@ test("sidebar collapses to a persisted icon rail with accessible cell dots", asy
   await expect(sidebar.getByRole("separator", { name: "Resize sidebar" })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "kukeon home" })).toHaveAttribute("href", "#/");
 
-  // The Manage rail keeps the brand, expand, majordomo and connection controls and no cell dots (#1635).
+  // The Manage rail keeps the brand, expand and connection controls and no cell dots (#1635), and no majordomo
+  // button (#2004).
   await page.goto(`${server.url}#/resources`);
   const manageRail = page.getByRole("complementary", { name: "Manage sidebar" });
   await expect(manageRail.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
   await expect(manageRail.getByRole("link", { name: "kukeon home" })).toHaveAttribute("href", "#/");
   await expect(manageRail.locator(".rail-connection-dot")).toBeVisible();
-  await expect(manageRail.getByRole("button", { name: /^Majordomo \(/ })).toBeVisible();
+  await expect(manageRail.getByRole("button", { name: /majordomo/i })).toHaveCount(0);
   await expect(manageRail.getByRole("navigation", { name: "Cell shortcuts" })).toHaveCount(0);
   await expect(manageRail.getByRole("navigation", { name: "Manage navigation" })).toBeHidden();
   expect((await manageRail.boundingBox()).width).toBeLessThan(80);
@@ -5454,13 +5455,13 @@ test("Connected section shows web and daemon versions and warns only on a mismat
   await expect(rail.getByRole("status")).toHaveAttribute("title", "Daemon: Connected · web v0.7.0 · daemon v0.6.2");
   await expect(rail.getByRole("img", { name: "Version mismatch: web v0.7.0 ≠ daemon v0.6.2" })).toBeVisible();
   await page.getByRole("button", { name: "Expand sidebar" }).click();
-  // Both sidebars carry the Connected section and the majordomo entry (#1635).
+  // Both sidebars carry the Connected section (#1635), and neither has a majordomo entry (#2004).
   for (const [hash, name] of [["#/", "Cell sidebar"], ["#/configs", "Manage sidebar"]]) {
     await page.goto(`${server.url}${hash}`);
     const sidebar = page.getByRole("complementary", { name });
     await openConnection(sidebar.getByLabel("Daemon connection"));
     await expect(sidebar.getByLabel("Daemon connection").getByRole("definition"), hash).toHaveText(["v0.7.0", "v0.6.2"]);
-    await expect(sidebar.getByRole("region", { name: "Majordomo", exact: true }), hash).toBeVisible();
+    await expect(sidebar.getByRole("region", { name: "Majordomo", exact: true }), hash).toHaveCount(0);
   }
 
   daemonVersion = "v0.7.0";
@@ -11658,10 +11659,9 @@ test("Initialize replaces the kuke team init empty states and stores the system 
   let release;
   host.gate = new Promise(resolve => { release = resolve; });
   await initialize.click();
-  // While the server fetches the kukeon source every prompt on screen says so, the sidebar's included.
+  // While the server fetches the kukeon source every prompt on screen says so.
   await expect(list.getByRole("status").filter({ hasText: "Initializing…" }).last()).toHaveText("Initializing… fetching kukeon source");
   await expect(initialize).toBeDisabled();
-  await expect(page.getByRole("region", { name: "Majordomo", exact: true }).getByRole("button", { name: "Initialize", exact: true })).toBeDisabled();
   release();
   await expect(list.getByRole("row").filter({ hasText: "kuke" }).getByRole("link", { name: "kuke", exact: true })).toHaveAttribute("href", "#/teams/kuke");
   await expect(list.getByRole("link", { name: "default", exact: true })).toBeVisible();
@@ -11669,8 +11669,9 @@ test("Initialize replaces the kuke team init empty states and stores the system 
   await expect(toasts(page).filter({ hasText: "Initialized." })).toContainText("Stored teams kuke and default: 2 Configs, 1 Blueprint.");
   expect(await pageMarked(page)).toBe(true);
   expect(host.posts("/api/teams/init")).toEqual([{ method: "POST", path: "/api/teams/init", contentType: "application/json", body: "{}" }]);
-  // The catalog was re-read too: New Config now offers the Blueprint, and the sidebar's majordomo is ready to enable.
-  await expect(page.getByRole("region", { name: "Majordomo", exact: true })).toContainText("Not enabled");
+  // The catalog was re-read too: New Config now offers the Blueprint, and majordomo is ready to enable on its page.
+  await page.locator(".manage-nav").getByRole("link", { name: "Majordomo" }).click();
+  await expect(page.locator(".majordomo-page").getByRole("table", { name: "Majordomo configs" })).toContainText("Not enabled");
   await page.goto(`${server.url}#/new-config`);
   await expect(content(page).getByRole("combobox", { name: "Blueprint" }).locator("option")).toContainText(["Select a Blueprint…", "demo-host — default"]);
   await expect(content(page).getByRole("button", { name: "Initialize" })).toHaveCount(0);
@@ -11777,10 +11778,12 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(page.locator("#cell-sidebar")).toBeVisible();
   await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
   await toggleStep(page, "majordomo");
-  await startedStep(page, "majordomo").getByRole("button", { name: "Enable majordomo" }).click();
-  const panel = page.getByRole("complementary", { name: "Majordomo panel" });
-  await expect(panel.getByRole("button", { name: "Enable majordomo" })).toBeVisible();
-  await panel.getByRole("button", { name: "Collapse majordomo panel" }).click();
+  // Enable majordomo opens the Majordomo page (#2004); the panel stays closed.
+  await startedStep(page, "majordomo").getByRole("link", { name: "Enable majordomo" }).click();
+  await expect(page).toHaveURL(/#\/majordomo$/);
+  await expect(page.locator(".majordomo-page").getByRole("button", { name: "Enable" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Majordomo panel" })).toBeHidden();
+  await page.goto(`${server.url}#/`);
 
   // The first agent completes the required steps. Get started is one switch (#1745): the card stays until
   // it is dismissed, and nothing is stored for it.
@@ -11880,7 +11883,7 @@ test("Get started opens only the next step, any row opens and closes by click or
   expect(await page.evaluate(() => localStorage.getItem("kukeon-disclosures"))).toBeNull();
 
   // A closed row opens on click, and closes again.
-  const enable = startedStep(page, "majordomo").getByRole("button", { name: "Enable majordomo" });
+  const enable = startedStep(page, "majordomo").getByRole("link", { name: "Enable majordomo" });
   await expect(enable).toBeHidden();
   await toggleStep(page, "majordomo");
   await expect(enable).toBeVisible();

@@ -299,7 +299,7 @@ Its limits come from its instructions, not from a permission model. Its connecti
 
 <figure class="kk-shot" markdown>
 
-![The majordomo panel in the web UI, open beside a Shell's terminal: it explains that majordomo changes things only when you ask, and offers Enable majordomo with the kuke-majordomo-claude Config](assets/screenshots/majordomo.png){ width="1176" height="900" loading="lazy" }
+![The Majordomo page in Manage: a Configs table lists kuke-majordomo-claude and kuke-majordomo-codex with their harnesses, claude and codex, each Not enabled with an Enable button, and a link to Daemon › Health for the health sweeps](assets/screenshots/majordomo.png){ width="1144" height="340" loading="lazy" }
 
 </figure>
 

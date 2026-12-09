@@ -652,12 +652,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .scope-action-warning { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger-border); border-radius: var(--radius-md); background: var(--color-danger-bg); }
 .cell-action-dialog p.scope-action-warning { color: var(--color-danger); }
 .scope-action-warning code { font-family: var(--font-mono); font-size: var(--text-sm); }
-/* Majordomo: sidebar entry, docked panel, Ask actions (#1509). */
-.majordomo-entry { flex-shrink: 0; padding: 0 var(--space-4) var(--space-4); }
-.majordomo-entry-button { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-3); text-align: left; font-size: var(--text-md); font-weight: var(--weight-medium); }
-.majordomo-entry-button svg, .ask-majordomo svg, .majordomo-header h2 svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.majordomo-entry-button[aria-expanded="true"] { border-color: var(--color-accent); background: var(--color-fill-selected); }
-.majordomo-entry-name { flex: 1; min-width: 0; }
+/* Majordomo: docked panel, Ask actions (#1509), and the Majordomo page (#2004). */
+.ask-majordomo svg, .majordomo-header h2 svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .majordomo-toolbar-button[aria-pressed="true"] { color: var(--color-accent); border-color: var(--color-accent); background: var(--color-fill-selected); }
 /* Docked, the panel reserves its width; in overlay mode (.majordomo-overlay, when the main column would
    drop below contentMinWidth) it floats over the content and reserves nothing. */
@@ -684,13 +680,11 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .majordomo-tab .tone-ok { color: var(--color-success); }
 .majordomo-tab .tone-stopped { color: var(--color-neutral); }
 .majordomo-tab .tone-pending { color: var(--color-info); }
-.majordomo-count { min-width: 20px; text-align: center; }
 .majordomo-question { flex: 0 0 auto; margin: 0; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-info-bg); color: var(--color-info); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .majordomo-setup { display: grid; gap: var(--space-4); align-content: start; padding: var(--space-5); font-size: var(--text-md); line-height: 1.6; }
 .majordomo-setup p { margin: 0; }
 .majordomo-setup label { display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-muted); }
 .majordomo-setup small { color: var(--color-text-muted); }
-.majordomo-missing strong { display: block; margin-bottom: var(--space-2); }
 .majordomo-primary { justify-self: start; background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); font-weight: var(--weight-strong); }
 .majordomo-primary:hover { background: var(--color-accent); filter: brightness(.9); }
 .majordomo-screens { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -1020,8 +1014,6 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .initialize-prompt p { margin: 0; }
 .empty-state .initialize-prompt { justify-items: center; margin-top: var(--space-4); }
 .empty-state .initialize-prompt .error { text-align: left; }
-.initialize-prompt.is-compact { gap: var(--space-2); margin-top: var(--space-3); font-size: var(--text-sm); }
-.initialize-prompt.is-compact .initialize-button { width: 100%; }
 .initialize-status { color: var(--color-text-muted); font-size: var(--text-sm); }
 .initialize-conflict { display: grid; justify-items: inherit; gap: var(--space-3); }
 .initialize-notes { margin: 0; padding-left: var(--space-5); color: var(--color-text-muted); font-size: var(--text-sm); text-align: left; }
@@ -1060,12 +1052,21 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 }
 .badge.not-set-up { color: var(--color-warning); background: var(--color-warning-bg); border-color: var(--color-warning-border); white-space: nowrap; }
 .connector-not-set-up { color: var(--color-warning); }
-.majordomo-login { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--color-border); font-size: var(--text-sm); }
+.majordomo-login { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--text-sm); }
 .majordomo-login p { margin: 0; }
 .majordomo-login .tone-ok { color: var(--color-success); }
 .majordomo-login .tone-stopped { color: var(--color-neutral); }
 .majordomo-login .majordomo-login-ask, .majordomo-login .error { flex-basis: 100%; }
-.majordomo-login.is-asking { background: var(--color-warning-bg); }
+.majordomo-login.is-asking { padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-warning-bg); }
+/* The Majordomo page's rows (#2004): a Config's cells, each with its state and actions, and its row's error. */
+.majordomo-row-cells { display: grid; gap: var(--space-2); }
+.majordomo-cells { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.majordomo-cells li, .majordomo-not-enabled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.majordomo-row-cells .error p { margin: 0; }
+.majordomo-not-enabled .description { margin: 0; }
+.majordomo-page .section-body > .description:first-child { margin-top: 0; }
+.majordomo-page .table-scroll { margin-top: var(--space-4); }
+.majordomo-waiting { overflow-wrap: anywhere; }
 .new-agent-login { margin: 0; }
 /* Unread terminal output (#1696): an accent dot after the name and a bolder name; on the rail a ring around
    the cell dot or the agent glyph; on a tile an Unread badge. Each is a shape as well as a colour. */

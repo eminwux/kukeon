@@ -146,16 +146,17 @@ test("a fresh host is set up from the browser: Initialize, git, a login, a first
     await card(page).getByRole("button", { name: "Dismiss" }).click();
     await expect(card(page)).toHaveCount(0);
 
-    // Enable majordomo on the same harness. Its own state volume holds no login, so the panel says so
-    // and asks first; Continue anyway starts it.
-    await page.getByRole("region", { name: "Majordomo", exact: true }).locator(".majordomo-entry-button").click();
-    const panel = page.getByRole("complementary", { name: "Majordomo panel" });
-    await panel.getByLabel("Harness").selectOption({ label: `kuke-majordomo-${harness}` });
-    await expect(panel.getByRole("status", { name: `${harnessTitle} login` })).toHaveText(`${harnessTitle}: not logged in`);
-    await panel.getByRole("button", { name: "Enable majordomo" }).click();
-    await panel.getByRole("group", { name: "Log in first" }).getByRole("button", { name: "Continue anyway" }).click();
+    // Enable majordomo on the same harness, from the Majordomo page (#2004). Its own state volume holds no
+    // login, so its row says so and asks first; Continue anyway starts it, in the side panel.
+    await page.goto(`${server.url}#/majordomo`);
+    const row = page.getByRole("table", { name: "Majordomo configs" }).getByRole("row", { name: `kuke-majordomo-${harness}`, exact: true });
+    await expect(row.getByRole("status", { name: `${harnessTitle} login` })).toHaveText(`${harnessTitle}: not logged in`, { timeout: minutes(1) });
+    await row.getByRole("button", { name: "Enable" }).click();
+    await row.getByRole("group", { name: "Log in first" }).getByRole("button", { name: "Continue anyway" }).click();
+    await expect(page.getByRole("complementary", { name: "Majordomo panel" })).toBeVisible();
     await expect.poll(() => cellState("majordomo"), { timeout: minutes(5), message: "the majordomo cell reaches Ready" }).toBe("Ready");
-    await expect(page.getByRole("region", { name: "Majordomo", exact: true })).toContainText("Ready", { timeout: minutes(1) });
+    await expect(row.getByRole("link", { name: "majordomo", exact: true })).toBeVisible({ timeout: minutes(1) });
+    await expect(row.locator(".state-badge")).toHaveText("Ready", { timeout: minutes(1) });
   } finally {
     await server.stop();
     await api.dispose();

@@ -78,11 +78,11 @@ async function reapply(): Promise<boolean> {
 }
 
 // InitializePrompt is the Initialize button with the CLI command as secondary
-// text. compact is the sidebar's form: the button and its status only.
+// text.
 // onChanged re-reads the inventory and the catalog once an init or a reapply
 // finished, whichever prompt started it.
 // secondary draws Initialize as a secondary button, where the page already has its one filled button (#1952).
-export function InitializePrompt({ onChanged, compact = false, subject = "the kuke and default teams", secondary = false }: { onChanged: () => void; compact?: boolean; subject?: string; secondary?: boolean }) {
+export function InitializePrompt({ onChanged, subject = "the kuke and default teams", secondary = false }: { onChanged: () => void; subject?: string; secondary?: boolean }) {
   const current = useSyncExternalStore(subscribe, () => state);
   const { notify } = useNotify();
   const seen = useRef(current.completed);
@@ -101,7 +101,7 @@ export function InitializePrompt({ onChanged, compact = false, subject = "the ku
   const { phase, error, result } = current;
   const conflict = phase === "conflict" || phase === "reapplying";
   const notes = result ? [...result.notes, ...result.teams.flatMap(team => [...team.missingSecrets, ...team.notes])] : [];
-  return <div className={`initialize-prompt${compact ? " is-compact" : ""}`}>
+  return <div className="initialize-prompt">
     {!conflict && phase !== "done" && <button type="button" className={buttonClass({ variant: secondary ? "secondary" : "primary", className: "initialize-button" })} disabled={phase === "pending"} aria-busy={phase === "pending" || undefined} title={`Runs kuke team init: stores ${subject}`} onClick={() => void run()}>Initialize</button>}
     {phase === "pending" && <p className="initialize-status" role="status">Initializing… fetching kukeon source</p>}
     {conflict && <div className="initialize-conflict" role="group" aria-label="Already initialized">
@@ -109,8 +109,8 @@ export function InitializePrompt({ onChanged, compact = false, subject = "the ku
       <button type="button" className={buttonClass({ className: "initialize-button" })} disabled={phase === "reapplying"} aria-busy={phase === "reapplying" || undefined} onClick={() => void again()}>{phase === "reapplying" ? "Reapplying…" : "Reapply"}</button>
     </div>}
     {phase === "done" && <p className="initialize-status" role="status">{result ? `Initialized. ${initSummary(result)}` : `Team ${systemTeam} reapplied.`}</p>}
-    {phase === "done" && !compact && notes.length > 0 && <ul className="initialize-notes">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
+    {phase === "done" && notes.length > 0 && <ul className="initialize-notes">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
     {error && phase !== "pending" && phase !== "reapplying" && (phase !== "conflict" || error.code !== codeInitialized) && <div className="error" role="alert"><strong>{error.code === codeGitMissing ? "git is not installed" : conflict ? "Reapply failed" : "Initialization failed"}</strong><p>{error.message}</p></div>}
-    {!compact && phase !== "done" && <p className="description initialize-cli">Or run <code>{conflict ? "kuke team init --reapply" : "kuke team init"}</code> on the host.</p>}
+    {phase !== "done" && <p className="description initialize-cli">Or run <code>{conflict ? "kuke team init --reapply" : "kuke team init"}</code> on the host.</p>}
   </div>;
 }

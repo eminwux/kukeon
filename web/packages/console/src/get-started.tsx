@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoginButton, identitiesLink, newIdentityLink } from "./connector-ui";
 import { loginLoggedIn } from "./connectors.mjs";
 import { InitializePrompt } from "./initialize";
-import { homeLink, newAgentLink } from "./routes";
+import { homeLink, majordomoLink, newAgentLink } from "./routes";
 import { useSettings } from "./settings";
 import { takeReturned } from "./login-return";
 import type { Onboarding } from "./use-onboarding";
@@ -49,9 +49,8 @@ function StepRow({ step, next, open, onToggle, keepActions = false, glance, chil
   </li>;
 }
 
-export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
+export function GetStarted({ onboarding, onChanged }: {
   onboarding: Onboarding;
-  onOpenMajordomo: () => void;
   onChanged: () => void;
 }) {
   const [settings, set] = useSettings();
@@ -132,7 +131,7 @@ export function GetStarted({ onboarding, onOpenMajordomo, onChanged }: {
         </div>;
       })}</div>, { keepActions: true, glance })}
       {row(stepGit, <div className="get-started-actions">{git ? <a className={buttonClass({})} href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className={buttonClass({})} href={identitiesLink()}>Identities</a>}</div>)}
-      {row(stepMajordomo, <div className="get-started-actions"><Button onClick={onOpenMajordomo}>Enable majordomo</Button></div>)}
+      {row(stepMajordomo, <div className="get-started-actions"><a className={buttonClass({})} href={majordomoLink()}>Enable majordomo</a></div>)}
       {row(stepAgent, <div className="get-started-actions"><a className={buttonClass({})} href={newAgentLink()}>New agent</a></div>)}
     </ol>
   </section>;

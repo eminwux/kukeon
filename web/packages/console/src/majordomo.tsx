@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useResource, ErrorNotice, type Resource } from "./request";
 import { useFailureReport } from "./notifications";
 import type { InventoryResource, Row, Doc, RuntimeStatus } from "./inventory";
-import { apiPath } from "./routes";
+import { apiPath, majordomoLink } from "./routes";
 import { StateBadge } from "@kukeon/ui";
 import { Icon } from "@kukeon/ui";
 import type { Schedule, ScheduleStatus } from "./schedule-format.mjs";
@@ -10,7 +10,6 @@ import { TerminalSession, cellId, sessionId, unavailableStates, useReattach, typ
 import { useSettings } from "./settings";
 import { configForCell, sameScopedReference } from "./relationships.mjs";
 import { configLabel } from "./cells.mjs";
-import { InitializePrompt } from "./initialize";
 import { loginToastKey, useStartLogin } from "./connector-ui";
 import { connectorStatuses, connectorTitle, keepsLogin, loginEmpty, loginIdentitiesFor, loginLoggedIn, sameRef, type ConnectorStatus } from "./connectors.mjs";
 import { apiFetch } from "@kukeon/api-client";
@@ -28,7 +27,7 @@ export const majordomoRole = "majordomo";
 const role = majordomoRole;
 export const sweepTask = "health-sweep";
 // The first interactive cell the web UI creates; a further one is named after its Config (#1630).
-const cellName = "majordomo";
+export const majordomoCellName = "majordomo";
 // The active panel tab, by cellId, kept per browser.
 const activeKey = "kukeon-majordomo-active";
 
@@ -64,8 +63,8 @@ export type Majordomo = {
   sweeps: ConfigDoc[];
   // Every interactive majordomo cell, oldest first: each is in the side panel unless taken out of it.
   cells: Row[];
-  // The majordomo cell the sidebar entry reports and Ask majordomo pastes into: the active tab when it is
-  // a majordomo cell, else a panel majordomo cell (Ready first), else any majordomo cell (Ready first).
+  // The majordomo cell Ask majordomo pastes into: the active tab when it is a majordomo cell, else a panel
+  // majordomo cell (Ready first), else any majordomo cell (Ready first).
   cell?: Row;
   // The side panel's tabs (#1777): the majordomo cells not removed, in cells' order, then the cells
   // added, in the order added.
@@ -74,12 +73,11 @@ export type Majordomo = {
   active?: Row;
   // The inventory's cells that are not in the panel: what Add cell offers, by scope.
   candidates: Row[];
-  // Interactive configs no majordomo cell was created from: what Add majordomo offers.
-  unused: ConfigDoc[];
   // select makes a panel cell, by cellId, the active tab.
   select: (key: string) => void;
   // add puts a cell in the panel and makes it the active tab; remove takes it out. Both are kept per browser.
-  add: (key: string) => void;
+  // majordomo says whether the cell is a majordomo cell, for one the inventory does not list yet.
+  add: (key: string, majordomo?: boolean) => void;
   remove: (key: string) => void;
 };
 
@@ -89,7 +87,7 @@ function configRef(doc: ConfigDoc) {
 // The lineage label kukeond stamps on a cell created from a Config.
 // fromConfig reports whether a cell was created from a Config: by its spec.provenance, else by its lineage
 // label within the Config's Realm.
-function fromConfig(row: Row, doc: ConfigDoc): boolean {
+export function fromConfig(row: Row, doc: ConfigDoc): boolean {
   const ref = configForCell(row.doc);
   if (ref) return sameScopedReference(configRef(doc), ref);
   return row.doc.metadata.labels?.[configLabel] === doc.metadata.name && row.scope[0] === configScope(doc)[0];
@@ -130,10 +128,9 @@ export function useMajordomo(inventory: InventoryResource, revision: number): Ma
     const cell = active && isMajordomoCell(active.doc) ? active : readyFirst(panel.filter(row => isMajordomoCell(row.doc))) ?? readyFirst(cells);
     const candidates = rows.filter(row => !keys.includes(cellId(row.scope))).sort((a, b) => a.scope.join("/").localeCompare(b.scope.join("/")));
     const pairs = all.filter(isMajordomoConfig);
-    const unused = pairs.filter(doc => !cells.some(row => fromConfig(row, doc)));
-    const add = (key: string) => { change(old => addToPanel(old, key, majorKeys.includes(key))); select(key); };
+    const add = (key: string, majordomo = majorKeys.includes(key)) => { change(old => addToPanel(old, key, majordomo)); select(key); };
     const remove = (key: string) => change(old => removeFromPanel(old, key, majorKeys.includes(key)));
-    return { configs, pairs, sweeps: all.filter(isSweepConfig), cells, cell, panel, active, candidates, unused, select, add, remove };
+    return { configs, pairs, sweeps: all.filter(isSweepConfig), cells, cell, panel, active, candidates, select, add, remove };
   }, [configs, inventory.data, chosen, select, membership, change]);
   // Pin the fallback once a complete inventory shows the chosen cell is gone from the panel (or none was
   // chosen), so a cell that starts or appears later does not take the panel.
@@ -172,7 +169,8 @@ export function catalogQuestion(kind: string, scope: string[], state: string): s
 type Ask = (question: string) => void;
 const AskContext = createContext<Ask | null>(null);
 export const AskProvider = AskContext.Provider;
-// useAsk is the ask action AskMajordomo runs, or null where no majordomo panel is mounted.
+// useAsk is the ask action AskMajordomo runs, or null where no majordomo panel is mounted. While a majordomo
+// cell exists it opens the panel on it; with none it opens the Majordomo page with the question waiting.
 export function useAsk(): Ask | null {
   return useContext(AskContext);
 }
@@ -181,7 +179,7 @@ export function useAsk(): Ask | null {
 export function AskMajordomo({ question, subject, prominent = false }: { question: string; subject: string; prominent?: boolean }) {
   const ask = useContext(AskContext);
   if (!ask) return null;
-  return <button type="button" className={`ask-majordomo${prominent ? " is-prominent" : ""}`} aria-label={`Ask majordomo about ${subject}`} title="Opens the majordomo panel and pastes this question without sending it" onClick={() => ask(question)}>
+  return <button type="button" className={`ask-majordomo${prominent ? " is-prominent" : ""}`} aria-label={`Ask majordomo about ${subject}`} title="Pastes this question into majordomo's terminal without sending it" onClick={() => ask(question)}>
     <Icon name="majordomo" /><span>Ask majordomo</span>
   </button>;
 }
@@ -217,7 +215,8 @@ export function useViewportWidth(): number {
   return width;
 }
 
-// Panel visibility and width, kept per browser. question is the text waiting to be pasted.
+// Panel visibility and width, kept per browser. question is the text waiting to be pasted: ask opens the
+// panel with it, wait only keeps it, for the Majordomo page to show while no majordomo cell exists.
 // width is the stored preference; effectiveWidth is what the viewport allows next to the sidebar
 // (sidebarWidth, the rendered width: 0 when the sidebar is a drawer). When the panel cannot dock
 // without squeezing main below contentMinWidth, it overlays the content instead.
@@ -237,44 +236,18 @@ export function useMajordomoDock(viewport: number, sidebarWidth: number) {
   return {
     open, setOpen, width, effectiveWidth, maxWidth, overlay, setWidth: (value: number) => setWidth(clampWidth(value)), question,
     ask: (text: string) => { setQuestion(oneLine(text)); setOpen(true); },
+    wait: (text: string) => setQuestion(oneLine(text)),
     clearQuestion: () => setQuestion(""),
   };
 }
 export type MajordomoDock = ReturnType<typeof useMajordomoDock>;
 
-function entryState(major: Majordomo): { label: string; state?: string } {
-  if (major.cell) return { label: `${major.cell.doc.status?.state || "State not reported"}${major.cells.length > 1 ? `, ${major.cells.length} cells` : ""}`, state: major.cell.doc.status?.state };
-  if (major.configs.loading && !major.configs.data) return { label: "Checking…" };
-  if (major.configs.error && !major.configs.data) return { label: "Unavailable" };
-  return { label: major.pairs.length ? "Not enabled" : "Not initialized" };
-}
-// needsInitialize reports a host whose Config catalog has no majordomo Config: `kuke team init` has not run.
-export function needsInitialize(major: Majordomo): boolean {
-  return !major.cell && !!major.configs.data && !major.pairs.length;
-}
-
-// Permanent sidebar entry: always present, whatever state majordomo is in.
-export function MajordomoSidebarEntry({ major, dock, onChanged }: { major: Majordomo; dock: MajordomoDock; onChanged: () => void }) {
-  const { label, state } = entryState(major);
-  return <section className="majordomo-entry" aria-label="Majordomo">
-    <button type="button" className="majordomo-entry-button" aria-expanded={dock.open} aria-controls="majordomo-panel" onClick={() => dock.setOpen(true)}>
-      <Icon name="majordomo" /><span className="majordomo-entry-name">Majordomo</span>
-      {state ? <StateBadge state={state} /> : <span className="badge">{label}</span>}
-      {major.cells.length > 1 && <span className="badge majordomo-count" aria-label={`${major.cells.length} majordomo cells`} title={`${major.cells.length} majordomo cells`}>{major.cells.length}</span>}
-    </button>
-    {needsInitialize(major) && <InitializePrompt compact onChanged={onChanged} subject="majordomo and the agent templates" />}
-  </section>;
-}
-export function MajordomoRailButton({ major, dock }: { major: Majordomo; dock: MajordomoDock }) {
-  const label = `Majordomo (${entryState(major).label})`;
-  return <button type="button" className="icon-button rail-majordomo" aria-label={label} title={label} aria-expanded={dock.open} aria-controls="majordomo-panel" onClick={() => dock.setOpen(true)}><Icon name="majordomo" /></button>;
-}
 export function MajordomoToolbarButton({ dock }: { dock: MajordomoDock }) {
   const label = dock.open ? "Hide majordomo panel" : "Show majordomo panel";
   return <button type="button" className="icon-button majordomo-toolbar-button" aria-label={label} title={label} aria-pressed={dock.open} aria-controls="majordomo-panel" onClick={() => dock.setOpen(!dock.open)}><Icon name="majordomo" /></button>;
 }
 
-async function postJSON(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: { error?: { code?: string; message?: string }; [key: string]: unknown } }> {
+export async function postJSON(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: { error?: { code?: string; message?: string }; [key: string]: unknown } }> {
   const response = await apiFetch(path, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
@@ -321,16 +294,17 @@ type Container = { id: string; attachable?: boolean; root?: boolean };
 
 // harnessLogin is the connector status of the login a majordomo Config's harness keeps in its state volume
 // (#1685), or undefined for a Config on a token method or one that reports none.
-function harnessLogin(doc: ConfigDoc | undefined): ConnectorStatus | undefined {
+export function harnessLogin(doc: ConfigDoc | undefined): ConnectorStatus | undefined {
   return connectorStatuses(doc).find(status => keepsLogin(status) && !!status.login);
 }
 
-// MajordomoLogin is the panel's status line for the harness login (#1694): "logged in" or "not logged in",
-// and Log in while it is empty. Log in starts the identity cell of the majordomo state volume and opens its
-// terminal; while that session runs the login identities are polled, and the Configs are re-read when it
-// ends so the line follows the login. asking is the prompt Enable majordomo shows first while the login is
-// empty: the same line and Log in, with Continue anyway.
-function MajordomoLogin({ status, asking = false, busy = false, onContinue, onChanged }: { status: ConnectorStatus; asking?: boolean; busy?: boolean; onContinue?: () => void; onChanged: () => void }) {
+// MajordomoLogin is a majordomo Config's status line for its harness login (#1694), on the Majordomo page
+// (#2004): "logged in" or "not logged in", and Log in while it is empty. Log in starts the identity cell of the
+// majordomo state volume and opens its terminal, which returns to the Majordomo page when it ends; while the
+// line stays on screen the login identities are polled, and the Configs are re-read when the session ends,
+// so the line follows the login. asking is the prompt Enable shows first while the login is empty: the
+// same line and Log in, with Continue anyway.
+export function MajordomoLogin({ status, asking = false, busy = false, onContinue, onChanged }: { status: ConnectorStatus; asking?: boolean; busy?: boolean; onContinue?: () => void; onChanged: () => void }) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const [watching, setWatching] = useState(false);
@@ -359,7 +333,8 @@ function MajordomoLogin({ status, asking = false, busy = false, onContinue, onCh
     if (pending || !status.volumeRef) return;
     setPending(true); setFailure("");
     try {
-      await startLogin(status.connector, status.volumeRef, status.method);
+      // The login screen returns to the Majordomo page when the session ends, which re-reads the Configs.
+      await startLogin(status.connector, status.volumeRef, status.method, { returnTo: majordomoLink(), title });
       seen.current = false; misses.current = 0;
       setWatching(true);
     } catch (error) {
@@ -417,10 +392,10 @@ function PanelTabs({ major }: { major: Majordomo }) {
 // holds every majordomo cell by default and any cell the operator adds (#1777); the attach, reconnect and
 // paste logic follows the active tab, and the sessions of the others stay mounted behind it. Its
 // sessions are its own: a panel cell opened in the main view is attached there over a second session.
-export function MajordomoPanel({ major, dock, inventory, manager, revision, onChanged }: {
+// It does not set majordomo up: that is the Majordomo page's (#2004).
+export function MajordomoPanel({ major, dock, manager, revision, onChanged }: {
   major: Majordomo;
   dock: MajordomoDock;
-  inventory: InventoryResource;
   manager: TerminalManager;
   revision: number;
   onChanged: () => void;
@@ -442,27 +417,13 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
   const current = sessions.find(item => item.id === currentId);
   // A deliberate Detach holds per cell until Reconnect, across tab switches.
   const [detached, setDetached] = useState<Record<string, boolean>>({});
-  const [chosen, setChosen] = useState("");
-  const [adding, setAdding] = useState(false);
   // Add cell's picker, and the cell picked in it.
   const [picking, setPicking] = useState(false);
   const [pick, setPick] = useState("");
-  const [pending, setPending] = useState<"" | "enable" | "start">("");
+  const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
-  // Enabling a majordomo whose harness is not logged in asks first (#1694); Continue anyway goes on.
-  const [askLogin, setAskLogin] = useState(false);
-  // With no majordomo cell and nothing in the panel, the setup form is the panel's content.
-  const setupShown = !active && !major.cells.length;
-  // An empty panel: every cell was removed, and a majordomo cell exists to add back.
-  const emptyShown = !active && !setupShown && !picking && !adding;
-  // The setup form offers every interactive Config for the first cell, and only the unused ones after.
-  const offered = major.cells.length ? major.unused : major.pairs;
-  const config = offered.find(doc => JSON.stringify([...configScope(doc), doc.metadata.name]) === chosen) ?? offered[0];
-  // The login line follows the Config on screen: the setup form's choice, else the active majordomo cell's.
-  const formShown = setupShown || adding;
-  const login = harnessLogin(formShown ? config : activeMajordomo ? cellConfig(active!, major.configs.data ?? []) : undefined);
-  const notLoggedIn = formShown && login?.login?.state === loginEmpty;
-  useEffect(() => { if (!notLoggedIn) setAskLogin(false); }, [notLoggedIn]);
+  // An empty panel: no cell in it, whether none was ever added or every one was removed.
+  const emptyShown = !active && !picking;
   const containersReady = !containers.loading && !!containers.data;
   const pickKey = major.candidates.some(row => cellId(row.scope) === pick) ? pick : major.candidates[0] ? cellId(major.candidates[0].scope) : "";
 
@@ -491,43 +452,16 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
     manager.paste(current.id, dock.question);
     dock.clearQuestion();
   }, [dock.question, activeMajordomo, current?.id, current?.state]);
-  useEffect(() => { if (!offered.length) setAdding(false); }, [offered.length]);
   useEffect(() => { if (!major.candidates.length) setPicking(false); }, [major.candidates.length]);
 
-  async function start(target: string[]) {
-    const started = await postJSON(`${apiPath(target)}/start`);
-    if (!started.ok) throw new Error(started.body.error?.message ?? `HTTP ${started.status}`);
-  }
-  async function enable(anyway = false) {
-    if (!config || pending || (!setupShown && !adding)) return;
-    if (notLoggedIn && !anyway) { setAskLogin(true); return; }
-    setAskLogin(false);
-    setPending("enable"); setFailure("");
-    // The first cell is `majordomo`; a further one is named after its Config.
-    const name = major.cells.length ? config.metadata.name : cellName;
-    try {
-      const request = { config: { name: config.metadata.name, realm: config.metadata.realm, space: config.metadata.space, stack: config.metadata.stack }, name, env: [], ignoreDiskPressure: false };
-      const preview = await postJSON("/cells/from-config/preview", request);
-      if (!preview.ok) throw new Error(preview.body.error?.message ?? `HTTP ${preview.status}`);
-      const document = preview.body.document as Doc | undefined;
-      const created = await postJSON("/cells/from-config/create", { ...request, resolvedName: document?.metadata.name, preview: preview.body.preview });
-      if (!created.ok) throw new Error(created.body.error?.message ?? `HTTP ${created.status}`);
-      const cell = created.body as unknown as Doc;
-      inventory.upsertCell(cell);
-      const target = [...configScope(config), cell.metadata.name];
-      major.select(cellId(target));
-      setAdding(false);
-      await start(target);
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "The request could not reach the web server.");
-    } finally { setPending(""); onChanged(); }
-  }
   async function startCell() {
     if (!scope || pending) return;
-    setPending("start"); setFailure("");
-    try { await start(scope); }
-    catch (error) { setFailure(error instanceof Error ? error.message : "The request could not reach the web server."); }
-    finally { setPending(""); onChanged(); }
+    setPending(true); setFailure("");
+    try {
+      const started = await postJSON(`${apiPath(scope)}/start`);
+      if (!started.ok) throw new Error(started.body.error?.message ?? `HTTP ${started.status}`);
+    } catch (error) { setFailure(error instanceof Error ? error.message : "The request could not reach the web server."); }
+    finally { setPending(false); onChanged(); }
   }
   // Removing a cell closes the panel's session only: the cell and the main view's session are untouched.
   function takeOut(row: Row) {
@@ -543,11 +477,9 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
     setPicking(false);
     setPick("");
   }
-  const openPicker = () => { setAdding(false); setPicking(value => !value); };
-  const openAdding = () => { setPicking(false); setAdding(value => !value); };
 
   const live = current?.state === "attached" || current?.state === "connecting";
-  const connection = !scope ? { tone: "disconnected", label: setupShown ? "No majordomo cell" : "No cell in the panel" }
+  const connection = !scope ? { tone: "disconnected", label: "No cell in the panel" }
     : !running ? { tone: "disconnected", label: `Cell is ${cellState || "in an unknown state"}` }
       : current ? { tone: current.state, label: current.state === "attached" ? "Attached" : current.state === "connecting" ? "Connecting…" : current.message || "Disconnected" }
         : detached[key] ? { tone: "disconnected", label: "Detached" }
@@ -556,36 +488,20 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
               : { tone: "connecting", label: "Connecting…" };
   const canReconnect = !!scope && running && !!selected && !live;
   const reconnect = () => { if (scope && selected) { setDetached(old => ({ ...old, [key]: false })); forgetReattach(currentId); manager.attach(scope, selected, "panel"); } };
-  const form = (title: string, note: string) => <>
-    <p>{title}</p>
-    <label>Harness<select value={config ? JSON.stringify([...configScope(config), config.metadata.name]) : ""} disabled={!!pending} onChange={event => setChosen(event.target.value)}>{offered.map(doc => { const id = JSON.stringify([...configScope(doc), doc.metadata.name]); return <option key={id} value={id}>{doc.metadata.name}</option>; })}</select></label>
-    <button type="button" className="majordomo-primary" disabled={!!pending || !config} aria-busy={pending === "enable" || undefined} onClick={() => void enable()}>{pending === "enable" ? (major.cells.length ? "Adding majordomo…" : "Enabling majordomo…") : major.cells.length ? "Add majordomo" : "Enable majordomo"}</button>
-    <small>{note}</small>
-  </>;
-  const intro = "Majordomo is kukeon's own assistant: ask it for help, and it changes things only when you ask.";
   const content = picking ? <div className="majordomo-setup majordomo-add" role="group" aria-label="Add cell to the panel">
     <p>Add a cell to the side panel. It stays open beside every page, and its cell screen keeps its own terminal.</p>
     <label>Cell<select value={pickKey} onChange={event => setPick(event.target.value)}>{major.candidates.map(row => { const id = cellId(row.scope); return <option key={id} value={id}>{row.scope.join(" / ")}</option>; })}</select></label>
     <button type="button" className="majordomo-primary" disabled={!pickKey} onClick={addPicked}>Add to panel</button>
     <button type="button" className="link-button" onClick={() => setPicking(false)}>Cancel</button>
-  </div> : adding ? <div className="majordomo-setup majordomo-add" role="group" aria-label="Add majordomo">
-    {major.cells.length ? form("Add another majordomo with a different harness. Each runs in its own cell, in its own tab.", `Creates and starts a cell named after the selected config.`)
-      : form(intro, `Creates and starts one cell named ${cellName} from the selected config.`)}
-    <button type="button" className="link-button" disabled={!!pending} onClick={() => setAdding(false)}>Cancel</button>
-  </div> : setupShown ? <div className="majordomo-setup">
-    {major.configs.loading && !major.configs.data ? <p role="status">Looking for majordomo configs…</p>
-      : major.configs.error && !major.configs.data ? <ErrorNotice error={major.configs.error} kind="Configs" />
-        : !major.pairs.length ? <div className="majordomo-missing"><p role="status"><strong>Majordomo is not installed on this host.</strong> Initialize applies its configs.</p><InitializePrompt onChanged={onChanged} subject="majordomo and the agent templates" /></div>
-          : form(intro, `Creates and starts one cell named ${cellName} from the selected config.`)}
   </div> : emptyShown ? <div className="majordomo-setup majordomo-empty">
-    <p role="status">The side panel holds no cells. Add any cell to it, majordomo included.</p>
+    <p role="status">The side panel holds no terminals. Add any cell to it, and it stays open beside every page.</p>
     <button type="button" className="majordomo-primary" disabled={!major.candidates.length} onClick={() => setPicking(true)}>Add cell</button>
+    {!major.cells.length && <p>Majordomo is not enabled. <a className="text-link" href={majordomoLink()}>Enable it on the Majordomo page</a>, and its cell joins the side panel.</p>}
   </div> : scope && !running ? <div className="majordomo-setup">
     <p role="status">{activeMajordomo ? "The majordomo cell" : "The cell"} <code>{scope.join(" / ")}</code> is <StateBadge state={cellState} />.</p>
-    <button type="button" className="majordomo-primary" disabled={!!pending} aria-busy={pending === "start" || undefined} onClick={startCell}>{pending === "start" ? "Starting…" : "Start"}</button>
+    <button type="button" className="majordomo-primary" disabled={pending} aria-busy={pending || undefined} onClick={startCell}>{pending ? "Starting…" : "Start"}</button>
   </div> : null;
   const showTabs = major.panel.length > 1 || (!!active && !activeMajordomo);
-  const formOpen = adding || picking;
 
   return <aside className="majordomo-panel" id="majordomo-panel" aria-label="Majordomo panel" hidden={!dock.open} style={{ width: dock.effectiveWidth }}>
     <Resizer width={dock.effectiveWidth} max={dock.maxWidth} onResize={dock.setWidth} />
@@ -593,8 +509,7 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
       <h2><Icon name="majordomo" />Majordomo</h2>
       <span className={`terminal-connection-state ${connection.tone}`} role="status" title={connection.label}><span className="state-dot" aria-hidden="true" /><span className="majordomo-connection-label">{connection.label}</span></span>
       <div className="majordomo-header-actions">
-        {major.candidates.length > 0 && !emptyShown && <button type="button" className="icon-button" aria-label="Add cell" title="Add a cell to the side panel" aria-expanded={picking} onClick={openPicker}><Icon name="sidePanel" /></button>}
-        {offered.length > 0 && !setupShown && <button type="button" className="icon-button" aria-label="Add majordomo" title={major.cells.length ? "Add majordomo with another harness" : "Enable majordomo"} aria-expanded={adding} onClick={openAdding}><Icon name="create" /></button>}
+        {major.candidates.length > 0 && !emptyShown && <button type="button" className="icon-button" aria-label="Add cell" title="Add a cell to the side panel" aria-expanded={picking} onClick={() => setPicking(value => !value)}><Icon name="sidePanel" /></button>}
         {canReconnect && <button type="button" className="icon-button" aria-label={`Reconnect ${subject}`} title="Reconnect" onClick={reconnect}><Icon name="reconnect" /></button>}
         {live && current && <button type="button" className="icon-button" aria-label={`Detach ${subject}`} title="Detach" onClick={() => { setDetached(old => ({ ...old, [key]: true })); manager.detach(current.id); }}><Icon name="detach" /></button>}
         {active && <button type="button" className="icon-button" aria-label={`Remove ${active.doc.metadata.name} from the side panel`} title="Remove from the side panel (the cell and its cell screen's terminal stay)" onClick={() => takeOut(active)}><Icon name="remove" /></button>}
@@ -602,13 +517,13 @@ export function MajordomoPanel({ major, dock, inventory, manager, revision, onCh
       </div>
     </header>
     {showTabs && <PanelTabs major={major} />}
-    {dock.question && <p className="majordomo-question" role="status"><strong>Waiting to paste:</strong> {dock.question} <button type="button" className="link-button" onClick={dock.clearQuestion}>Discard</button></p>}
-    {login && <MajordomoLogin key={`${login.connector}/${JSON.stringify(login.volumeRef ?? null)}`} status={login} asking={askLogin} busy={!!pending} onContinue={() => void enable(true)} onChanged={onChanged} />}
-    {failure && <div className="error" role="alert"><strong>{scope && !adding ? activeMajordomo ? "Majordomo did not start" : "The cell did not start" : major.cells.length ? "Majordomo could not be added" : "Majordomo could not be enabled"}</strong><p>{failure}</p></div>}
+    {/* With no majordomo cell, a waiting question is shown on the Majordomo page instead. */}
+    {dock.question && major.cells.length > 0 && <p className="majordomo-question" role="status"><strong>Waiting to paste:</strong> {dock.question} <button type="button" className="link-button" onClick={dock.clearQuestion}>Discard</button></p>}
+    {failure && <div className="error" role="alert"><strong>{activeMajordomo ? "Majordomo did not start" : "The cell did not start"}</strong><p>{failure}</p></div>}
     {content}
-    {scope && running && !formOpen && containers.error && !live && <ErrorNotice error={containers.error} kind="Containers" />}
-    <div className="majordomo-screens" id="majordomo-screens" role={showTabs ? "tabpanel" : undefined} aria-label={active ? `Terminal of ${active.doc.metadata.name}` : undefined} hidden={!scope || !running || formOpen}>
-      {sessions.map(session => <TerminalSession key={session.id} session={session} active={dock.open && !formOpen && session.id === currentId} expanded={false} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
+    {scope && running && !picking && containers.error && !live && <ErrorNotice error={containers.error} kind="Containers" />}
+    <div className="majordomo-screens" id="majordomo-screens" role={showTabs ? "tabpanel" : undefined} aria-label={active ? `Terminal of ${active.doc.metadata.name}` : undefined} hidden={!scope || !running || picking}>
+      {sessions.map(session => <TerminalSession key={session.id} session={session} active={dock.open && !picking && session.id === currentId} expanded={false} update={manager.update} pending={manager.pastes[session.id]} onPasted={manager.pasteDelivered} />)}
     </div>
   </aside>;
 }
