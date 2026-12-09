@@ -359,3 +359,190 @@ func TestHostLoginSurvivesReapplyAndUpgrade(t *testing.T) {
 		assertHostChoice(t, f)
 	})
 }
+
+// stateVolumeRef is the STATE_VOLUME and its scope a Config of the last apply
+// of its team renders, as name@realm/space/stack.
+func stateVolumeRef(t *testing.T, f *fakeClient, team, name string) string {
+	t.Helper()
+	for _, node := range decodeStream(f.byTeam[team]) {
+		if kind, docName := docHeader(&node); kind != string(api.KindCellConfig) || docName != name {
+			continue
+		}
+		var doc api.CellConfigDoc
+		if err := node.Decode(&doc); err != nil {
+			t.Fatal(err)
+		}
+		v := doc.Spec.Values
+		return v["STATE_VOLUME"] + "@" + v["STATE_VOLUME_REALM"] + "/" + v["STATE_VOLUME_SPACE"] + "/" + v["STATE_VOLUME_STACK"]
+	}
+	t.Fatalf("config %s is not in team %s's last apply", name, team)
+	return ""
+}
+
+// assertKukeonChoice checks the kukeon login choice (issue #2008): the agent
+// template keeps its own state volume, and majordomo names it, scope
+// included.
+func assertKukeonChoice(t *testing.T, f *fakeClient) {
+	t.Helper()
+	template := stateVolumeRef(t, f, "default", "default-agent-claude")
+	if !strings.HasPrefix(template, "default-agent-claude-state@") {
+		t.Fatalf("default-agent-claude state volume = %s, want its own", template)
+	}
+	if got, ok := roleChoice(t, f, "default", "agent"); ok && got.Identity != "" {
+		t.Fatalf("agent choice = %+v, want no identity", got)
+	}
+	want := config.ConnectorChoice{Method: "manual", Identity: template}
+	if got, _ := roleChoice(t, f, "kuke", "majordomo"); got != want {
+		t.Fatalf("majordomo choice = %+v, want %+v", got, want)
+	}
+	if got := stateVolumeRef(t, f, "kuke", "kuke-majordomo-claude"); got != template {
+		t.Fatalf("kuke-majordomo-claude state volume = %s, want %s", got, template)
+	}
+}
+
+// TestSetKukeonLogin is issue #2008: the kukeon choice points majordomo at
+// the agent template's login, a rerun changes nothing, host and standalone
+// replace it, and it survives --reapply and --upgrade.
+func TestSetKukeonLogin(t *testing.T) {
+	t.Run("set, unchanged, back to standalone", func(t *testing.T) {
+		opts, host := setupHostLogin(t)
+		result, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginKukeon))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Linked || host.created != 0 || result.Identity != "default-agent-claude-state" {
+			t.Fatalf("result = %+v, created %d", result, host.created)
+		}
+		// The agent template already keeps its own login: only majordomo changes.
+		if got := teamStates(result); got != "default=unchanged kuke=changed" {
+			t.Fatalf("teams = %s", got)
+		}
+		assertKukeonChoice(t, host.fakeClient)
+		// The codex Configs keep their own logins.
+		if got := stateVolume(t, host.fakeClient, "kuke", "kuke-majordomo-codex"); got != "kuke-majordomo-codex-state" {
+			t.Fatalf("kuke-majordomo-codex uses %s", got)
+		}
+
+		applies := host.applies
+		again, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginKukeon))
+		if err != nil || again.Changed() || host.applies != applies {
+			t.Fatalf("rerun = %+v, %v, applies %d->%d", again, err, applies, host.applies)
+		}
+
+		back, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginStandalone))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := teamStates(back); got != "default=unchanged kuke=changed" {
+			t.Fatalf("standalone teams = %s", got)
+		}
+		if got, ok := roleChoice(t, host.fakeClient, "kuke", "majordomo"); ok && got.Identity != "" {
+			t.Fatalf("majordomo choice = %+v, want no identity", got)
+		}
+		if got := stateVolume(t, host.fakeClient, "kuke", "kuke-majordomo-claude"); got != "kuke-majordomo-claude-state" {
+			t.Fatalf("kuke-majordomo-claude uses %s, want its own login", got)
+		}
+	})
+}
+
+// TestKukeonAndHostLoginReplaceEachOther is issue #2008: a host choice
+// replaces the kukeon one and back.
+func TestKukeonAndHostLoginReplaceEachOther(t *testing.T) {
+	t.Run("host and kukeon replace each other", func(t *testing.T) {
+		opts, host := setupHostLogin(t)
+		_, env := claudeHome(t)
+		if _, err := SetHostLogin(t.Context(), opts.Options, hostRequest(env, LoginHost)); err != nil {
+			t.Fatal(err)
+		}
+		result, err := SetHostLogin(t.Context(), opts.Options, hostRequest(env, LoginKukeon))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := teamStates(result); got != "default=changed kuke=changed" {
+			t.Fatalf("teams = %s", got)
+		}
+		assertKukeonChoice(t, host.fakeClient)
+		if _, err = SetHostLogin(t.Context(), opts.Options, hostRequest(env, LoginHost)); err != nil {
+			t.Fatal(err)
+		}
+		assertHostChoice(t, host.fakeClient)
+	})
+}
+
+// TestKukeonLoginKeepsOtherChoices is issue #2008: the kukeon choice leaves
+// alone an identity the operator chose, and is refused while the agent
+// template it shares is not stored.
+func TestKukeonLoginKeepsOtherChoices(t *testing.T) {
+	t.Run("an identity the operator chose is left alone", func(t *testing.T) {
+		opts, host := setupHostLogin(t)
+		editTeam(t, host.fakeClient, "kuke", func(team *config.Team) {
+			for i := range team.Spec.Roles {
+				if team.Spec.Roles[i].Name == "majordomo" {
+					team.Spec.Roles[i].Connectors = map[string]config.ConnectorChoice{
+						"claude": {Method: "manual", Identity: "personal-max"},
+					}
+				}
+			}
+		})
+		result, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginStandalone))
+		if err != nil || result.Changed() {
+			t.Fatalf("standalone = %+v, %v", result, err)
+		}
+		if got, _ := roleChoice(t, host.fakeClient, "kuke", "majordomo"); got.Identity != "personal-max" {
+			t.Fatalf("majordomo choice = %+v", got)
+		}
+	})
+
+	t.Run("without the agent template it is refused", func(t *testing.T) {
+		opts, host := setupHostLogin(t)
+		host.configs = nil
+		applies := host.applies
+		_, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginKukeon))
+		if !errors.Is(err, errdefs.ErrHostLoginChoice) ||
+			!strings.Contains(err.Error(), "default-agent-claude is not stored") {
+			t.Fatalf("err = %v", err)
+		}
+		if host.applies != applies {
+			t.Fatal("a refused choice applied a team")
+		}
+	})
+}
+
+// TestKukeonLoginSurvivesReapplyAndUpgrade is issue #2008: the choice is
+// stored on the Teams, so --reapply and --upgrade keep it.
+func TestKukeonLoginSurvivesReapplyAndUpgrade(t *testing.T) {
+	t.Run("reapply", func(t *testing.T) {
+		opts, host := setupHostLogin(t)
+		if _, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginKukeon)); err != nil {
+			t.Fatal(err)
+		}
+		opts.Reapply = true
+		if _, err := Init(t.Context(), opts); err != nil {
+			t.Fatal(err)
+		}
+		assertKukeonChoice(t, host.fakeClient)
+	})
+
+	t.Run("upgrade", func(t *testing.T) {
+		a := kukeonAt(commitA, "")
+		opts, f := setupUpgrade(t, true, &a)
+		host := newHostFake(f)
+		opts.Client = host
+		// The fixture stores the teams without their Configs; an install stores both.
+		f.configs = append(f.configs, api.CellConfigDoc{Metadata: api.CellConfigMetadata{
+			Name: "default-agent-claude", Realm: "default", Space: "default", Stack: "default",
+			Labels: map[string]string{api.LabelTeam: "default", api.LabelRole: "agent"},
+		}})
+		if _, err := SetHostLogin(t.Context(), opts.Options, hostRequest(hostlogin.Env{}, LoginKukeon)); err != nil {
+			t.Fatal(err)
+		}
+		f.writes = nil
+		if _, err := Init(t.Context(), opts); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.writes) != 2 {
+			t.Fatalf("writes = %v, want both teams recomposed", f.writes)
+		}
+		assertKukeonChoice(t, f)
+	})
+}

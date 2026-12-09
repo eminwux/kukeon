@@ -86,13 +86,13 @@ every required step (the card then does not fold to its one line), so the other
 harness can be set up next, in either order. Closing the row, or **Hide
 steps**, folds it as usual; it opens again with a click.
 
-| Step                          | Kind        | Done when                                                                                                | Action                                                                                                        |
-| ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Initialize**                | required    | `GET /api/teams` lists the `kuke` and `default` teams.                                                   | **Initialize** (see [Initialize](#initialize)).                                                               |
-| **Log in to Claude or Codex** | required    | A login identity of a harness connector is `logged in`, or a Secret tagged with one is stored (a token). | Per harness: **Log in**, which opens the identity cell's terminal, and **Use a token**, the connector's page. |
-| **Set up Git and GitHub**     | recommended | A Secret tagged with the git connector, or with a connector whose token can serve git, is stored.        | **New Git identity**: the New identity wizard opened on the git connector, with its cards.                    |
-| **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the [Majordomo page](#majordomo-page).                                             |
-| **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** opens the [Standalone agent](#standalone-agent) path.                                           |
+| Step                          | Kind        | Done when                                                                                                | Action                                                                                                                                                               |
+| ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Initialize**                | required    | `GET /api/teams` lists the `kuke` and `default` teams.                                                   | **Initialize** (see [Initialize](#initialize)).                                                                                                                      |
+| **Log in to Claude or Codex** | required    | A login identity of a harness connector is `logged in`, or a Secret tagged with one is stored (a token). | Per harness: **Log in to kukeon**, which opens the identity cell's terminal, **Use this host's login** when one is found, and **Use a token**, the connector's page. |
+| **Set up Git and GitHub**     | recommended | A Secret tagged with the git connector, or with a connector whose token can serve git, is stored.        | **New Git identity**: the New identity wizard opened on the git connector, with its cards.                                                                           |
+| **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the [Majordomo page](#majordomo-page).                                                                                                    |
+| **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** opens the [Standalone agent](#standalone-agent) path.                                                                                                  |
 
 Every action that opens another page brings the user back to Get started, so
 they can keep going down the checklist: a login returns when its identity cell
@@ -105,10 +105,17 @@ starting with a single `/`) is ignored.
 
 The step titles come from the connector catalog: a harness connector is one
 with `harness`, and the git step names the git-delivered connector and every
-connector that advertises `tokenForGit`. **Log in** targets the login identity
-the harness's agent template logs in through, so the login it stores is the
-one a **Standalone agent** uses; before **Initialize** there is no template and the step
-says so. While a login session runs the step offers **Open login session** and
+connector that advertises `tokenForGit`. **Log in to kukeon** (#2008) first
+makes the kukeon choice, `POST /api/teams/host-login` with mode `kukeon`, the
+same change as `kuke team init --identity <harness>=kukeon`: majordomo then
+shares the agent template's own login identity, `default-agent-<harness>-state`.
+It then logs in to that identity, so the login it stores is the one majordomo
+and every **Standalone agent** use; a refused choice starts no login and says
+why. When a login is found in this host's home, **Use this host's login**
+stands beside it, neither chosen, and once the host login is in use the row
+says so and still offers **Log in to kukeon**, or **Use the kukeon login** when
+the kukeon login already holds one. Before **Initialize** there is no template
+and the step says so. While a login session runs the step offers **Open login session** and
 the login identities are re-read every three seconds, so the step turns
 **Done** when the identity cell ends.
 
@@ -775,8 +782,12 @@ method, or one that reports no login, shows "—".
   **Log in**, with **Continue anyway**, which creates and starts the cell as
   usual. Its harness then asks for the login in majordomo's terminal.
 
-Majordomo's login is its own: each role has its own login identity by default,
-so logging in for agents (the Get started step) does not log majordomo in.
+Majordomo shares the agent template's login once the kukeon choice is made
+(**Log in to kukeon** in Get started, or `kuke team init --identity
+<harness>=kukeon`), or this host's login once the host choice is: logging in
+once per harness then logs majordomo in too, and **Enable** asks nothing. With
+`standalone`, majordomo keeps its own login identity, and logging in for agents
+does not log it in.
 
 ### Docked panel
 

@@ -87,6 +87,7 @@ export function targetScope(metadata: { realm?: string; space?: string; stack?: 
 export function scopeAt(scope: Partial<Scope> | undefined, level: string): Scope;
 export function scopeLevel(scope: Partial<Scope> | undefined): string;
 export function scopeParts(scope: Partial<Scope> | undefined): string[];
+export function isSharedLogin(ref: Partial<SecretRef> | undefined): boolean;
 export function newIdentityRoute(connector?: string, scope?: Partial<Scope>, type?: string, returnTo?: string): string;
 export function returnPath(value: unknown): string | undefined;
 export function scopeFromParts(parts: string[] | undefined): Scope;

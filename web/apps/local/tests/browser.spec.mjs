@@ -11483,6 +11483,18 @@ function onboardingHost({ initialized = false } = {}) {
     findHostLogin() {
       host.hostLogins = [{ connector: "demo", harness: "demo", title: "Demo", identity: "host-demo", found: true, path: "/home/me/.demo", login: "a demo login" }];
     },
+    // What the kukeon choice stores (#2008): the agent template keeps its own login, and majordomo uses it too.
+    chooseKukeon(connector = "demo") {
+      const template = `default-agent-${connector}`, majordomo = `kuke-majordomo-${connector}`, volume = `${template}-state`;
+      host.logins = host.logins.map(item => ({ ...item, usedBy: item.usedBy.filter(user => ![template, majordomo].includes(user.name)) }));
+      let own = host.logins.find(item => item.volume.name === volume);
+      if (!own) host.logins.push(own = { connector, method: "login", volume: { name: volume, ...scope }, exists: false, tagged: false, login: { state: "empty" }, usedBy: [] });
+      own.usedBy.push({ name: template, ...scope, role: "default/agent" }, { name: majordomo, ...scope, role: "kuke/majordomo" });
+      for (const config of host.configs) {
+        if (![template, majordomo].includes(config.metadata.name)) continue;
+        for (const status of config.status?.connectors ?? []) Object.assign(status, { volume, volumeRef: { ...own.volume }, login: { state: own.login?.state === "logged in" ? "logged in" : "empty" } });
+      }
+    },
     // What a host choice stores: the host login identity, which both system teams' Configs now use.
     chooseHost(teams = ["default-agent-demo", "kuke-majordomo-demo"]) {
       const roles = { "default-agent-demo": "default/agent", "kuke-majordomo-demo": "kuke/majordomo" };
@@ -11572,6 +11584,13 @@ function onboardingHost({ initialized = false } = {}) {
         const body = JSON.parse(request.postData() || "{}");
         const teams = [{ team: "default", role: "agent", config: "default-agent-demo" }, { team: "kuke", role: "majordomo", config: "kuke-majordomo-demo" }];
         if (body.mode === "host" && body.accept !== true) return route.fulfill({ status: 400, json: { error: { code: "host_unconfirmed", message: "host login folder access not confirmed" } } });
+        if (body.mode === "kukeon") {
+          const connector = body.connector;
+          const before = host.logins.find(item => item.volume.name === `default-agent-${connector}-state`)?.usedBy.map(user => user.name) ?? [];
+          host.chooseKukeon(connector);
+          const each = [{ team: "default", role: "agent", config: `default-agent-${connector}` }, { team: "kuke", role: "majordomo", config: `kuke-majordomo-${connector}` }];
+          return route.fulfill({ json: { connector, mode: "kukeon", identity: `default-agent-${connector}-state`, linked: false, teams: each.map(team => ({ ...team, state: before.includes(team.config) ? "unchanged" : "changed" })) } });
+        }
         if (host.hostChoice === "partly") {
           host.hostChoice = "ok";
           host.chooseHost(["default-agent-demo"]);
@@ -11759,8 +11778,8 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   const demo = startedStep(page, "login").getByRole("group", { name: "Demo" });
   await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toHaveAttribute("href", "#/identities?connector=demo");
   await expect(demo.getByRole("link", { name: "Use a token for Demo" })).toHaveClass("text-link");
-  await expect(demo.getByRole("button", { name: /^Log in: Demo identity/ })).toHaveClass(/button-md/);
-  await demo.getByRole("button", { name: "Log in: Demo identity default-agent-demo-state — default / default / default" }).click();
+  await expect(demo.getByRole("button", { name: /^Log in to kukeon: Demo identity/ })).toHaveClass(/button-md/);
+  await demo.getByRole("button", { name: "Log in to kukeon: Demo identity default-agent-demo-state — default / default / default" }).click();
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   expect(JSON.parse(host.posts("/api/connectors/demo/login")[0].body)).toEqual({ name: "default-agent-demo-state", scope: { realm: "default", space: "default", stack: "default" }, method: "login" });
   // The login screen shows the sidebar: the host is initialized.
@@ -11858,7 +11877,7 @@ test("Log in opens the login screen while the daemon is still creating the login
   host.loginPending = true;
   await host.install(page);
   await page.goto(server.url);
-  await startedStep(page, "login").getByRole("button", { name: /^Log in: Demo identity/ }).click();
+  await startedStep(page, "login").getByRole("button", { name: /^Log in to kukeon: Demo identity/ }).click();
   // The reply does not wait for the cell: the screen opens at once and says the cell is being created.
   await expect(page).toHaveURL(/#\/workspace\/default\/default\/default\/login-default-agent-demo-state$/);
   const start = content(page).getByRole("region", { name: "Demo login" });
@@ -11876,7 +11895,7 @@ test("a login cell that fails to start shows why on the login screen, and leads 
   host.loginPending = true;
   await host.install(page);
   await page.goto(server.url);
-  await startedStep(page, "login").getByRole("button", { name: /^Log in: Demo identity/ }).click();
+  await startedStep(page, "login").getByRole("button", { name: /^Log in to kukeon: Demo identity/ }).click();
   await expect(page).toHaveURL(/login-default-agent-demo-state$/);
   host.failLogin("default-agent-demo-state", "pull image example.com/demo:v1: not found");
   const start = content(page).getByRole("region", { name: "Demo login" });
@@ -11894,7 +11913,7 @@ test("a login that ends without credentials returns to Get started and says so",
   const host = onboardingHost({ initialized: true });
   await host.install(page);
   await page.goto(server.url);
-  await startedStep(page, "login").getByRole("button", { name: /^Log in: Demo identity/ }).click();
+  await startedStep(page, "login").getByRole("button", { name: /^Log in to kukeon: Demo identity/ }).click();
   await expect(page).toHaveURL(/login-default-agent-demo-state$/);
   await expect(page.getByRole("region", { name: "Terminal workspace" })).toBeVisible();
   // The user quit the login: the cell is gone and the volume still holds no login.
@@ -11972,7 +11991,7 @@ test("Get started opens only the next step, any row opens and closes by click or
 // every required step.
 const harnessRow = (page, name) => startedStep(page, "login").getByRole("group", { name, exact: true });
 async function logInFromCard(page, host, name, title) {
-  await harnessRow(page, title).getByRole("button", { name: new RegExp(`^Log in: ${title} identity`) }).click();
+  await harnessRow(page, title).getByRole("button", { name: new RegExp(`^Log in to kukeon: ${title} identity`) }).click();
   await expect(page).toHaveURL(new RegExp(`login-${name}$`));
   host.endLogin(name);
   await expect(page).toHaveURL(/#\/$/, { timeout: 10000 });
@@ -12013,13 +12032,13 @@ test("a first login that completes every required step keeps the Log in row open
   await expect(getStarted(page)).not.toHaveClass(/is-strip/);
   await expect(getStarted(page).getByRole("status")).toContainText("You are set up.");
   await expect.poll(() => openSteps(page)).toEqual(["login"]);
-  await expect(harnessRow(page, "Other").getByRole("button", { name: /^Log in: Other identity/ })).toBeVisible();
+  await expect(harnessRow(page, "Other").getByRole("button", { name: /^Log in to kukeon: Other identity/ })).toBeVisible();
   // Closing the row forgets it: the card folds to its strip, and Show steps opens the row again.
   await toggleStep(page, "login");
   await expect(getStarted(page)).toHaveClass(/is-strip/);
   await getStarted(page).getByRole("button", { name: "Show steps" }).click();
   await toggleStep(page, "login");
-  await expect(harnessRow(page, "Other").getByRole("button", { name: /^Log in: Other identity/ })).toBeVisible();
+  await expect(harnessRow(page, "Other").getByRole("button", { name: /^Log in to kukeon: Other identity/ })).toBeVisible();
 });
 
 test("Get started resets the open rows on every next-step change, also back to an earlier next step (#1939)", async ({ page }) => {
@@ -13541,12 +13560,14 @@ test("Shell says why a pull failed, links the failed cell and moves on to the ne
 });
 
 // ---------------------------------------------------------------------------
-// The host login choice of Get started (#1878): a login found in this host's home is offered as "Use this
-// host's login" beside "Log in separately", neither preselected; host is sent only after the access warning
-// is accepted, and the Log in step is done only when an agent template can use a confirmed login or token.
+// The login choice of Get started (#1878, #2008), rows 1 and 2 of #2008's table: with a login found on this
+// host, the Demo row offers "Use this host's login" beside "Log in to kukeon", neither preselected; host is
+// sent only after the access warning is accepted. "Log in to kukeon" makes the kukeon choice, so majordomo
+// shares the agent template's login, then logs in to that login and returns to Get started. With no login
+// found on this host, only "Log in to kukeon" is offered.
 const loginRow = page => startedStep(page, "login").getByRole("group", { name: "Demo", exact: true });
 
-test("Get started offers this host's login beside a separate login, and host needs the warning accepted", async ({ page }) => {
+test("Get started offers this host's login beside the kukeon login, and host needs the warning accepted", async ({ page }) => {
   const host = onboardingHost({ initialized: true });
   host.findHostLogin();
   await host.install(page);
@@ -13554,11 +13575,10 @@ test("Get started offers this host's login beside a separate login, and host nee
   const row = loginRow(page);
   await expect(row).toContainText("Found a demo login in /home/me/.demo.");
   const use = row.getByRole("button", { name: "Use this host's login" });
-  const separate = row.getByRole("button", { name: "Log in separately" });
   await expect(use).toBeVisible();
-  await expect(separate).toBeVisible();
-  // Neither is chosen for the user: no login is offered until one is.
-  await expect(row.getByRole("button", { name: /^Log in: Demo identity/ })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /^Log in to kukeon: Demo identity default-agent-demo-state/ })).toBeVisible();
+  // Log in separately is gone (#2008).
+  await expect(row.getByRole("button", { name: "Log in separately" })).toHaveCount(0);
   await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: To do");
 
   await use.click();
@@ -13583,31 +13603,42 @@ test("Get started offers this host's login beside a separate login, and host nee
   await toggleStep(page, "login");
   await expect(row).toContainText("Uses this host's login in /home/me/.demo.");
   await expect(row.getByRole("button", { name: "Use this host's login" })).toHaveCount(0);
+  // The kukeon login is still offered beside it (#2008, row 3): it has no login yet, so the button logs in.
+  await expect(row.getByRole("button", { name: /^Log in to kukeon: Demo identity default-agent-demo-state/ })).toBeVisible();
 });
 
-test("Log in separately keeps the usual login and sends nothing", async ({ page }) => {
-  const host = onboardingHost({ initialized: true });
-  host.findHostLogin();
-  await host.install(page);
-  await page.goto(server.url);
-  const row = loginRow(page);
-  await row.getByRole("button", { name: "Log in separately" }).click();
-  await expect(row.getByRole("button", { name: /^Log in: Demo identity default-agent-demo-state/ })).toBeVisible();
-  await expect(row.getByRole("link", { name: "Use a token for Demo" })).toBeVisible();
-  await expect(row.getByRole("button", { name: "Use this host's login" })).toHaveCount(0);
-  expect(host.posts("/api/teams/host-login")).toHaveLength(0);
-  await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: To do");
-});
+for (const found of [true, false]) {
+  test(`Log in to kukeon ${found ? "beside this host's login" : "with no login found on this host"} makes the kukeon choice, logs in and returns (#2008)`, async ({ page }) => {
+    const host = onboardingHost({ initialized: true });
+    if (found) host.findHostLogin();
+    else host.hostLogins = [{ connector: "demo", harness: "demo", identity: "host-demo", found: false, reason: "/home/me/.demo does not exist" }];
+    await host.install(page);
+    await page.goto(server.url);
+    const row = loginRow(page);
+    await expect(row.getByRole("button", { name: "Use this host's login" })).toHaveCount(found ? 1 : 0);
+    if (!found) await expect(row).not.toContainText("Found");
+    await row.getByRole("button", { name: /^Log in to kukeon: Demo identity default-agent-demo-state/ }).click();
+    // The choice first, then the login of the agent template's login identity, which majordomo now shares.
+    await expect(page).toHaveURL(/login-default-agent-demo-state$/);
+    expect(host.posts("/api/teams/host-login").map(post => JSON.parse(post.body))).toEqual([{ connector: "demo", mode: "kukeon", accept: false }]);
+    expect(host.posts("/api/connectors/demo/login")).toHaveLength(1);
+    expect(host.logins.find(item => item.volume.name === "default-agent-demo-state").usedBy.map(user => user.role)).toEqual(["default/agent", "kuke/majordomo"]);
+    host.endLogin("default-agent-demo-state");
+    await expect(page).toHaveURL(/#\/$/, { timeout: 10000 });
+    await expect(startedStep(page, "login")).toHaveAccessibleName("Log in to Demo: Done");
+  });
+}
 
-test("with no login found on this host, Get started offers only the usual login", async ({ page }) => {
+test("a refused kukeon choice starts no login and says why (#2008)", async ({ page }) => {
   const host = onboardingHost({ initialized: true });
-  host.hostLogins = [{ connector: "demo", harness: "demo", identity: "host-demo", found: false, reason: "/home/me/.demo does not exist" }];
   await host.install(page);
+  await page.route(url => url.pathname === "/api/teams/host-login", route => route.fulfill({ status: 422, json: { error: { code: "host_login_choice", message: "the agent template default-agent-demo is not stored; kuke team init applies it" } } }));
   await page.goto(server.url);
   const row = loginRow(page);
-  await expect(row.getByRole("button", { name: /^Log in: Demo identity/ })).toBeVisible();
-  await expect(row.getByRole("button", { name: "Use this host's login" })).toHaveCount(0);
-  await expect(row).not.toContainText("Found");
+  await row.getByRole("button", { name: /^Log in to kukeon: Demo identity/ }).click();
+  await expect(row.getByRole("alert")).toContainText("the agent template default-agent-demo is not stored");
+  expect(host.posts("/api/connectors/demo/login")).toHaveLength(0);
+  await expect(page).not.toHaveURL(/login-/);
 });
 
 test("a host choice that reached only one team says what changed and retries", async ({ page }) => {

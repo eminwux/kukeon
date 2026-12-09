@@ -5,7 +5,7 @@ description: "kuke team init: apply the kuke and default system teams to kukeond
 # kuke team init
 
 ```
-kuke team init [--force | --reapply | --upgrade] [--identity CONNECTOR=host|standalone [--yes]]
+kuke team init [--force | --reapply | --upgrade] [--identity CONNECTOR=host|kukeon|standalone [--yes]]
                [--host ENDPOINT] [--configuration PATH]
 ```
 
@@ -35,15 +35,15 @@ model, see [Teams](../concepts/team.md).
 
 ## Flags
 
-| Flag              | Default | Description                                                                                                                                                                                                                                                                                                                                                              |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--force`         | `false` | Replace the stored `kuke` and `default` teams with their initial declarations and apply them. Picks up a newer majordomo declaration (a new role need, a new harness); drops `spec.secrets`.                                                                                                                                                                             |
-| `--reapply`       | `false` | Recompose and apply the `kuke` and `default` teams from their stored Teams, at their recorded source commits; creates `default` when none is stored. Excludes `--force`.                                                                                                                                                                                                 |
-| `--upgrade`       | `false` | Re-pin the stored `kukeon` Source to this `kuke`'s revision (and read it over HTTPS), store a missing `kukeon-dev`, convert state stored before Sources were a kind, and recompose the `kuke` and `default` teams (creating `default` when none is stored). See [Upgrading the kuke team](#upgrading-the-kuke-team). Excludes `--force` and `--reapply`.                 |
-| `--identity`      | —       | `CONNECTOR=host` points the default agent template and majordomo of a harness (`claude`, `codex`) at this host's own login, linking it as `host-CONNECTOR` when it is not linked yet; `CONNECTOR=standalone` points them back at their own logins. Repeatable. Works with every mode and on an initialized host. See [Using this host's login](#using-this-hosts-login). |
-| `--yes`, `-y`     | `false` | Accept the access warning of `--identity CONNECTOR=host`. Required: init never asks.                                                                                                                                                                                                                                                                                     |
-| `--host`          | —       | kukeond Unix endpoint. Overrides `KUKEON_HOST` and `ClientConfiguration.spec.host`.                                                                                                                                                                                                                                                                                      |
-| `--configuration` | —       | kuke `ClientConfiguration` path. Defaults to `KUKE_CONFIGURATION`, then `~/.kuke/kuke.yaml`.                                                                                                                                                                                                                                                                             |
+| Flag              | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--force`         | `false` | Replace the stored `kuke` and `default` teams with their initial declarations and apply them. Picks up a newer majordomo declaration (a new role need, a new harness); drops `spec.secrets`.                                                                                                                                                                                                                                                                                                                                         |
+| `--reapply`       | `false` | Recompose and apply the `kuke` and `default` teams from their stored Teams, at their recorded source commits; creates `default` when none is stored. Excludes `--force`.                                                                                                                                                                                                                                                                                                                                                             |
+| `--upgrade`       | `false` | Re-pin the stored `kukeon` Source to this `kuke`'s revision (and read it over HTTPS), store a missing `kukeon-dev`, convert state stored before Sources were a kind, and recompose the `kuke` and `default` teams (creating `default` when none is stored). See [Upgrading the kuke team](#upgrading-the-kuke-team). Excludes `--force` and `--reapply`.                                                                                                                                                                             |
+| `--identity`      | —       | `CONNECTOR=host` points the default agent template and majordomo of a harness (`claude`, `codex`) at this host's own login, linking it as `host-CONNECTOR` when it is not linked yet; `CONNECTOR=kukeon` points majordomo at the default agent template's own login, `default-agent-CONNECTOR-state` (see [The kukeon login](#the-kukeon-login)); `CONNECTOR=standalone` points them back at their own logins. Repeatable. Works with every mode and on an initialized host. See [Using this host's login](#using-this-hosts-login). |
+| `--yes`, `-y`     | `false` | Accept the access warning of `--identity CONNECTOR=host`. Required: init never asks.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--host`          | —       | kukeond Unix endpoint. Overrides `KUKEON_HOST` and `ClientConfiguration.spec.host`.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--configuration` | —       | kuke `ClientConfiguration` path. Defaults to `KUKE_CONFIGURATION`, then `~/.kuke/kuke.yaml`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Init does not read or store a git identity; use
 [`kuke connector import git --default`](kuke-connector.md#kuke-connector-import-git)
@@ -231,14 +231,14 @@ ChatGPT login. It reports each usable one, with the command that selects it,
 and chooses nothing:
 
 ```
-Note: found a Claude subscription login in /home/me/.claude. To use it for the default agent template and majordomo instead of logging in separately: sudo kuke team init --identity claude=host
+Note: found a Claude subscription login in /home/me/.claude. To use it for the default agent template and majordomo instead of logging in to kukeon: sudo kuke team init --identity claude=host
 ```
 
 A harness with no usable login prints nothing: no folder, an empty folder, an
 invalid login file, another kind of credential (an API key), a folder root
 owns, or a home init cannot tell (root without `sudo`). Without `--identity`
-both teams keep their own logins and no host login identity is created. Init
-never reads its input.
+the teams keep the logins they have and no host login identity is created.
+Init never reads its input.
 
 `--identity claude=host` makes the choice. It prints the access warning and
 needs `--yes`:
@@ -273,13 +273,48 @@ default are stored; applying the login choice only.`); with `--reapply`,
 `--upgrade` or `--force` the mode runs first. The choice is stored on both
 Teams, so a rerun, `--reapply` and `--upgrade` keep it; `--force` resets the
 teams to their initial declarations and drops it unless `--identity` is given
-again. `--identity claude=standalone` removes it.
+again. `--identity claude=standalone` removes it, and `--identity
+claude=kukeon` replaces it with [the kukeon login](#the-kukeon-login).
 
 Agents created before the choice keep their own login: each agent's Config is
 a copy of the template. Pick the host login identity for one with **Pick for
 this Config** on its Config page. The web UI's Getting started offers the same
 choice. See
 [Host login identities](../concepts/connectors.md#host-login-identities).
+
+## The kukeon login
+
+`--identity claude=kukeon` (or `codex=kukeon`) makes majordomo share the
+default agent template's own login, `default-agent-claude-state`, which every
+agent created with [`kuke create agent`](kuke-create.md#kuke-create-agent)
+already shares, so you log in once per harness. It needs no `--yes`, reads no
+folder of this host, and:
+
+1. sets `connectors.claude` to `{method: manual, identity:
+default-agent-claude-state@default/default/default}` (the scope of the
+   template's Config) on role `majordomo` of team `kuke`;
+2. removes a host identity from role `agent` of team `default`, so the
+   template uses its own login again;
+3. re-applies the teams that changed, as `host` does.
+
+```
+default-agent-claude: unchanged; it already uses the kukeon login (default-agent-claude-state).
+kuke-majordomo-claude: changed; team kuke, role majordomo now uses the kukeon login (default-agent-claude-state).
+```
+
+Then log in once:
+
+```bash
+kuke connector login claude default-agent-claude-state --space default --stack default
+```
+
+It is refused while the template's Config is not stored (`kuke team init`
+applies it). The choice is stored on the Teams like `host`, so a rerun,
+`--reapply` and `--upgrade` keep it; `--identity claude=host` replaces it and
+`--identity claude=standalone` gives majordomo its own login again. A login
+identity another role uses usually warns; this pair does not, and its cells
+default [`CLEAN_SKILLS`](../concepts/team.md#clean_skills) to `false`. See
+[The kukeon login](../concepts/connectors.md#the-kukeon-login-one-login-per-harness).
 
 ## Daemon endpoint and client configuration
 

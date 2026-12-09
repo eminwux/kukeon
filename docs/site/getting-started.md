@@ -76,7 +76,7 @@ See [Local web server](https://github.com/eminwux/kukeon/blob/main/docs/web-serv
 
 ## 4. Follow Get started
 
-![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](assets/screenshots/get-started.png)
+![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in to kukeon button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](assets/screenshots/get-started.png)
 
 The first page, the **Workbench**, shows a **Get started** card until you dismiss it. It lists one row per step with its state. Only the step to do next is open, with a button that does it or takes you to where it is done; click any other row to open it. A step turns to **Done** by itself, folds to one line, and the next step opens.
 
@@ -102,17 +102,18 @@ Everything the checklist does is also a `kuke` command, in each step's **CLI** t
 
 === "Web UI"
 
-    **Log in** opens the terminal of a short-lived cell that runs the harness's own login, straight away while the cell is still starting; follow its prompts. When the login ends the cell is removed and you are back on Get started. **Use a token** opens the connector's page, where you store a subscription token or an API key instead.
+    **Log in to kukeon** makes the agent template's login the login of majordomo too (see [One login per harness](#one-login-per-harness)), then opens the terminal of a short-lived cell that runs the harness's own login, straight away while the cell is still starting; follow its prompts. When the login ends the cell is removed and you are back on Get started. **Use a token** opens the connector's page, where you store a subscription token or an API key instead.
 
-    When the web UI finds a Claude or Codex login in your home on this host (`~/.claude`, `~/.codex`), it also offers **Use this host's login** and **Log in separately**, with neither chosen; see [Using this host's login](#using-this-hosts-login).
+    When the web UI finds a Claude or Codex login in your home on this host (`~/.claude`, `~/.codex`), it also offers **Use this host's login** beside **Log in to kukeon**, with neither chosen; see [Using this host's login](#using-this-hosts-login).
 
     Done when an agent template can use a login that is logged in, or a token. A login or token no template uses does not count.
 
 === "CLI"
 
-    Log in to the agent template's state volume:
+    Point majordomo at the agent template's login, then log in to it:
 
     ```bash
+    sudo kuke team init --identity claude=kukeon
     kuke connector login claude default-agent-claude-state --space default --stack default
     ```
 
@@ -126,9 +127,25 @@ If you already use Claude Code or Codex on this host, its login is in your home:
 2. makes it the login of the default agent template (`default-agent-claude`, role `agent` of team `default`) and of majordomo (`kuke-majordomo-claude`, role `majordomo` of team `kuke`);
 3. re-applies both teams.
 
-New agents then start without another login. Agents created before keep their own login, because each agent's Config is a copy of the template; to move one, pick the host login identity for its Config (**Pick for this Config** on the Config's page). **Log in separately** keeps the teams' own logins, or, once host is chosen, points them back at them; `--identity claude=standalone` does the same from the CLI.
+New agents then start without another login. Agents created before keep their own login, because each agent's Config is a copy of the template; to move one, pick the host login identity for its Config (**Pick for this Config** on the Config's page). **Log in to kukeon**, or `--identity claude=kukeon`, points them back at the kukeon login; `--identity claude=standalone` gives each team its own login again.
 
 Agents that use the host login can read and change the folder, including its history, settings and hooks, and hooks they add may run on this host as you. A partly applied choice says which team changed; run it again to finish. See [Host login identities](concepts/connectors.md#host-login-identities).
+
+#### One login per harness
+
+You log in once per harness, and majordomo and every New agent use that login without asking again. Get started offers it per harness, Claude, Codex or both:
+
+**With a login already on the host.** Get started finds `~/.claude` (or `~/.codex`) and offers **Use this host's login** or **Log in to kukeon** for that harness. Whichever you pick becomes the login of both the agent template and majordomo. Using the host's login needs no login at all. Logging in to kukeon opens the harness's login in a terminal and brings you back to Get started when it is done.
+
+**With no login on the host.** Get started offers only **Log in to kukeon**. You log in once. That login, kept in kukeon as `default-agent-<harness>-state`, is the one every New agent already shares, and majordomo uses it too: `sudo kuke team init --identity claude=kukeon` (or `codex=kukeon`) makes the same choice from the CLI.
+
+**Adding the other harness, or the other kind of login.** Once one harness has a login, the Log in step counts as done, but its row can still be opened, and it stays open after a login while the other harness has none. Open it to set up the second harness, or to add a host or kukeon login next to the one you have, in either order.
+
+**Enabling majordomo and creating agents.** Because majordomo shares the login you just set up, **Enable majordomo** starts it with no "Log in first, or continue" question, and a New agent starts with no second login.
+
+**Coming back.** Every Get started action that opens another page (Log in, New Git identity, Enable majordomo) returns you to Get started, so you can keep going down the checklist.
+
+**What sharing costs.** Majordomo and the agent template share one state folder. Each role's start installs its settings and instructions there, overwriting the other's, but neither deletes the other's `kuke-*` skills: `CLEAN_SKILLS` defaults to `false` on the shared login. A Codex login's refresh token works only once, so two cells sharing it can sign one of them out, as with this host's login. See [Sharing login volumes across roles](concepts/connectors.md#sharing-login-volumes-across-roles).
 
 ### Set up Git and GitHub
 

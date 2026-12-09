@@ -413,7 +413,7 @@ A Volume manifest may also set `spec.hostPath` directly. Either way:
   as root — the dev images do — cannot use a host login identity; its cell is
   refused when it is created.
 - [`CLEAN_SKILLS`](team.md#clean_skills) defaults to `false` on a host login
-  identity, so a start never removes other roles' or your own `kuke-*` skills
+  identity (and on [the kukeon login](#the-kukeon-login-one-login-per-harness)), so a start never removes other roles' or your own `kuke-*` skills
   from the folder. An explicit `true` is honoured with a warning. A cell moved
   to a host login identity by its own `--connector` ignores a Config or scope
   value: only its own `--param CLEAN_SKILLS` counts.
@@ -773,6 +773,41 @@ A team may point a role at a login identity of its choosing —
 `connectors.<name>.identity` with `method: manual` names the Volume, and leaving
 it empty keeps `<team>-<role>-<harness>-state`. One another role uses is
 accepted with the same warning.
+
+### The kukeon login: one login per harness
+
+The default agent template (`default-agent-<harness>`, role `agent` of team
+`default`) and majordomo (`kuke-majordomo-<harness>`, role `majordomo` of team
+`kuke`) can share one login on purpose, so the user logs in once per harness.
+`kuke team init --identity <harness>=kukeon`, or **Log in to kukeon** in the web
+UI's Get started, points majordomo at the agent template's own login identity,
+`default-agent-<harness>-state`, the [system default](#the-system-default-set)
+every New agent already shares. It sets `{method: manual, identity:
+default-agent-<harness>-state@<realm>/<space>/<stack>}` on role `majordomo` of
+team `kuke` and removes any host identity from role `agent` of team `default`.
+The choice is stored on the Teams, so a re-apply, `--reapply` and `--upgrade`
+keep it; `host` points both roles at the [host login
+identity](#host-login-identities) instead, and `standalone` gives each team its
+own login again. Nothing is migrated: a login already in
+`default-agent-<harness>-state` keeps working, and majordomo's own
+`kuke-majordomo-<harness>-state` stays unused.
+
+This pair is the one sharing kukeon expects, and it differs from the other
+cases in two ways:
+
+- **No warning.** Applying the agent template and majordomo on that login
+  identity warns about neither role. Any other role on it, or any other login
+  identity two roles share, still warns.
+- **`CLEAN_SKILLS` defaults to `false`.** A cell whose state volume is
+  `default-agent-<harness>-state` in realm `default` keeps every role's `kuke-*`
+  skills, as on a host login identity, so neither role deletes the other's. An
+  explicit `CLEAN_SKILLS`, on the Config or the cell, wins.
+
+The first risk above still holds: each role's start installs its settings and
+instructions in the shared folder, overwriting the other's. So does the second:
+a Codex login's single-use refresh token, refreshed by two cells, signs one of
+them out. kukeon accepts that, as it does for a host login identity, rather
+than ask for a second login.
 
 When several roles must start authenticated without an interactive login each,
 use a token method instead: a Realm-default `subscription-key` identity

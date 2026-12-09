@@ -579,3 +579,51 @@ func TestPreview_HarnessState(t *testing.T) {
 		}
 	})
 }
+
+// TestSharedKukeonLoginIsNotWarned is issue #2008: the agent template and
+// majordomo share the kukeon login of a harness, default-agent-<harness>-state
+// in realm default, with no cross-role warning; another role sharing it, and
+// the same two roles on another volume, are still warned (issue #1789).
+func TestSharedKukeonLoginIsNotWarned(t *testing.T) {
+	config := func(name, team, role, volume string) ext.CellConfigDoc {
+		cfg := loginConfig("agent-login")
+		cfg.Metadata.Name = name
+		cfg.Metadata.Labels = map[string]string{ext.LabelTeam: team, ext.LabelRole: role}
+		cfg.Spec.Values["STATE_VOLUME"] = volume
+		cfg.Spec.Values["STATE_VOLUME_REALM"] = "default"
+		cfg.Spec.Values["STATE_VOLUME_SPACE"] = "default"
+		cfg.Spec.Values["STATE_VOLUME_STACK"] = "default"
+		return cfg
+	}
+	const shared = "default-agent-claude-state"
+	for name, tc := range map[string]struct {
+		stored, own ext.CellConfigDoc
+		warned      bool
+	}{
+		"majordomo on the agent template's login": {
+			config("default-agent-claude", "default", "agent", shared),
+			config("kuke-majordomo-claude", "kuke", "majordomo", shared), false,
+		},
+		"the agent template beside majordomo": {
+			config("kuke-majordomo-claude", "kuke", "majordomo", shared),
+			config("default-agent-claude", "default", "agent", shared), false,
+		},
+		"another role on the agent template's login": {
+			config("default-agent-claude", "default", "agent", shared),
+			config("kukeon-pm-claude", "kukeon", "pm", shared), true,
+		},
+		"the two roles on another volume": {
+			config("default-agent-claude", "default", "agent", "personal-max"),
+			config("kuke-majordomo-claude", "kuke", "majordomo", "personal-max"), true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			warning := storeLoginConfig(t, &connectorFixture{configs: []ext.CellConfigDoc{tc.stored}}, tc.own)
+			if tc.warned {
+				assertSharedWarning(t, warning, tc.own.Metadata.Labels[ext.LabelRole])
+			} else if warning != "" {
+				t.Fatalf("warning = %q, want none", warning)
+			}
+		})
+	}
+}

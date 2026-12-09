@@ -695,11 +695,13 @@ func declaresParameter(bp v1beta1.CellBlueprintDoc, name string) bool {
 }
 
 // hostCleanSkills makes CLEAN_SKILLS default to false for a cell whose state
-// volume, after every override, is a host Volume (issue #1877): deleting every
-// kuke-* skill in a folder other roles and the user share would remove theirs.
-// An explicit value wins, except that a cell moved to a host Volume by its own
-// --connector pick ignores a value from the Config or a scope default: only
-// its own --param counts. Without a host Volume nothing changes.
+// volume, after every override, is a host Volume (issue #1877) or the kukeon
+// login of a harness, default-agent-<harness>-state, which the agent template
+// and majordomo share (issue #2008): deleting every kuke-* skill in a folder
+// other roles and the user share would remove theirs. An explicit value wins,
+// except that a cell moved to such a Volume by its own --connector pick
+// ignores a value from the Config or a scope default: only its own --param
+// counts. Without such a Volume nothing changes.
 func hostCleanSkills(
 	s runner.Store, bp v1beta1.CellBlueprintDoc, merged v1beta1.CellConfigDoc,
 	values []v1beta1.RenderedValue, picked map[string]v1beta1.VolumeRef,
@@ -712,11 +714,13 @@ func hostCleanSkills(
 	if ref == nil {
 		return merged, values
 	}
-	vol, err := s.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
-		Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
-	}})
-	if err != nil || !vol.Spec.IsHost() {
-		return merged, values
+	if !teamconfig.IsSharedLoginVolume(ref.Name, ref.Realm) {
+		vol, err := s.GetVolume(intmodel.Volume{Metadata: intmodel.VolumeMetadata{
+			Name: ref.Name, Realm: ref.Realm, Space: ref.Space, Stack: ref.Stack,
+		}})
+		if err != nil || !vol.Spec.IsHost() {
+			return merged, values
+		}
 	}
 	cellPicked := false
 	for _, p := range picked {

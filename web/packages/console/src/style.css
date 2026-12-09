@@ -1152,7 +1152,7 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 /* An inline action inside a line of text, styled as a link. */
 .link-button { padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .link-button:hover { color: var(--color-text); }
-/* Host login choice (#1878): Getting started's "Use this host's login" / "Log in separately", New identity's
+/* Host login choice (#1878): Getting started's "Use this host's login" / "Log in to kukeon", New identity's
    link offer, and the host / standalone label of a login identity. */
 .host-login-choice { display: grid; gap: var(--space-2); flex-basis: 100%; }
 .host-login-choice p { margin: 0; }

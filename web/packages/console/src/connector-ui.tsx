@@ -159,7 +159,7 @@ export function loginToastKey(connector: string, volume: Partial<SecretRef>): st
 // LoginButton logs in to one login identity: "Log in", "Log in again" once it
 // holds a login, or "Open login session" while one is running. idle replaces
 // "Log in" where the page words the offer itself (New agent's "Log in first").
-export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", variant = "secondary", size = "sm", returnTo, onStarted }: {
+export function LoginButton({ connector, title, volume, state, running = false, method, disabled = false, idle = "Log in", variant = "secondary", size = "sm", returnTo, before, onStarted }: {
   connector: string;
   title: string;
   volume: Partial<SecretRef>;
@@ -173,6 +173,8 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   size?: ButtonSize;
   // returnTo is the page to go back to when the login ends; omitted, the user stays on the cell.
   returnTo?: string;
+  // before runs first, such as a login choice (#2008); false stops the login, it having said why.
+  before?: () => Promise<boolean>;
   onStarted?: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -183,7 +185,10 @@ export function LoginButton({ connector, title, volume, state, running = false, 
   async function run() {
     if (pending) return;
     setPending(true); setError(undefined);
-    try { await startLogin(connector, volume, method, { returnTo, title }); onStarted?.(); }
+    try {
+      if (before && !await before()) return;
+      await startLogin(connector, volume, method, { returnTo, title }); onStarted?.();
+    }
     catch (caught) { report(toFailure(caught), { key: loginToastKey(connector, volume), title: `${title} login not started: ${refLabel(volume)}` }, setError); }
     finally { setPending(false); }
   }

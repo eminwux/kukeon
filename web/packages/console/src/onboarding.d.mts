@@ -11,7 +11,7 @@ export const kindRecommended: string;
 export const kindOptional: string;
 
 export type Step = { id: string; kind: string; title: string; description: string; done: boolean };
-export type AgentTemplateRef = { harness: string; name: string; realm?: string; exists: boolean };
+export type AgentTemplateRef = { harness: string; name: string; realm?: string; space?: string; stack?: string; exists: boolean };
 export type ChecklistInput = {
   teams?: Array<{ name: string }>;
   connectors?: Connector[];
@@ -41,7 +41,7 @@ export type HostLoginTeam = { team: string; role: string; config: string; state:
 export type HostLoginResult = { connector: string; mode: string; identity: string; path?: string; linked: boolean; teams: HostLoginTeam[]; error?: string };
 export function hostLoginFor(hostLogins: HostLogin[] | undefined, connector: { name: string } | undefined): HostLogin | undefined;
 export function usesHostLogin(entry: TemplateLogin | undefined): boolean;
-export function hostChoiceOffered(entry: TemplateLogin | undefined, hostLogins: HostLogin[] | undefined): boolean;
+export function kukeonLogin(entry: TemplateLogin | undefined, logins: unknown[] | undefined): { volume: SecretRef; identity?: LoginIdentity } | undefined;
 export function hostChoiceSummary(result: Partial<HostLoginResult> | undefined): { lines: string[]; failed: boolean; changed: boolean };
 export function configLogin(logins: unknown[] | undefined, connector: { name: string } | undefined, config: { name: string; realm?: string } | undefined): LoginIdentity | undefined;
 export function harnessConnector(connectors: Connector[] | undefined, harness: string | undefined): Connector | undefined;

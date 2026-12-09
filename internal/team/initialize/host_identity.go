@@ -19,19 +19,22 @@ package initialize
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	intconnector "github.com/eminwux/kukeon/internal/connector"
 	"github.com/eminwux/kukeon/internal/connector/hostlogin"
 	"github.com/eminwux/kukeon/internal/connector/loginidentity"
 	"github.com/eminwux/kukeon/internal/errdefs"
+	api "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
 	"github.com/eminwux/kukeon/pkg/team/config"
 	"github.com/eminwux/kukeon/pkg/team/connector"
 )
 
-// The login choice of the default agent template and majordomo (issue #1878):
-// `kuke team init --identity H=host` and Getting started's "Use this host's
-// login" make the same change. Both are Configs a system team owns
+// The login choice of the default agent template and majordomo (issues #1878,
+// #2008): `kuke team init --identity H=host` and Getting started's "Use this
+// host's login" make the same change, and so do --identity H=kukeon and "Log
+// in to kukeon". Both are Configs a system team owns
 // (default-agent-<harness> in team default, kuke-majordomo-<harness> in team
 // kuke), so the choice is stored on each Team as its role entry's connector
 // choice, and survives a re-apply, --reapply and --upgrade, which recompose
@@ -42,10 +45,20 @@ const (
 	// LoginHost uses the login folder this host keeps for the harness: the
 	// host login identity host-<connector> (issue #1877).
 	LoginHost = "host"
+	// LoginKukeon uses the login kukeon keeps for the agent template,
+	// default-agent-<harness>-state, for majordomo too (issue #2008): the
+	// agent template keeps its own state volume and majordomo shares it.
+	LoginKukeon = "kukeon"
 	// LoginStandalone uses a login kukeon keeps for the team, logged in
 	// separately: each team's own state volume.
 	LoginStandalone = "standalone"
 )
+
+// LoginModes are the login modes, in the order an error names them.
+func LoginModes() []string { return []string{LoginHost, LoginKukeon, LoginStandalone} }
+
+// ValidLoginMode reports whether mode is a login mode.
+func ValidLoginMode(mode string) bool { return slices.Contains(LoginModes(), mode) }
 
 // Team results of a login choice (HostLoginTeam.State).
 const (
@@ -66,8 +79,8 @@ type HostLoginTarget struct {
 // applies them: the agent templates New agent copies, then majordomo.
 func HostLoginTargets() []HostLoginTarget {
 	return []HostLoginTarget{
-		{Team: config.DefaultTeamName, Role: "agent"},
-		{Team: config.SystemTeamName, Role: "majordomo"},
+		{Team: config.DefaultTeamName, Role: config.AgentTemplateRole},
+		{Team: config.SystemTeamName, Role: config.MajordomoRole},
 	}
 }
 
@@ -76,7 +89,7 @@ type HostLoginRequest struct {
 	// Connector names the connector, or the harness it authenticates
 	// (claude, codex).
 	Connector string
-	// Mode is LoginHost or LoginStandalone.
+	// Mode is LoginHost, LoginKukeon or LoginStandalone.
 	Mode string
 	// Env is the invoking user whose home holds the login; the zero Env
 	// reads this process. Only LoginHost reads it.
@@ -103,7 +116,8 @@ type HostLoginTeam struct {
 type HostLoginResult struct {
 	Connector string `json:"connector"`
 	Mode      string `json:"mode"`
-	// Identity is the host login identity's name.
+	// Identity is the name of the login identity the choice shares: the
+	// host login identity, or for LoginKukeon the agent template's.
 	Identity string `json:"identity"`
 	// Path is the host login folder, for LoginHost.
 	Path string `json:"path,omitempty"`
@@ -130,7 +144,8 @@ type hostLoginClient interface {
 }
 
 // SetHostLogin points the default agent template and majordomo of one
-// harness at the host's own login (LoginHost), or back at the teams' own
+// harness at the host's own login (LoginHost), majordomo at the agent
+// template's login (LoginKukeon, issue #2008), or both back at the teams' own
 // logins (LoginStandalone) (issue #1878). LoginHost links the host login
 // folder first when it is not linked yet: the caller has shown the access
 // warning (loginidentity.HostAccessWarning) and had it accepted.
@@ -157,23 +172,40 @@ func SetHostLogin(ctx context.Context, opts Options, req HostLoginRequest) (Host
 		return HostLoginResult{}, err
 	}
 	name := conn.Metadata.Name
-	result := HostLoginResult{Connector: name, Mode: req.Mode, Identity: loginidentity.HostVolumeName(name)}
+	host := loginidentity.HostVolumeName(name)
+	result := HostLoginResult{Connector: name, Mode: req.Mode, Identity: host}
 	if req.Command == "" {
 		req.Command = "kuke team init --identity " + name + "=" + req.Mode
 	}
+	choice := loginChoice{host: host}
 	switch req.Mode {
 	case LoginHost:
 		if err = linkHostLogin(ctx, opts, catalog, name, req.Env, &result); err != nil {
 			return result, err
 		}
-	case LoginStandalone:
+	case LoginKukeon, LoginStandalone:
 	default:
-		return result, fmt.Errorf("%w: login %q for %s: want %s or %s",
-			errdefs.ErrHostLoginChoice, req.Mode, name, LoginHost, LoginStandalone)
+		return result, fmt.Errorf("%w: login %q for %s: want %s",
+			errdefs.ErrHostLoginChoice, req.Mode, name, strings.Join(LoginModes(), ", "))
+	}
+	// Every mode looks the agent template's login up: host and standalone
+	// remove it from majordomo when a kukeon choice set it.
+	shared, found, err := sharedLogin(ctx, opts.Client, conn.Spec.Harness)
+	switch {
+	case err != nil:
+		return result, err
+	case found:
+		choice.shared = shared
+	case req.Mode == LoginKukeon:
+		return result, fmt.Errorf("%w: the agent template %s is not stored; kuke team init applies it",
+			errdefs.ErrHostLoginChoice, templateConfigName(conn.Spec.Harness))
+	}
+	if req.Mode == LoginKukeon {
+		result.Identity = shared.Name
 	}
 	var failed []string
 	for _, target := range HostLoginTargets() {
-		team := setTeamLogin(ctx, opts, conn, target, req, result.Identity)
+		team := setTeamLogin(ctx, opts, conn, target, req, choice)
 		result.Teams = append(result.Teams, team)
 		if team.State == HostLoginFailed {
 			failed = append(failed, team.Team+": "+team.Detail)
@@ -230,11 +262,70 @@ func linkHostLogin(
 	return nil
 }
 
+// loginChoice is what a login choice may name: the host login identity, and
+// the agent template's login (zero when that Config is not stored).
+type loginChoice struct {
+	host   string
+	shared config.SecretRef
+}
+
+// want is the identity a role entry names for mode: the host login identity
+// for LoginHost; for LoginKukeon, the agent template's login for majordomo
+// and none for the agent template, which keeps its own state volume; none for
+// LoginStandalone.
+func (c loginChoice) want(mode string, target HostLoginTarget) string {
+	switch {
+	case mode == LoginHost:
+		return c.host
+	case mode == LoginKukeon && target.Role == config.MajordomoRole:
+		return c.shared.Name + "@" + c.shared.Realm + "/" + c.shared.Space + "/" + c.shared.Stack
+	default:
+		return ""
+	}
+}
+
+// owns reports whether an entry's identity is one a login choice set, which
+// another choice may remove: the host login identity of realm default, or
+// the agent template's login.
+func (c loginChoice) owns(value string) bool {
+	if sameIdentity(value, c.host) {
+		return true
+	}
+	ref, err := config.ParseIdentity(value, config.DefaultRealm)
+	return err == nil && c.shared.Name != "" && ref == c.shared
+}
+
+// sharedLogin is the agent template's login of a harness (issue #2008): the
+// state volume of the stored Config default-agent-<harness>, scoped as that
+// Config; found is false when that Config is not stored.
+func sharedLogin(ctx context.Context, client Client, harness string) (config.SecretRef, bool, error) {
+	name := templateConfigName(harness)
+	configs, err := client.ListConfigs(ctx, config.DefaultRealm, "", "")
+	if err != nil {
+		return config.SecretRef{}, false, requestError("lookup", "configs", err)
+	}
+	for _, doc := range configs {
+		md := doc.Metadata
+		if md.Name == name && md.Labels[api.LabelTeam] == config.DefaultTeamName &&
+			md.Labels[api.LabelRole] == config.AgentTemplateRole {
+			return config.SecretRef{
+				Name: config.SharedLoginVolume(harness), Realm: md.Realm, Space: md.Space, Stack: md.Stack,
+			}, true, nil
+		}
+	}
+	return config.SecretRef{}, false, nil
+}
+
+// templateConfigName names the agent template Config of a harness.
+func templateConfigName(harness string) string {
+	return config.DefaultTeamName + "-" + config.AgentTemplateRole + "-" + harness
+}
+
 // setTeamLogin makes the choice on one system team's role and re-applies the
 // team.
 func setTeamLogin(
 	ctx context.Context, opts Options, conn *connector.Connector, target HostLoginTarget,
-	req HostLoginRequest, identity string,
+	req HostLoginRequest, choice loginChoice,
 ) HostLoginTeam {
 	out := HostLoginTeam{
 		Team: target.Team, Role: target.Role,
@@ -260,7 +351,7 @@ func setTeamLogin(
 	if err != nil {
 		return fail(err)
 	}
-	if !setLoginChoice(entry, conn.Metadata.Name, req.Mode, identity) {
+	if !setLoginChoice(entry, conn.Metadata.Name, choice.want(req.Mode, target), choice.owns) {
 		out.State = HostLoginUnchanged
 		return out
 	}
@@ -272,14 +363,14 @@ func setTeamLogin(
 }
 
 // setLoginChoice changes a role entry's choice for the connector, and reports
-// whether it changed. LoginHost states the whole choice: the login method
-// with the host identity. LoginStandalone removes the host identity and keeps
-// the rest of the entry, so the role's Configs use the team's own state
-// volume again.
-func setLoginChoice(entry *config.Role, name, mode, identity string) bool {
+// whether it changed. An identity states the whole choice: the login method
+// with that identity. No identity removes one a login choice set (owns) and
+// keeps the rest of the entry, so the role's Configs use the team's own state
+// volume again; an identity the operator chose is left alone.
+func setLoginChoice(entry *config.Role, name, identity string, owns func(string) bool) bool {
 	choice, listed := entry.Connectors[name]
-	switch mode {
-	case LoginHost:
+	switch {
+	case identity != "":
 		want := config.ConnectorChoice{Method: intconnector.MethodManual, Identity: identity}
 		if listed && choice == want {
 			return false
@@ -290,7 +381,7 @@ func setLoginChoice(entry *config.Role, name, mode, identity string) bool {
 		entry.Connectors[name] = want
 		return true
 	default:
-		if !listed || !sameIdentity(choice.Identity, identity) {
+		if !listed || !owns(choice.Identity) {
 			return false
 		}
 		choice.Identity = ""

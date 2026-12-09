@@ -281,6 +281,23 @@ test("Enable does not ask when the harness is logged in or reports no login", as
   expect(state.requests).toEqual(["preview assistant-b as majordomo", "create assistant-b as majordomo", "POST cells/majordomo/start"]);
 });
 
+// One login per harness (#2008, row 5): with the kukeon choice, majordomo's Config uses the agent template's
+// login, default-agent-claude-state, so once the agent logged in, majordomo starts with no second login.
+test("with majordomo on the kukeon login, Enable starts it at once, with no Log in first (#2008)", async ({ page }) => {
+  const shared = { name: "default-agent-claude-state", realm: scope[0], space: scope[1], stack: scope[2] };
+  const status = { connectors: [{ ...loginStatus("logged in").connectors[0], volume: shared.name, volumeRef: shared }] };
+  const login = { ...majordomoLogin("logged in"), volume: shared, usedBy: [{ name: "default-agent-claude", realm: scope[0], space: scope[1], stack: scope[2], role: "default/agent" }, { name: "kuke-majordomo-claude", realm: scope[0], space: scope[1], stack: scope[2], role: "kuke/majordomo" }] };
+  const state = await world(page, { configs: [config("kuke-majordomo-claude", { ...majordomoLabels, "kukeon.io/harness": "claude" }, { status })], logins: [login] });
+  await page.goto(`${server.url}#/majordomo`);
+  const claude = configRow(page, "kuke-majordomo-claude");
+  await expect(loginLine(page)).toHaveText("Claude: logged in");
+  await claude.getByRole("button", { name: "Enable" }).click();
+  await expect(connection(page)).toHaveText("Attached");
+  await expect(claude.getByRole("group", { name: "Log in first" })).toHaveCount(0);
+  expect(state.requests).toEqual(["preview kuke-majordomo-claude as majordomo", "create kuke-majordomo-claude as majordomo", "POST cells/majordomo/start"]);
+  expect(state.loginPosts ?? []).toEqual([]);
+});
+
 test("Enable creates and starts a cell named majordomo from a labelled Config, which joins and opens the side panel; a further one is named after its Config", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const state = await world(page, { configs: teamConfigs() });
