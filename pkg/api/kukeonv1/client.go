@@ -287,6 +287,14 @@ type Client interface {
 	// or marked OutOfSync. A daemon that predates it answers with
 	// errdefs.ErrDaemonMethodUnsupported.
 	SetDisplayName(ctx context.Context, req SetDisplayNameRequest) (SetDisplayNameResult, error)
+	// SetSyncHold sets or clears the sync hold (v1beta1.AnnotationSyncHold)
+	// of a Config-lineage cell (issue #2003): while it is set, every start
+	// runs the cell's on-disk spec and skips the reapply of its lineage
+	// Config. Only that annotation changes: no cell is restarted, recreated
+	// or re-flagged. A cell without a `kukeon.io/config` label is refused
+	// with errdefs.ErrCellNotFromConfig. A daemon that predates it answers
+	// with errdefs.ErrDaemonMethodUnsupported.
+	SetSyncHold(ctx context.Context, req SetSyncHoldRequest) (SetSyncHoldResult, error)
 	// GetTeamDefaults reads a realm's stored TeamDefaults document. Exists is
 	// false, with no error, when the realm stores none.
 	GetTeamDefaults(ctx context.Context, realm string) (GetTeamDefaultsResult, error)
@@ -628,6 +636,7 @@ const (
 	MethodListTeams       = ServiceName + ".ListTeams"
 	MethodDeleteTeam      = ServiceName + ".DeleteTeam"
 	MethodSetDisplayName  = ServiceName + ".SetDisplayName"
+	MethodSetSyncHold     = ServiceName + ".SetSyncHold"
 	MethodGetTeamDefaults = ServiceName + ".GetTeamDefaults"
 
 	MethodGetSource    = ServiceName + ".GetSource"

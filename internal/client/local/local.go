@@ -865,6 +865,19 @@ func (c *Client) SetDisplayName(
 	}, nil
 }
 
+// SetSyncHold sets or clears a Config-lineage cell's sync hold (issue #2003).
+func (c *Client) SetSyncHold(
+	_ context.Context, req kukeonv1.SetSyncHoldRequest,
+) (kukeonv1.SetSyncHoldResult, error) {
+	res, err := c.ctrl.SetSyncHold(controller.SyncHoldTarget{
+		Name: req.Target.Name, Realm: req.Target.Realm, Space: req.Target.Space, Stack: req.Target.Stack,
+	}, req.Hold)
+	if err != nil {
+		return kukeonv1.SetSyncHoldResult{}, err
+	}
+	return kukeonv1.SetSyncHoldResult{Held: res.Held, Changed: res.Changed}, nil
+}
+
 func (c *Client) GetTeamDefaults(_ context.Context, realm string) (kukeonv1.GetTeamDefaultsResult, error) {
 	got, found, err := c.ctrl.GetTeamDefaults(realm)
 	if err != nil || !found {

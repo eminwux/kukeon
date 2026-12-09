@@ -207,6 +207,12 @@ const (
 	// generated resource name (issue #1692). Renaming changes only this
 	// annotation: no cell is restarted, recreated or marked OutOfSync.
 	AnnotationDisplayName = "kukeon.io/display-name"
+	// AnnotationSyncHold, set to "true" on a Config-lineage cell, holds its
+	// sync (issue #2003): every start runs the cell's current on-disk spec
+	// and skips the reapply of its lineage Config. The reconcile tick still
+	// reports the cell's drift. Setting or clearing it restarts, recreates
+	// or re-flags nothing.
+	AnnotationSyncHold = "kukeon.io/sync-hold"
 	// AnnotationAgentTemplate records, on a CellConfig New agent created,
 	// the name of the agent template it was copied from (issue #1692).
 	AnnotationAgentTemplate = "kukeon.io/agent-template"

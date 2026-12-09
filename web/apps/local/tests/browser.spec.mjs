@@ -1762,6 +1762,50 @@ const driftBody = { live: driftManifest("aaa", "++++++++"), desired: driftManife
 const driftedCell = (status) => ({ json: { ...doc(["prod", "shared", "services", "api"]), metadata: { name: "api", labels: { "kukeon.io/config": "claude" } }, status: { state: "Ready", ...status } } });
 const cellPath = "/api/realms/prod/spaces/shared/stacks/services/cells/api";
 
+// Issue #2003: the sync hold. The cell page shows whether a Config-made cell is held and toggles it; a held
+// drifted cell's badge and status say so.
+test("the cell page holds and releases a cell's sync, and a held cell's badge says so", async ({ page }) => {
+  let annotations = {};
+  const posts = [];
+  await mock(page, (path, request) => {
+    if (path === `${cellPath}/sync-hold` && request.method() === "POST") {
+      const { hold } = request.postDataJSON();
+      posts.push(hold);
+      if (hold) annotations = { "kukeon.io/sync-hold": "true" }; else annotations = {};
+      return { json: { held: hold, changed: true } };
+    }
+    const cell = () => {
+      const reply = driftedCell({ outOfSync: true, outOfSyncReason: "config changed; spec differs at containers[work].env" });
+      reply.json.metadata.annotations = annotations;
+      reply.json.spec = { ...reply.json.spec, provenance: { bindingKind: "config", bindingRef: { name: "claude", realm: "prod" } } };
+      return reply;
+    };
+    if (path === cellPath) return cell();
+    if (path === "/api/realms/prod/spaces/shared/stacks/services/cells") return { json: [cell().json] };
+    if (path === `${cellPath}/drift`) return { json: driftBody };
+  });
+  await page.goto(`${server.url}#/resource/prod/shared/services/api`);
+  const overview = page.locator(".resource-overview");
+  const row = overview.locator(".sync-hold-row");
+  await expect(row).toContainText("Not held: a start applies the Config");
+  await row.getByRole("button", { name: "Hold the sync of instance prod / shared / services / api" }).click();
+  await expect(row).toContainText("Held: a start runs the current spec and skips the Config");
+  expect(posts).toEqual([true]);
+  const status = page.getByRole("region", { name: "Cell status" });
+  await expect(status.getByText("Configuration out of sync (held)")).toBeVisible();
+  await expect(status.getByText("This cell's sync is held: a start or restart runs its current spec and does not apply its Config.")).toBeVisible();
+  await expect(overview.locator(".cell-edit-note")).toContainText("Its sync is held: a restart runs its current spec, so release the hold first.");
+
+  await page.goto(`${server.url}#/cells`);
+  const listed = content(page).locator("tbody tr").filter({ hasText: "prod / shared / services" }).filter({ hasText: "api" });
+  await expect(listed.locator(".drift-badge")).toContainText("Drift (held)");
+
+  await page.goto(`${server.url}#/resource/prod/shared/services/api`);
+  await row.getByRole("button", { name: "Release the sync hold of instance prod / shared / services / api" }).click();
+  await expect(row).toContainText("Not held: a start applies the Config");
+  expect(posts).toEqual([true, false]);
+});
+
 test("an out-of-sync cell shows a side-by-side manifest diff with masked env", async ({ page }) => {
   let driftReads = 0;
   await mock(page, path => {
@@ -1833,7 +1877,8 @@ test("the drift diff stays away from cells it cannot compare", async ({ page }) 
   // A render failure shows the comparison error and no diff toggle.
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
   const status = page.getByRole("region", { name: "Cell status" });
-  await expect(status.getByText("Configuration comparison failed")).toBeVisible();
+  await expect(status.getByText("Unsyncable: the Config cannot be rendered")).toBeVisible();
+  await expect(status.getByText("The cell starts and recovers from its stored spec until its Config renders again.")).toBeVisible();
   await expect(status.getByText('resolve blueprint "claude-host": blueprint not found')).toBeVisible();
   await expect(status.locator(".drift-diff")).toHaveCount(0);
 
@@ -5045,8 +5090,8 @@ test("config drift shows in Needs attention, the Cells table and the sidebar, an
   await expect(drifted.locator(".drift-badge")).toHaveAttribute("title", "Configuration out of sync: image changed");
   await expect(drifted.locator(".drift-badge")).toContainText("Configuration out of sync: image changed");
   const failed = items.filter({ hasText: "prod / shared / services" });
-  await expect(failed.locator(".state-badge")).toHaveText(["Ready", /^Drift unknown/]);
-  await expect(failed.locator(".attention-reason")).toHaveText("Configuration comparison failed: config demo not found");
+  await expect(failed.locator(".state-badge")).toHaveText(["Ready", /^Unsyncable/]);
+  await expect(failed.locator(".attention-reason")).toHaveText("Configuration cannot be rendered: config demo not found");
   // The attention panel comes first; then one row of equal tiles that the cells lead (#1952).
   await expect(page.locator(".tile-row .tile-label")).toHaveText(["Cells", "Realms", "Spaces", "Stacks", "Health"]);
   const tiles = await page.locator(".tile-row .tile").evaluateAll(els => els.map(el => el.getBoundingClientRect()).map(box => ({ top: Math.round(box.top), width: Math.round(box.width) })));
@@ -5059,7 +5104,7 @@ test("config drift shows in Needs attention, the Cells table and the sidebar, an
   const rows = content(page).locator("tbody tr");
   await expect(rows).toHaveCount(4);
   await expect(rows.filter({ hasText: "dev / shared / services" }).filter({ hasText: "api-00" }).locator(".drift-badge")).toContainText("Drift");
-  await expect(rows.filter({ hasText: "prod / shared / services" }).filter({ hasText: "api-00" }).locator(".drift-badge")).toContainText("Drift unknown");
+  await expect(rows.filter({ hasText: "prod / shared / services" }).filter({ hasText: "api-00" }).locator(".drift-badge")).toContainText("Unsyncable");
   await expect(content(page).locator(".drift-badge")).toHaveCount(2);
 
   // The Workbench sidebar and grid carry the same badges.
@@ -5067,7 +5112,7 @@ test("config drift shows in Needs attention, the Cells table and the sidebar, an
   await expect(page.getByRole("region", { name: "Cell terminals" }).locator(".drift-badge")).toHaveCount(2);
   const sidebar = page.getByRole("navigation", { name: "Cell navigation" });
   await expect(sidebar.getByRole("link", { name: "Open dev / shared / services / api-00" }).locator(".drift-badge")).toContainText("Drift");
-  await expect(sidebar.getByRole("link", { name: "Open prod / shared / services / api-00" }).locator(".drift-badge")).toContainText("Drift unknown");
+  await expect(sidebar.getByRole("link", { name: "Open prod / shared / services / api-00" }).locator(".drift-badge")).toContainText("Unsyncable");
   await expect(sidebar.getByRole("link", { name: "Open dev / shared / services / api-01" }).locator(".drift-badge")).toHaveCount(0);
   await expect(sidebar.locator(".drift-badge")).toHaveCount(2);
   // The sidebar row keeps the state dot, the drift badge and the name apart at the narrowest sidebar.
@@ -9645,7 +9690,7 @@ test("the open cell stays in the sidebar whatever its state", async ({ page }) =
 // #1817 A: the Cells table's Sync filter, and restarting every drifted cell in one batch.
 test("the Sync filter narrows the Cells table to drifted cells, ?sync= preselects it, and Restart runs on every one in one batch", async ({ page }) => {
   const posts = [];
-  // 40 Ready cells in each of dev and kuke-system: every third drifts, the next one's comparison failed.
+  // 40 Ready cells in each of dev and kuke-system: every third drifts, the next one is Unsyncable.
   const sync = i => i % 3 === 0 ? { outOfSync: true, outOfSyncReason: "spec changed" } : i % 3 === 1 ? { outOfSyncError: "compare failed" } : {};
   await mock(page, (path, request) => {
     if (request.method() === "POST") { posts.push(path); return { json: {} }; }
@@ -9656,10 +9701,10 @@ test("the Sync filter narrows the Cells table to drifted cells, ?sync= preselect
   const list = page.getByRole("region", { name: "Cells list" });
   const filter = list.getByLabel("Filter by sync");
   await expect(filter).toHaveValue("drift");
-  await expect(filter.locator("option")).toHaveText(["All", "In sync", "Drift", "Drift unknown"]);
+  await expect(filter.locator("option")).toHaveText(["All", "In sync", "Drift", "Unsyncable"]);
   await expect(listCount(list)).toHaveText("1–25 of 28");
   await expect(list.locator("tbody tr").first().locator(".drift-badge")).toContainText("Drift");
-  await expect(list.locator("tbody .drift-badge").filter({ hasText: "Drift unknown" })).toHaveCount(0);
+  await expect(list.locator("tbody .drift-badge").filter({ hasText: "Unsyncable" })).toHaveCount(0);
   // It combines with Realm, State and Search.
   await list.getByLabel("Filter by realm").selectOption("dev");
   await expect(listCount(list)).toHaveText("14 results");
@@ -9677,14 +9722,15 @@ test("the Sync filter narrows the Cells table to drifted cells, ?sync= preselect
   await filter.selectOption("in-sync");
   await expect(list.locator(".pagination")).toContainText("1–25 of 26");
   await expect(list.locator("tbody .drift-badge")).toHaveCount(0);
-  await filter.selectOption("unknown");
+  await filter.selectOption("unsyncable");
   await expect(listCount(list)).toHaveText("1–25 of 26");
-  await expect(list.locator("tbody .drift-badge").filter({ hasNotText: "Drift unknown" })).toHaveCount(0);
+  await expect(list.locator("tbody .drift-badge").filter({ hasNotText: "Unsyncable" })).toHaveCount(0);
   await filter.selectOption("");
   await expect(listCount(list)).toHaveText("1–25 of 80");
-  for (const [value, count] of [["in-sync", "26"], ["unknown", "26"], ["bogus", "80"], ["drift", "28"]]) {
+  // "unknown", the value before #2007, still preselects the Unsyncable cells.
+  for (const [value, count] of [["in-sync", "26"], ["unsyncable", "26"], ["unknown", "26"], ["bogus", "80"], ["drift", "28"]]) {
     await page.goto(`${server.url}#/cells?sync=${value}`);
-    await expect(list.getByLabel("Filter by sync"), value).toHaveValue(value === "bogus" ? "" : value);
+    await expect(list.getByLabel("Filter by sync"), value).toHaveValue(value === "bogus" ? "" : value === "unknown" ? "unsyncable" : value);
     await expect(listCount(list), value).toHaveText(`1–25 of ${count}`);
   }
   // Drift, then the header box: every drifted cell on both pages, and one Restart batch over them that

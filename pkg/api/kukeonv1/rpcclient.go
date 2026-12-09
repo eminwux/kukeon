@@ -701,6 +701,10 @@ func (c *UnixClient) SetDisplayName(ctx context.Context, req SetDisplayNameReque
 	return callResult[SetDisplayNameResult](ctx, c, MethodSetDisplayName, &SetDisplayNameArgs{Request: req})
 }
 
+func (c *UnixClient) SetSyncHold(ctx context.Context, req SetSyncHoldRequest) (SetSyncHoldResult, error) {
+	return callResult[SetSyncHoldResult](ctx, c, MethodSetSyncHold, &SetSyncHoldArgs{Request: req})
+}
+
 // ---- Sources (issue #1643) ----
 
 func (c *UnixClient) GetSource(ctx context.Context, ref SourceRef) (GetSourceResult, error) {

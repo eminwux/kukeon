@@ -290,6 +290,10 @@ func (FakeClient) SetDisplayName(context.Context, SetDisplayNameRequest) (SetDis
 	return SetDisplayNameResult{}, ErrUnexpectedCall
 }
 
+func (FakeClient) SetSyncHold(context.Context, SetSyncHoldRequest) (SetSyncHoldResult, error) {
+	return SetSyncHoldResult{}, ErrUnexpectedCall
+}
+
 func (FakeClient) GetTeamDefaults(context.Context, string) (GetTeamDefaultsResult, error) {
 	return GetTeamDefaultsResult{}, ErrUnexpectedCall
 }

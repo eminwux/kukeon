@@ -2794,6 +2794,16 @@ and are not listed as agents.
 | `POST` | `/api/configs/display-name`                                                   | Rename an agent. Body `{ "config": { "name", "realm", "space", "stack" }, "displayName" }`; an empty `displayName` clears it. Response `{ "config" }`.                                          |
 | `POST` | `/api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/display-name` | Rename an instance. Body `{ "displayName" }`. Response `{ "cell" }`.                                                                                                                            |
 
+**Sync hold.** The cell page's **Sync** row shows whether a cell with a
+`kukeon.io/config` label is held (`kukeon.io/sync-hold: "true"`, the `kuke
+hold` of issue #2003) and holds or releases it. A held cell's starts run its
+current spec and skip its Config; its drift badge reads `Drift (held)` or
+`Unsyncable (held)`. The write changes only the annotation.
+
+| Method | Path                                                                       | Purpose                                                                                                                                                                           |
+| ------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/realms/{realm}/spaces/{space}/stacks/{stack}/cells/{cell}/sync-hold` | Hold (`{ "hold": true }`) or release (`{ "hold": false }`) a cell's sync. Response `{ "held", "changed" }`. A cell without a `kukeon.io/config` label is `not_from_config` (409). |
+
 The routes require the same Origin and `Content-Type: application/json`, and
 decode strictly. `POST /api/agents` creates under the creation timeout and
 starts under the lifecycle timeout. A missing template is `template_not_found`

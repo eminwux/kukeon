@@ -288,6 +288,15 @@ var (
 	KUKE_START_CELL_SPACE = DefineKV("KUKE_START_CELL_SPACE", "kuke/start/cell/space", "default")
 	KUKE_START_CELL_STACK = DefineKV("KUKE_START_CELL_STACK", "kuke/start/cell/stack", "default")
 
+	// KUKE_HOLD_CELL_REALM, _SPACE and _STACK, and their KUKE_UNHOLD_CELL_ twins,
+	// scope `kuke hold` and `kuke unhold` (issue #2003).
+	KUKE_HOLD_CELL_REALM   = DefineKV("KUKE_HOLD_CELL_REALM", "kuke/hold/cell/realm", "default")
+	KUKE_HOLD_CELL_SPACE   = DefineKV("KUKE_HOLD_CELL_SPACE", "kuke/hold/cell/space", "default")
+	KUKE_HOLD_CELL_STACK   = DefineKV("KUKE_HOLD_CELL_STACK", "kuke/hold/cell/stack", "default")
+	KUKE_UNHOLD_CELL_REALM = DefineKV("KUKE_UNHOLD_CELL_REALM", "kuke/unhold/cell/realm", "default")
+	KUKE_UNHOLD_CELL_SPACE = DefineKV("KUKE_UNHOLD_CELL_SPACE", "kuke/unhold/cell/space", "default")
+	KUKE_UNHOLD_CELL_STACK = DefineKV("KUKE_UNHOLD_CELL_STACK", "kuke/unhold/cell/stack", "default")
+
 	// Run command variables.
 
 	KUKE_RUN_FILE           = DefineKV("KUKE_RUN_FILE", "kuke/run/file")

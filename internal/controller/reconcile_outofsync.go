@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -82,46 +83,37 @@ func reconcileCellOutOfSync(r runner.Runner, s runner.Store, cell intmodel.Cell)
 }
 
 // cellOutOfSync bundles the three OutOfSync status fields the detection
-// pass writes so the helper functions can return them as a unit.
+// pass writes, and what the same patch back-fills, so the helper functions can
+// return them as a unit.
 type cellOutOfSync struct {
 	OutOfSync bool
 	Reason    string
 	Err       string
 
-	// ImageDigests, when non-empty, is the back-filled value of the cell's
-	// render image-digests annotation: realm images whose digest was unknown
-	// at render time (a registry ref not pulled yet) now record the digest
-	// the namespace holds, so a later re-pull can be detected (#1418).
-	ImageDigests string
+	// Annotations holds the `kukeon.io/render-*` annotations the patch sets,
+	// each one only when its value differs from the live cell's. On a Synced
+	// cell it is the record a provenance-only start writes (applyRenderRecord):
+	// the fresh render's stamps, render-digest included (issues #1772, #1898,
+	// #2006). On any verdict it may carry the render-image-digests back-fill:
+	// realm images whose digest was unknown at render time (a registry ref not
+	// pulled yet) now record the digest the namespace holds, so a later re-pull
+	// can be detected (#1418).
+	Annotations map[string]string
 
-	// BlueprintRevision, when non-empty, back-fills the cell's render
-	// blueprint-revision annotation on a Synced cell whose blueprint changed
-	// without changing the render (issue #1772).
-	BlueprintRevision string
+	// Provenance, when non-nil, replaces the cell's Spec.Provenance with the
+	// fresh render's, beside the Synced record in Annotations (issue #2006).
+	Provenance *intmodel.CellProvenance
 
-	// ConfigRevision, when non-empty, back-fills the cell's render
-	// config-revision annotation on a Synced cell whose Config edit left the
-	// render unchanged (issue #1772).
-	ConfigRevision string
-
-	// ValuesHash, when non-empty, back-fills the cell's render values-hash
-	// annotation on a Synced cell whose fill changed without changing the
-	// render (issue #1772).
-	ValuesHash string
-
-	// RealmDefaults, SpaceDefaults and StackDefaults, when non-empty,
-	// back-fill the cell's render <level>-defaults annotation on a Synced
-	// cell whose level's defaults changed without changing the render
-	// (issue #1898).
-	RealmDefaults string
-	SpaceDefaults string
-	StackDefaults string
+	// Labels, when non-nil, replaces the cell's labels: the labels kukeon does
+	// not manage become the fresh render's, the `.kukeon.io` ones are kept
+	// (issue #2006). Set whether or not the cell is OutOfSync.
+	Labels map[string]string
 }
 
-// hasBackfill reports whether the verdict carries an annotation back-fill.
+// hasBackfill reports whether the verdict carries a metadata write besides the
+// three status fields.
 func (o cellOutOfSync) hasBackfill() bool {
-	return o.ImageDigests != "" || o.BlueprintRevision != "" || o.ConfigRevision != "" || o.ValuesHash != "" ||
-		o.RealmDefaults != "" || o.SpaceDefaults != "" || o.StackDefaults != ""
+	return len(o.Annotations) > 0 || o.Provenance != nil || o.Labels != nil
 }
 
 // lineageDiff is one render of a Config-lineage cell from its lineage Config,
@@ -134,12 +126,22 @@ type lineageDiff struct {
 	ConfigFound bool
 	// Desired is the cell re-rendered from the Config and its blueprint.
 	Desired intmodel.Cell
-	// Diff is apply.DiffCell(Desired, live).
+	// Diff is apply.DiffCell(Desired, live) with the labels left out
+	// (workloadDiff): the labels kukeon does not manage are applied in place
+	// by the tick (Labels), so they never count as drift (issue #2006).
 	Diff apply.CellDiffResult
 	// Drift is the render provenance drift (renderProvenanceDriftKeys),
 	// without the drift that only records a new revision of an unchanged
 	// render (dropMetadataOnlyDrift).
 	Drift []provenanceDrift
+	// RawDrift is the render provenance drift before dropMetadataOnlyDrift:
+	// every render input that moved, whether or not the cell it renders did.
+	RawDrift []provenanceDrift
+	// Labels is the label set the cell should carry: its labels ending in
+	// `.kukeon.io` plus the fresh render's other labels (the Config's labels,
+	// `kukeon.io/config`, `kukeon.io/mode`, `kukeon.io/schedule`). Nil when
+	// the cell already carries exactly those.
+	Labels map[string]string
 }
 
 // reasons returns the drift reasons in renderProvenanceDrift's order, then the
@@ -172,14 +174,49 @@ func renderLineageDiff(r runner.Runner, s runner.Store, cell intmodel.Cell, conf
 		return lineageDiff{}, materializeErr
 	}
 
-	diff := apply.DiffCell(desired, cell)
+	diff := workloadDiff(desired, cell)
+	raw := renderProvenanceDriftKeys(desired, cell)
 	return lineageDiff{
 		ConfigFound: true,
 		Desired:     desired,
 		Diff:        diff,
-		Drift: dropMetadataOnlyDrift(
-			renderProvenanceDriftKeys(desired, cell), desired, cell, diff),
+		Drift:       dropMetadataOnlyDrift(raw, diff),
+		RawDrift:    raw,
+		Labels:      renderedLabels(desired, cell),
 	}, nil
+}
+
+// workloadDiff is apply.DiffCell(desired, live) without the labels: desired is
+// compared with the live cell's labels in place of its own. On a cell the
+// labels kukeon does not manage are read only for selection and grouping
+// (`-l`, the web UI's team and template grouping), so a label change alone
+// asks for no restart; the tick applies it in place instead (issue #2006).
+func workloadDiff(desired, live intmodel.Cell) apply.CellDiffResult {
+	desired.Metadata.Labels = live.Metadata.Labels
+	return apply.DiffCell(desired, live)
+}
+
+// renderedLabels returns the labels a Config-lineage cell should carry after
+// the fresh render: the live labels ending in `.kukeon.io` (controller-managed,
+// apply.IsManagedLabel, kept as UpdateCell keeps them) plus every other label
+// of the render. It returns nil when the live cell already carries exactly
+// that set (issue #2006).
+func renderedLabels(desired, live intmodel.Cell) map[string]string {
+	want := make(map[string]string, len(live.Metadata.Labels)+len(desired.Metadata.Labels))
+	for k, v := range live.Metadata.Labels {
+		if apply.IsManagedLabel(k) {
+			want[k] = v
+		}
+	}
+	for k, v := range desired.Metadata.Labels {
+		if !apply.IsManagedLabel(k) {
+			want[k] = v
+		}
+	}
+	if maps.Equal(want, live.Metadata.Labels) {
+		return nil
+	}
+	return want
 }
 
 // isMetadataOnlyDriftKey reports whether key is a render input whose drift is
@@ -200,26 +237,22 @@ func isMetadataOnlyDriftKey(key string) bool {
 }
 
 // dropMetadataOnlyDrift removes blueprint, config, values and defaults drift
-// from drift when the fresh render is the cell as it runs: apply.DiffCell
-// reports no changes and the render digest (identity, labels, spec and realm
-// image digests, cellDigest) equals the live cell's. The new revisions and
-// defaults stamps are then back-filled on the Synced cell
-// (desiredCellOutOfSync) instead of marking it OutOfSync, which only a restart
-// would clear and which would restart a workload for a change that alters
-// nothing (issues #1772, #1898). A level's defaults stamp hashes the whole
-// fill, so an edit to a key this cell does not use moves it too.
+// from drift when the next start would not change the running workload:
+// apply.DiffCell reports no change other than the labels (workloadDiff). Such
+// drift is what a start already treats as provenance-only
+// (reapplyLineageOnStart records it and starts the on-disk spec), so it is
+// back-filled on the Synced cell (desiredCellOutOfSync) instead of marking it
+// OutOfSync, which only a restart would clear and which would bounce a workload
+// for a change that alters nothing (issues #1772, #1898, #2006). The render
+// digest is not consulted: it hashes inputs a start does not apply (unused
+// fill values recorded in spec.provenance, spec.requires) and goes stale when
+// nothing back-fills it, so requiring it to match flagged cells no start would
+// change.
 //
-// Image drift is kept: a rebuilt image changes the render digest anyway. A
-// live cell without a render digest (rendered before #1418) keeps all its
-// drift, since nothing shows its render is the same.
-func dropMetadataOnlyDrift(
-	drift []provenanceDrift, desired, live intmodel.Cell, diff apply.CellDiffResult,
-) []provenanceDrift {
+// Image drift is kept: a realm image rebuilt under the same reference needs
+// fresh containers, which DiffCell cannot see.
+func dropMetadataOnlyDrift(drift []provenanceDrift, diff apply.CellDiffResult) []provenanceDrift {
 	if len(drift) == 0 || diff.HasChanges {
-		return drift
-	}
-	liveDigest := live.Metadata.Annotations[cellconfig.AnnotationRenderDigest]
-	if liveDigest == "" || liveDigest != desired.Metadata.Annotations[cellconfig.AnnotationRenderDigest] {
 		return drift
 	}
 	var kept []provenanceDrift
@@ -235,6 +268,11 @@ func dropMetadataOnlyDrift(
 // should carry after this pass. The function is pure with respect to the
 // runner reads it makes — no metadata writes — so it can be inspected in
 // isolation by tests that pin the runner's responses.
+//
+// A cell is OutOfSync only when the next start would change its running
+// workload: a spec change other than the labels, a rebuilt realm image, or a
+// deleted lineage Config (issue #2006). Its labels follow the render on every
+// verdict with a render, applied in place by the same patch.
 func desiredCellOutOfSync(r runner.Runner, s runner.Store, cell intmodel.Cell, configName string) cellOutOfSync {
 	render, err := renderLineageDiff(r, s, cell, configName)
 	if err != nil {
@@ -245,23 +283,112 @@ func desiredCellOutOfSync(r runner.Runner, s runner.Store, cell intmodel.Cell, c
 	}
 
 	desiredCell := render.Desired
-	backfill := backfillImageDigests(desiredCell, cell)
+	annotations := map[string]string{}
+	if backfill := backfillImageDigests(desiredCell, cell); backfill != "" {
+		annotations[cellconfig.AnnotationRenderImageDigests] = backfill
+	}
 	if !render.Diff.HasChanges && len(render.Drift) == 0 {
+		var provenance *intmodel.CellProvenance
+		if needsRenderRecord(render, cell) {
+			maps.Copy(annotations, renderRecordAnnotations(desiredCell, cell))
+			provenance = changedProvenance(desiredCell, cell)
+		}
 		return cellOutOfSync{
-			ImageDigests:      backfill,
-			BlueprintRevision: backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderBlueprintRevision),
-			ConfigRevision:    backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderConfigRevision),
-			ValuesHash:        backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderValuesHash),
-			RealmDefaults:     backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderRealmDefaults),
-			SpaceDefaults:     backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderSpaceDefaults),
-			StackDefaults:     backfillStamp(desiredCell, cell, cellconfig.AnnotationRenderStackDefaults),
+			Annotations: nonEmpty(annotations),
+			Provenance:  provenance,
+			Labels:      render.Labels,
 		}
 	}
 	return cellOutOfSync{
-		OutOfSync:    true,
-		Reason:       strings.Join(render.reasons(), "; "),
-		ImageDigests: backfill,
+		OutOfSync:   true,
+		Reason:      strings.Join(render.reasons(), "; "),
+		Annotations: nonEmpty(annotations),
+		Labels:      render.Labels,
 	}
+}
+
+// needsRenderRecord reports whether a Synced cell's render record is behind
+// the fresh render: some render input moved (render.RawDrift, all of it
+// metadata-only since the verdict is Synced), or the stored render digest
+// differs from the fresh one. A stored digest goes stale when a realm image
+// pulled after the render is back-filled into render-image-digests only, or
+// when a kukeon release changes the render in a field DiffCell does not
+// compare (issue #2006). A cell with no stored digest (hand-written, or
+// rendered before #1418) and no drift has no record to correct.
+func needsRenderRecord(render lineageDiff, live intmodel.Cell) bool {
+	if len(render.RawDrift) > 0 {
+		return true
+	}
+	liveDigest := live.Metadata.Annotations[cellconfig.AnnotationRenderDigest]
+	return liveDigest != "" && liveDigest != render.Desired.Metadata.Annotations[cellconfig.AnnotationRenderDigest]
+}
+
+// renderRecordAnnotations returns the fresh render's `kukeon.io/render-*`
+// annotations whose value differs from the live cell's: the stamps a
+// provenance-only start records (applyRenderRecord), render-digest included.
+// render-image-digests is left to backfillImageDigests, which only fills
+// digests unknown at render time and never drops one the cell recorded.
+func renderRecordAnnotations(desired, live intmodel.Cell) map[string]string {
+	out := map[string]string{}
+	for k, v := range desired.Metadata.Annotations {
+		if !strings.HasPrefix(k, cellconfig.AnnotationRenderPrefix) ||
+			k == cellconfig.AnnotationRenderImageDigests || v == "" {
+			continue
+		}
+		if live.Metadata.Annotations[k] != v {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// changedProvenance returns a copy of the fresh render's Spec.Provenance when
+// it differs from the live cell's, or nil when they agree (nil and empty
+// collections compare equal) or the render recorded none.
+func changedProvenance(desired, live intmodel.Cell) *intmodel.CellProvenance {
+	if desired.Spec.Provenance == nil {
+		return nil
+	}
+	if reflect.DeepEqual(normalizedProvenance(desired.Spec.Provenance), normalizedProvenance(live.Spec.Provenance)) {
+		return nil
+	}
+	return intmodel.CloneCellProvenance(desired.Spec.Provenance)
+}
+
+// normalizedProvenance copies p with empty maps and slices set to nil, so a
+// provenance read back from disk compares equal to the one a render built.
+func normalizedProvenance(p *intmodel.CellProvenance) *intmodel.CellProvenance {
+	if p == nil {
+		return nil
+	}
+	out := intmodel.CloneCellProvenance(p)
+	if len(out.Params) == 0 {
+		out.Params = nil
+	}
+	if len(out.EnvOverrides) == 0 {
+		out.EnvOverrides = nil
+	}
+	if len(out.ParamOverrides) == 0 {
+		out.ParamOverrides = nil
+	}
+	if len(out.ConnectorOverrides) == 0 {
+		out.ConnectorOverrides = nil
+	}
+	if len(out.ConnectorMethods) == 0 {
+		out.ConnectorMethods = nil
+	}
+	if len(out.ConnectorVolumes) == 0 {
+		out.ConnectorVolumes = nil
+	}
+	return out
+}
+
+// nonEmpty returns m, or nil when m is empty.
+func nonEmpty(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	return m
 }
 
 // backfillImageDigests returns the live cell's image-digests annotation with
@@ -296,26 +423,6 @@ func backfillImageDigests(desired, live intmodel.Cell) string {
 		parts = append(parts, name+"="+liveDigests[name])
 	}
 	return strings.Join(parts, ",")
-}
-
-// backfillStamp returns the fresh render's value of a provenance annotation
-// when the live cell records a different revision whose change left the
-// render as it was (dropMetadataOnlyDrift, issues #1772, #1898), or "" when they
-// agree. The caller only back-fills a Synced cell, for which the drift left
-// after dropMetadataOnlyDrift is empty and apply.DiffCell reports no changes,
-// so the recorded value is the one the cell's spec actually reflects. A live
-// cell without the stamp, or without a render digest, is left alone:
-// nothing compares a stamp it doesn't carry.
-func backfillStamp(desired, live intmodel.Cell, key string) string {
-	if live.Metadata.Annotations[cellconfig.AnnotationRenderDigest] == "" {
-		return ""
-	}
-	have := live.Metadata.Annotations[key]
-	want := desired.Metadata.Annotations[key]
-	if have == "" || want == "" || have == want {
-		return ""
-	}
-	return want
 }
 
 // renderProvenanceDrift compares the render provenance annotations of a fresh
@@ -736,16 +843,18 @@ func collectDiffFieldPaths(diff apply.CellDiffResult) []string {
 }
 
 // persistCellOutOfSync writes the new OutOfSync verdict to the cell's
-// metadata when any of the three status fields would change or an annotation
-// is back-filled, and reports whether a write actually occurred. The no-write
+// metadata when any of the three status fields would change, or the verdict
+// back-fills annotations or the provenance or applies labels (issue #2006),
+// and reports whether a write actually occurred. The no-write
 // fast-path keeps a Synced fleet from spinning the metadata file once per tick.
 //
 // The write is a locked patch on a fresh read (runner.PatchCellMetadata,
 // issue #1569), not a write of the snapshot the verdict was computed from: it
-// changes only the three OutOfSync status fields and the back-filled
-// annotations, so a stop, start or update that persisted after the tick
-// listed the cell keeps its state. When another writer moved the cell's
-// generation or annotations since that snapshot — so the verdict may be about
+// changes only the three OutOfSync status fields, the back-filled
+// annotations and provenance and the labels, so a stop, start or update that
+// persisted after the tick listed the cell keeps its state. When another
+// writer moved the cell's generation, annotations or labels since that
+// snapshot — so the verdict may be about
 // an older spec or provenance — or the cell is gone, the write is skipped with
 // no error; the next tick recomputes.
 func persistCellOutOfSync(
@@ -761,36 +870,21 @@ func persistCellOutOfSync(
 	written, becameOutOfSync := false, false
 	err := r.PatchCellMetadata(cell, func(fresh *intmodel.Cell) bool {
 		if fresh.Metadata.Generation != cell.Metadata.Generation ||
-			!maps.Equal(fresh.Metadata.Annotations, cell.Metadata.Annotations) {
+			!maps.Equal(fresh.Metadata.Annotations, cell.Metadata.Annotations) ||
+			!maps.Equal(fresh.Metadata.Labels, cell.Metadata.Labels) {
 			return false
 		}
-		if desired.hasBackfill() {
-			annotations := make(map[string]string, len(fresh.Metadata.Annotations))
-			for k, v := range fresh.Metadata.Annotations {
-				annotations[k] = v
-			}
-			if desired.ImageDigests != "" {
-				annotations[cellconfig.AnnotationRenderImageDigests] = desired.ImageDigests
-			}
-			if desired.BlueprintRevision != "" {
-				annotations[cellconfig.AnnotationRenderBlueprintRevision] = desired.BlueprintRevision
-			}
-			if desired.ConfigRevision != "" {
-				annotations[cellconfig.AnnotationRenderConfigRevision] = desired.ConfigRevision
-			}
-			if desired.ValuesHash != "" {
-				annotations[cellconfig.AnnotationRenderValuesHash] = desired.ValuesHash
-			}
-			if desired.RealmDefaults != "" {
-				annotations[cellconfig.AnnotationRenderRealmDefaults] = desired.RealmDefaults
-			}
-			if desired.SpaceDefaults != "" {
-				annotations[cellconfig.AnnotationRenderSpaceDefaults] = desired.SpaceDefaults
-			}
-			if desired.StackDefaults != "" {
-				annotations[cellconfig.AnnotationRenderStackDefaults] = desired.StackDefaults
-			}
+		if len(desired.Annotations) > 0 {
+			annotations := make(map[string]string, len(fresh.Metadata.Annotations)+len(desired.Annotations))
+			maps.Copy(annotations, fresh.Metadata.Annotations)
+			maps.Copy(annotations, desired.Annotations)
 			fresh.Metadata.Annotations = annotations
+		}
+		if desired.Provenance != nil {
+			fresh.Spec.Provenance = intmodel.CloneCellProvenance(desired.Provenance)
+		}
+		if desired.Labels != nil {
+			fresh.Metadata.Labels = maps.Clone(desired.Labels)
 		}
 		becameOutOfSync = !fresh.Status.OutOfSync && desired.OutOfSync
 		fresh.Status.OutOfSync = desired.OutOfSync

@@ -292,3 +292,97 @@ func TestStartCmd_SelectorFanOutIndividual(t *testing.T) {
 		}
 	}
 }
+
+// TestStartCmd_SyncNotices: a start that returns an Unsyncable cell (issue
+// #2007) or a held OutOfSync cell (issue #2003) prints a notice and still
+// exits 0; a Synced held cell prints none.
+func TestStartCmd_SyncNotices(t *testing.T) {
+	const renderErr = `config contains unknown repo slot: repo slot "project"`
+	lineage := map[string]string{"kukeon.io/config": "prod"}
+	held := map[string]string{v1beta1.AnnotationSyncHold: "true"}
+	tests := []struct {
+		name   string
+		status v1beta1.CellStatus
+		ann    map[string]string
+		want   []string
+		deny   []string
+	}{
+		{
+			name:   "unsyncable",
+			status: v1beta1.CellStatus{OutOfSyncError: renderErr},
+			want:   []string{"could not be rendered", renderErr, "stored spec"},
+		},
+		{
+			name: "held and out of sync",
+			status: v1beta1.CellStatus{
+				OutOfSync:       true,
+				OutOfSyncReason: "config changed; spec differs at containers[main].image",
+			},
+			ann:  held,
+			want: []string{"is held", "not applied", "spec differs at containers[main].image", "kuke unhold c1"},
+		},
+		{
+			name: "held and synced",
+			ann:  held,
+			deny: []string{"Notice"},
+		},
+		{
+			name:   "out of sync, not held",
+			status: v1beta1.CellStatus{OutOfSync: true, OutOfSyncReason: "config changed"},
+			deny:   []string{"Notice"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(viper.Reset)
+			viper.Reset()
+			viper.Set(config.KUKE_START_CELL_REALM.ViperKey, "r1")
+			viper.Set(config.KUKE_START_CELL_SPACE.ViperKey, "s1")
+			viper.Set(config.KUKE_START_CELL_STACK.ViperKey, "st1")
+			fake := &fakeClient{
+				startCellFn: func(doc v1beta1.CellDoc) (kukeonv1.StartCellResult, error) {
+					doc.Metadata.Labels = lineage
+					doc.Metadata.Annotations = tt.ann
+					doc.Status = tt.status
+					return kukeonv1.StartCellResult{Cell: doc, Started: true}, nil
+				},
+			}
+
+			cmd := startpkg.NewStartCmd()
+			buf := &bytes.Buffer{}
+			cmd.SetOut(buf)
+			cmd.SetErr(buf)
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			ctx := context.WithValue(context.Background(), types.CtxLogger, logger)
+			ctx = context.WithValue(ctx, kukeshared.MockControllerKey{}, kukeonv1.Client(fake))
+			cmd.SetContext(ctx)
+			cmd.SetArgs([]string{"c1"})
+
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("start failed: %v", err)
+			}
+			out := buf.String()
+			for _, want := range append([]string{`Started cell "c1"`}, tt.want...) {
+				if !strings.Contains(out, want) {
+					t.Errorf("output missing %q\nGot:\n%s", want, out)
+				}
+			}
+			for _, deny := range tt.deny {
+				if strings.Contains(out, deny) {
+					t.Errorf("output must not contain %q\nGot:\n%s", deny, out)
+				}
+			}
+		})
+	}
+}
+
+// TestStartCmd_HelpMentionsHold: the help text says a held cell starts on its
+// current spec (issue #2003).
+func TestStartCmd_HelpMentionsHold(t *testing.T) {
+	long := startpkg.NewStartCmd().Long
+	for _, want := range []string{"kuke hold", "current spec", "Unsyncable"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("help text missing %q", want)
+		}
+	}
+}

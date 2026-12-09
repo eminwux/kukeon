@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { InventoryResource, Row } from "./inventory";
 import type { CellFilter } from "./cell-filter";
-import { activeCells, agentGroups, attentionFirst, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, rollupState, screenTail } from "./cells.mjs";
+import { activeCells, agentGroups, attentionFirst, cellMatches, filterAgents, groupCells, groupingKeys, instanceLabels, isSyncHeld, rollupState, screenTail } from "./cells.mjs";
 import type { CellListStyle } from "./settings";
 import { Icon } from "@kukeon/ui";
 import { newLink, workspaceLink } from "./routes";
@@ -33,7 +33,7 @@ function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, s
     <span className="cell-tile-scope mono-id">{group && <span className="cell-tile-group">{group}</span>}<ScopePath parts={row.scope.slice(0, 3)} /></span>
     {/* Terminal text is rendered as a text node, never as HTML. */}
     {text ? <pre className="cell-tile-screen" aria-hidden="true">{text}</pre> : <span className="cell-tile-screen cell-tile-empty"><StateBadge state={state} /></span>}
-    {(hasDrift(row.doc.status) || screen?.stale || terminalState) && <span className="cell-tile-foot"><DriftBadge status={row.doc.status} />{screen?.stale && <span className="badge cell-tile-stale" title="The last screen refresh failed">Stale</span>}{terminalState && <TerminalMark state={terminalState} />}</span>}
+    {(hasDrift(row.doc.status) || screen?.stale || terminalState) && <span className="cell-tile-foot"><DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} />{screen?.stale && <span className="badge cell-tile-stale" title="The last screen refresh failed">Stale</span>}{terminalState && <TerminalMark state={terminalState} />}</span>}
   </>;
   // A tile always opens the cell screen, also for a cell that is in the side panel (#1777).
   return <a className="cell-tile" data-scope={key(row.scope)} href={workspaceLink(row.scope)} aria-label={`Open ${label ? `${label} (${fullName})` : fullName}${unreadSuffix}`} title={fullName}>{body}</a>;

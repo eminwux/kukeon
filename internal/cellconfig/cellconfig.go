@@ -26,6 +26,8 @@ package cellconfig
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/errdefs"
@@ -85,6 +87,10 @@ func Prefix(cfg v1beta1.CellConfigDoc) string {
 // must fit that list's root (ErrConfigSource), and ROLE_SOURCE_DIR, when the
 // blueprint declares it, must lie inside one entry's target
 // (ErrConfigRoleSourceDir).
+//
+// Slots are checked in sorted name order, so a Config with several bad fills
+// always reports the same one first and the drift check's OutOfSyncError text
+// stays stable across ticks (issue #2007).
 func ValidateSlotFill(cfg v1beta1.CellConfigDoc, bp v1beta1.CellBlueprintDoc) error {
 	repoRequired := map[string]bool{}
 	secretRequired := map[string]bool{}
@@ -102,12 +108,13 @@ func ValidateSlotFill(cfg v1beta1.CellConfigDoc, bp v1beta1.CellBlueprintDoc) er
 		}
 	}
 
-	for name := range cfg.Spec.Repos {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Spec.Repos)) {
 		if _, ok := repoRequired[strings.TrimSpace(name)]; !ok {
 			return fmt.Errorf("%w: repo slot %q", errdefs.ErrConfigUnknownRepoSlot, name)
 		}
 	}
-	for name, fill := range cfg.Spec.Secrets {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Spec.Secrets)) {
+		fill := cfg.Spec.Secrets[name]
 		_, declared := secretRequired[strings.TrimSpace(name)]
 		envName := strings.TrimSpace(fill.EnvName)
 		switch {
@@ -122,15 +129,15 @@ func ValidateSlotFill(cfg v1beta1.CellConfigDoc, bp v1beta1.CellBlueprintDoc) er
 		}
 	}
 
-	for name, required := range repoRequired {
-		if required {
+	for _, name := range slices.Sorted(maps.Keys(repoRequired)) {
+		if repoRequired[name] {
 			if _, ok := cfg.Spec.Repos[name]; !ok {
 				return fmt.Errorf("%w: repo slot %q", errdefs.ErrConfigRequiredSlotUnfilled, name)
 			}
 		}
 	}
-	for name, required := range secretRequired {
-		if required {
+	for _, name := range slices.Sorted(maps.Keys(secretRequired)) {
+		if secretRequired[name] {
 			if _, ok := cfg.Spec.Secrets[name]; !ok {
 				return fmt.Errorf("%w: secret slot %q", errdefs.ErrConfigRequiredSlotUnfilled, name)
 			}
