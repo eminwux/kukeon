@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Button, CollectionState, DataTable, Notice, Section, StateBadge, type Column } from "@kukeon/ui";
 import { ErrorNotice } from "./request";
 import type { Doc, InventoryResource, Row } from "./inventory";
-import { apiPath, configPageLink, healthLink, workspaceLink } from "./routes";
+import { apiPath, configPageLink, healthLink, homeLink, majordomoLink, workspaceLink } from "./routes";
+import { navigate, routeHref } from "./router";
+import { markReturned } from "./login-return";
 import { cellId, unavailableStates } from "./terminal";
 import { InitializePrompt } from "./initialize";
 import { SidePanelToggle } from "./side-panel-toggle";
@@ -12,6 +14,8 @@ import { MajordomoLogin, configScope, fromConfig, harnessLabel, harnessLogin, ma
 // The Majordomo page (#2004), Manage › Majordomo at #/majordomo: everything that sets majordomo up. One row per
 // interactive majordomo Config (found by label), with its harness, its harness login and its cells; Enable
 // creates and starts a cell from a Config, which joins the side panel. The side panel only holds cells.
+// Opened with a page to return to (returnTo, #2008), as Get started's Enable majordomo opens it, a successful
+// Enable goes back there, with the side panel open on the new cell.
 // Health sweeps stay on Daemon › Health.
 
 // A row is one Config and the majordomo cells created from it; config is undefined for the row of majordomo
@@ -28,7 +32,7 @@ async function startCell(scope: string[]) {
   if (!started.ok) throw new Error(started.body.error?.message ?? `HTTP ${started.status}`);
 }
 
-export function MajordomoPage({ major, dock, inventory, onTogglePanel, onChanged }: { major: Majordomo; dock: MajordomoDock; inventory: InventoryResource; onTogglePanel: (scope: string[]) => void; onChanged: () => void }) {
+export function MajordomoPage({ major, dock, inventory, returnTo, onTogglePanel, onChanged }: { major: Majordomo; dock: MajordomoDock; inventory: InventoryResource; returnTo?: string; onTogglePanel: (scope: string[]) => void; onChanged: () => void }) {
   // pending is the one request in flight: "enable" and a Config's key, or "start" and a cell's id.
   const [pending, setPending] = useState("");
   const [failures, setFailures] = useState<Record<string, RowFailure>>({});
@@ -68,6 +72,11 @@ export function MajordomoPage({ major, dock, inventory, onTogglePanel, onChanged
       major.add(cellId(target), true);
       dock.setOpen(true);
       await startCell(target);
+      if (returnTo) {
+        const href = routeHref(returnTo);
+        if (href === homeLink()) markReturned();
+        navigate(href);
+      }
     } catch (error) {
       fail(row.key, { title: created ? "Majordomo did not start" : "Majordomo could not be enabled", message: failureText(error) });
     } finally { setPending(""); onChanged(); }
@@ -86,7 +95,7 @@ export function MajordomoPage({ major, dock, inventory, onTogglePanel, onChanged
       const login = harnessLogin(row.config);
       const state = login?.login?.state;
       if (!login || (state !== loginLoggedIn && state !== loginEmpty)) return "—";
-      return <MajordomoLogin key={`${login.connector}/${JSON.stringify(login.volumeRef ?? null)}`} status={login} asking={asking === row.key} busy={!!pending} onContinue={() => void enable(row, true)} onChanged={onChanged} />;
+      return <MajordomoLogin key={`${login.connector}/${JSON.stringify(login.volumeRef ?? null)}`} status={login} back={majordomoLink(returnTo)} asking={asking === row.key} busy={!!pending} onContinue={() => void enable(row, true)} onChanged={onChanged} />;
     } },
     { key: "cells", header: "Cells", cell: row => {
       const failure = failures[row.key];

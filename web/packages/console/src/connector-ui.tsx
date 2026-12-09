@@ -49,9 +49,10 @@ export function defaultsLink(connector?: string, scope?: Partial<Scope>): string
   const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
   return routeHref("/identities/defaults" + (query ? `?${query}` : ""));
 }
-// newIdentityLink opens the New identity wizard; see newIdentityRoute.
-export function newIdentityLink(connector?: string, scope?: Partial<Scope>, type?: string): string {
-  return routeHref(newIdentityRoute(connector, scope, type));
+// newIdentityLink opens the New identity wizard; see newIdentityRoute. returnTo, a route path, is the page to
+// go back to once the identity is created.
+export function newIdentityLink(connector?: string, scope?: Partial<Scope>, type?: string, returnTo?: string): string {
+  return routeHref(newIdentityRoute(connector, scope, type, returnTo));
 }
 // newLoginIdentityLink opens the wizard on a connector's login (#1790, #1812), storing on the given scope.
 export function newLoginIdentityLink(connector: string, scope?: Partial<Scope>): string {

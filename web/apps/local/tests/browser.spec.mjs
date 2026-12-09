@@ -11726,7 +11726,8 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(startedStep(page, "initialize").getByRole("button", { name: "Initialize" })).toHaveClass("button button-primary button-md initialize-button");
   // Recommended and optional steps link to their targets, one click away.
   await toggleStep(page, "git-identity");
-  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo");
+  // Every action that opens another page returns to Get started (#2008).
+  await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveAttribute("href", "#/identities/new?connector=repo&return=%2F");
   await expect(startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" })).toHaveClass("button button-secondary button-md");
   await toggleStep(page, "agent");
   await expect(startedStep(page, "agent").getByRole("link", { name: "New agent" })).toHaveAttribute("href", "#/new/standalone");
@@ -11778,9 +11779,9 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(page.locator("#cell-sidebar")).toBeVisible();
   await expect(page.locator(".majordomo-toolbar-button")).toBeVisible();
   await toggleStep(page, "majordomo");
-  // Enable majordomo opens the Majordomo page (#2004); the panel stays closed.
+  // Enable majordomo opens the Majordomo page (#2004), which returns to Get started (#2008); the panel stays closed.
   await startedStep(page, "majordomo").getByRole("link", { name: "Enable majordomo" }).click();
-  await expect(page).toHaveURL(/#\/majordomo$/);
+  await expect(page).toHaveURL(/#\/majordomo\?return=%2F$/);
   await expect(page.locator(".majordomo-page").getByRole("button", { name: "Enable" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Side panel" })).toBeHidden();
   await page.goto(`${server.url}#/`);
@@ -11812,6 +11813,36 @@ test("the Workbench shows Get started with five steps whose actions reach their 
   await expect(startedStep(page, "git-identity")).toHaveAccessibleName("Set up Repo and Forge: Done");
   // With no step left to do next, every row is closed.
   await expect.poll(() => openSteps(page)).toEqual([]);
+});
+
+test("New git identity from Get started returns to Get started once the identity is created (#2008)", async ({ page }) => {
+  const host = onboardingHost({ initialized: true });
+  host.endLogin("default-agent-demo-state");
+  await host.install(page);
+  // The wizard stores the identity: the Secret is listed afterwards.
+  await page.route(url => url.pathname === "/api/connectors/repo/identities", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON();
+    host.secrets.push({ metadata: { name: body.name, realm: body.scope.realm }, spec: { connector: "repo", type: body.type } });
+    return route.fulfill({ json: { name: body.name, realm: body.scope.realm } });
+  });
+  await page.goto(server.url);
+  await expect(startedStep(page, "git-identity")).toHaveAttribute("aria-current", "step");
+  await startedStep(page, "git-identity").getByRole("link", { name: "New Repo identity" }).click();
+  await expect(page).toHaveURL(/#\/identities\/new\?connector=repo&return=%2F$/);
+  // Back leads back to Get started too, and picking a type keeps the return.
+  await expect(page.locator(".page-back")).toHaveAttribute("href", "#/");
+  await page.getByRole("group", { name: "Repo", exact: true }).getByRole("link", { name: /^Author only/ }).click();
+  await expect(page).toHaveURL(/return=%2F/);
+  const create = page.getByRole("form", { name: "New Repo identity" });
+  await create.getByLabel("Identity name").fill("repo-author");
+  const author = create.getByRole("group", { name: "author" });
+  await author.getByRole("textbox", { name: "author name" }).fill("Dev");
+  await author.getByRole("textbox", { name: "author email" }).fill("dev@example.com");
+  await create.getByRole("button", { name: "Create identity" }).click();
+  // Created: back on Get started, where the step is done.
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(startedStep(page, "git-identity")).toHaveAccessibleName(/: Done$/);
 });
 
 test("Log in opens the login screen while the daemon is still creating the login cell", async ({ page }) => {

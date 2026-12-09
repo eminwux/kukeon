@@ -153,10 +153,16 @@ export function scopeParts(scope) { return [trimmed(scope?.realm), trimmed(scope
 // the connector it is opened on — step 1 shows only its cards, and Cancel returns to the list filtered on it;
 // type the card step 2 opens on (`<connector>/<card>`, see identity-types.mjs), or a bare connector name
 // for that connector's cards without filtering the list.
-export function newIdentityRoute(connector, scope, type) {
+export function newIdentityRoute(connector, scope, type, returnTo) {
   const parts = scopeParts(scope);
-  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
+  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : "", returnPath(returnTo) ? `return=${encodeURIComponent(returnTo)}` : ""].filter(Boolean).join("&");
   return "/identities/new" + (query ? `?${query}` : "");
+}
+// returnPath is the page a flow returns to when it is done (#2008): a route path such as "/" from a `return`
+// query parameter, or undefined for anything else, so the parameter can never lead off the console.
+export function returnPath(value) {
+  const path = trimmed(value);
+  return path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") ? path : undefined;
 }
 // scopeFromParts reads a [realm, space, stack] path.
 export function scopeFromParts(parts) {

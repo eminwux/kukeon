@@ -317,6 +317,24 @@ test("Enable creates and starts a cell named majordomo from a labelled Config, w
   await expect(panel(page).getByLabel("Harness")).toHaveCount(0);
 });
 
+test("opened from Get started, Enable returns there with the side panel open on the new cell (#2008)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const state = await world(page, { configs: teamConfigs() });
+  await page.goto(`${server.url}#/majordomo?return=%2F`);
+  await expect(panel(page)).toBeHidden();
+  await configRow(page, "assistant-b").getByRole("button", { name: "Enable" }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(panel(page)).toBeVisible();
+  await expect(connection(page)).toContainText("Attached");
+  expect(state.requests).toEqual(["preview assistant-b as majordomo", "create assistant-b as majordomo", "POST cells/majordomo/start"]);
+  // A return outside the console is ignored: Enable stays on the page.
+  await page.goto(`${server.url}#/majordomo?return=%2F%2Fexample.com`);
+  await configRow(page, "kuke-majordomo-claude").getByRole("button", { name: "Enable" }).click();
+  await expect.poll(() => state.requests.length).toBe(6);
+  await expect(page).toHaveURL(/#\/majordomo\?return=/);
+  await expect(majordomoPage(page)).toBeVisible();
+});
+
 test("a failed Enable shows kukeond's error in the row and creates nothing; a failed start shows the cell, the error and Start", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const message = "config kuke-majordomo-claude: secret slot \"claude-code-oauth-token\" references secret default/claude-code-oauth-token, which does not exist";

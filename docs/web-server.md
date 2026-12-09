@@ -90,6 +90,15 @@ is hidden.
 | **Enable majordomo**          | optional    | A [majordomo](#majordomo) cell exists.                                                                   | **Enable majordomo** opens the [Majordomo page](#majordomo-page).                                             |
 | **Launch your first agent**   | required    | A cell exists whose Config was copied from an agent template (`kukeon.io/agent-template`).               | **New agent** opens the [Standalone agent](#standalone-agent) path.                                           |
 
+Every action that opens another page brings the user back to Get started, so
+they can keep going down the checklist: a login returns when its identity cell
+ends, **New Git identity** once the identity is created (`#/identities/new?…&return=%2F`;
+its **Back** and **Cancel** lead back too), and **Enable majordomo** once a
+majordomo cell is enabled on the Majordomo page (`#/majordomo?return=%2F`),
+with the side panel open on the new cell. Back on the card, the step to do
+next is focused. A `return` value that is not a console route path (one not
+starting with a single `/`) is ignored.
+
 The step titles come from the connector catalog: a harness connector is one
 with `harness`, and the git step names the git-delivered connector and every
 connector that advertises `tokenForGit`. **Log in** targets the login identity
@@ -715,6 +724,11 @@ With no majordomo Config the page says majordomo is not installed and offers
 the host instead. While the Configs load the page says so, and a failed read
 shows the error. Majordomo's health sweeps run from their own Configs, which
 the page leaves to [Daemon › Health](#health-page) and links to.
+
+Opened with a page to return to (`#/majordomo?return=<route path>`, as
+[Get started](#get-started)'s **Enable majordomo** opens it), a successful
+**Enable** goes back to that page, with the side panel open on the new cell; a
+**Log in** from the page then returns to the same link.
 
 `#/majordomo` shadows the historical short link to a realm named `majordomo`,
 as `#/teams` and `#/sources` do; `#/resource/majordomo` still opens such a

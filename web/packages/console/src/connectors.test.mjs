@@ -5,7 +5,7 @@ import {
   groupComponents, identitiesFor, listedConnectors, identityErrors, identityFields, identityPayload, importPayload, importsFromHost, isRegistry, loginMethods, methodChoices, methodStatuses, originLabel, refKey, refLabel,
   emptySecretForm, registryEntries, sameRef, scopeAt, scopeFromParts, scopeLevel, scopeQuery, secretErrors, secretPayload, secretRef, secretTypeOf, storesNoValue, takesIdentity, targetScope, teamOf, unresolvedConnectors, usageFor,
   harnessEphemeral, harnessPersistent, keepsLogin, loginBody, loginEmpty, loginIdentitiesFor, loginLoggedIn, loginNameError, loginStateText, loginTone, picksIdentity, sessionScope, stateText, statusIdentity,
-  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload, hostAccessWarning, hostSupport, identityMode, cleanSkillsDefault, cleanSkillsWarning
+  accountNote, emptyGitForm, fillAuthor, joinPerson, personError, splitPerson, identityDefaults, identityTokenFrom, linkedGitIdentity, scopeAtLevel, scopeChoices, secretTypeChoices, staleGitNotice, tokenConnectors, responseWarnings, connectorWarnings, sharedLoginNote, tokenForGit, tokenGitErrors, tokenGitPayload, hostAccessWarning, hostSupport, identityMode, cleanSkillsDefault, cleanSkillsWarning, newIdentityRoute, returnPath
 } from "./connectors.mjs";
 import { blueprintForm, buildSpec, componentsWithoutIdentity, connectorsWithoutIdentity, emptyAnswers, formSections, groupChoice, missingAnswers } from "./config-form.mjs";
 
@@ -704,4 +704,12 @@ test("a cell's CLEAN_SKILLS defaults from its Config, else from its login identi
   assert.match(cleanSkillsWarning("true", true, "/home/me/.claude"), /\/home\/me\/\.claude: true removes every role's kuke-\* skills/);
   assert.equal(cleanSkillsWarning("false", true), "");
   assert.equal(cleanSkillsWarning("true", false), "");
+});
+
+test("returnPath keeps a console route path and drops anything that could leave the console (#2008)", () => {
+  assert.equal(returnPath("/"), "/");
+  assert.equal(returnPath(" /majordomo "), "/majordomo");
+  for (const value of ["//example.com", "https://example.com", "javascript:alert(1)", "/\\example.com", "", undefined, null, 3]) assert.equal(returnPath(value), undefined, String(value));
+  assert.equal(newIdentityRoute("git", undefined, undefined, "/"), "/identities/new?connector=git&return=%2F");
+  assert.equal(newIdentityRoute("git", undefined, undefined, "//evil"), "/identities/new?connector=git");
 });

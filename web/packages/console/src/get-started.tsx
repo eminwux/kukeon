@@ -19,6 +19,9 @@ import { harnessState, hostChoiceOffered, hostLoginFor, nextStep, progress, requ
 // row per step (#1900), with only the step to do next open, and after a login
 // started here ends, the Workbench returns to the card with that step focused.
 
+// homePath is the route path of the Workbench: the actions that open another page return to it (#2008).
+const homePath = "/";
+
 // glanceWords words a harness state for the done Log in row's one-line glance.
 const glanceWords: Record<string, string> = { "logged-in": "logged in", token: "uses a token", unknown: "login unknown" };
 
@@ -130,8 +133,8 @@ export function GetStarted({ onboarding, onChanged }: {
             </div>}
         </div>;
       })}</div>, { keepActions: true, glance })}
-      {row(stepGit, <div className="get-started-actions">{git ? <a className={buttonClass({})} href={newIdentityLink(git.name)}>New {git.title || git.name} identity</a> : <a className={buttonClass({})} href={identitiesLink()}>Identities</a>}</div>)}
-      {row(stepMajordomo, <div className="get-started-actions"><a className={buttonClass({})} href={majordomoLink()}>Enable majordomo</a></div>)}
+      {row(stepGit, <div className="get-started-actions">{git ? <a className={buttonClass({})} href={newIdentityLink(git.name, undefined, undefined, homePath)}>New {git.title || git.name} identity</a> : <a className={buttonClass({})} href={identitiesLink()}>Identities</a>}</div>)}
+      {row(stepMajordomo, <div className="get-started-actions"><a className={buttonClass({})} href={majordomoLink(homePath)}>Enable majordomo</a></div>)}
       {row(stepAgent, <div className="get-started-actions"><a className={buttonClass({})} href={newAgentLink()}>New agent</a></div>)}
     </ol>
   </section>;
