@@ -22,6 +22,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/eminwux/kukeon/pkg/api/version"
 )
@@ -135,6 +136,47 @@ func DefaultTeam() *Team {
 // did not exist), so it is not.
 func IsSystemDefaultTeam(team *Team) bool {
 	return team != nil && team.Metadata.Name == DefaultTeamName && team.Spec.Configs == ConfigsTemplate
+}
+
+// The kukeon login of a harness (issue #2008): the login identity the agent
+// template of the system default team keeps, default-agent-<harness>-state,
+// which every New agent shares and majordomo can share too. The agent template
+// and majordomo are the roles that share it.
+const (
+	// AgentTemplateRole is the role of the agent templates.
+	AgentTemplateRole = "agent"
+	// MajordomoRole is the role of majordomo, in the kuke team.
+	MajordomoRole = "majordomo"
+)
+
+// SharedLoginVolume names the kukeon login of a harness: the agent template's
+// own state volume, scoped as the agent template's Config.
+func SharedLoginVolume(harness string) string {
+	return DefaultTeamName + "-" + AgentTemplateRole + "-" + harness + stateVolumeSuffix
+}
+
+// stateVolumeSuffix ends the name of a team Config's own state volume.
+const stateVolumeSuffix = "-state"
+
+// IsSharedLoginVolume reports whether a Volume of realm is the kukeon login
+// of a harness: default-agent-<harness>-state in realm default.
+func IsSharedLoginVolume(name, realm string) bool {
+	prefix := DefaultTeamName + "-" + AgentTemplateRole + "-"
+	harness, ok := strings.CutPrefix(name, prefix)
+	if !ok || realm != DefaultRealm {
+		return false
+	}
+	harness, ok = strings.CutSuffix(harness, stateVolumeSuffix)
+	return ok && harness != ""
+}
+
+// SharesLogin reports whether two roles, as `<team>/<role>`, are the agent
+// template and majordomo, which share the kukeon login with no cross-role
+// warning (issue #2008).
+func SharesLogin(role, other string) bool {
+	agent := DefaultTeamName + "/" + AgentTemplateRole
+	majordomo := SystemTeamName + "/" + MajordomoRole
+	return (role == agent && other == majordomo) || (role == majordomo && other == agent)
 }
 
 // Resolve applies whole-list inheritance, validates effective references, and

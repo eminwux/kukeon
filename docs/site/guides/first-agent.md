@@ -163,8 +163,9 @@ that folder, including its history, settings and hooks.
 Agents created before the choice keep the login they were created with,
 because each agent's Config is a copy of the template. To move one, open its
 Config and use **Pick for this Config** on its Claude connector to pick
-`host-claude`. `--identity claude=standalone` (or **Log in separately**)
-points the template and majordomo back at their own logins. See
+`host-claude`. `--identity claude=kukeon` (or **Log in to kukeon**) points them back at the
+template's own login, which majordomo then shares; `--identity
+claude=standalone` gives each its own login. See
 [`kuke team init` → Using this host's login](../cli/kuke-team-init.md#using-this-hosts-login).
 
 ## Related

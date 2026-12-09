@@ -204,3 +204,10 @@ test("agentPayload sends sources and a project only when picked", () => {
   assert.deepEqual(agentPayload({ harness: "claude", displayName: "a", sources: ["sbsh"], project: "agents" }),
     { harness: "claude", displayName: "a", sources: ["sbsh"] });
 });
+
+test("agentPayload sends a login pick only when there is one (#2008)", () => {
+  const pick = { claude: { name: "host-claude", realm: "default" } };
+  assert.deepEqual(agentPayload({ harness: "claude", displayName: "claude-1", connectors: pick }), { harness: "claude", displayName: "claude-1", connectors: pick });
+  assert.deepEqual(agentPayload({ harness: "claude", displayName: "claude-1", connectors: {} }), { harness: "claude", displayName: "claude-1" });
+  assert.deepEqual(agentPayload({ harness: "claude", displayName: "claude-1", connectors: undefined }), { harness: "claude", displayName: "claude-1" });
+});

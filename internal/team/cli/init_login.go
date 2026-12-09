@@ -30,26 +30,27 @@ import (
 	"github.com/eminwux/kukeon/pkg/team/connector"
 )
 
-// The login choice of `kuke team init` (issue #1878): init reports the
-// logins it finds on this host and never chooses one; --identity H=host
-// chooses it, after --yes accepts the access warning.
+// The login choice of `kuke team init` (issues #1878, #2008): init reports
+// the logins it finds on this host and never chooses one; --identity H=host
+// chooses it, after --yes accepts the access warning, and --identity H=kukeon
+// points majordomo at the agent template's login.
 
 // loginChoice is one --identity value.
 type loginChoice struct {
 	connector, mode string
 }
 
-// parseLoginChoices reads the --identity values, `CONNECTOR=host` or
-// `CONNECTOR=standalone`.
+// parseLoginChoices reads the --identity values, `CONNECTOR=host`,
+// `CONNECTOR=kukeon` or `CONNECTOR=standalone`.
 func parseLoginChoices(values []string) ([]loginChoice, error) {
 	var out []loginChoice
 	seen := map[string]bool{}
 	for _, value := range values {
 		name, mode, ok := strings.Cut(strings.TrimSpace(value), "=")
 		name, mode = strings.TrimSpace(name), strings.TrimSpace(mode)
-		if !ok || name == "" || (mode != initialize.LoginHost && mode != initialize.LoginStandalone) {
-			return nil, fmt.Errorf("%w: --identity %q: want CONNECTOR=%s or CONNECTOR=%s, as claude=%s",
-				errdefs.ErrHostLoginChoice, value, initialize.LoginHost, initialize.LoginStandalone,
+		if !ok || name == "" || !initialize.ValidLoginMode(mode) {
+			return nil, fmt.Errorf("%w: --identity %q: want CONNECTOR=%s, as claude=%s",
+				errdefs.ErrHostLoginChoice, value, strings.Join(initialize.LoginModes(), "|"),
 				initialize.LoginHost)
 		}
 		if seen[name] {
@@ -112,10 +113,7 @@ func printLoginChoice(w io.Writer, result initialize.HostLoginResult) error {
 	if result.Linked {
 		p.linef("Linked %s as login identity %s.", result.Path, result.Identity)
 	}
-	what := "its own login (log in separately)"
-	if result.Mode == initialize.LoginHost {
-		what = "this host's login (" + result.Identity + ")"
-	}
+	what := loginWords(result)
 	for _, team := range result.Teams {
 		switch team.State {
 		case initialize.HostLoginChanged:
@@ -129,6 +127,18 @@ func printLoginChoice(w io.Writer, result initialize.HostLoginResult) error {
 		}
 	}
 	return p.err
+}
+
+// loginWords says which login a team's role uses after a choice.
+func loginWords(result initialize.HostLoginResult) string {
+	switch result.Mode {
+	case initialize.LoginHost:
+		return "this host's login (" + result.Identity + ")"
+	case initialize.LoginKukeon:
+		return "the kukeon login (" + result.Identity + ")"
+	default:
+		return "its own login (log in separately)"
+	}
 }
 
 // reportHostLogins prints each usable host login init found, with the
@@ -155,7 +165,7 @@ func reportHostLogins(
 			continue
 		}
 		p.linef("Note: found %s in %s. To use it for the default agent template and majordomo "+
-			"instead of logging in separately: %skuke team init --identity %s=%s",
+			"instead of logging in to kukeon: %skuke team init --identity %s=%s",
 			login.Login, login.Path, prefix, login.Connector, initialize.LoginHost)
 	}
 	return p.err

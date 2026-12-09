@@ -142,7 +142,7 @@ for a Config or role that does not declare `spec.hostIdentity`. A host
 identity's page shows its folder and the access warning, and its Delete removes
 kukeon's record only, never the folder. New identity offers to link the login
 it finds on this host, and Getting started's login step offers **Use this
-host's login** beside **Log in separately** (#1878). New identity also has a
+host's login** beside **Log in to kukeon** (#1878, #2008). New identity also has a
 **Use this host's login** card for every connector whose login method allows a
 host folder (`hostLogin` in `GET /api/connectors`), whatever detection finds:
 its step 2 links the login found behind the access warning, names the identity

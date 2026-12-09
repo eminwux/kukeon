@@ -1,4 +1,5 @@
 import { currentRoutePath, routeHref } from "./router";
+import { returnPath } from "./connectors.mjs";
 import { manualSeed, newOptions, type ManualSeed, type NewOption } from "./new-entry.mjs";
 import { newScopeViews, parentParam } from "./scope-route.mjs";
 import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs";
@@ -6,7 +7,7 @@ import { configRoute, newTeamRoute, sourcesRoute, teamsRoute } from "./teams.mjs
 export const kinds = ["realm", "space", "stack", "cell", "container"];
 export const titles = ["Realms", "Spaces", "Stacks", "Cells"];
 export const catalogTitles: Record<string, string> = { blueprints: "Blueprints", configs: "Configs", volumes: "Volumes", secrets: "Secrets" };
-export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; manual?: ManualSeed; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; sync?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string };
+export type Route = { view: string; scope: string[]; parent: string[]; document: boolean; config?: string[]; manual?: ManualSeed; blueprint?: string[]; target?: string[]; edit?: boolean; action?: string; identity?: string[]; state?: string; sync?: string; connector?: string; section?: string; identityType?: string; extension?: string; extensionPath?: string; returnTo?: string };
 
 // Home is the Workbench grid (#1635); the Overview, the first Manage page, lives at #/resources.
 const HOME = (): Route => ({ view: "workbench", scope: [], parent: [], document: false });
@@ -88,7 +89,9 @@ export function readRoute(): Route {
       if (parts[1] === "new" && !parts[2]) {
         const connector = params.get("connector") || undefined;
         const identityType = params.get("type") || undefined;
-        return { view: "identities", scope: [], parent: [], document: false, target: scope, section: "new", ...(connector ? { connector } : {}), ...(identityType ? { identityType } : {}) };
+        // ?return=<route path> is the page to go back to once the identity is created (#2008).
+        const returnTo = returnPath(params.get("return"));
+        return { view: "identities", scope: [], parent: [], document: false, target: scope, section: "new", ...(connector ? { connector } : {}), ...(identityType ? { identityType } : {}), ...(returnTo ? { returnTo } : {}) };
       }
       return identities(params.get("connector") || (action ? parts[1] : parts[1] || undefined));
     }
@@ -97,7 +100,8 @@ export function readRoute(): Route {
     if (parts[0] === "teams") return { view: "teams", scope: parts.slice(1, 2), parent: [], document: false, action: parts[1] && (parts[2] === "edit" || parts[2] === "export") ? parts[2] : undefined };
     // #/majordomo is the Majordomo page (#2004): its interactive Configs, their cells and Enable. It shadows the
     // historical short link to a realm named majordomo, which #/resource/majordomo keeps opening.
-    if (parts[0] === "majordomo") return { view: "majordomo", scope: [], parent: [], document: false };
+    // ?return=<route path> is the page Enable goes back to (#2008).
+    if (parts[0] === "majordomo") { const returnTo = returnPath(params.get("return")); return { view: "majordomo", scope: [], parent: [], document: false, ...(returnTo ? { returnTo } : {}) }; }
     // #/new-team opens the New team wizard, like #/new-config: no team name is reserved.
     if (parts[0] === "new-team") return { view: "new-team", scope: [], parent: [], document: false };
     // #/sources lists the stored Sources; #/sources/<name> opens one, #/sources/<name>/edit its form (#1858).
@@ -164,8 +168,9 @@ export function catalogPageLink(kind: string, scope: string[], options: { docume
 export function settingsLink(): string {
   return routeHref("/settings");
 }
-export function majordomoLink(): string {
-  return routeHref("/majordomo");
+// majordomoLink opens the Majordomo page; returnTo, a route path, is where Enable goes once majordomo starts.
+export function majordomoLink(returnTo?: string): string {
+  return routeHref("/majordomo" + (returnPath(returnTo) ? `?return=${encodeURIComponent(returnTo!)}` : ""));
 }
 export function healthLink(): string {
   return routeHref("/daemon/health");

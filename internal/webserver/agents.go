@@ -103,7 +103,11 @@ type createAgentRequest struct {
 	// and Project the one of them that is the agent's project (#1916).
 	Sources []string `json:"sources,omitempty"`
 	Project string   `json:"project,omitempty"`
-	Scope   *struct {
+	// Connectors picks, for the first cell only, the login identity of a
+	// connector, keyed by connector name (#2008): this host's login or the
+	// kukeon login, when the harness has both.
+	Connectors map[string]v1beta1.ContainerSecretRef `json:"connectors,omitempty"`
+	Scope      *struct {
 		Realm string `json:"realm"`
 		Space string `json:"space,omitempty"`
 		Stack string `json:"stack,omitempty"`
@@ -145,6 +149,11 @@ func createAgentHandler(dial Dial) http.HandlerFunc {
 		if input.Scope != nil {
 			req.Realm, req.Space, req.Stack = input.Scope.Realm, input.Scope.Space, input.Scope.Stack
 		}
+		logins, err := connectorOverrides(input.Connectors)
+		if err != nil {
+			writeAPIError(w, err)
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), lifecycleTimeout)
 		defer cancel()
 		client, err := dial(ctx)
@@ -158,7 +167,7 @@ func createAgentHandler(dial Dial) http.HandlerFunc {
 		cfg, err := agent.StoreConfig(createCtx, client, req, agent.Options{})
 		var cell v1beta1.CellDoc
 		if err == nil {
-			cell, err = agent.CreateCell(createCtx, client, cfg.Metadata)
+			cell, err = agent.CreateCell(createCtx, client, cfg.Metadata, logins)
 		}
 		cancelCreate()
 		if err == nil {

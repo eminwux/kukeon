@@ -223,6 +223,29 @@ func TestHostLoginChoice(t *testing.T) {
 			t.Fatalf("standalone kept the host identity: %+v", role.Connectors)
 		}
 	})
+	t.Run("kukeon points majordomo at the agent template's login (#2008)", func(t *testing.T) {
+		_, env := hostHome(t, true)
+		c, h := hostLoginFixture(t, env)
+		// The agent template Config an install stores; this fake keeps no applied Configs.
+		c.configs = append(c.configs, v1beta1.CellConfigDoc{Metadata: v1beta1.CellConfigMetadata{
+			Name: "default-agent-claude", Realm: "default", Space: "default", Stack: "default",
+			Labels: map[string]string{v1beta1.LabelTeam: "default", v1beta1.LabelRole: "agent"},
+		}})
+		if _, got, raw := post(t, h, `{"connector":"claude","mode":"host","accept":true}`); got.Error != "" {
+			t.Fatalf("host: %s", raw)
+		}
+		code, got, raw := post(t, h, `{"connector":"claude","mode":"kukeon"}`)
+		if code != http.StatusOK || got.Error != "" || got.Linked || got.Identity != "default-agent-claude-state" ||
+			teamStatesOf(got) != "default=changed kuke=changed" {
+			t.Fatalf("kukeon: %d %s", code, raw)
+		}
+		if role := storedRole(t, c, "default", "agent"); role.Connectors["claude"].Identity != "" {
+			t.Fatalf("default agent kept an identity: %+v", role.Connectors)
+		}
+		if role := storedRole(t, c, "kuke", "majordomo"); role.Connectors["claude"].Identity != "default-agent-claude-state@default/default/default" {
+			t.Fatalf("kuke majordomo = %+v", role.Connectors)
+		}
+	})
 	t.Run("a partly failed choice", func(t *testing.T) {
 		_, env := hostHome(t, true)
 		c, h := hostLoginFixture(t, env)

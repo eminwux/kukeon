@@ -94,7 +94,7 @@ func TestInitReportsHostLogins(t *testing.T) {
 				command = "sudo " + command
 			}
 			if !strings.Contains(out, "found a Claude subscription login in "+dir) ||
-				!strings.Contains(out, "instead of logging in separately: "+command+"\n") {
+				!strings.Contains(out, "instead of logging in to kukeon: "+command+"\n") {
 				t.Fatalf("output does not report the login:\n%s", out)
 			}
 			if strings.Contains(out, "SECRET") || strings.Contains(out, "found a Codex") {
@@ -169,7 +169,7 @@ func TestInitIdentityHost(t *testing.T) {
 				t.Fatalf("output lacks %q:\n%s", want, out)
 			}
 		}
-		if strings.Contains(out, "instead of logging in separately") {
+		if strings.Contains(out, "instead of logging in to kukeon") {
 			t.Fatalf("output suggests the login it just chose:\n%s", out)
 		}
 		if vol, ok := h.store.volumes["host-claude"]; !ok || vol.Spec.HostPath != dir {
@@ -207,6 +207,44 @@ func TestInitIdentityHost(t *testing.T) {
 		}
 		if got, _ := claudeChoice(t, h, "default", "agent"); got != want {
 			t.Fatalf("--reapply dropped the choice: %+v", got)
+		}
+	})
+	t.Run("kukeon shares the agent template's login with majordomo (#2008)", func(t *testing.T) {
+		h := newHarness(t)
+		h.hostEnv = userEnv(t.TempDir())
+		out, err := h.run(t, "init", "--identity", "claude=kukeon")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		for _, want := range []string{
+			"default-agent-claude: unchanged; it already uses the kukeon login (default-agent-claude-state).",
+			"kuke-majordomo-claude: changed; team kuke, role majordomo now uses the kukeon login (default-agent-claude-state).",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("output lacks %q:\n%s", want, out)
+			}
+		}
+		if strings.Contains(out, "can read and change this folder") || len(h.store.volumes) != 0 {
+			t.Fatalf("kukeon warned or linked a folder: %v\n%s", h.store.volumes, out)
+		}
+		if got, ok := claudeChoice(t, h, "default", "agent"); ok && got.Identity != "" {
+			t.Fatalf("default agent choice = %+v, want its own login", got)
+		}
+		want := config.ConnectorChoice{Method: "manual", Identity: "default-agent-claude-state@default/default/default"}
+		if got, _ := claudeChoice(t, h, "kuke", "majordomo"); got != want {
+			t.Fatalf("kuke majordomo choice = %+v, want %+v", got, want)
+		}
+		if out, err = h.run(t, "init", "--reapply"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got, _ := claudeChoice(t, h, "kuke", "majordomo"); got != want {
+			t.Fatalf("--reapply dropped the choice: %+v", got)
+		}
+		if out, err = h.run(t, "init", "--identity", "claude=standalone"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got, _ := claudeChoice(t, h, "kuke", "majordomo"); got.Identity != "" {
+			t.Fatalf("standalone kept the kukeon login: %+v", got)
 		}
 	})
 	t.Run("no login found", func(t *testing.T) {

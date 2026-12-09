@@ -87,7 +87,11 @@ export function targetScope(metadata: { realm?: string; space?: string; stack?: 
 export function scopeAt(scope: Partial<Scope> | undefined, level: string): Scope;
 export function scopeLevel(scope: Partial<Scope> | undefined): string;
 export function scopeParts(scope: Partial<Scope> | undefined): string[];
-export function newIdentityRoute(connector?: string, scope?: Partial<Scope>, type?: string): string;
+export function loginPick(logins: unknown[] | undefined, connector: string | undefined): [LoginIdentity, LoginIdentity] | undefined;
+export function loginPickLabel(item: LoginIdentity | undefined): string;
+export function isSharedLogin(ref: Partial<SecretRef> | undefined): boolean;
+export function newIdentityRoute(connector?: string, scope?: Partial<Scope>, type?: string, returnTo?: string): string;
+export function returnPath(value: unknown): string | undefined;
 export function scopeFromParts(parts: string[] | undefined): Scope;
 export function connectorLevels(connector: { scopes?: string[] } | undefined): string[];
 export function allowedLevels(connector: { scopes?: string[] } | undefined, scope: Partial<Scope> | undefined): string[];

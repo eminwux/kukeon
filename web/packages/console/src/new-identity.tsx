@@ -11,7 +11,9 @@ import {
 import type { Connector, ImportForm, ImportResult, Scope } from "./connectors.mjs";
 import { kindHost, kindImport, kindLogin, kindSecret, kindType, wizardStart } from "./identity-types.mjs";
 import type { TypeCard } from "./identity-types.mjs";
-import { navigate } from "./router";
+import { navigate, routeHref } from "./router";
+import { homeLink } from "./routes";
+import { markReturned } from "./login-return";
 import { HostLinkOffer } from "./host-login";
 import { hostLoginFor, type HostLogin } from "./onboarding.mjs";
 
@@ -20,6 +22,13 @@ import { hostLoginFor, type HostLogin } from "./onboarding.mjs";
 // alone — and step 2 is
 // that type's form. The historical #/identities/<name>/new-identity and …/new-login open it on their
 // connector. Secret material lives only in step 2's form: leaving the step unmounts it.
+
+// leave goes to the page the wizard was opened from (#2008), once the identity is created; back on the
+// Workbench, the Get started card focuses its next step.
+function leave(href: string) {
+  if (href === homeLink()) markReturned();
+  navigate(href);
+}
 
 function firstRealm(inventory: InventoryResource): string {
   const realms = inventory.data?.rows[0] ?? [];
@@ -38,7 +47,8 @@ export function useScope(inventory: InventoryResource, initial: Scope | undefine
 // git configuration of the account running `kuke serve`, stored as one identity — the same import as
 // `kuke connector import git`. Only paths and readable fields come back. Its realm is asked only when the
 // host has more than one.
-export function ImportFromHost({ connector, inventory, onChanged }: { connector: Connector; inventory: InventoryResource; onChanged: () => void }) {
+// done, when set, is the page to go to once the identity is stored, instead of showing what was imported.
+export function ImportFromHost({ connector, inventory, done, onChanged }: { connector: Connector; inventory: InventoryResource; done?: string; onChanged: () => void }) {
   const title = connector.title || connector.name;
   const [scope, setScope] = useScope(inventory, undefined);
   // "Make it the Realm default" starts ticked; unticked, the import sets no default.
@@ -60,6 +70,7 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
       const stored = imported.secrets.find(secret => secret.name === imported.name)?.action === "updated" ? "updated" : "imported";
       notify({ key: `identity-import:${connector.name}`, tone: "success", message: `${title} identity ${imported.name} ${stored} in ${imported.realm}${imported.default ? `; it is now the ${imported.realm} default` : ""}.` });
       onChanged();
+      if (done) leave(done);
     } catch (caught) { report(toFailure(caught), { key: `identity-import:${connector.name}`, title: `${title} identity not imported` }, setError); }
     finally { setPending(false); }
   }
@@ -88,15 +99,15 @@ export function ImportFromHost({ connector, inventory, onChanged }: { connector:
 }
 
 // useHostLinked is what follows a host login linked from New identity (#1878, #1909): a notification, the
-// identities reloaded, and the new identity's page, unless the person has left the wizard.
-function useHostLinked(connector: Connector, onChanged: () => void) {
+// identities reloaded, and the new identity's page (or done), unless the person has left the wizard.
+function useHostLinked(connector: Connector, onChanged: () => void, done?: string) {
   const title = connector.title || connector.name;
   const { notify } = useNotify();
   const { shown } = useFailureReport();
   return (result: { name: string; realm: string; path: string; created: boolean }) => {
     notify({ key: `host-link:${connector.name}`, tone: "success", message: result.created ? `Linked ${result.path} as ${title} login identity ${result.name}.` : `${title} login identity ${result.name} already points at ${result.path}.` });
     onChanged();
-    if (shown.current) navigate(identityPageLink(connector.name, kindLogin, { name: result.name, realm: result.realm }));
+    if (shown.current) leave(done ?? identityPageLink(connector.name, kindLogin, { name: result.name, realm: result.realm }));
   };
 }
 
@@ -104,10 +115,10 @@ function useHostLinked(connector: Connector, onChanged: () => void) {
 // home of the account running kuke serve. Found and not linked, HostLinkOffer links it once the access
 // warning is accepted; already linked, it names the identity; not found, it says why and how to link a
 // folder anyway, instead of hiding the option.
-function HostLoginStep({ connector, logins, back, onChanged }: { connector: Connector; logins: unknown[] | undefined; back: string; onChanged: () => void }) {
+function HostLoginStep({ connector, logins, back, done, onChanged }: { connector: Connector; logins: unknown[] | undefined; back: string; done?: string; onChanged: () => void }) {
   const title = connector.title || connector.name;
   const detected = useResource<{ logins: HostLogin[]; warning: string }>("/connectors/host-logins", 0);
-  const onLinked = useHostLinked(connector, onChanged);
+  const onLinked = useHostLinked(connector, onChanged, done);
   const entry = detected.data?.logins?.find(item => item?.connector === connector.name);
   const found = hostLoginFor(detected.data?.logins, connector);
   const linked = entry?.identity ? loginIdentitiesFor(logins, connector.name).find(item => item.host === true && item.volume.name === entry.identity) : undefined;
@@ -132,7 +143,7 @@ function HostLoginStep({ connector, logins, back, onChanged }: { connector: Conn
 // LoginIdentityForm creates a login identity (#1685): a name and where cells can use it, with Create and log
 // in — the identity cell's terminal — or Create without logging in, which opens the new identity's page.
 // The login method is sent only when the connector has several, as before.
-function LoginIdentityForm({ connector, method: initialMethod, logins, scope, setScope, inventory, back, onChanged }: { connector: Connector; method: string; logins: unknown[] | undefined; scope: Scope; setScope: (scope: Scope) => void; inventory: InventoryResource; back: string; onChanged: () => void }) {
+function LoginIdentityForm({ connector, method: initialMethod, logins, scope, setScope, inventory, back, done, onChanged }: { connector: Connector; method: string; logins: unknown[] | undefined; scope: Scope; setScope: (scope: Scope) => void; inventory: InventoryResource; back: string; done?: string; onChanged: () => void }) {
   const title = connector.title || connector.name;
   const methods = loginMethods(connector);
   const [name, setName] = useState("");
@@ -141,7 +152,7 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   const [error, setError] = useState<Failure>();
   const { notify } = useNotify();
   const { shown, report } = useFailureReport();
-  const onLinked = useHostLinked(connector, onChanged);
+  const onLinked = useHostLinked(connector, onChanged, done);
   const startLogin = useStartLogin();
   const problem = loginNameError(name);
   const sent = methods.length > 1 ? method || undefined : undefined;
@@ -156,12 +167,12 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
     if (problem || !scope.realm) { setError({ code: "invalid_request", message: problem || "Choose where the login identity is stored." }); return; }
     setPending(login ? "login" : "create"); setError(undefined);
     try {
-      // The login comes back to the new identity's page when it ends.
-      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent, { title, returnTo: identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }) });
+      // The login comes back to the new identity's page, or done, when it ends.
+      if (login) await startLogin(connector.name, { name: name.trim(), ...scope }, sent, { title, returnTo: done ?? identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }) });
       else {
         await sendJSON(connectorAPI(connector.name, "logins"), loginBody(name, scope, sent));
         notify({ key: `login-identity:${connector.name}:${name.trim()}`, tone: "success", message: `${title} login identity ${name.trim()} created in ${scopeParts(scope).join(" / ")}.` });
-        if (shown.current) navigate(identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }));
+        if (shown.current) leave(done ?? identityPageLink(connector.name, kindLogin, { name: name.trim(), ...scope }));
       }
       onChanged();
     } catch (caught) { report(toFailure(caught), { key: `login-identity:${connector.name}:${name.trim()}`, title: `${title} login identity not created: ${name.trim()}` }, setError); }
@@ -185,8 +196,9 @@ function LoginIdentityForm({ connector, method: initialMethod, logins, scope, se
   </form>;
 }
 
-// Configure is step 2: the form of the picked type, storing on the wizard's scope.
-function Configure({ card, connector, target, logins, secrets, inventory, back, onChanged }: { card: TypeCard; connector: Connector; target: Scope | undefined; logins: unknown[] | undefined; secrets: unknown[] | undefined; inventory: InventoryResource; back: string; onChanged: () => void }) {
+// Configure is step 2: the form of the picked type, storing on the wizard's scope. done is the page to go to
+// once the identity is created, instead of its own page.
+function Configure({ card, connector, target, logins, secrets, inventory, back, done, onChanged }: { card: TypeCard; connector: Connector; target: Scope | undefined; logins: unknown[] | undefined; secrets: unknown[] | undefined; inventory: InventoryResource; back: string; done?: string; onChanged: () => void }) {
   const title = connector.title || connector.name;
   const levels = connectorLevels(connector);
   // A linked scope is preset as deep as it goes, down to the deepest level the connector stores at.
@@ -197,23 +209,26 @@ function Configure({ card, connector, target, logins, secrets, inventory, back, 
   // does not: it would drop a token already pasted.
   const [picked, setPicked] = useState("");
   const storable = !!store.realm && levels.includes(scopeLevel(store));
-  if (card.kind === kindImport) return <ImportFromHost connector={connector} inventory={inventory} onChanged={onChanged} />;
-  if (card.kind === kindHost) return <HostLoginStep connector={connector} logins={logins} back={back} onChanged={onChanged} />;
-  if (card.kind === kindLogin) return <LoginIdentityForm connector={connector} method={card.method ?? ""} logins={logins} scope={store} setScope={setStore} inventory={inventory} back={back} onChanged={onChanged} />;
+  if (card.kind === kindImport) return <ImportFromHost connector={connector} inventory={inventory} done={done} onChanged={onChanged} />;
+  if (card.kind === kindHost) return <HostLoginStep connector={connector} logins={logins} back={back} done={done} onChanged={onChanged} />;
+  if (card.kind === kindLogin) return <LoginIdentityForm connector={connector} method={card.method ?? ""} logins={logins} scope={store} setScope={setStore} inventory={inventory} back={back} done={done} onChanged={onChanged} />;
   return <>
     <ScopeRadio label="Identity" connector={connector} inventory={inventory} value={store} onChange={scope => { setStore(scope); setPicked(scopeParts(scope).join("/")); }} />
     {store.realm && !storable && <p className="field-error" role="alert">{title} identities are stored at {levels.join(" or ")} level.</p>}
     <IdentityForm key={`new:${picked}`} connector={connector} scope={store} secrets={secrets} method={card.method} secretType={card.secretType} heading={false}
-      onSaved={(ref, shown) => { onChanged(); if (shown) navigate(identityPageLink(connector.name, "identity", ref)); }} onCancel={() => navigate(back)} />
+      onSaved={(ref, shown) => { onChanged(); if (shown) leave(done ?? identityPageLink(connector.name, "identity", ref)); }} onCancel={() => navigate(back)} />
   </>;
 }
 
-export function NewIdentityWizard({ connectors, filter, type, action, target, logins, secrets, inventory, onChanged }: {
+export function NewIdentityWizard({ connectors, filter, type, action, target, returnTo, logins, secrets, inventory, onChanged }: {
   connectors: Connector[];
   filter: string | undefined;
   type: string | undefined;
   action: string | undefined;
   target: string[] | undefined;
+  // returnTo, a route path, is the page the wizard goes back to once the identity is created, and on Cancel
+  // (#2008): Get started's New git identity returns to Get started.
+  returnTo?: string;
   logins: unknown[] | undefined;
   secrets: unknown[] | undefined;
   inventory: InventoryResource;
@@ -222,11 +237,13 @@ export function NewIdentityWizard({ connectors, filter, type, action, target, lo
   const scope: Scope | undefined = target?.length ? scopeFromParts(target) : undefined;
   const known = !!filter && connectors.some(item => item.name === filter);
   const start = wizardStart(connectors, { filter, type, action });
-  const back = identitiesLink(known ? filter : undefined);
-  // Back to step 1 keeps what the wizard was opened on: its filter, a connector it was restricted to, and the scope.
+  const done = returnTo ? routeHref(returnTo) : undefined;
+  const back = done ?? identitiesLink(known ? filter : undefined);
+  // Back to step 1 keeps what the wizard was opened on: its filter, a connector it was restricted to, the scope
+  // and the page to return to.
   const restrict = start.connector && start.connector !== filter ? start.connector : undefined;
-  const stepOne = newIdentityLink(known ? filter : undefined, scope, restrict);
-  const pick = (card: TypeCard) => newIdentityLink(known ? filter : undefined, scope, card.id);
+  const stepOne = newIdentityLink(known ? filter : undefined, scope, restrict, returnTo);
+  const pick = (card: TypeCard) => newIdentityLink(known ? filter : undefined, scope, card.id, returnTo);
   const card = start.step === 2 ? start.card : undefined;
   const connector = card ? connectors.find(item => item.name === card.connector) : undefined;
   const title = connector ? connector.title || connector.name : "";
@@ -236,14 +253,14 @@ export function NewIdentityWizard({ connectors, filter, type, action, target, lo
     { label: "Configure", state: card ? "current" : "todo" },
   ]} />;
   return <>
-    <HeadingActions back={<a className="page-back" href={back}>← Back to Identities</a>} />
+    <HeadingActions back={<a className="page-back" href={back}>{done ? "← Back" : "← Back to Identities"}</a>} />
     <section className="wizard new-identity-wizard" aria-label="New identity wizard">
       {steps}
       <div className="wizard-heading"><h2>{card ? `${title} · ${card.heading}` : "What do you want to add?"}</h2>{card && <a className={buttonClass({})} href={stepOne}>Back</a>}</div>
       <div className="wizard-body creation-form">
         {card && connector ? <>
           {card.description && <p className="description">{card.description}{card.note && <> — {card.note}.</>}</p>}
-          <Configure key={card.id} card={card} connector={connector} target={scope} logins={logins} secrets={secrets} inventory={inventory} back={back} onChanged={onChanged} />
+          <Configure key={card.id} card={card} connector={connector} target={scope} logins={logins} secrets={secrets} inventory={inventory} back={back} done={done} onChanged={onChanged} />
         </> : start.groups.length ? <div className="identity-types" role="group" aria-label="What do you want to add?">
           {/* A list grouped by connector: each row a plain name, its method in monospace beside it (#1953). */}
           {start.groups.map(group => <div key={group.connector} className="identity-type-group" role="group" aria-label={group.title}>

@@ -305,7 +305,8 @@ export function harnessLogin(doc: ConfigDoc | undefined): ConnectorStatus | unde
 // line stays on screen the login identities are polled, and the Configs are re-read when the session ends,
 // so the line follows the login. asking is the prompt Enable shows first while the login is empty: the
 // same line and Log in, with Continue anyway.
-export function MajordomoLogin({ status, asking = false, busy = false, onContinue, onChanged }: { status: ConnectorStatus; asking?: boolean; busy?: boolean; onContinue?: () => void; onChanged: () => void }) {
+// back is the page the login returns to; the Majordomo page by default.
+export function MajordomoLogin({ status, asking = false, busy = false, back, onContinue, onChanged }: { status: ConnectorStatus; asking?: boolean; busy?: boolean; back?: string; onContinue?: () => void; onChanged: () => void }) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const [watching, setWatching] = useState(false);
@@ -335,7 +336,7 @@ export function MajordomoLogin({ status, asking = false, busy = false, onContinu
     setPending(true); setFailure("");
     try {
       // The login screen returns to the Majordomo page when the session ends, which re-reads the Configs.
-      await startLogin(status.connector, status.volumeRef, status.method, { returnTo: majordomoLink(), title });
+      await startLogin(status.connector, status.volumeRef, status.method, { returnTo: back ?? majordomoLink(), title });
       seen.current = false; misses.current = 0;
       setWatching(true);
     } catch (error) {

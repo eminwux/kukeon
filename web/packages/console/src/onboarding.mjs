@@ -143,11 +143,18 @@ export function hostLoginFor(hostLogins, connector) {
 // identity (#1877).
 export function usesHostLogin(entry) { return entry?.login?.host === true; }
 
-// hostChoiceOffered reports a harness row that offers "Use this host's
-// login" and "Log in separately" (#1878): a login was found on this host and
-// the template does not use a host login identity yet.
-export function hostChoiceOffered(entry, hostLogins) {
-  return entry?.template?.exists === true && !usesHostLogin(entry) && !!hostLoginFor(hostLogins, entry.connector);
+// kukeonLogin is the kukeon login of a harness (#2008): the agent template's
+// own state volume, <template>-state at the template's scope, which every New
+// agent shares and the kukeon choice points majordomo at; identity is that
+// login identity when it is listed. Undefined without a stored template.
+export function kukeonLogin(entry, logins) {
+  const template = entry?.template;
+  const name = text(entry?.connector?.name);
+  if (template?.exists !== true || !text(template.name) || !name) return undefined;
+  const volume = { name: `${text(template.name)}-state`, realm: text(template.realm) };
+  if (text(template.space)) volume.space = text(template.space);
+  if (text(template.space) && text(template.stack)) volume.stack = text(template.stack);
+  return { volume, identity: loginIdentitiesFor(logins, name).find(item => sameRef(item.volume, volume)) };
 }
 
 // hostChoiceSummary words what a host login choice did to each team

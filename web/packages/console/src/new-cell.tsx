@@ -10,7 +10,7 @@ import { groupGitValues } from "./config-form.mjs";
 import { Badge, Button, Checkbox, Disclosure, FactList, Notice, Section, Segmented, Tag, buttonClass } from "@kukeon/ui";
 import { catalogAPI, referenceScope } from "./catalog-url.mjs";
 import { ConnectorFixes, ConnectorStateBadge, ConnectorWarning, IdentitySelect, LoginIdentitySelect, StatusIdentity } from "./connector-ui";
-import { blocksCells, changedMethods, changedPicks, connectorStatuses, connectorTitle, harnessEphemeral, harnessPersistent, harnessStates, cleanSkillsDefault, cleanSkillsParam, cleanSkillsWarning, hostSupport, identitiesFor, keepsLogin, loginIdentitiesFor, refKey, methodChoices, methodStatuses, responseWarnings, sharedLoginNote, stateResolved, statusIdentity, takesIdentity, teamOf, unresolvedConnectors } from "./connectors.mjs";
+import { blocksCells, changedMethods, changedPicks, connectorStatuses, connectorTitle, harnessEphemeral, harnessPersistent, harnessStates, cleanSkillsDefault, cleanSkillsParam, cleanSkillsWarning, hostSupport, identitiesFor, isSharedLogin, keepsLogin, loginIdentitiesFor, refKey, methodChoices, methodStatuses, responseWarnings, sharedLoginNote, stateResolved, statusIdentity, takesIdentity, teamOf, unresolvedConnectors } from "./connectors.mjs";
 import type { Connector, ConnectorStatus, SecretRef } from "./connectors.mjs";
 import { repositoryFromSource } from "./teams.mjs";
 import { RepositorySourcePicker } from "./source-picker";
@@ -189,11 +189,13 @@ export function useConfigOptions(revision: number, inventory: InventoryResource,
   const loginRef = loginStatus ? picks[loginStatus.connector] ?? statusIdentity(loginStatus) : undefined;
   const loginItem = loginStatus && loginRef ? loginIdentitiesFor(logins.data, loginStatus.connector).find(item => refKey(item.volume) === refKey(loginRef)) : undefined;
   const hostLogin = loginItem?.host === true;
+  // A folder other roles share: a host login identity, or the kukeon login of a harness (#2008).
+  const sharedFolder = hostLogin || isSharedLogin(loginRef);
   const configValues = (detail.data?.spec?.values ?? {}) as Record<string, unknown>;
-  // A cell moved to a host login by its own pick ignores the Config's value, as kukeond does.
-  const ownHostPick = hostLogin && !!loginStatus && !!overrides[loginStatus.connector];
+  // A cell moved to such a login by its own pick ignores the Config's value, as kukeond does.
+  const ownHostPick = sharedFolder && !!loginStatus && !!overrides[loginStatus.connector];
   const configCleanSkills = typeof configValues[cleanSkillsParam] === "string" && !ownHostPick ? configValues[cleanSkillsParam] as string : "";
-  const derivedCleanSkills = cleanSkillsDefault({ configValue: configCleanSkills, host: hostLogin });
+  const derivedCleanSkills = cleanSkillsDefault({ configValue: configCleanSkills, host: sharedFolder });
   const team = teamOf(detail.data);
   const blueprintRef = detail.data?.spec?.blueprint as FormValue | undefined;
   const blueprintValid = !!blueprintRef && typeof blueprintRef.name === "string" && !!blueprintRef.name && typeof blueprintRef.realm === "string" && !!blueprintRef.realm && !(blueprintRef.stack && !blueprintRef.space);

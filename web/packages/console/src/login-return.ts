@@ -52,6 +52,11 @@ export function finishLogin(returnedHome = false) {
   returned = returnedHome;
   emit();
 }
+// markReturned marks a trip back to the Workbench from another flow started on the Get started card (#2008):
+// the card focuses its next step once, as after a login.
+export function markReturned() {
+  returned = true;
+}
 // takeReturned reports, once, that the user just came back from a login.
 export function takeReturned(): boolean {
   const value = returned;

@@ -54,7 +54,9 @@ func newInitCommand(deps Deps) *cobra.Command {
 			"the command that selects it, and never chooses one: without --identity both teams keep their own " +
 			"logins and no host login identity is created. --identity CONNECTOR=host points the default agent " +
 			"template and majordomo of that harness at this host's login, linking it as host-CONNECTOR when " +
-			"it is not linked yet; it shows the access warning and needs --yes. --identity CONNECTOR=standalone " +
+			"it is not linked yet; it shows the access warning and needs --yes. --identity CONNECTOR=kukeon points majordomo at the " +
+			"agent template's login, default-agent-<harness>-state, the one every New agent shares, so one " +
+			"login serves both; log in to it with `kuke connector login`. --identity CONNECTOR=standalone " +
 			"points them back at their own logins. --identity works with every mode and on a host that is " +
 			"already initialized, where it changes only the login; the choice is stored on both teams, so a " +
 			"rerun, --reapply and --upgrade keep it, and --force, which resets the teams, drops it unless " +
@@ -124,7 +126,8 @@ func newInitCommand(deps Deps) *cobra.Command {
 		"Recompose and apply the kuke team from its stored Team, pruning obsolete configs")
 	cmd.Flags().StringArrayVar(&identities, "identity", nil,
 		"Login of the default agent template and majordomo of a harness: CONNECTOR=host uses this host's "+
-			"login, CONNECTOR=standalone their own (repeatable; claude, codex)")
+			"login, CONNECTOR=kukeon the agent template's login for both, CONNECTOR=standalone their own "+
+			"(repeatable; claude, codex)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
 		"Accept the access warning of --identity CONNECTOR=host (init never asks)")
 	cmd.Flags().BoolVar(&upgrade, "upgrade", false,

@@ -153,10 +153,16 @@ export function scopeParts(scope) { return [trimmed(scope?.realm), trimmed(scope
 // the connector it is opened on — step 1 shows only its cards, and Cancel returns to the list filtered on it;
 // type the card step 2 opens on (`<connector>/<card>`, see identity-types.mjs), or a bare connector name
 // for that connector's cards without filtering the list.
-export function newIdentityRoute(connector, scope, type) {
+export function newIdentityRoute(connector, scope, type, returnTo) {
   const parts = scopeParts(scope);
-  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : ""].filter(Boolean).join("&");
+  const query = [connector ? `connector=${encodeURIComponent(connector)}` : "", type ? `type=${encodeURIComponent(type)}` : "", parts.length ? `scope=${encodeURIComponent(JSON.stringify(parts))}` : "", returnPath(returnTo) ? `return=${encodeURIComponent(returnTo)}` : ""].filter(Boolean).join("&");
   return "/identities/new" + (query ? `?${query}` : "");
+}
+// returnPath is the page a flow returns to when it is done (#2008): a route path such as "/" from a `return`
+// query parameter, or undefined for anything else, so the parameter can never lead off the console.
+export function returnPath(value) {
+  const path = trimmed(value);
+  return path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") ? path : undefined;
 }
 // scopeFromParts reads a [realm, space, stack] path.
 export function scopeFromParts(parts) {
@@ -281,6 +287,25 @@ export function cleanSkillsDefault({ configValue = "", host = false } = {}) {
 }
 export function cleanSkillsWarning(value, host, path = "") {
   return host && value === "true" ? `This cell logs in through this host's login folder${path ? ` ${path}` : ""}: true removes every role's kuke-* skills from it at each start, the host's own included.` : "";
+}
+// isSharedLogin reports the kukeon login of a harness (#2008): default-agent-<harness>-state in realm default,
+// the login identity of the default team's agent template, which every New agent and majordomo may share.
+// kukeond defaults CLEAN_SKILLS to false on it, as on a host login identity.
+export function isSharedLogin(ref) {
+  return text(ref?.realm) === "default" && /^default-agent-.+-state$/.test(text(ref?.name));
+}
+// loginPick is the choice of login a new cell of a harness offers (#2008) when that harness has both kinds:
+// the kukeon login holding a login, and this host's login identity (linked, not known to be empty). The kukeon
+// login comes first and is preselected. Undefined with one kind or none: nothing asks.
+export function loginPick(logins, connector) {
+  const items = loginIdentitiesFor(logins, connector);
+  const kukeon = items.find(item => isSharedLogin(item.volume) && item.state === loginLoggedIn);
+  const host = items.find(item => item.host === true && item.state !== loginEmpty);
+  return kukeon && host ? [kukeon, host] : undefined;
+}
+// loginPickLabel words one login of a loginPick.
+export function loginPickLabel(item) {
+  return item?.host === true ? `This host's login (${text(item.volume?.name)})` : `The kukeon login (${text(item?.volume?.name)})`;
 }
 // identityMode words what a login identity is (#1878): "host" for the login
 // folder this host keeps for the harness, "standalone" for a login kukeon

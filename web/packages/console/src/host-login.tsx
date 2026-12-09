@@ -1,17 +1,19 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Button, Checkbox, FactList, Notice, useModalDialog } from "@kukeon/ui";
-import { sendJSON, toFailure } from "./connector-ui";
+import { LoginButton, sendJSON, toFailure } from "./connector-ui";
+import { loginLoggedIn, type SecretRef } from "./connectors.mjs";
 import type { Failure } from "./request";
 import { hostChoiceSummary, type HostLogin, type HostLoginResult } from "./onboarding.mjs";
 
-// The host login choice of Getting started (#1878): "Use this host's login" points the default agent
-// template and majordomo of one harness at the login folder this host keeps (~/.claude, ~/.codex), the same
-// change as `kuke team init --identity CONNECTOR=host`; "Log in separately" keeps their own logins. Neither
-// is preselected, and host is sent only after the access warning is accepted in a dialog. A choice that
-// reached only one team shows what changed and a retry.
+// The login choice of Getting started (#1878, #2008), per harness: "Use this host's login" points the default
+// agent template and majordomo at the login folder this host keeps (~/.claude, ~/.codex), the same change as
+// `kuke team init --identity CONNECTOR=host`, and is sent only after the access warning is accepted in a
+// dialog; "Log in to kukeon" makes the kukeon choice (`--identity CONNECTOR=kukeon`: majordomo shares the
+// agent template's own login, default-agent-<harness>-state) and then logs in to that login. Neither is
+// preselected. A choice that reached only one team shows what changed and a retry.
 
 export const hostLoginAPI = "/teams/host-login";
-export type HostLoginMode = "host" | "standalone";
+export type HostLoginMode = "host" | "kukeon" | "standalone";
 
 // The confirmation of a host choice: the access warning, accepted before the request is sent. usedBy says
 // what will use the folder; heading and action name the step.
@@ -47,30 +49,43 @@ export function HostAccessDialog({ title, login, warning, onCancel, onAccept, us
   </dialog>;
 }
 
-// HostLoginChoice is the login row of one harness whose login was found on this host, or whose agent
-// template already uses this host's login (using). Found, it offers both choices; using, it says so and
-// offers to log in separately instead, which points the template and majordomo back at their own logins.
-// onSeparate is called when the user picks "Log in separately" before choosing host: the row then shows its
-// usual login controls. One component holds the outcome across the switch, so a choice that reached only
-// one team keeps its report and its Retry.
-export function HostLoginChoice({ connector, title, login, using, path, warning, onSeparate, onChanged }: {
+// KukeonLogin is what "Log in to kukeon" logs in to: the agent template's own login identity (volume), its
+// listed state and login method, and whether a login session runs on it.
+export type KukeonLogin = { volume: Partial<SecretRef>; state?: string; running?: boolean; method?: string };
+
+// HarnessLoginChoice is the login row of one harness with an agent template. It says which login the template
+// uses — this host's (using), or the login found on this host (login) — and offers Use this host's login when
+// one was found and is not in use, and Log in to kukeon: Log in again once the kukeon login holds a login and
+// is in use, or Use the kukeon login when it holds one while this host's is in use. main draws the row's
+// main action large. onChosen is called when a choice is sent. One component holds the outcome, so a choice
+// that reached only one team keeps its report and its Retry.
+export function HarnessLoginChoice({ connector, title, login, using, path, warning, kukeon, main, returnTo, extra, onChosen, onChanged }: {
   connector: string;
   title: string;
   login?: HostLogin;
   using: boolean;
   path?: string;
   warning: string;
-  onSeparate: () => void;
+  kukeon: KukeonLogin;
+  main: boolean;
+  returnTo: string;
+  extra?: ReactNode;
+  onChosen?: () => void;
   onChanged: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const { pending, result, error, choose, last } = useHostChoice(connector, onChanged);
+  const { pending, result, error, choose: send, last } = useHostChoice(connector, onChanged);
+  const choose = (mode: HostLoginMode) => { onChosen?.(); return send(mode); };
+  const kukeonReady = kukeon.state === loginLoggedIn;
   return <div className="host-login-choice" role="group" aria-label={`${title} login`}>
     {using ? <p className="description">Uses this host's login{path ? <> in <code>{path}</code></> : ""}.</p>
       : login && <p className="description">Found {login.login || "a login"} in <code>{login.path}</code>.</p>}
-    <div className="host-login-actions">
+    <div className="host-login-actions get-started-actions">
       {!using && login && <Button size="sm" disabled={pending} onClick={() => setConfirming(true)}>Use this host's login</Button>}
-      <Button size="sm" disabled={pending} onClick={() => using ? void choose("standalone") : onSeparate()}>Log in separately</Button>
+      {using && kukeonReady ? <Button size="sm" disabled={pending} onClick={() => void choose("kukeon")}>Use the kukeon login</Button>
+        : <LoginButton connector={connector} title={title} volume={kukeon.volume} state={using ? undefined : kukeon.state} running={!!kukeon.running} method={kukeon.method} idle="Log in to kukeon"
+          size={main ? "md" : "sm"} disabled={pending} returnTo={returnTo} before={async () => !!await choose("kukeon")} onStarted={onChanged} />}
+      {extra}
     </div>
     <HostChoiceOutcome pending={pending} result={result} error={error} onRetry={() => void choose(last ?? "host")} />
     {confirming && login && <HostAccessDialog title={title} login={login} warning={warning} onCancel={() => setConfirming(false)}
@@ -83,14 +98,17 @@ function useHostChoice(connector: string, onChanged: () => void) {
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<HostLoginResult>();
   const [error, setError] = useState<Failure>();
-  async function choose(mode: HostLoginMode) {
+  // choose sends a choice and resolves to what it did, or undefined when it was refused.
+  async function choose(mode: HostLoginMode): Promise<HostLoginResult | undefined> {
     setPending(true); setError(undefined); setResult(undefined); setLast(mode);
     try {
       const got = await sendJSON<HostLoginResult>(hostLoginAPI, { connector, mode, accept: mode === "host" });
       setResult(got);
       if (hostChoiceSummary(got).changed || got.linked) onChanged();
+      return got;
     } catch (caught) {
       setError(toFailure(caught));
+      return undefined;
     } finally { setPending(false); }
   }
   return { pending, result, error, choose, last };

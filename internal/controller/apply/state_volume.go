@@ -28,6 +28,7 @@ import (
 	"github.com/eminwux/kukeon/internal/controller/runner"
 	intmodel "github.com/eminwux/kukeon/internal/modelhub"
 	ext "github.com/eminwux/kukeon/pkg/api/model/v1beta1"
+	teamconfig "github.com/eminwux/kukeon/pkg/team/config"
 )
 
 // The harness state volume of a Config (issue #1685). A Config names the
@@ -90,7 +91,8 @@ type CellKey struct {
 // identity at the operator's risk — the harness state directory also holds
 // role content each role rewrites on every start — and this names the other
 // role for the warning that says so (issue #1789). Configs and cells without
-// a role may share a volume with each other, and one that cannot be read is
+// a role may share a volume with each other, the agent template and majordomo
+// share the kukeon login (issue #2008), and one that cannot be read is
 // skipped. self is the
 // cell being rendered, whose own pick does not count; zero when there is none.
 func OtherRoleOnStateVolume(
@@ -138,7 +140,7 @@ func otherConfigRole(s runner.Store, ref ext.VolumeRef, own ext.CellConfigMetada
 			continue
 		}
 		role := RoleName(doc.Metadata.Labels, doc.Metadata.Annotations)
-		if role == "" || role == ownRole {
+		if role == "" || role == ownRole || sharesLogin(ref, ownRole, role) {
 			continue
 		}
 		if other := StateVolumeRef(doc.Spec.Values); other != nil && *other == ref {
@@ -174,11 +176,19 @@ func otherCellRole(r runner.Runner, s runner.Store, ref ext.VolumeRef, ownRole s
 		if !ok {
 			continue
 		}
-		if role := RoleName(doc.Metadata.Labels, doc.Metadata.Annotations); role != "" && role != ownRole {
+		if role := RoleName(doc.Metadata.Labels, doc.Metadata.Annotations); role != "" && role != ownRole &&
+			!sharesLogin(ref, ownRole, role) {
 			return role
 		}
 	}
 	return ""
+}
+
+// sharesLogin reports two roles that share ref with no warning: the agent
+// template and majordomo on the kukeon login of a harness (issue #2008),
+// default-agent-<harness>-state.
+func sharesLogin(ref ext.VolumeRef, role, other string) bool {
+	return teamconfig.SharesLogin(role, other) && teamconfig.IsSharedLoginVolume(ref.Name, ref.Realm)
 }
 
 // cellConfigRef is the Config a cell was rendered from, from its provenance;

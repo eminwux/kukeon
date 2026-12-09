@@ -253,3 +253,39 @@ func TestCleanSkills_SurvivesRecreate(t *testing.T) {
 		t.Fatalf("recreated cell has %q, want CLEAN_SKILLS=false from its provenance", recreated)
 	}
 }
+
+// TestCleanSkills_SharedLoginDefaultsFalse is issue #2008: a cell whose state
+// volume is the kukeon login of a harness, default-agent-<harness>-state in
+// realm default, which the agent template and majordomo share, derives false;
+// an explicit value wins; another state volume keeps true.
+func TestCleanSkills_SharedLoginDefaultsFalse(t *testing.T) {
+	for name, tc := range map[string]struct {
+		volume, realm string
+		configValue   string
+		wantEnv       string
+	}{
+		"the kukeon login derives false":     {volume: "default-agent-claude-state", realm: "default", wantEnv: "CLEAN_SKILLS=false"},
+		"an explicit true wins":              {volume: "default-agent-codex-state", realm: "default", configValue: "true", wantEnv: "CLEAN_SKILLS=true"},
+		"a role's own login keeps true":      {volume: "kuke-majordomo-claude-state", realm: "default", wantEnv: "CLEAN_SKILLS=true"},
+		"the same name in another realm":     {volume: "default-agent-claude-state", realm: "dev", wantEnv: "CLEAN_SKILLS=true"},
+		"a name without a harness is not it": {volume: "default-agent--state", realm: "default", wantEnv: "CLEAN_SKILLS=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := renderConfig()
+			cfg.Spec.Values["STATE_VOLUME"] = tc.volume
+			cfg.Spec.Values["STATE_VOLUME_REALM"] = tc.realm
+			cfg.Spec.Values["STATE_VOLUME_SPACE"] = "default"
+			cfg.Spec.Values["STATE_VOLUME_STACK"] = "default"
+			if tc.configValue != "" {
+				cfg.Spec.Values["CLEAN_SKILLS"] = tc.configValue
+			}
+			_, cell, err := cleanSkillsPreview(t, cfg, cleanSkillsBlueprint(), nil)
+			if err != nil {
+				t.Fatalf("PreviewCellFromConfig: %v", err)
+			}
+			if env := cell().Spec.Containers[0].Env; !containsString(env, tc.wantEnv) {
+				t.Fatalf("env = %v, want %s", env, tc.wantEnv)
+			}
+		})
+	}
+}

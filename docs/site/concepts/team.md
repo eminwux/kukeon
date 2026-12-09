@@ -1629,8 +1629,10 @@ Set it, from widest to narrowest:
 When nothing sets it, or it is set empty, kukeond binds `true` — or `false`
 when the cell's state volume is a
 [host login identity](connectors.md#host-login-identities), a login folder
-shared with you and other roles; an explicit `true` there is kept and warned
-about. Any value other
+shared with you and other roles (an explicit `true` there is kept and warned
+about), or the [kukeon login](connectors.md#the-kukeon-login-one-login-per-harness)
+of a harness, `default-agent-<harness>-state`, which the agent template and
+majordomo share (an explicit value is kept). Any value other
 than `true` or `false` is refused before a cell is created: in TeamDefaults
 when it is stored or a team is composed from it, and by kukeond for a Config
 value or a `--param`. A blueprint that does not

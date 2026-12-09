@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  checklist, configLogin, firstRun, harnessState, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell, hostChoiceOffered, hostChoiceSummary, hostLoginFor, templateReady, usesHostLogin,
+  checklist, configLogin, firstRun, harnessState, loginOutcome, loginSessionEnded, nextStep, connectorSetUp, gitConnectors, gitIdentityConnector, harnessConnector, harnessConnectors, harnessLoggedIn, hasAgentCell, hostChoiceSummary, hostLoginFor, kukeonLogin, templateReady, usesHostLogin,
   kindOptional, kindRecommended, kindRequired, notSetUpText, progress, recommendedFor, requiredOpen, stepAgent, stepGit, stepInitialize, stepLogin, stepMajordomo, stepState, teamsInitialized, templateLogins,
 } from "./onboarding.mjs";
 
@@ -219,20 +219,15 @@ test("harnessState tells each harness of the Log in step apart by what its templ
   assert.equal(harnessState(undefined, [], undefined, template), "none");
 });
 
-test("a host login is offered beside a separate login until the template uses one (#1878)", () => {
+test("hostLoginFor finds the login this host keeps for a harness, and usesHostLogin a template on it (#1878)", () => {
   const found = { connector: "demo", harness: "demo", identity: "host-demo", found: true, path: "/home/me/.demo", login: "a demo login" };
   const hostLogins = [found, { connector: "other", harness: "other", identity: "host-other", found: false, reason: "missing" }];
   assert.equal(hostLoginFor(hostLogins, demo), found);
   assert.equal(hostLoginFor(hostLogins, other), undefined);
   assert.equal(hostLoginFor(undefined, demo), undefined);
   const entry = (state, host = false) => ({ connector: demo, template: templates[0], login: { ...templateLogin("demo", state), ...(host ? { host: true, hostPath: found.path } : {}) } });
-  assert.equal(hostChoiceOffered(entry("empty"), hostLogins), true);
-  // Offered whatever the separate login holds: neither choice is made for the user.
-  assert.equal(hostChoiceOffered(entry("logged in"), hostLogins), true);
-  assert.equal(hostChoiceOffered(entry("logged in", true), hostLogins), false);
+  assert.equal(usesHostLogin(entry("logged in")), false);
   assert.equal(usesHostLogin(entry("logged in", true)), true);
-  assert.equal(hostChoiceOffered({ connector: other, template: templates[1] }, hostLogins), false);
-  assert.equal(hostChoiceOffered({ connector: demo, template: undefined }, hostLogins), false);
 });
 
 test("hostChoiceSummary words what a choice did to each team", () => {
@@ -241,4 +236,23 @@ test("hostChoiceSummary words what a choice did to each team", () => {
   const again = hostChoiceSummary({ teams: [{ team: "default", config: "default-agent-demo", state: "unchanged" }, { team: "kuke", config: "kuke-majordomo-demo", state: "skipped", detail: "not stored" }] });
   assert.deepEqual(again, { lines: ["default-agent-demo: already set", "kuke-majordomo-demo: skipped — not stored"], failed: false, changed: false });
   assert.deepEqual(hostChoiceSummary(undefined), { lines: [], failed: false, changed: false });
+});
+
+test("kukeonLogin is the agent template's own login, at the template's scope (#2008)", () => {
+  const demo = { name: "demo", title: "Demo" };
+  const template = { harness: "demo", name: "default-agent-demo", realm: "default", space: "default", stack: "default", exists: true };
+  const volume = { name: "default-agent-demo-state", realm: "default", space: "default", stack: "default" };
+  const listed = { connector: "demo", method: "login", volume, login: { state: "logged in" }, usedBy: [] };
+  const other = { connector: "demo", method: "login", volume: { ...volume, name: "kuke-majordomo-demo-state" }, login: { state: "empty" }, usedBy: [] };
+  const got = kukeonLogin({ connector: demo, template }, [other, listed]);
+  assert.deepEqual(got.volume, volume);
+  assert.equal(got.identity.volume.name, "default-agent-demo-state");
+  // Not listed yet: the ref still names it, with no identity.
+  assert.deepEqual(kukeonLogin({ connector: demo, template }, [other]), { volume, identity: undefined });
+  // A stack is kept only under a space.
+  assert.deepEqual(kukeonLogin({ connector: demo, template: { ...template, space: "", stack: "x" } }, []).volume, { name: "default-agent-demo-state", realm: "default" });
+  // No stored template, no kukeon login.
+  assert.equal(kukeonLogin({ connector: demo, template: { ...template, exists: false } }, [listed]), undefined);
+  assert.equal(kukeonLogin({ connector: demo }, [listed]), undefined);
+  assert.equal(kukeonLogin(undefined, [listed]), undefined);
 });

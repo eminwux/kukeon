@@ -303,7 +303,7 @@ function IdentitiesNav({ current }: { current: "identities" | "assignments" | "d
 // #/identities/assignments, its Defaults tab #/identities/defaults (#1812), the New identity wizard #/identities/new (#1812) — also opened by the historical
 // #/identities/<name>/new-identity and …/new-login — the rotate form …/rotate-identity, and the page of one
 // identity …/identity and …/login (#1805).
-export function IdentitiesPage({ connector: filter, section, target, action, identity, identityType, revision, inventory, onChanged, onTitle }: { connector?: string; section?: string; target?: string[]; action?: string; identity?: string[]; identityType?: string; revision: number; inventory: InventoryResource; onChanged: () => void; onTitle?: (connector: { name: string; title: string }) => void }) {
+export function IdentitiesPage({ connector: filter, section, target, action, identity, identityType, returnTo, revision, inventory, onChanged, onTitle }: { connector?: string; section?: string; target?: string[]; action?: string; identity?: string[]; identityType?: string; returnTo?: string; revision: number; inventory: InventoryResource; onChanged: () => void; onTitle?: (connector: { name: string; title: string }) => void }) {
   const catalog = useResource<Connector[]>("/connectors", revision);
   const usage = useResource<ConnectorUsage[]>("/connectors/status", revision);
   const secrets = useResource<unknown[]>("/catalog/secrets", revision);
@@ -345,7 +345,7 @@ export function IdentitiesPage({ connector: filter, section, target, action, ide
   // The New identity wizard (#1812), and the historical …/new-identity and …/new-login routes it replaces.
   if (section === "new" || action === "new-identity" || action === "new-login") {
     if (!catalog.data) return catalog.error ? <ErrorNotice error={catalog.error} kind="Connector" /> : <p role="status">Loading identities…</p>;
-    return <NewIdentityWizard key={`${filter ?? ""}:${identityType ?? ""}:${action ?? ""}`} connectors={connectors} filter={filter} type={identityType} action={action} target={target} logins={logins.data} secrets={secrets.data} inventory={inventory} onChanged={onChanged} />;
+    return <NewIdentityWizard key={`${filter ?? ""}:${identityType ?? ""}:${action ?? ""}`} connectors={connectors} filter={filter} type={identityType} action={action} target={target} returnTo={returnTo} logins={logins.data} secrets={secrets.data} inventory={inventory} onChanged={onChanged} />;
   }
   if (action === "rotate-identity" && connector && defaultTargets(connector).length > 0) return <RotateIdentityPage key={connector.name} connector={connector} identity={identity} identities={identitiesFor(secrets.data, connector.name)} secrets={secrets.data} secretsLoading={secrets.loading && !secrets.data} onChanged={onChanged} />;
   const shown = connector ? [connector] : filter ? [] : connectors;

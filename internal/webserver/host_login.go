@@ -33,7 +33,7 @@ import (
 // home of the account running kuke serve (the installing user: the service
 // unit runs as $SUDO_USER), as the git import does; it never returns
 // credential contents. The choice runs the operation `kuke team init
-// --identity CONNECTOR=host|standalone` runs (initialize.SetHostLogin) on the
+// --identity CONNECTOR=host|kukeon|standalone` runs (initialize.SetHostLogin) on the
 // system teams default and kuke, whose Configs POST /api/configs/connector
 // refuses to change by design.
 
@@ -86,9 +86,9 @@ func (a *teamAPI) setHostLogin(ctx context.Context, client kukeonv1.Client, r *h
 		return nil, err
 	}
 	mode := strings.TrimSpace(input.Mode)
-	if mode != initialize.LoginHost && mode != initialize.LoginStandalone {
-		return nil, fmt.Errorf("%w: mode must be %s or %s", errdefs.ErrHostLoginChoice,
-			initialize.LoginHost, initialize.LoginStandalone)
+	if !initialize.ValidLoginMode(mode) {
+		return nil, fmt.Errorf("%w: mode must be one of %s", errdefs.ErrHostLoginChoice,
+			strings.Join(initialize.LoginModes(), ", "))
 	}
 	if mode == initialize.LoginHost && !input.Accept {
 		return nil, fmt.Errorf("%w: accept the access warning first", errdefs.ErrHostLinkUnconfirmed)
