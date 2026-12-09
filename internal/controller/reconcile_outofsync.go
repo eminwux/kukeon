@@ -875,7 +875,7 @@ func persistCellOutOfSync(
 			return false
 		}
 		if len(desired.Annotations) > 0 {
-			annotations := make(map[string]string, len(fresh.Metadata.Annotations)+len(desired.Annotations))
+			annotations := make(map[string]string)
 			maps.Copy(annotations, fresh.Metadata.Annotations)
 			maps.Copy(annotations, desired.Annotations)
 			fresh.Metadata.Annotations = annotations
