@@ -272,8 +272,7 @@ func (r *Exec) RecreateCell(desired intmodel.Cell) (_ intmodel.Cell, retErr erro
 func (r *Exec) preserveRecreatedCellIdentity(existing intmodel.Cell, desired *intmodel.Cell) {
 	desired.Metadata.Labels = mergeManagedLabels(existing.Metadata.Labels, desired.Metadata.Labels)
 	if len(existing.Metadata.Annotations) > 0 {
-		annotations := make(map[string]string, len(existing.Metadata.Annotations)+len(desired.Metadata.Annotations))
-		maps.Copy(annotations, existing.Metadata.Annotations)
+		annotations := maps.Clone(existing.Metadata.Annotations)
 		maps.Copy(annotations, desired.Metadata.Annotations)
 		desired.Metadata.Annotations = annotations
 	}
