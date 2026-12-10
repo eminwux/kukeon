@@ -455,11 +455,12 @@ A cell page's **Resource overview** has:
 
 - **IP address** — the IPv4 CNI assigned to the cell's root container, which owns
   the network namespace the other containers join, and that container's name;
-  without one, why: **Not running**, **Host network (no CNI attachment)** or
-  **Not assigned (no CNI attachment cached)**; a failed read is **Unavailable**
-  with the error as its tooltip, never the last address. The page makes one
-  `GET …/cells/{cell}/network` request per refresh, shared by this row and the
-  Network section; the terminal view makes none.
+  without one, why: **Not running (assigned at start)**, **Uses the host's
+  addresses** (a host-network cell) or **Unknown: kukeond has no address on
+  record for this cell**; **Loading…** until the first read. A failed read is
+  **Unavailable · the network read failed**, as visible text, never the last
+  address. The page makes one `GET …/cells/{cell}/network` request per refresh,
+  shared by this row and the Network section; the terminal view makes none.
 - **Schedule**, for a cell a schedule created (label `kukeon.io/schedule`) or a
   cell of a scheduled Config — "Scheduled run of `<config>`, fired `<time>`",
   where the fire time is read from the `<config>-<unix seconds>` name, and the
@@ -1209,8 +1210,8 @@ reads `/sys/fs/cgroup` itself.
 While a page with the section is shown and the browser tab is visible, the
 section re-reads its cgroup every 5 seconds, open or collapsed; refresh also
 re-reads it. It stops while the tab is hidden and when the page is left. The
-5 seconds is fixed, not a setting. A failed read keeps the last values, dimmed,
-under a stale notice.
+5 seconds is fixed, not a setting. A failed read keeps the last values under a
+**Stale** badge (see [Stale and failed reads](#stale-and-failed-reads)).
 
 **Usage** comes first, one row for memory and one for CPU: a bar, a trend line
 of the last 60 reads (kept in the page only, dropped when it is left) and a
@@ -1269,8 +1270,8 @@ the raw kernel value next to them. Unset values are always shown, never as `0`:
 | **Unreadable**                             | The file exists but kukeond could not read it                   |
 | **Cgroup not present**                     | No cgroup exists at the path (for example, a stopped container) |
 
-A missing cgroup is a normal state, not an error. Permission and daemon failures
-use the same notices as other resource views.
+A missing cgroup is a normal state, not an error. A failed read follows
+[Stale and failed reads](#stale-and-failed-reads).
 
 ## Network details
 
@@ -1283,40 +1284,105 @@ allocator state, and the CNI result cache, and returns them over its
 Unix-socket API. `kuke serve` never reads `/opt/kukeon` or `/var/lib/cni`
 itself. Refresh re-reads every runtime value.
 
-- **Space**: network name (`<realm>_<space>`), bridge, subnet (also the Spaces
-  table's **CIDR** column), CNI config path,
-  whether the CNI network (conflist) is present, the egress default, and the
-  egress allow rules (host or CIDR, with ports).
-- **Cell**: network mode, bridge, the root container's IPv4 (also the
-  overview's **IP address** row, from the same request), the network
-  namespace owner, and a per-container summary of host network and host PID.
-  A cell is in **Host** mode when any of its containers sets `hostNetwork`,
-  the same rule the runner uses to put the root container (and so the whole
-  cell) on the host network.
-- **Container**: `hostNetwork`, `hostPID`, the CNI config path, and shared
-  namespaces (the root container owns the cell's network namespace and the
-  other containers join it).
+A cell is in **Host network** mode when any of its containers sets
+`hostNetwork`, the same rule the runner uses to put the root container (and so
+the whole cell) on the host network. Otherwise it is on its **Space network
+(bridged)**.
+
+**A bridged cell's** section shows the cell's own network:
+
+- **How this cell reaches the network**, five steps in order: the containers
+  that join the root container's network namespace, the root container (which
+  owns it) with the address, the space's bridge, the space with its subnet
+  (linking to the space page), and the space's egress policy. Below 760px the
+  steps stack.
+- **IPv4 address**, **Network mode**, and **Host namespaces**: "No container
+  uses the host network or the host PID namespace.", or, when one does, a table
+  of each container's host network and host PID.
+- **Egress from space `<space>`**: one sentence and the space's allow rules
+  (destination, host or CIDR, and ports). The policy belongs to the space and
+  applies to every cell in it.
+- **Space network details**, a link to the space page, which shows the
+  space's network name, CNI config path and whether its CNI network is present.
+
+| Egress state           | Summary and path             | Sentence                                                |
+| ---------------------- | ---------------------------- | ------------------------------------------------------- |
+| Default allow, not set | egress allowed               | All outbound traffic is allowed (no egress policy set). |
+| Default allow, set     | egress allowed               | All outbound traffic is allowed.                        |
+| Default deny, N rules  | egress denied except N rules | Outbound traffic is denied unless a rule allows it.     |
+| Default deny, no rules | egress denied                | No allow rules: all outbound traffic is denied.         |
+
+With default allow, rules still in the spec are listed under the sentence.
+
+**A host-network cell's** section says "This cell uses the host's network
+namespace. The space network and its egress rules do not apply to it.", then
+the per-container table. Its traffic does not cross the space bridge, and
+egress rules are dispatched on that bridge (`-i <bridge>` from the
+`KUKEON-EGRESS` chain off `FORWARD`), so it shows no path, subnet or egress.
+
+The collapsed line:
+
+| Cell                      | Summary                                                     |
+| ------------------------- | ----------------------------------------------------------- |
+| Bridged, address assigned | `<ip>` on space `<space>` (`<subnet>`) · `<egress>`         |
+| Bridged, not running      | Not running · space `<space>` (`<subnet>`) · `<egress>`     |
+| Bridged, address unknown  | Address unknown · space `<space>` (`<subnet>`) · `<egress>` |
+| Host network              | Host network · N containers                                 |
+
+**A space's** section shows its network name (`<realm>_<space>`), bridge,
+subnet (also the Spaces table's **CIDR** column), CNI config path, whether the
+CNI network (conflist) is present, the egress default, and the egress allow
+rules.
+
+**A container's** section shows `hostNetwork`, `hostPID`, the CNI config path,
+and shared namespaces (the root container owns the cell's network namespace
+and the other containers join it), then its cell's network mode, bridge and
+IPv4 address, and its space's parameters, or, for a host-network cell, the
+sentence above.
 
 Every parameter renders, even when it is unset:
 
-| Shown                                           | Meaning                                                                                                |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Allow (default, not set)**                    | `spec.network.egress` (or its `default`) is absent, so egress is admit-all                             |
-| **Any port**                                    | An allow rule lists no ports, so it admits every port on that destination                              |
-| **Not allocated (allocated from 10.88.0.0/16)** | The space has no subnet yet; the daemon carves a `/24` from the `spaceSubnetCIDR` parent block         |
-| **(legacy conflist)**                           | A space created before the subnet allocator; the subnet is read from the conflist, not `_network.json` |
-| **(default)**                                   | The CNI config path is the daemon's default location rather than a `spec.cniConfigPath` override       |
-| **Inherited from space**                        | The container has no `cniConfigPath` of its own and uses the space's conflist                          |
-| **Not running**                                 | The cell's root container task is not running, so it has no IPv4                                       |
-| **Not assigned (no CNI attachment cached)**     | The root container runs, but no CNI result is cached for it                                            |
-| **Host network (no CNI attachment)**            | The cell shares the host network namespace and is not attached to the space bridge                     |
-| **No (default)**                                | `hostNetwork` or `hostPID` is false or unset                                                           |
+| Shown                                                       | Meaning                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Allow (default, not set)**                                | `spec.network.egress` (or its `default`) is absent, so egress is admit-all                             |
+| **Any port**                                                | An allow rule lists no ports, so it admits every port on that destination                              |
+| **Not allocated (allocated from 10.88.0.0/16)**             | The space has no subnet yet; the daemon carves a `/24` from the `spaceSubnetCIDR` parent block         |
+| **(legacy conflist)**                                       | A space created before the subnet allocator; the subnet is read from the conflist, not `_network.json` |
+| **(default)**                                               | The CNI config path is the daemon's default location rather than a `spec.cniConfigPath` override       |
+| **Inherited from space**                                    | The container has no `cniConfigPath` of its own and uses the space's conflist                          |
+| **Not running (assigned at start)**                         | The cell's root container task is not running, so it has no IPv4                                       |
+| **Unknown: kukeond has no address on record for this cell** | The root container runs, but no CNI result is cached for it                                            |
+| **Uses the host's addresses**                               | The cell shares the host network namespace and is not attached to the space bridge                     |
+| **No**                                                      | `hostNetwork` or `hostPID` is false or unset                                                           |
 
 The section is read-only. Change a Space's egress rules with **Edit document**
 on its page (see
 [Create and edit realms, spaces, and stacks](#create-and-edit-realms-spaces-and-stacks)).
-Permission and daemon failures use the same notices as
-other resource views.
+A failed read follows [Stale and failed reads](#stale-and-failed-reads).
+
+### Stale and failed reads
+
+The Network and Cgroup sections, on every page that has them, and a cell
+page's **Runtime status** and **Containers** sections show their read the same
+way:
+
+| State                                   | Heading row                                        | Body                                                                      | Collapsed line                  |
+| --------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------- |
+| Fresh                                   | no note                                            | values                                                                    | summary                         |
+| First load                              | no note                                            | **Loading … details…**                                                    | Loading…                        |
+| Manual refresh, values held             | **Refreshing values**                              | values                                                                    | summary                         |
+| Stale: the read failed, values held     | a **Stale** badge, with the failure as its tooltip | the last values: text muted, meters and trend lines dimmed; nothing added | Stale · summary                 |
+| Read failed: the read failed, no values | a **Read failed** badge                            | one notice: what could not be read, why, and **Try again**                | Read failed · the failure title |
+
+Each badge has an icon and a word and is announced as a status. A section that
+holds values keeps its height when a refresh or a Cgroup poll fails, and gets it
+back on the next good read. **Try again** runs the same refresh as the toolbar's
+**Refresh**.
+
+When a cell page cannot read the cell document itself, it shows one notice
+above its sections, with **Try again**; it is the page's only alert for that
+failure. The read runs on refresh and navigation, not on the Cgroup poll, so the
+notice does not come and go by itself.
 
 ## Images
 

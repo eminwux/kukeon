@@ -40,6 +40,7 @@ import { RealmImagesPanel } from "./images";
 import { registryEntries } from "./connectors.mjs";
 import { ImagesPage } from "./image-inventory";
 import { NetworkPanel, networkKinds, type NetworkDetail } from "./network";
+import { ReadFailure, ReadState, readStatus, staleClass, type ReadInput } from "./read-state";
 import { formatIPv4, formatSubnet, type SpaceNetwork } from "./network-format.js";
 import { useSpaceSubnets } from "./space-subnets";
 import { DaemonHealthPage, DaemonLogsPage } from "./daemon";
@@ -77,11 +78,12 @@ const NewTeamPage = lazy(async () => ({ default: (await import("./teams-page")).
 const SourcesPage = lazy(async () => ({ default: (await import("./sources-page")).SourcesPage }));
 const NewSourcePage = lazy(async () => ({ default: (await import("./sources-page")).NewSourcePage }));
 
-// The page-level daemon notice (#1951): what failed and Try again, which refreshes every read.
-function DaemonNotice({ error, onRetry }: { error: Failure; onRetry: () => void }) {
-  return <div className="daemon-notice">
-    <Notice tone="danger" title={error.code === "permission_denied" ? "kukeond refused the request" : "kukeond is unavailable"} action={<Button onClick={onRetry}>Try again</Button>}>
-      <p>{failureTitle(error)}: {error.message}</p>
+// The page-level daemon notice (#1951): what failed and Try again, which refreshes every read. The cell page
+// uses it, with its own title and placement, for a failed read of the cell document (#2029).
+function DaemonNotice({ error, onRetry, title, kind, className = "daemon-notice" }: { error: Failure; onRetry: () => void; title?: string; kind?: string; className?: string }) {
+  return <div className={className}>
+    <Notice tone="danger" title={title ?? (error.code === "permission_denied" ? "kukeond refused the request" : "kukeond is unavailable")} action={<Button onClick={onRetry}>Try again</Button>}>
+      <p>{failureTitle(error, kind)}: {error.message}</p>
     </Notice>
   </div>;
 }
@@ -92,7 +94,8 @@ function validTime(value?: string): value is string {
 const configDeletedReason = "lineage Config deleted";
 // Runtime status (#1951): one row of facts, State and what the daemon counts (Restarts, or the cgroup and
 // container observations of a cell) and the times it reports, instead of a card per value.
-function StatusSummary({ status, kind, scope, revision = 0, held = false }: { status?: RuntimeStatus; kind: string; scope?: string[]; revision?: number; held?: boolean }) {
+// The heading note and the muted body follow the read of the resource document (read-state.tsx, #2029).
+function StatusSummary({ status, kind, scope, revision = 0, held = false, read }: { status?: RuntimeStatus; kind: string; scope?: string[]; revision?: number; held?: boolean; read?: ReadInput }) {
   const container = kind === "container";
   const observations = status?.containers ?? [];
   const finished = validTime(status?.finishTime) && ["Stopped", "Failed", "Exited", "Error"].includes(status?.state ?? "");
@@ -107,8 +110,8 @@ function StatusSummary({ status, kind, scope, revision = 0, held = false }: { st
     ...times.filter(([, value]) => validTime(value)).map(([label, value]) => ({ term: label!, value: <time dateTime={value}>{new Date(value!).toLocaleString()}</time> })),
   ];
   return <section className="panel runtime-status" aria-label={`${container ? "Container" : "Cell"} status`}>
-    <div className="panel-heading"><h2>Runtime status</h2><span className="source-note">Daemon observation</span></div>
-    <div className="panel-body">
+    <div className="panel-heading"><h2>Runtime status</h2>{read && <ReadState {...read} kind={container ? "Container" : "Cell"} />}</div>
+    <div className={`panel-body${read ? staleClass(read) : ""}`}>
       {status ? <FactList className="status-facts" facts={facts} /> : <p className="description">The daemon has not reported status for this resource.</p>}
       {(status?.reason || status?.message) && <div className="status-message"><strong>{status.reason || "Status message"}</strong>{status.message && <p>{status.message}</p>}</div>}
       {scope?.length === 4 && failureStates.includes(status?.state ?? "") && <div className="status-ask"><span>This cell is {status?.state}.</span><AskMajordomo prominent question={cellQuestion(scope, status)} subject={`cell ${scope.join(" / ")}`} /></div>}
@@ -282,7 +285,7 @@ function ResourceDetails({ route, revision, inventory, operations, onParentActio
   const isParent = depth < 3;
   const detail = useResource<Doc>(apiPath(route.scope), revision);
   const containers = useResource<{ id: string; attachable?: boolean; root?: boolean }[]>(depth === 3 ? `${apiPath(route.scope)}/containers` : null, revision);
-  const status = detail.data && (depth === 3 || depth === 4) && !route.document && <StatusSummary status={detail.data.status} kind={kind} />;
+  const status = detail.data && (depth === 3 || depth === 4) && !route.document && <StatusSummary status={detail.data.status} kind={kind} read={{ error: detail.error, loading: detail.loading, hasData: true }} />;
   const labels = Object.entries(detail.data?.metadata.labels ?? {});
   const facts: Fact[] = detail.data ? [
     { term: "State", value: <StateBadge state={detail.data.status?.state} /> },
@@ -297,7 +300,10 @@ function ResourceDetails({ route, revision, inventory, operations, onParentActio
     ? <div className="document-view"><h2>API document</h2><Well label={`Complete ${kind} JSON`}>{JSON.stringify(detail.data, null, 2)}</Well></div>
     : <Section title="Resource overview" className="resource-overview"><FactList facts={facts} />{depth < 3 && <a className="text-link" href={listLink(depth + 1, route.scope)}>View {titles[depth + 1].toLowerCase()} in this {kind}</a>}</Section>);
   const related = detail.data && !route.document && <RelatedResources doc={detail.data} revision={revision} />;
-  const containerPanel = depth === 3 && <Section title="Containers" className="container-panel" actions={<span className="source-note">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span>}>{containers.loading && <p>Loading containers…</p>}{containers.error && <ErrorNotice error={containers.error} />}{containers.error && containers.data && <p className="stale">Stale container list — refresh failed.</p>}{!containers.loading && !containers.error && !containers.data?.length && <p>No containers found.</p>}<ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...route.scope, container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...route.scope, container.id], true)} label={container.id} /></li>)}</ul></Section>;
+  // The same read states as the cell page's Containers panel (#2029).
+  const containersRead = { error: containers.error ?? detail.error, loading: containers.loading || detail.loading, hasData: !!containers.data };
+  const containersStatus = readStatus(containersRead);
+  const containerPanel = depth === 3 && <Section title="Containers" className={`container-panel${staleClass(containersRead)}`} actions={<ReadState {...containersRead} kind="Cell" />}>{containersStatus === "loading" && <p role="status">Loading containers…</p>}{containersStatus === "failed" && <ReadFailure what="The containers could not be read." error={containersRead.error!} kind="Cell" onRetry={onChanged} />}{containersStatus !== "failed" && containers.data && !containers.data.length && <p>No containers found.</p>}<ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...route.scope, container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...route.scope, container.id], true)} label={container.id} /></li>)}</ul></Section>;
   const editing = isParent && !!detail.data && !!route.edit && !route.document;
   const removable = parentActionsAllowed(route.scope);
   return <>
@@ -319,8 +325,8 @@ function ResourceDetails({ route, revision, inventory, operations, onParentActio
       {related}
       {containerPanel}
       {depth === 0 && detail.data && !route.document && <RealmImagesPanel realm={route.scope[0]} revision={revision} credentials={registryEntries(detail.data).length} />}
-      {detail.data && !route.document && networkKinds.includes(kind) && <NetworkPanel scope={route.scope} revision={revision} />}
-      {detail.data && !route.document && <CgroupPanel scope={route.scope} revision={revision} />}
+      {detail.data && !route.document && networkKinds.includes(kind) && <NetworkPanel scope={route.scope} revision={revision} onRetry={onChanged} />}
+      {detail.data && !route.document && <CgroupPanel scope={route.scope} revision={revision} onRetry={onChanged} />}
     </div>}
   </>;
 }
@@ -387,7 +393,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
   const cellState = detail.data?.status?.state ?? inventoryState;
   const operation = operations[scopeKey];
   const terminalView = view === "terminal";
-  const status = detail.data && <StatusSummary status={detail.data.status} kind="cell" scope={scope ?? undefined} revision={revision} held={isSyncHeld(detail.data)} />;
+  const status = detail.data && <StatusSummary status={detail.data.status} kind="cell" scope={scope ?? undefined} revision={revision} held={isSyncHeld(detail.data)} read={{ error: detail.error, loading: detail.loading, hasData: true }} />;
   // Detail loading and failures live in a fixed-size badge in the title row, so nothing renders between
   // the row and the terminal and the row's height never changes.
   const detailState = !scope ? null
@@ -437,9 +443,10 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
   // cellTerminal reads none.
   const network = useResource<NetworkDetail>(scope && !terminalView ? `${apiPath(scope)}/network` : null, revision);
   const cellNetwork = network.data && !Array.isArray(network.data) ? network.data.cell : undefined;
-  // A failed read wins over the last value: the row never shows an address the daemon could not confirm.
-  const ipRow = <><dt>IP address</dt><dd className="cell-ip">{network.error ? <span title={network.error.message}>Unavailable</span> : cellNetwork ? <>{cellNetwork.ipv4State === "assigned" ? <code>{formatIPv4(cellNetwork)}</code> : formatIPv4(cellNetwork)}{cellNetwork.ipv4State === "assigned" && cellNetwork.rootContainer && <span className="description"> · root container <code>{cellNetwork.rootContainer}</code></span>}</>
-    : network.loading ? "…" : "Not reported"}</dd></>;
+  // A failed read wins over the last value: the row never shows an address the daemon could not confirm, and it
+  // says why in text, not in a tooltip nothing can focus (#2029).
+  const ipRow = <><dt>IP address</dt><dd className="cell-ip">{network.error ? <>Unavailable <span className="description">· the network read failed</span></> : cellNetwork ? <>{cellNetwork.ipv4State === "assigned" ? <code>{formatIPv4(cellNetwork)}</code> : formatIPv4(cellNetwork)}{cellNetwork.ipv4State === "assigned" && cellNetwork.rootContainer && <span className="description"> · root container <code>{cellNetwork.rootContainer}</code></span>}</>
+    : network.loading ? "Loading…" : "Not reported"}</dd></>;
   const sourceConfigDoc = useResource<{ spec?: { schedule?: Schedule }; status?: { schedule?: ScheduleStatus } }>(sourceConfig && !terminalView ? catalogAPI("configs", sourceConfigScope) : null, revision);
   const sourceSchedule = sourceConfigDoc.data?.spec?.schedule;
   const scheduleRow = (run || sourceSchedule) && <><dt>Schedule</dt><dd className="cell-schedule">
@@ -469,13 +476,16 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
     </dl></div>
   </section>;
 
+  // The Containers panel lists the containers read and colours each from the cell document's observations, so its
+  // note follows both reads: stale when either failed while the list is held (#2029).
+  const containersRead = { error: containers.error ?? detail.error, loading: containers.loading || detail.loading, hasData: !!containers.data };
+  const containersStatus = readStatus(containersRead);
   const containerPanel = <section className="panel container-panel">
-    <div className="panel-heading"><h2>Containers</h2><span className="source-note">{detail.error ? "Stale observations" : detail.loading ? "Refreshing observations" : "Cell observations"}</span></div>
-    <div className="panel-body">
-      {containers.loading && <p>Loading containers…</p>}
-      {containers.error && <ErrorNotice error={containers.error} />}
-      {containers.error && containers.data && <p className="stale">Stale container list — refresh failed.</p>}
-      {!containers.loading && !containers.error && !containers.data?.length && <p>No containers found.</p>}
+    <div className="panel-heading"><h2>Containers</h2><ReadState {...containersRead} kind="Cell" /></div>
+    <div className={`panel-body${staleClass(containersRead)}`}>
+      {containersStatus === "loading" && <p role="status">Loading containers…</p>}
+      {containersStatus === "failed" && <ReadFailure what="The containers could not be read." error={containersRead.error!} kind="Cell" onRetry={onChanged} />}
+      {containersStatus !== "failed" && containers.data && !containers.data.length && <p>No containers found.</p>}
       <ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...(scope ?? []), container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...(scope ?? []), container.id], true)} label={container.id} newTab /></li>)}</ul>
     </div>
   </section>;
@@ -518,7 +528,7 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
     <section className="cell-terminal-view" aria-label="Cell terminal" hidden={!terminalView}>
       <TerminalWorkspace scope={scope} revision={revision} inventory={inventory} manager={manager} autoAttach={autoAttach} visible={terminalView && !!scope} controlsHost={terminalToolsHost} onExpandedChange={setTerminalExpanded} inPanel={inPanel} onTogglePanel={onTogglePanel} operation={operation} onLifecycleAction={onLifecycleAction} onSessionActions={setSessionActions} />
     </section>
-    <section className="cell-overview-content" aria-label="Cell details" hidden={terminalView}><CellDetailsTabs scope={scope ?? []} active={!!scope && !terminalView}>{detail.error && <ErrorNotice error={detail.error} kind="Cell" />}{detail.error && detail.data && <p className="stale">Stale resource details — refresh failed.</p>}{status}{containerPanel}{overview}{scope && !terminalView && <NetworkPanel scope={scope} revision={revision} detail={network} />}{scope && !terminalView && <CgroupPanel scope={scope} revision={revision} />}</CellDetailsTabs></section>
+    <section className="cell-overview-content" aria-label="Cell details" hidden={terminalView}><CellDetailsTabs scope={scope ?? []} active={!!scope && !terminalView}>{/* A failed cell document read is the page's one alert (#2029): the sections below show only their badge. */}{detail.error && <DaemonNotice className="cell-read-notice" error={detail.error} kind="Cell" title={detail.data ? "The cell details could not be refreshed" : "The cell details could not be read"} onRetry={onChanged} />}{status}{containerPanel}{overview}{scope && !terminalView && <NetworkPanel scope={scope} revision={revision} detail={network} onRetry={onChanged} />}{scope && !terminalView && <CgroupPanel scope={scope} revision={revision} onRetry={onChanged} />}</CellDetailsTabs></section>
   </div>;
 }
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { stateTone, type StatusTone } from "./status.js";
+import { Icon, type IconName } from "./icons.js";
 
 // Tabular figures (#1950): DataTable, FactList, Tile and count badges apply this one utility class.
 export const tabularNums = "tabular-nums";
@@ -63,12 +64,15 @@ export function Tile({ label, value, detail, href }: { label: ReactNode; value: 
   return href !== undefined ? <a className="tile" href={href}>{body}</a> : <div className="tile">{body}</div>;
 }
 
-// Badge: a state, never wrapping, with its tone from the state (stateTone) or given. Tag: a label on a
+// Badge: a state, never wrapping, with its tone from the state (stateTone) or given. With icon the glyph
+// replaces the dot; role "status" makes it a polite live region and title carries the detail. Tag: a label on a
 // resource. Count: a number beside a heading or in a list.
 export type Tone = "success" | "neutral" | "warning" | "danger" | "info";
 const toneClass: Record<Tone, StatusTone> = { success: "ok", neutral: "neutral", warning: "warning", danger: "error", info: "pending" };
-export function Badge({ tone, state, children }: { tone?: Tone; state?: string; children?: ReactNode }) {
-  return <span className={`state-badge badge-state tone-${tone ? toneClass[tone] : stateTone(state)}`}><span className="state-dot" aria-hidden="true" />{children ?? state ?? "Not reported"}</span>;
+export function Badge({ tone, state, icon, role, title, className = "", children }: { tone?: Tone; state?: string; icon?: IconName; role?: "status"; title?: string; className?: string; children?: ReactNode }) {
+  return <span className={`state-badge badge-state tone-${tone ? toneClass[tone] : stateTone(state)}${icon ? " has-icon" : ""} ${className}`.trim()} role={role} title={title}>
+    {icon ? <Icon name={icon} /> : <span className="state-dot" aria-hidden="true" />}{children ?? state ?? "Not reported"}
+  </span>;
 }
 export function Tag({ children, title, className = "" }: { children: ReactNode; title?: string; className?: string }) {
   return <span className={`tag ${className}`.trim()} title={title}>{children}</span>;

@@ -81,7 +81,7 @@ function Gallery() {
       <Sparkline label="Memory near its limit, last 12 reads" values={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} max={10} tone="danger" />
     </div></Example>
     <Example name="ScopePath"><div className="gallery-narrow"><ScopePath parts={["kuke-system", "a-very-long-space-name", "a-very-long-stack-name"]} /></div></Example>
-    <Example name="Disclosure"><Disclosure title="Network" summary="10.88.0.4, 2 ports" open={open} onToggle={setOpen}><FactList facts={[{ term: "Address", value: "10.88.0.4", mono: true }]} /></Disclosure></Example>
+    <Example name="Disclosure"><Disclosure title="Network" summary="10.88.0.4, 2 ports" badge={<Badge tone="warning" icon="warning" role="status">Stale</Badge>} open={open} onToggle={setOpen}><FactList facts={[{ term: "Address", value: "10.88.0.4", mono: true }]} /></Disclosure></Example>
     <Example name="Icon"><span className="gallery-icons"><Icon name="kill" /><Icon name="delete" /><Icon name="purge" /></span></Example>
   </main>;
 }

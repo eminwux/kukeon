@@ -108,6 +108,9 @@
   --z-dialog: 50;
   --z-toast: 60;
   --motion-fast: 120ms;
+  /* The last values of a failed read (#2029): meters and sparklines only; stale text takes --color-text-muted.
+     At .55 the accent, warning and danger fills keep 3:1 on the surface (tests/tokens-contrast.test.mjs). */
+  --opacity-stale: .55;
   --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
 }
 

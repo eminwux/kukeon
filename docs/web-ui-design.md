@@ -366,7 +366,11 @@ by role (`--color-bg`, `--color-surface`, `--color-text-muted`,
 `--color-danger`, …), not by place; the terminal reads its colours, including
 the 16 `--color-ansi-*` values, and its font from the tokens when it starts. A
 future theme supplies alternative values for these tokens; there is no theme
-switcher.
+switcher. One token is an opacity, named by role too: `--opacity-stale` dims
+the meters and trend lines of a section that holds the last values of a failed
+read (.55, at which the accent, warning and danger fills keep 3:1 on the
+surface). Stale text is never dimmed with opacity: it takes
+`--color-text-muted`.
 
 Three guards keep it that way, none of which ships in a build:
 
@@ -385,8 +389,12 @@ Three guards keep it that way, none of which ships in a build:
 `@kukeon/ui` holds the shared components: `Button` (primary, secondary and
 danger; sm, md and lg; an icon-only form whose required label is its tooltip),
 `Field`, `Input`, `Select`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `Tabs`,
-`Segmented`, `Stepper`, `DataTable`, `PageHeader`, `Section`, `FactList`,
-`Notice`, `CollectionState`, `Badge`, `Tag`, `Dialog`, `Menu`, `Toolbar`,
+`Segmented`, `Stepper`, `DataTable`, `PageHeader`, `Section`, `Disclosure` (a
+section that opens from its heading row and shows a one-line summary while
+closed; the row is named by its title and described by its summary and badge),
+`FactList`, `Notice` (a danger notice is an alert, unless the page already has
+one for the same failure), `CollectionState`, `Badge` (with an optional icon in
+place of its dot), `Tag`, `Dialog`, `Menu`, `Toolbar`,
 `Toast`, `Well`, `Tile`, `Pagination`, `Meter` (a value against its limit:
 `role="meter"`, an accent, warning or danger fill on the dark step of the same
 tone, and an icon and a word for the warning and danger tones) and `Sparkline`

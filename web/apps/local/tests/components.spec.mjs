@@ -134,6 +134,21 @@ test("a disclosure summary row is one size",async ({ page }) => {
   expect(sizes).toEqual(["13px"]);
 });
 
+// #2029 E: the control is named by its title and described by its digest and badge, not one run-on string.
+test("a disclosure's accessible name is its title, with the digest and badge as its description", async ({ page }) => {
+  await openGallery(page);
+  const summary = page.locator('[data-component="Disclosure"] summary');
+  await expect(summary).toHaveAccessibleName("Network");
+  await expect(summary).toHaveAccessibleDescription("10.88.0.4, 2 ports Stale");
+  // The same in Chromium's own accessibility tree, which is what a screen reader reads.
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+  const node = nodes.find(item => item.name?.value === "Network" && item.description?.value?.includes("10.88.0.4"));
+  expect(node, "no accessibility node named Network described by its digest").toBeTruthy();
+  expect(node.description.value).toBe("10.88.0.4, 2 ports Stale");
+  expect(nodes.some(item => item.name?.value?.startsWith("Network10.88"))).toBe(false);
+});
+
 test("a Menu opens with its button, moves with the arrow keys and closes on Escape back to its button", async ({ page }) => {
   await openGallery(page);
   const trigger = page.locator('[data-component="Menu"]').getByRole("button", { name: "Cell menu" });
