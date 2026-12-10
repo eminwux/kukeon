@@ -1407,6 +1407,85 @@ type GetCgroupDetailResult struct {
 	Live                *CgroupLive              `json:"live,omitempty"`
 }
 
+// ---- Usage summary (issue #2022) ----
+
+// UsageHost sources: the machine's own capacity, or a limit on a cgroup that
+// contains kukeon's cgroup tree.
+const (
+	UsageSourceHost   = "host"
+	UsageSourceCgroup = "cgroup"
+)
+
+type GetUsageSummaryArgs struct{}
+
+type GetUsageSummaryReply = Reply[GetUsageSummaryResult]
+
+// UsageHost is the capacity kukeon's cgroup tree can use: the smaller of the
+// machine's and the tightest limit (cpu.max, cpuset.cpus.effective,
+// memory.max) on the root of the tree or any cgroup above it. A value kukeond
+// could not determine is nil. Source is UsageSourceCgroup when either value
+// came from a cgroup limit; CPUsSource and MemorySource name each one.
+type UsageHost struct {
+	CPUs         *float64 `json:"cpus,omitempty"`
+	MemoryBytes  *int64   `json:"memoryBytes,omitempty"`
+	Source       string   `json:"source"`
+	CPUsSource   string   `json:"cpusSource,omitempty"`
+	MemorySource string   `json:"memorySource,omitempty"`
+}
+
+// UsageTotal is the memory in use and cumulative CPU time of one cgroup that
+// accounts for everything below it. The values are nil when the cgroup does
+// not exist.
+type UsageTotal struct {
+	CgroupPath    string       `json:"cgroupPath,omitempty"`
+	Exists        bool         `json:"exists"`
+	MemoryCurrent *CgroupValue `json:"memoryCurrent,omitempty"`
+	CPUUsageUsec  *CgroupValue `json:"cpuUsageUsec,omitempty"`
+}
+
+// UsageRealm is UsageTotal for one realm's cgroup.
+type UsageRealm struct {
+	Name          string       `json:"name"`
+	CgroupPath    string       `json:"cgroupPath,omitempty"`
+	Exists        bool         `json:"exists"`
+	MemoryCurrent *CgroupValue `json:"memoryCurrent,omitempty"`
+	CPUUsageUsec  *CgroupValue `json:"cpuUsageUsec,omitempty"`
+}
+
+// UsageContainer is the memory of the container of a cell that is closest to
+// its memory limit.
+type UsageContainer struct {
+	Container     string      `json:"container"`
+	MemoryCurrent CgroupValue `json:"memoryCurrent"`
+	MemoryMax     CgroupValue `json:"memoryMax"`
+}
+
+// UsageCell is one cell's memory and CPU. The values are nil when the cell's
+// cgroup does not exist. Tightest is nil when no container of the cell has a
+// memory limit.
+type UsageCell struct {
+	Scope         CgroupScope     `json:"scope"`
+	CgroupPath    string          `json:"cgroupPath,omitempty"`
+	Exists        bool            `json:"exists"`
+	MemoryCurrent *CgroupValue    `json:"memoryCurrent,omitempty"`
+	MemoryMax     *CgroupValue    `json:"memoryMax,omitempty"`
+	CPUUsageUsec  *CgroupValue    `json:"cpuUsageUsec,omitempty"`
+	CPUMax        *CgroupCPUMax   `json:"cpuMax,omitempty"`
+	Tightest      *UsageContainer `json:"tightest,omitempty"`
+}
+
+// GetUsageSummaryResult is the CPU and memory of everything kukeon runs, of
+// each realm and of each cell, read in one call. ReadAt is when kukeond read
+// the values, so a client computes a CPU rate from two results as
+// Δ usage_usec / Δ ReadAt.
+type GetUsageSummaryResult struct {
+	ReadAt time.Time    `json:"readAt"`
+	Host   UsageHost    `json:"host"`
+	Total  UsageTotal   `json:"total"`
+	Realms []UsageRealm `json:"realms"`
+	Cells  []UsageCell  `json:"cells"`
+}
+
 // ---- Network detail (issue #1411) ----
 
 // Network scope kinds accepted by GetNetworkDetail. Realms and stacks carry

@@ -94,6 +94,11 @@ type Client interface {
 	// cgroup's declared configuration plus its live cgroup v2 interface
 	// values (issue #1410). Read-only; callers never touch /sys/fs/cgroup.
 	GetCgroupDetail(ctx context.Context, scope CgroupScope) (GetCgroupDetailResult, error)
+	// GetUsageSummary reads the memory and CPU of everything kukeon runs, of
+	// each realm and of each cell in one call, with the host capacity they
+	// share (issue #2022). Read-only. A daemon that predates it answers with
+	// errdefs.ErrDaemonMethodUnsupported.
+	GetUsageSummary(ctx context.Context) (GetUsageSummaryResult, error)
 	// GetNetworkDetail reads one space, cell or container's declared
 	// networking plus the runtime facts kukeond knows: subnet, bridge,
 	// conflist presence and the cell IPv4 (issue #1411). Read-only.
@@ -586,6 +591,7 @@ const (
 	MethodGetVolume    = ServiceName + ".GetVolume"
 
 	MethodGetCgroupDetail  = ServiceName + ".GetCgroupDetail"
+	MethodGetUsageSummary  = ServiceName + ".GetUsageSummary"
 	MethodGetNetworkDetail = ServiceName + ".GetNetworkDetail"
 
 	MethodListImages = ServiceName + ".ListImages"
