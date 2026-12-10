@@ -18,6 +18,7 @@ package runner
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/eminwux/kukeon/internal/ctr"
@@ -255,7 +256,12 @@ func (r *Exec) RecreateCell(desired intmodel.Cell) (_ intmodel.Cell, retErr erro
 //     keys come from desired, controller-managed `*.kukeon.io` labels survive
 //     when desired omits them, so label selectors keep finding the cell.
 //   - Annotations are not user-reconciled on the update path (UpdateCell keeps
-//     the existing set), so an omitted set keeps the existing provenance.
+//     the existing set), so the existing ones are kept and desired's are laid
+//     over them, the same rule recordReapply's applyRenderRecord uses: a
+//     lineage render's `kukeon.io/render-*` keys win, and an operator-set key
+//     the render never carries (`kukeon.io/sync-hold`, `kukeon.io/display-name`)
+//     survives even when it was written after the caller read the cell
+//     (issue #2012). existing is read under the cell lock RecreateCell holds.
 //   - CreatedAt and the first ReadyAt are set-once (#166); stampCellLifecycle
 //     only fills zero values, so carrying them keeps AGE stable. ReadyObserved
 //     is deliberately not carried: startCellLocked re-latches it via
@@ -265,8 +271,10 @@ func (r *Exec) RecreateCell(desired intmodel.Cell) (_ intmodel.Cell, retErr erro
 //     when the existing document pre-dates the field.
 func (r *Exec) preserveRecreatedCellIdentity(existing intmodel.Cell, desired *intmodel.Cell) {
 	desired.Metadata.Labels = mergeManagedLabels(existing.Metadata.Labels, desired.Metadata.Labels)
-	if len(desired.Metadata.Annotations) == 0 && len(existing.Metadata.Annotations) > 0 {
-		desired.Metadata.Annotations = existing.Metadata.Annotations
+	if len(existing.Metadata.Annotations) > 0 {
+		annotations := maps.Clone(existing.Metadata.Annotations)
+		maps.Copy(annotations, desired.Metadata.Annotations)
+		desired.Metadata.Annotations = annotations
 	}
 
 	if desired.Status.CreatedAt.IsZero() {

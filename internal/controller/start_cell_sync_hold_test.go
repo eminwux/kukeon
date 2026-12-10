@@ -23,6 +23,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eminwux/kukeon/internal/cellconfig"
@@ -103,8 +104,9 @@ func TestStartCell_SyncHold(t *testing.T) {
 
 // TestStartCell_StoppedRenderFailureStartsOnDiskSpec: a Stopped Config-lineage
 // cell whose Config cannot be rendered starts on its on-disk spec. It is not
-// recreated, its spec is unchanged and its OutOfSyncError is kept (issue
-// #2007).
+// recreated and its spec is unchanged (issue #2007). The returned cell carries
+// the error of the start's own render, not the one the tick stored (issue
+// #2011).
 func TestStartCell_StoppedRenderFailureStartsOnDiskSpec(t *testing.T) {
 	const renderErr = `config contains unknown repo slot: repo slot "project"`
 	live := reapplyLineageCell("test-realm", "test-space", "test-stack")
@@ -133,8 +135,100 @@ func TestStartCell_StoppedRenderFailureStartsOnDiskSpec(t *testing.T) {
 	if calls.patches != 0 {
 		t.Errorf("PatchCellMetadata calls = %d, want 0", calls.patches)
 	}
-	if !res.Started || res.Cell.Status.OutOfSyncError != renderErr {
-		t.Errorf("result = started %v status %+v, want started with the error kept", res.Started, res.Cell.Status)
+	if !res.Started || !strings.Contains(res.Cell.Status.OutOfSyncError, `blueprint "web" not found`) {
+		t.Errorf(
+			"result = started %v status %+v, want started with the start's render error",
+			res.Started,
+			res.Cell.Status,
+		)
+	}
+}
+
+// TestStartCell_ResultCarriesStartRenderOutcome: the cell StartCell returns
+// carries the Unsyncable outcome of the render the start did, on the Stopped
+// and the recovery branch, so `kuke start` / `kuke restart` base their notice
+// on it (issue #2011). A Config fixed since the last tick drops the stored
+// error, one broken since then reports its own, and a held cell, which skips
+// the render, keeps the stored field.
+func TestStartCell_ResultCarriesStartRenderOutcome(t *testing.T) {
+	const stale = `config contains unknown repo slot: repo slot "project"`
+	brokenBlueprint := func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error) {
+		return intmodel.CellBlueprint{}, errdefs.ErrBlueprintNotFound
+	}
+	for _, tc := range []struct {
+		name         string
+		state        intmodel.CellState
+		stored       string
+		held         bool
+		liveImage    string
+		getConfig    func(intmodel.CellConfig) (intmodel.CellConfig, error)
+		getBlueprint func(intmodel.CellBlueprint) (intmodel.CellBlueprint, error)
+		want         string // a substring of the result's OutOfSyncError; "" wants it empty
+	}{
+		// The render equals the live spec: a pure bounce that patches nothing.
+		{
+			name: "Stopped, fixed since the tick", state: intmodel.CellStateStopped, stored: stale, liveImage: "nginx:2.0",
+			getConfig: sampleConfigLookup, getBlueprint: sampleBlueprintLookup,
+		},
+		{
+			name: "Stopped, fixed and reapplied", state: intmodel.CellStateStopped, stored: stale,
+			getConfig: sampleConfigLookup, getBlueprint: sampleBlueprintLookup,
+		},
+		{
+			name: "Stopped, broken since the tick", state: intmodel.CellStateStopped,
+			getConfig: sampleConfigLookup, getBlueprint: brokenBlueprint, want: `blueprint "web" not found`,
+		},
+		{
+			name: "Stopped, Config unreadable", state: intmodel.CellStateStopped,
+			getConfig: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+				return intmodel.CellConfig{}, errors.New("disk read failed")
+			}, getBlueprint: sampleBlueprintLookup, want: `read lineage config "prod": disk read failed`,
+		},
+		{
+			name: "Stopped, Config deleted", state: intmodel.CellStateStopped, stored: stale,
+			getConfig: func(intmodel.CellConfig) (intmodel.CellConfig, error) {
+				return intmodel.CellConfig{}, errdefs.ErrConfigNotFound
+			}, getBlueprint: sampleBlueprintLookup,
+		},
+		{
+			name: "Stopped, held", state: intmodel.CellStateStopped, stored: stale, held: true,
+			getConfig: sampleConfigLookup, getBlueprint: sampleBlueprintLookup, want: stale,
+		},
+		{
+			name: "Error, fixed since the tick", state: intmodel.CellStateError, stored: stale, liveImage: "nginx:2.0",
+			getConfig: sampleConfigLookup, getBlueprint: sampleBlueprintLookup,
+		},
+		{
+			name: "Error, broken since the tick", state: intmodel.CellStateError,
+			getConfig: sampleConfigLookup, getBlueprint: brokenBlueprint, want: `blueprint "web" not found`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			live := reapplyLineageCell("test-realm", "test-space", "test-stack")
+			live.Status.State = tc.state
+			live.Status.OutOfSyncError = tc.stored
+			if tc.liveImage != "" {
+				live.Spec.Containers[0].Image = tc.liveImage
+			}
+			if tc.held {
+				live.Metadata.Annotations = map[string]string{ext.AnnotationSyncHold: "true"}
+			}
+			calls := &lineageCalls{}
+			f := newLineageStartRunner(t, live, calls, tc.getConfig, tc.getBlueprint)
+
+			res, err := setupTestController(t, f).StartCell(
+				buildTestCell("prod", "test-realm", "test-space", "test-stack"))
+			if err != nil {
+				t.Fatalf("StartCell: %v", err)
+			}
+			got := res.Cell.Status.OutOfSyncError
+			if tc.want == "" && got != "" {
+				t.Errorf("OutOfSyncError = %q, want empty after the start's render", got)
+			}
+			if tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("OutOfSyncError = %q, want it to contain %q", got, tc.want)
+			}
+		})
 	}
 }
 

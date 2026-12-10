@@ -57,7 +57,7 @@ export function ImportFromHost({ connector, inventory, done, onChanged }: { conn
   const [error, setError] = useState<Failure>();
   const [result, setResult] = useState<ImportResult>();
   const { notify } = useNotify();
-  const { report } = useFailureReport();
+  const { shown, report } = useFailureReport();
   const realms = inventory.data?.rows[0] ?? [];
   const set = (next: Partial<typeof form>) => { setForm(old => ({ ...old, ...next })); setError(undefined); };
   async function submit(event: FormEvent) {
@@ -70,7 +70,7 @@ export function ImportFromHost({ connector, inventory, done, onChanged }: { conn
       const stored = imported.secrets.find(secret => secret.name === imported.name)?.action === "updated" ? "updated" : "imported";
       notify({ key: `identity-import:${connector.name}`, tone: "success", message: `${title} identity ${imported.name} ${stored} in ${imported.realm}${imported.default ? `; it is now the ${imported.realm} default` : ""}.` });
       onChanged();
-      if (done) leave(done);
+      if (done && shown.current) leave(done);
     } catch (caught) { report(toFailure(caught), { key: `identity-import:${connector.name}`, title: `${title} identity not imported` }, setError); }
     finally { setPending(false); }
   }

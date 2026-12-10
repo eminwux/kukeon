@@ -630,7 +630,7 @@ func checkHostIdentityChoice(plan *pairPlan, ref config.SecretRef) error {
 }
 
 func (p *pairPlan) stateVolume() string {
-	return p.configName() + stateVolumeSuffix
+	return p.configName() + config.StateVolumeSuffix
 }
 
 // bindSources lists every runtime source of the pair in the Config's

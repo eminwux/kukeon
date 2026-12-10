@@ -339,7 +339,7 @@ func claimName(owners map[string]*pairPlan, plan *pairPlan) error {
 			"role %q harness %q and role %q harness %q of team %q both produce the name %q "+
 				"(their CellConfig and %q state volume); rename one of the selections",
 			other.selection.Name, other.hsel.Name, plan.selection.Name, plan.hsel.Name, plan.team,
-			name, name+stateVolumeSuffix,
+			name, name+config.StateVolumeSuffix,
 		)
 	}
 	owners[name] = plan
@@ -449,9 +449,6 @@ type secretFill struct {
 	// written into the Config.
 	isDefault bool
 }
-
-// stateVolumeSuffix ends the name of a pair's harness state volume.
-const stateVolumeSuffix = "-state"
 
 // configName is the name of the pair's CellConfig: `<team>-<role>-<harness>`.
 func (p *pairPlan) configName() string {

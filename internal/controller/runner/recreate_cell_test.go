@@ -412,6 +412,80 @@ func TestRecreateCell_PreservesLogicalCellIdentity(t *testing.T) {
 	}
 }
 
+// TestRecreateCell_KeepsLiveAnnotationsUnderARender is the regression guard
+// for issue #2012. A lineage reapply hands RecreateCell a render, which always
+// carries `kukeon.io/render-*` annotations. Before the fix, any annotation on
+// desired replaced the stored set, so a sync hold set after StartCell read the
+// cell, but before the recreate, was lost, and so was the display name. The
+// stored cell here carries the hold the render never saw.
+func TestRecreateCell_KeepsLiveAnnotationsUnderARender(t *testing.T) {
+	const (
+		realm = "default"
+		space = "default"
+		stack = "default"
+		cell  = "web"
+	)
+
+	started := map[string]bool{}
+	fake := noTaskHost(ctrtest.FakeClient{
+		TaskStatusFn: func(_, id string) (containerd.Status, error) {
+			if started[id] {
+				return containerd.Status{Status: containerd.Running}, nil
+			}
+			return containerd.Status{}, nil
+		},
+		StartContainerFn: func(_ string, spec ctr.ContainerSpec, _ ctr.TaskSpec) (containerd.Task, error) {
+			started[spec.ID] = true
+			return recreateCellTask{pid: 4242}, nil
+		},
+	})
+	r := newRecreateCellTestExec(t, fake)
+	seedDeleteCellRealm(t, r, realm)
+	seedRecreateCellSpace(t, r, realm, space)
+
+	existing := recreateCellHostNetworkCell(realm, space, stack, cell, "alpine:3.18")
+	existing.Metadata.Annotations = map[string]string{
+		"kukeon.io/sync-hold":     "true",
+		"kukeon.io/display-name":  "Web",
+		"kukeon.io/render-digest": "sha256:old",
+	}
+	existing.Status.State = intmodel.CellStateReady
+	if err := r.UpdateCellMetadata(existing); err != nil {
+		t.Fatalf("seed existing cell: %v", err)
+	}
+
+	desired := recreateCellHostNetworkCell(realm, space, stack, cell, "alpine:3.19")
+	desired.Metadata.Annotations = map[string]string{
+		"kukeon.io/render-digest":          "sha256:new",
+		"kukeon.io/render-config-revision": "7",
+	}
+
+	recreated, err := r.RecreateCell(desired)
+	if err != nil {
+		t.Fatalf("RecreateCell: %v", err)
+	}
+	persisted, err := r.GetCell(desired)
+	if err != nil {
+		t.Fatalf("GetCell after RecreateCell: %v", err)
+	}
+	want := map[string]string{
+		"kukeon.io/sync-hold":              "true",
+		"kukeon.io/display-name":           "Web",
+		"kukeon.io/render-digest":          "sha256:new",
+		"kukeon.io/render-config-revision": "7",
+	}
+	for name, got := range map[string]map[string]string{
+		"persisted": persisted.Metadata.Annotations,
+		"returned":  recreated.Metadata.Annotations,
+	} {
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s annotation %s = %q, want %q", name, k, got[k], v)
+			}
+		}
+	}
+}
+
 // TestRecreateCell_BackfillsMissingBridgeName pins the recompute half of
 // #1377's bridge AC: an existing document that pre-dates
 // Status.Network.BridgeName gets it derived from the space network on

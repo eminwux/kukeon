@@ -152,11 +152,13 @@ const (
 // SharedLoginVolume names the kukeon login of a harness: the agent template's
 // own state volume, scoped as the agent template's Config.
 func SharedLoginVolume(harness string) string {
-	return DefaultTeamName + "-" + AgentTemplateRole + "-" + harness + stateVolumeSuffix
+	return DefaultTeamName + "-" + AgentTemplateRole + "-" + harness + StateVolumeSuffix
 }
 
-// stateVolumeSuffix ends the name of a team Config's own state volume.
-const stateVolumeSuffix = "-state"
+// StateVolumeSuffix ends the name of a team Config's own state volume,
+// `<config>-state`. pkg/team/compose writes that volume and internal/controller
+// looks it up, so both use this one constant.
+const StateVolumeSuffix = "-state"
 
 // IsSharedLoginVolume reports whether a Volume of realm is the kukeon login
 // of a harness: default-agent-<harness>-state in realm default.
@@ -166,7 +168,7 @@ func IsSharedLoginVolume(name, realm string) bool {
 	if !ok || realm != DefaultRealm {
 		return false
 	}
-	harness, ok = strings.CutSuffix(harness, stateVolumeSuffix)
+	harness, ok = strings.CutSuffix(harness, StateVolumeSuffix)
 	return ok && harness != ""
 }
 

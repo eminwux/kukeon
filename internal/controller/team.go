@@ -30,10 +30,6 @@ import (
 	"github.com/eminwux/kukeon/pkg/team/config"
 )
 
-// stateVolumeSuffix ends the name of the harness state volume a team
-// Config's cells mount (`<config>-state`, pkg/team/compose).
-const stateVolumeSuffix = "-state"
-
 // TeamRecord is one stored Team with what kukeond reads out of it.
 type TeamRecord struct {
 	Team    intmodel.Team
@@ -274,7 +270,7 @@ func (b *Exec) stateVolumesOf(configs []intmodel.CellConfig) ([]string, error) {
 		md := cfg.Metadata
 		for _, vol := range volumes {
 			v := vol.Metadata
-			if v.Name == md.Name+stateVolumeSuffix && v.Realm == md.Realm && v.Space == md.Space &&
+			if v.Name == md.Name+config.StateVolumeSuffix && v.Realm == md.Realm && v.Space == md.Space &&
 				v.Stack == md.Stack {
 				out = append(out, strings.TrimRight(strings.Join([]string{v.Realm, v.Space, v.Stack}, "/"), "/")+
 					"/"+v.Name)

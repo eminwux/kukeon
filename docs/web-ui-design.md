@@ -264,7 +264,7 @@ is not complete yet.
 - A kind with a form keeps it: Teams, Sources, Secrets (replace value), Identities (rotate).
 - A kind without a form gets **Edit document**: the stored document in an editor, a diff against the stored document, then apply. A refusal from the daemon is shown verbatim and the edited text is kept.
 - Blueprints are updated only by **Edit document**; they get no form components. A harness Blueprint (one with `metadata.origin`, written by `kuke team init` or `kuke harness update`) has no **Edit document**: its page says why and offers **Update**, which renders it again from its Source at an optional ref (#1733).
-- Cells cannot be edited. A cell created from a Config changes through its Config and a restart, and its page links to the Config. The existing rename of a cell's display name stays.
+- Cells cannot be edited. A cell created from a Config changes through its Config and a restart, and its page links to the Config. Two cell mutations stay: the existing rename of a cell's display name, and the **Sync** row's hold toggle (`POST …/cells/{cell}/sync-hold`), which sets or clears only the `kukeon.io/sync-hold` annotation.
 - A kind that cannot be edited says so on its page, with the reason.
 
 ### Delete

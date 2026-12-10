@@ -456,15 +456,20 @@ export function MajordomoPanel({ major, dock, manager, revision, onChanged }: {
   }, [dock.question, activeMajordomo, current?.id, current?.state]);
   useEffect(() => { if (!major.candidates.length) setPicking(false); }, [major.candidates.length]);
   // A cell taken out of the panel, here or by Show in side panel elsewhere, forgets its Detach, so adding it
-  // back attaches again.
+  // back attaches again, and clears the panel's start failure, as the header's Remove does (#2015).
   const panelList = inPanel.join("\n");
-  useEffect(() => setDetached(old => {
-    const stale = Object.keys(old).filter(id => !inPanel.includes(id));
-    if (!stale.length) return old;
-    const next = { ...old };
-    for (const id of stale) delete next[id];
-    return next;
-  }), [panelList]);
+  const panelBefore = useRef(inPanel);
+  useEffect(() => {
+    if (panelBefore.current.some(id => !inPanel.includes(id))) setFailure("");
+    panelBefore.current = inPanel;
+    setDetached(old => {
+      const stale = Object.keys(old).filter(id => !inPanel.includes(id));
+      if (!stale.length) return old;
+      const next = { ...old };
+      for (const id of stale) delete next[id];
+      return next;
+    });
+  }, [panelList]);
 
   async function startCell() {
     if (!scope || pending) return;
