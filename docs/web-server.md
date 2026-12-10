@@ -187,6 +187,45 @@ running, and cells in a state with no live terminal are never requested. A
 failed refresh keeps the last screen and marks the tile **Stale**. A screenshot
 does not attach and does not count against terminal connections.
 
+#### Resource usage
+
+The grid shows what the cells consume, from [`GET /api/usage`](#read-only-api),
+without costing a tile row:
+
+- **The usage strip**, one row high, labelled **All realms**: the memory and
+  CPU of everything kukeon runs (`total`) against the host's capacity
+  (`host`), each as a meter, a sparkline of the last 60 samples and a figure,
+  such as `Memory 6.2 GiB / 31.3 GiB · 19%` and `CPU 3.4 / 16 CPU · 21%`. It
+  includes the `kuke-system` realm and follows neither the grid's search nor
+  its grouping. Its note reads "of this host" when `host.source` is `host`
+  and "of kukeond's limit" when it is `cgroup`. As in the
+  [Cgroup section](#cgroup-details), a meter turns to the warning tone from
+  75% and to the danger tone from 90%, with an icon and **Near limit** or
+  **At limit**; without a capacity the figure shows alone. The strip ends the
+  row of **Search grid** and **Group grid by** when it fits there, and takes
+  a row of its own below them otherwise. At narrow widths it wraps; it never
+  scrolls sideways.
+- **The figures on each tile**, right-aligned on the scope line in the muted
+  text colour: `0.4 CPU · 312 MiB`. A long scope path loses its left end
+  before the figures are cut. A warning mark precedes them when the cell's
+  `tightest` container is at 75% or more of its memory limit, and a danger
+  mark from 90%; its tooltip and accessible name say which container and how
+  full, for example "build is at 92% of its 1 GiB memory limit". A cell
+  missing from the response, or whose cgroup does not exist, shows no
+  figures.
+
+One request per interval serves the strip and every tile. The grid reads it
+at the **Thumbnail refresh interval**, only while it is the current page and
+the browser tab is visible; a tick is skipped while a read is in flight. A CPU
+rate is the difference of two responses' `cpuUsageUsec` over the difference
+of their `readAt`, so the first read shows memory alone: the strip's CPU reads
+**Measuring…** and a tile's CPU figure joins on the second read, never showing
+`0` first. The samples are kept in memory only. A failed read keeps the last
+values, dimmed. If kukeond answers `daemon_outdated`, the strip and the
+figures are not rendered and the grid stops asking until the page is
+reloaded. Settings → Profile → **Show resource usage** (on by default) off
+renders neither and makes no request.
+
 ### Cell sidebar (Workbench)
 
 The Workbench sidebar lists every cell, `Stopped` and `Exited` ones included,
@@ -2394,6 +2433,7 @@ choice stored by an older console (`kukeon-theme`) is ignored and removed.
 | Sidebar        | Group agents by team            | on                 | `kukeon-sidebar-group-by-team`        |
 | Workbench grid | Show search in grid             | on                 | `kukeon-grid-show-search`             |
 | Workbench grid | Show Group by in grid           | on                 | `kukeon-grid-show-group-by`           |
+| Workbench grid | Show resource usage             | on                 | `kukeon-grid-show-usage`              |
 
 - **Show starting screens**: a Pending cell's terminal area shows the
   [starting screen](#starting-screen-and-boot-screen) instead of its log.
@@ -2413,7 +2453,8 @@ choice stored by an older console (`kukeon-theme`) is ignored and removed.
 - **Unread check interval** (1, 2, 5, 10 or 30 s): how often the unread marks
   are checked; see [Unread terminal output](#unread-terminal-output).
 - **Thumbnail refresh interval** (2, 5, 10 or 30 s): how often the Workbench
-  grid's terminal thumbnails are read.
+  grid's terminal thumbnails and its [resource usage](#resource-usage) are
+  read.
 - **Mark unread after quiet for** (Off, 1, 3, 5 or 10 s; Off is stored as `0`):
   how long a terminal must be quiet before new output marks its cell. Off
   marks it on the first new byte.
@@ -2437,6 +2478,9 @@ connecting / disconnected / interrupted` text on sidebar cells.
 - **Group agents by team**: one heading per team over the sidebar's agents;
   applies to the Agent cell list style. See
   [Agents and instances](#agents-and-instances).
+- **Show resource usage**: the Workbench grid's usage strip and the figures
+  on its tiles; off renders neither and makes no `GET /api/usage` request. See
+  [Resource usage](#resource-usage).
 
 ### Catalog HTTP API
 

@@ -893,6 +893,21 @@ fieldset.secret-type-choice legend { margin-bottom: var(--space-2); padding: 0; 
 .cell-tile-empty { display: grid; place-items: center; color: var(--color-text-muted); font-family: inherit; font-size: var(--text-sm); white-space: normal; }
 .cell-tile-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
 .workbench .cell-stopped-link { margin: var(--space-4) 0 0; }
+/* The usage strip (#2023): one row, at the end of the grid controls' row (.workbench-bar) when it fits and on a
+   row of its own below them otherwise. It wraps when narrow and never scrolls sideways. A refresh that failed dims
+   the last values. */
+.workbench-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-5); padding: 0 0 var(--space-4); }
+.workbench-bar:empty { display: none; }
+.workbench-bar > .grid-controls { flex: 0 1 auto; padding: 0; }
+.usage-strip { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; min-height: var(--row-height); color: var(--color-text-muted); font-size: var(--text-sm); }
+.usage-strip-label { color: var(--color-text); font-weight: var(--weight-medium); }
+.usage-strip-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.usage-strip-item .meter { flex: 0 1 80px; width: 80px; min-width: var(--space-8); }
+.usage-strip-item .sparkline { flex: none; width: var(--space-8); height: var(--space-5); }
+.usage-strip-item .meter-state { margin-left: 0; }
+.usage-strip-figure { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage-strip.is-stale :is(.meter, .sparkline) { opacity: .45; }
+.usage-strip.is-stale .usage-strip-figure { color: var(--color-text-muted); }
 /* Login screen, user menu and Settings (#1652). */
 .login-screen { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-6) var(--space-5); background: var(--color-bg); color: var(--color-text); }
 .login-card { display: grid; gap: var(--space-4); width: min(380px, 100%); padding: clamp(var(--space-5), 5vw, var(--space-7)); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
@@ -1298,7 +1313,14 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .cell-tile-unread { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; color: var(--color-text-muted); font-size: var(--text-sm); }
 .cell-tile-unread .unread-dot { margin-left: 0; }
 .cell-tile-scope { display: flex; gap: var(--space-2); min-width: 0; white-space: nowrap; }
-.cell-tile-scope > .scope-path { flex: 1 1 0; }
+.cell-tile-scope > .scope-path { flex: 1 1 0; min-width: 0; }
+/* A tile's usage figures (#2023), right-aligned on the scope line: the scope path shrinks first. */
+.cell-tile-usage { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.cell-tile-usage.is-stale { opacity: .6; }
+.cell-tile-usage-mark { display: inline-flex; }
+.cell-tile-usage-mark svg { width: var(--space-4); height: var(--space-4); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cell-tile-usage-mark.tone-warning { color: var(--color-warning); }
+.cell-tile-usage-mark.tone-danger { color: var(--color-danger); }
 .cell-tile-group { display: inline-flex; align-items: center; gap: var(--space-2); flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-text); font-family: var(--font-sans); text-overflow: ellipsis; }
 .cell-tile-group::after { content: "·"; color: var(--color-text-muted); }
 .cell-tile-group svg { flex: none; width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -1310,6 +1332,8 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 /* Show in side panel (#2005) sits over a tile's top-right corner, a sibling of the tile's link. */
 .cell-tile-frame { position: relative; height: 100%; }
 .cell-tile-frame .cell-tile-head { padding-right: calc(var(--space-7) + var(--space-2)); }
+/* The figures (#2023) end where the head does, clear of the toggle that sits over the corner. */
+.cell-tile-frame .cell-tile-usage { margin-right: calc(var(--space-7) + var(--space-2)); }
 .cell-tile-panel-toggle { position: absolute; top: var(--space-2); right: var(--space-2); }
 
 /* Get started: once the required steps are done, the card is one line. */

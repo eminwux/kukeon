@@ -33,6 +33,7 @@ type SettingTypes = {
   groupAgentsByTeam: boolean;
   showGridSearch: boolean;
   showGridGroupBy: boolean;
+  showGridUsage: boolean;
   autoAttach: boolean;
   attachScreens: boolean;
   skipBootScreen: boolean;
@@ -92,6 +93,8 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
   groupAgentsByTeam: switchSetting("kukeon-sidebar-group-by-team", "Group agents by team", true, agentStyleOnly),
   showGridSearch: switchSetting("kukeon-grid-show-search", "Show search in grid", true),
   showGridGroupBy: switchSetting("kukeon-grid-show-group-by", "Show Group by in grid", true, defaultStyleOnly),
+  // The usage strip above the grid and the figures on each tile (#2023); off makes no GET /api/usage request.
+  showGridUsage: switchSetting("kukeon-grid-show-usage", "Show resource usage", true),
   // The cell terminal attaches by itself whenever the cell is started and nothing is attached (#1745).
   autoAttach: switchSetting("kukeon-terminal-auto-attach", "Auto-attach terminals", true),
   // The starting screen (#1786): while a cell or its container is still starting, the terminal area
@@ -128,7 +131,7 @@ export const settingDefinitions: { [K in SettingName]: Definition<SettingTypes[K
   },
   gridScreenSeconds: {
     key: "kukeon-grid-screen-seconds", label: "Thumbnail refresh interval", defaultValue: defaultGridScreenSeconds,
-    note: "How often the Workbench grid tiles' terminal thumbnails are read.",
+    note: "How often the Workbench grid tiles' terminal thumbnails and the resource usage are read.",
     parse: parseGridScreenSeconds,
     format: value => String(value),
   },
@@ -155,7 +158,7 @@ export const profileGroups: readonly { title: string; settings: readonly Setting
   { title: "Workbench", settings: ["showGetStarted"] },
   { title: "Cell list", settings: ["cellListStyle", "defaultGroupBy"] },
   { title: "Sidebar", settings: ["showCellScope", "showTerminalStatus", "showUnreadBytes", "showSidebarSearch", "showSidebarGroupBy", "showStoppedCells", "groupAgentsByTeam"] },
-  { title: "Workbench grid", settings: ["showGridSearch", "showGridGroupBy"] },
+  { title: "Workbench grid", settings: ["showGridSearch", "showGridGroupBy", "showGridUsage"] },
 ];
 
 function read<K extends SettingName>(name: K): SettingTypes[K] {

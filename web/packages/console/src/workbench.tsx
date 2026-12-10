@@ -12,6 +12,9 @@ import { StoppedCellsLink, TerminalMark } from "./cell-sidebar";
 import { SidePanelToggle } from "./side-panel-toggle";
 import { unreadAmount, unreadLabel } from "./unread.mjs";
 import type { Unread } from "./use-unread";
+import { useUsage } from "./use-usage";
+import { cellUsage, type CellUsage } from "./usage.mjs";
+import { TileUsage, UsageStrip } from "./usage-strip";
 
 const key = (scope: string[]) => JSON.stringify(scope);
 
@@ -23,16 +26,18 @@ export const tileRows = 8;
 // next. group names the tile's group when the group has no heading of its own (a group of one tile). The
 // thumbnail is the well's surface; a tile without a screen shows the cell's state instead. A cell with unread
 // terminal output (#1696) carries the unread dot, and "Unread · <amount>" in its name with Show unread bytes on.
-// With onTogglePanel the tile carries the Show in side panel toggle (#2005), pressed while inPanel.
-function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, showUnreadBytes = false, inPanel = false, onTogglePanel }: { row: Row; label?: string; group?: ReactNode; screen?: Screen; terminalState?: TerminalState; unreadBytes?: number; showUnreadBytes?: boolean; inPanel?: boolean; onTogglePanel?: (scope: string[]) => void }) {
+// With onTogglePanel the tile carries the Show in side panel toggle (#2005), pressed while inPanel. usage is the
+// cell's figures and memory mark (#2023), right-aligned on the scope line: the scope path loses its left end
+// before they are cut, and the mark's sentence joins the tile's accessible name.
+function CellTile({ row, label, group, screen, terminalState, unreadBytes = 0, showUnreadBytes = false, inPanel = false, onTogglePanel, usage, usageStale = false }: { row: Row; label?: string; group?: ReactNode; screen?: Screen; terminalState?: TerminalState; unreadBytes?: number; showUnreadBytes?: boolean; inPanel?: boolean; onTogglePanel?: (scope: string[]) => void; usage?: CellUsage; usageStale?: boolean }) {
   const state = row.doc.status?.state;
-  const unreadSuffix = unreadLabel(unreadBytes, showUnreadBytes);
+  const unreadSuffix = unreadLabel(unreadBytes, showUnreadBytes) + (usage?.mark ? `, ${usage.mark.label}` : "");
   const fullName = row.scope.join(" / ");
   // A cell with no live terminal never gets a screenshot request; it and an unavailable screen read as state only.
   const text = !unavailableStates.has(state ?? "") && !screen?.unavailable ? screenTail(screen?.text ?? "", tileRows) : "";
   const body = <>
     <span className="cell-tile-head"><strong className="cell-tile-name">{label ?? row.doc.metadata.name}</strong>{label && <span className="cell-tile-cell mono-id">{row.doc.metadata.name}</span>}<RollupDot state={state} />{unreadBytes > 0 && <span className="cell-tile-unread" title={showUnreadBytes ? `Unread · ${unreadAmount(unreadBytes)}` : "Unread"}><span className="unread-dot" aria-hidden="true" /><span className="sr-only">{showUnreadBytes ? `Unread · ${unreadAmount(unreadBytes)}` : "Unread"}</span></span>}</span>
-    <span className="cell-tile-scope mono-id">{group && <span className="cell-tile-group">{group}</span>}<ScopePath parts={row.scope.slice(0, 3)} /></span>
+    <span className="cell-tile-scope mono-id">{group && <span className="cell-tile-group">{group}</span>}<ScopePath parts={row.scope.slice(0, 3)} />{usage && <TileUsage usage={usage} stale={usageStale} />}</span>
     {/* Terminal text is rendered as a text node, never as HTML. */}
     {text ? <pre className="cell-tile-screen" aria-hidden="true">{text}</pre> : <span className="cell-tile-screen cell-tile-empty"><StateBadge state={state} /></span>}
     {(hasDrift(row.doc.status) || screen?.stale || terminalState) && <span className="cell-tile-foot"><DriftBadge status={row.doc.status} held={isSyncHeld(row.doc)} />{screen?.stale && <span className="badge cell-tile-stale" title="The last screen refresh failed">Stale</span>}{terminalState && <TerminalMark state={terminalState} />}</span>}
@@ -59,7 +64,7 @@ function GridControls({ filter, keys, showSearch, showGroupBy }: { filter: CellF
 // filtered and grouped by the grid's own search and Group by (#1686), attention first inside each group.
 // In agent style the sections are the agents (Configs) with their instance tiles, Other cells last, and
 // no Group by is offered.
-export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "default", showSearch = true, showGroupBy = true, unread = {}, showUnreadBytes = false, screenSeconds = 5, panelCells = [], onTogglePanel }: {
+export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "default", showSearch = true, showGroupBy = true, unread = {}, showUnreadBytes = false, screenSeconds = 5, panelCells = [], onTogglePanel, showUsage = true }: {
   inventory: InventoryResource;
   filter: CellFilter;
   terminalStates: Record<string, TerminalState>;
@@ -72,6 +77,8 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
   // The side panel's cells, by cellId, and the Show in side panel toggle's action (#2005).
   panelCells?: string[];
   onTogglePanel?: (scope: string[]) => void;
+  // Show resource usage (#2023): the strip above the tiles and the figures on each.
+  showUsage?: boolean;
 }) {
   const agentStyle = listStyle === "agent";
   const all = inventory.data?.rows[3] ?? [];
@@ -116,9 +123,18 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
   const polled = useMemo(() => filtered.filter(row => visible.includes(key(row.scope)) && !unavailableStates.has(row.doc.status?.state ?? "")).map(row => row.scope), [filtered, visible]);
   // Mounted only on the workbench view, so polling stops on every other page.
   const screens = useCellScreens(polled, true, screenSeconds * 1000);
+  // One GET /api/usage per interval serves the strip and every tile (#2023); daemon_outdated hides both.
+  const usage = useUsage(showUsage, screenSeconds * 1000);
+  const usageShown = showUsage && !usage.outdated;
+  const usageByCell = useMemo(() => cellUsage(usage), [usage]);
 
   return <section className="workbench" aria-label="Cell terminals">
-    {!!cells.length && <GridControls filter={filter} keys={keys} showSearch={showSearch} showGroupBy={showGroupBy && !agentStyle} />}
+    {/* The usage strip (#2023) ends the grid controls' row and wraps below them when the row is too narrow, so
+        it costs no height where it fits: twelve tiles still fit a 1440×900 screen. */}
+    <div className="workbench-bar">
+      {!!cells.length && <GridControls filter={filter} keys={keys} showSearch={showSearch} showGroupBy={showGroupBy && !agentStyle} />}
+      {usageShown && <UsageStrip usage={usage} />}
+    </div>
     <div className="workbench-status" aria-live="polite">
       {inventory.loading && !inventory.data && <p role="status">Loading cells…</p>}
       {/* With the daemon down the page's daemon notice says why (#1951); the grid adds no second one. */}
@@ -134,7 +150,7 @@ export function WorkbenchGrid({ inventory, filter, terminalStates, listStyle = "
         const headed = !!section.heading && section.rows.length > 1;
         return <section className="cell-grid-group" key={section.id} aria-label={section.heading ? section.name : undefined}>
           {headed && <h2 className="cell-grid-heading">{section.heading} <small>{section.rows.length}{section.rollup && <span className="sr-only"> {section.rows.length === 1 ? "instance" : "instances"}</span>}</small>{section.rollup && <RollupDot state={section.state} />}</h2>}
-          <ul className="cell-grid">{section.rows.map(row => <li key={key(row.scope)}><CellTile row={row} label={labels.get(key(row.scope))} group={!headed && section.heading ? section.heading : undefined} screen={screens[key(row.scope)]} terminalState={terminalStates[key(row.scope)]} unreadBytes={unread[key(row.scope)]?.unreadBytes} showUnreadBytes={showUnreadBytes} inPanel={panelCells.includes(cellId(row.scope))} onTogglePanel={onTogglePanel} /></li>)}</ul>
+          <ul className="cell-grid">{section.rows.map(row => <li key={key(row.scope)}><CellTile row={row} label={labels.get(key(row.scope))} group={!headed && section.heading ? section.heading : undefined} screen={screens[key(row.scope)]} terminalState={terminalStates[key(row.scope)]} unreadBytes={unread[key(row.scope)]?.unreadBytes} showUnreadBytes={showUnreadBytes} inPanel={panelCells.includes(cellId(row.scope))} onTogglePanel={onTogglePanel} usage={usageShown ? usageByCell.get(key(row.scope)) : undefined} usageStale={usage.stale} /></li>)}</ul>
         </section>;
       })}
     </div>
