@@ -2225,6 +2225,97 @@ terminal connections, and leaves the terminal's `Attachers` and
 - More than 100 `cell` parameters, a scope without four non-empty segments, or
   an unsafe segment is `invalid_request` (400).
 
+`/api/usage` returns the memory and CPU use of everything kukeon runs, of each
+realm and of each cell in one request, so a page does not read a `/cgroup`
+route per cell. kukeond reads the cgroups; each cgroup already accounts for
+everything below it, so `total` is the root of kukeon's cgroup tree
+(`cgroupRoot`, `/kukeon` by default) and nothing is summed:
+
+```json
+{
+  "readAt": "2026-12-10T09:00:00.123456Z",
+  "host": {
+    "cpus": 4,
+    "memoryBytes": 8589934592,
+    "source": "host",
+    "cpusSource": "host",
+    "memorySource": "host"
+  },
+  "total": {
+    "cgroupPath": "/kukeon",
+    "exists": true,
+    "memoryCurrent": { "state": "set", "raw": "524288000", "value": 524288000 },
+    "cpuUsageUsec": { "state": "set", "raw": "91250000", "value": 91250000 }
+  },
+  "realms": [
+    {
+      "name": "default",
+      "cgroupPath": "/kukeon/default",
+      "exists": true,
+      "memoryCurrent": {
+        "state": "set",
+        "raw": "314572800",
+        "value": 314572800
+      },
+      "cpuUsageUsec": { "state": "set", "raw": "52000000", "value": 52000000 }
+    }
+  ],
+  "cells": [
+    {
+      "scope": {
+        "kind": "cell",
+        "realm": "default",
+        "space": "default",
+        "stack": "default",
+        "cell": "web"
+      },
+      "cgroupPath": "/kukeon/default/default/default/web",
+      "exists": true,
+      "memoryCurrent": {
+        "state": "set",
+        "raw": "209715200",
+        "value": 209715200
+      },
+      "memoryMax": { "state": "max", "raw": "max" },
+      "cpuUsageUsec": { "state": "set", "raw": "4120000", "value": 4120000 },
+      "cpuMax": { "state": "max", "raw": "max 100000", "periodMicros": 100000 },
+      "tightest": {
+        "container": "app",
+        "memoryCurrent": {
+          "state": "set",
+          "raw": "201326592",
+          "value": 201326592
+        },
+        "memoryMax": { "state": "set", "raw": "268435456", "value": 268435456 }
+      }
+    }
+  ]
+}
+```
+
+- `readAt` is when kukeond read the values. `cpuUsageUsec` is cumulative, so
+  a CPU rate is the difference of two responses' `cpuUsageUsec` divided by the
+  difference of their `readAt`.
+- Values keep the shape of [Cgroup details](#cgroup-details): `state` is `set`,
+  `max`, `absent` or `unreadable`, and `value` is present only for a number.
+  An absent, unreadable or `max` value never reads as `0`.
+- `host` is the capacity kukeon's cgroup tree can use: the smaller of the
+  machine's (online CPUs, `MemTotal`) and the tightest `cpu.max`,
+  `cpuset.cpus.effective` or `memory.max` on the root of the tree or any cgroup
+  above it. In nested mode that includes the enclosing container's limits.
+  `cpusSource` and `memorySource` are `host` or `cgroup` for each value, and
+  `source` is `cgroup` when either one is. A value kukeond cannot determine is
+  left out.
+- Cells rarely carry a memory limit of their own, because kukeon writes memory
+  limits per container. `tightest` names the container of the cell whose
+  `memory.current / memory.max` is highest among those that have a limit, and is
+  left out when none has one.
+- A realm or cell whose cgroup does not exist, or whose cgroup path is not
+  recorded yet, has `exists: false` and no values. A cell whose cgroup
+  disappears during the read is reported the same way and never fails the
+  request.
+- A kukeond built before the request answers `daemon_outdated` (501).
+
 Each name is a URL-encoded path segment. Collections return daemon documents,
 except containers, whose collection returns daemon container specs. Realm
 registry passwords are blanked (see [Registry credentials](#registry-credentials))

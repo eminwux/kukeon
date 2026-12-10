@@ -122,6 +122,10 @@ func (FakeClient) GetCgroupDetail(context.Context, CgroupScope) (GetCgroupDetail
 	return GetCgroupDetailResult{}, ErrUnexpectedCall
 }
 
+func (FakeClient) GetUsageSummary(context.Context) (GetUsageSummaryResult, error) {
+	return GetUsageSummaryResult{}, ErrUnexpectedCall
+}
+
 func (FakeClient) GetNetworkDetail(context.Context, NetworkScope) (GetNetworkDetailResult, error) {
 	return GetNetworkDetailResult{}, ErrUnexpectedCall
 }

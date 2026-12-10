@@ -155,24 +155,9 @@ func (c *Client) resolveContainerCgroup(
 	res.Declared = cgroupinspect.Declared(container.Resources, spaceDefault)
 	hostCgroup := container.HostCgroup
 	res.HostCgroup = &hostCgroup
-	containerdID := strings.TrimSpace(container.ContainerdID)
-	if containerdID == "" {
-		// containerd IDs use the cell's ID, which can differ from its name.
-		cellID := strings.TrimSpace(cell.Spec.ID)
-		if cellID == "" {
-			cellID = scope.Cell
-		}
-		if container.Root {
-			containerdID, err = naming.BuildRootContainerdID(scope.Space, scope.Stack, cellID)
-		} else {
-			containerdID, err = naming.BuildContainerdID(scope.Space, scope.Stack, cellID, container.ID)
-		}
-		if err != nil {
-			return res, err
-		}
-	}
-	if cellPath := strings.TrimSpace(cell.Status.CgroupPath); cellPath != "" {
-		res.CgroupPath = filepath.Join(cellPath, containerdID)
+	res.CgroupPath, err = containerCgroupPath(cell, *container, scope.Space, scope.Stack, scope.Cell)
+	if err != nil {
+		return res, err
 	}
 	// A container has no cgroup readiness of its own; it inherits the cell's.
 	res.Ready = cell.Status.CgroupReady
@@ -180,6 +165,36 @@ func (c *Client) resolveContainerCgroup(
 		res.Reason = "CellCgroupNotReady"
 	}
 	return res, nil
+}
+
+// containerCgroupPath is where container's cgroup sits: <cell
+// status.cgroupPath>/<containerd id>, the placement ctr.cellCgroupsPath gives
+// runc. It is empty while the cell's cgroup path is not recorded.
+func containerCgroupPath(
+	cell v1beta1.CellDoc, container v1beta1.ContainerSpec, space, stack, cellName string,
+) (string, error) {
+	containerdID := strings.TrimSpace(container.ContainerdID)
+	if containerdID == "" {
+		// containerd IDs use the cell's ID, which can differ from its name.
+		cellID := strings.TrimSpace(cell.Spec.ID)
+		if cellID == "" {
+			cellID = cellName
+		}
+		var err error
+		if container.Root {
+			containerdID, err = naming.BuildRootContainerdID(space, stack, cellID)
+		} else {
+			containerdID, err = naming.BuildContainerdID(space, stack, cellID, container.ID)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	cellPath := strings.TrimSpace(cell.Status.CgroupPath)
+	if cellPath == "" {
+		return "", nil
+	}
+	return filepath.Join(cellPath, containerdID), nil
 }
 
 func (c *Client) cgroupSpace(ctx context.Context, scope kukeonv1.CgroupScope) (v1beta1.SpaceDoc, error) {

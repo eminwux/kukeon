@@ -149,6 +149,12 @@ func TestUnixClientOutdatedDaemon(t *testing.T) {
 	if !errors.Is(err, errdefs.ErrDaemonMethodUnsupported) {
 		t.Fatalf("GetCgroupDetail err = %v, want ErrDaemonMethodUnsupported", err)
 	}
+	// GetUsageSummary (#2022) against the same daemon: kuke serve answers
+	// daemon_outdated from this sentinel.
+	if _, err = c.GetUsageSummary(context.Background()); !errors.Is(err, errdefs.ErrDaemonMethodUnsupported) ||
+		!strings.Contains(err.Error(), MethodGetUsageSummary) {
+		t.Fatalf("GetUsageSummary err = %v, want ErrDaemonMethodUnsupported naming the method", err)
+	}
 }
 
 type oldDaemon struct{}

@@ -171,6 +171,13 @@ func (s *KukeonV1Service) GetCgroupDetail(
 	return serve(s, "GetCgroupDetail", reply, s.core.GetCgroupDetail, args.Scope)
 }
 
+// GetUsageSummary is the net/rpc method for KukeonV1.GetUsageSummary (#2022).
+func (s *KukeonV1Service) GetUsageSummary(
+	_ *kukeonv1.GetUsageSummaryArgs, reply *kukeonv1.GetUsageSummaryReply,
+) error {
+	return serve0(s, "GetUsageSummary", reply, s.core.GetUsageSummary)
+}
+
 func (s *KukeonV1Service) GetNetworkDetail(
 	args *kukeonv1.GetNetworkDetailArgs, reply *kukeonv1.GetNetworkDetailReply,
 ) error {

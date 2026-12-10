@@ -246,6 +246,11 @@ func (c *UnixClient) GetCgroupDetail(ctx context.Context, scope CgroupScope) (Ge
 	return callResult[GetCgroupDetailResult](ctx, c, MethodGetCgroupDetail, &GetCgroupDetailArgs{Scope: scope})
 }
 
+// GetUsageSummary implements Client (#2022).
+func (c *UnixClient) GetUsageSummary(ctx context.Context) (GetUsageSummaryResult, error) {
+	return callResult[GetUsageSummaryResult](ctx, c, MethodGetUsageSummary, &GetUsageSummaryArgs{})
+}
+
 // GetNetworkDetail implements Client (#1411).
 func (c *UnixClient) GetNetworkDetail(ctx context.Context, scope NetworkScope) (GetNetworkDetailResult, error) {
 	return callResult[GetNetworkDetailResult](ctx, c, MethodGetNetworkDetail, &GetNetworkDetailArgs{Scope: scope})

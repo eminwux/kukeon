@@ -96,6 +96,7 @@ func registerResourceRoutes(mux *http.ServeMux, dial Dial) {
 	registerScreenshotRoute(mux, dial)
 	registerTerminalActivityRoute(mux, dial)
 	registerCgroupRoutes(mux, dial)
+	registerUsageRoute(mux, dial)
 	registerNetworkRoutes(mux, dial)
 	registerImageInventoryRoutes(mux, dial)
 	registerRegistryCredentialRoutes(mux, dial)
