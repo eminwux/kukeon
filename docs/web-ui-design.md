@@ -387,7 +387,10 @@ danger; sm, md and lg; an icon-only form whose required label is its tooltip),
 `Field`, `Input`, `Select`, `Textarea`, `Checkbox`, `Radio`, `Switch`, `Tabs`,
 `Segmented`, `Stepper`, `DataTable`, `PageHeader`, `Section`, `FactList`,
 `Notice`, `CollectionState`, `Badge`, `Tag`, `Dialog`, `Menu`, `Toolbar`,
-`Toast`, `Well`, `Tile` and `Pagination`. Their styles are in
+`Toast`, `Well`, `Tile`, `Pagination`, `Meter` (a value against its limit:
+`role="meter"`, an accent, warning or danger fill on the dark step of the same
+tone, and an icon and a word for the warning and danger tones) and `Sparkline`
+(the recent trend of a value). Their styles are in
 `web/packages/console/src/components.css`, on tokens only. Every control is at
 least `--target-min` (24px, 40px on touch screens) and shows the focus ring.
 The dev server's gallery, `/dev/components.html`, shows each one in its
