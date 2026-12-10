@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   MEASURING, NOT_AVAILABLE, NOT_SET, UNLIMITED, UNREADABLE, advanceUsage, cpuLimitCores, cpuRate, cpuUsageRow, emptyUsage, formatBytes, formatCPUMax, formatCgroupList, formatCgroupValue,
   formatCores, formatDeclared, formatIOMax, formatPercent, memoryUsageRow, minRateIntervalMs, summarizeCgroup, trendLength, usageRatio, usageSeverity,
+  NO_LIMIT, NO_PROCESSES, formatBytesOf, hasNoProcesses, memoryPeak, oomKills, pidsUsageRow,
 } from "../src/cgroup-format.js";
 
 test("kernel max renders as Unlimited, keeping the raw value", () => {
@@ -72,6 +73,21 @@ test("the percentage rounds down, so a shown 75% is always the warning state", (
   assert.equal(formatPercent(0.7499), "74%");
   assert.equal(formatPercent(0.75), "75%");
   assert.equal(formatPercent(1.5), "150%");
+  // Float error no longer shows an exact ratio one point low (#2025): 0.29 * 100 is 28.999999999999996.
+  assert.equal(formatPercent(0.29), "29%");
+  assert.equal(formatPercent(0.57), "57%");
+  assert.equal(formatPercent(0.58), "58%");
+  assert.equal(formatPercent(29 / 100), "29%");
+  assert.equal(formatPercent(58 / 200), "29%");
+  assert.equal(formatPercent(0), "0%");
+});
+
+test("an exact percent shows itself, and every shown percent still means at least that ratio", () => {
+  // Against an exact integer floor over the ratios 0 to 1 in steps of 1/1000000: no difference.
+  for (let i = 0; i <= 1_000_000; i++) {
+    const shown = Number.parseInt(formatPercent(i / 1_000_000), 10);
+    assert.equal(shown, Math.floor(i / 10_000), `ratio ${i / 1_000_000}`);
+  }
 });
 
 test("severity changes at 75% and at 90%", () => {
@@ -143,10 +159,11 @@ test("the trends keep the last 60 samples", () => {
 });
 
 test("each Usage row follows the state table", () => {
-  // Limit set: a meter.
-  assert.deepEqual(memoryUsageRow({ current: set(312 * MiB), max: set(GiB) }), { kind: "meter", ratio: 312 / 1024, severity: "normal", figure: "312 MiB / 1 GiB · 30%", valueText: "312 MiB of 1 GiB, 30%" });
+  // Limit set: a meter, with its percentage and "used of limit" on their own for the Status row (#2030).
+  assert.deepEqual(memoryUsageRow({ current: set(312 * MiB), max: set(GiB) }), { kind: "meter", ratio: 312 / 1024, severity: "normal", percent: "30%", amounts: "312 MiB of 1 GiB", figure: "312 MiB / 1 GiB · 30%", valueText: "312 MiB of 1 GiB, 30%" });
   const cpuMax = { state: "set", raw: "200000 100000", quotaMicros: 200000, periodMicros: 100000 };
-  assert.deepEqual(cpuUsageRow({ max: cpuMax, usageUsec: set(1) }, 0.42), { kind: "meter", ratio: 0.21, severity: "normal", figure: "0.42 / 2 CPU · 21%", valueText: "0.42 of 2 CPU, 21%" });
+  assert.deepEqual(cpuUsageRow({ max: cpuMax, usageUsec: set(1) }, 0.42), { kind: "meter", ratio: 0.21, severity: "normal", percent: "21%", amounts: "0.42 of 2 CPU", figure: "0.42 / 2 CPU · 21%", valueText: "0.42 of 2 CPU, 21%" });
+  assert.equal(memoryUsageRow({ current: set(1.63 * GiB), max: set(2 * GiB) }).amounts, "1.63 of 2 GiB");
   assert.equal(memoryUsageRow({ current: set(800 * MiB), max: set(GiB) }).severity, "warning");
   assert.equal(cpuUsageRow({ max: cpuMax, usageUsec: set(1) }, 2.6).severity, "danger");
   // Limit is max: the figure, "No limit", no bar.
@@ -161,4 +178,40 @@ test("each Usage row follows the state table", () => {
   // A value whose limit cannot be read is a figure, not a meter against an invented limit.
   assert.deepEqual(memoryUsageRow({ current: set(GiB), max: { state: "unreadable" } }), { kind: "figure", figure: "1 GiB", note: "Limit unreadable" });
   assert.equal(cpuUsageRow({ max: { state: "absent" }, usageUsec: set(1) }, 0.5).note, "Limit not available");
+});
+
+test("used of limit names the unit once when both amounts share it", () => {
+  assert.equal(formatBytesOf(1.63 * GiB, 2 * GiB), "1.63 of 2 GiB");
+  assert.equal(formatBytesOf(512 * MiB, 2 * GiB), "512 MiB of 2 GiB");
+  assert.equal(formatBytesOf(100, 1024), "100 B of 1 KiB");
+});
+
+test("the PIDs row has the shape of the memory row", () => {
+  // 29 of 100 is an exact ratio: it reads 29%, not 28% (#2025).
+  assert.deepEqual(pidsUsageRow({ current: set(29), max: set(100) }), { kind: "meter", ratio: 0.29, severity: "normal", percent: "29%", amounts: "29 of 100", figure: "29 / 100 · 29%", valueText: "29 of 100, 29%" });
+  assert.equal(pidsUsageRow({ current: set(74), max: set(100) }).severity, "normal");
+  assert.equal(pidsUsageRow({ current: set(75), max: set(100) }).severity, "warning");
+  assert.equal(pidsUsageRow({ current: set(212), max: set(256) }).severity, "warning");
+  assert.equal(pidsUsageRow({ current: set(90), max: set(100) }).severity, "danger");
+  // max: the figure, no bar.
+  assert.deepEqual(pidsUsageRow({ current: set(46), max: { state: "max", raw: "max" } }), { kind: "figure", figure: "46", note: NO_LIMIT });
+  assert.equal(pidsUsageRow({ current: set(46), max: { state: "unreadable" } }).note, "Limit unreadable");
+  // Absent or unreadable: today's labels.
+  assert.deepEqual(pidsUsageRow({ current: { state: "absent" }, max: set(100) }), { kind: "unset", figure: NOT_AVAILABLE });
+  assert.deepEqual(pidsUsageRow({ current: { state: "unreadable", raw: "" } }), { kind: "unset", figure: UNREADABLE });
+  assert.deepEqual(pidsUsageRow(undefined), { kind: "unset", figure: NOT_AVAILABLE });
+});
+
+test("peak, OOM kills and an empty cgroup are read from the live values", () => {
+  assert.equal(memoryPeak({ peak: set(16.9 * GiB) }), "16.9 GiB");
+  assert.equal(memoryPeak({ peak: { state: "absent" } }), undefined);
+  assert.equal(oomKills({ oomKill: set(3) }), 3);
+  assert.equal(oomKills({ oomKill: { state: "unreadable" } }), undefined);
+  assert.equal(oomKills(undefined), undefined);
+  assert.equal(NO_PROCESSES, "No processes");
+  assert.equal(hasNoProcesses({ exists: false }), true);
+  assert.equal(hasNoProcesses(undefined), true);
+  assert.equal(hasNoProcesses({ exists: true, live: { populated: set(0) } }), true);
+  assert.equal(hasNoProcesses({ exists: true, live: { populated: set(1) } }), false);
+  assert.equal(hasNoProcesses({ exists: true, live: { populated: { state: "unreadable" } } }), false);
 });

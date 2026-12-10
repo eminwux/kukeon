@@ -87,6 +87,8 @@ export function summarizeCgroup(detail) {
 // The console never invents a denominator, and a CPU rate needs two reads.
 export const MEASURING = "Measuring…";
 export const NO_LIMIT = "No limit";
+// What a usage figure says for a cgroup with no processes in it, or no cgroup at all (#2030): never "0 B".
+export const NO_PROCESSES = "No processes";
 // The last trendLength samples draw each row's trend line.
 export const trendLength = 60;
 // A read that arrives sooner than this after the previous one produces no CPU rate.
@@ -104,9 +106,11 @@ export function usageSeverity(ratio) {
   return ratio >= 0.9 ? "danger" : ratio >= 0.75 ? "warning" : "normal";
 }
 
-// formatPercent rounds down, so 75% on screen always means the warning state.
+// formatPercent rounds down, so 75% on screen always means the warning state. The 1e-9 absorbs float error, which
+// puts an exact ratio just under its own percent (0.29 * 100 is 28.999999999999996): 0.29 shows 29%, and 0.7499
+// still shows 74% (#2025, #2030).
 export function formatPercent(ratio) {
-  return `${Math.floor(ratio * 100)}%`;
+  return `${Math.floor(ratio * 100 + 1e-9)}%`;
 }
 
 // formatCores: two decimals under one core, one from there on ("0.42", "3.4", "2").
@@ -163,13 +167,22 @@ function unsetLimit(limit) {
 
 // A Usage row: "meter" with a ratio against a set limit, "figure" for a value with no limit to draw against,
 // "measuring" for CPU before two reads, and "unset" when the value itself is absent or unreadable.
-function row(value, limit, unit, label) {
+// A meter row also carries its percentage and "used of limit" on their own, for the cell page's Status row (#2030).
+function row(value, limit, unit, label, amounts = label) {
   const ratio = usageRatio(value, limit);
   if (ratio !== undefined) {
     const severity = usageSeverity(ratio);
-    return { kind: "meter", ratio, severity, figure: `${unit(value, limit)} · ${formatPercent(ratio)}`, valueText: `${label(value, limit)}, ${formatPercent(ratio)}` };
+    const percent = formatPercent(ratio);
+    return { kind: "meter", ratio, severity, percent, amounts: amounts(value, limit), figure: `${unit(value, limit)} · ${percent}`, valueText: `${label(value, limit)}, ${percent}` };
   }
   return { kind: "figure", figure: unit(value) };
+}
+
+// formatBytesOf is "1.63 of 2 GiB": the unit once when both amounts share it, else "512 MiB of 2 GiB".
+export function formatBytesOf(value, limit) {
+  const used = formatBytes(value), max = formatBytes(limit);
+  const [amount, unit] = used.split(" ");
+  return max.endsWith(` ${unit}`) ? `${amount} of ${max}` : `${used} of ${max}`;
 }
 
 // memoryUsageRow: memory.current against memory.max.
@@ -179,7 +192,7 @@ export function memoryUsageRow(memory) {
   const limit = setNumber(memory?.max);
   const result = row(current.value, limit,
     (value, max) => max === undefined ? formatBytes(value) : `${formatBytes(value)} / ${formatBytes(max)}`,
-    (value, max) => `${formatBytes(value)} of ${formatBytes(max)}`);
+    (value, max) => `${formatBytes(value)} of ${formatBytes(max)}`, formatBytesOf);
   return result.kind === "meter" ? result : { ...result, note: unsetLimit(memory?.max) };
 }
 
@@ -193,4 +206,34 @@ export function cpuUsageRow(cpu, cores) {
     (value, max) => max === undefined ? `${formatCores(value)} CPU` : `${formatCores(value)} / ${formatCores(max)} CPU`,
     (value, max) => `${formatCores(value)} of ${formatCores(max)} CPU`);
   return result.kind === "meter" ? result : { ...result, note };
+}
+
+// pidsUsageRow: pids.current against pids.max, the shape of memoryUsageRow (#2030). The Status row uses it, and the
+// Cgroup section's rows of #2031.
+export function pidsUsageRow(pids) {
+  const current = pids?.current;
+  if (setNumber(current) === undefined) return { kind: "unset", figure: formatCgroupValue(current).text };
+  const result = row(current.value, setNumber(pids?.max),
+    (value, max) => max === undefined ? String(value) : `${value} / ${max}`,
+    (value, max) => `${value} of ${max}`);
+  return result.kind === "meter" ? result : { ...result, note: unsetLimit(pids?.max) };
+}
+
+// memoryPeak is memory.peak as bytes ("16.9 GiB"), or undefined when the kernel reports none.
+export function memoryPeak(memory) {
+  const peak = setNumber(memory?.peak);
+  return peak === undefined ? undefined : formatBytes(peak);
+}
+
+// oomKills is memory.events' oom_kill count, or undefined when it is not reported.
+export function oomKills(memory) {
+  return setNumber(memory?.oomKill);
+}
+
+// hasNoProcesses: the cgroup is gone, or present with no process in it (cgroup.events populated 0). Its usage figures
+// then read NO_PROCESSES rather than a zero.
+export function hasNoProcesses(detail) {
+  if (!detail?.exists) return true;
+  const populated = detail.live?.populated;
+  return populated?.state === "set" && populated.value === 0;
 }

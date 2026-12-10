@@ -2,10 +2,8 @@ import { StrictMode, Suspense, lazy, useCallback, useEffect, useLayoutEffect, us
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { useResource, ErrorNotice, failureTitle, type Failure, type Resource } from "./request";
-import { CatalogPage, RelatedResources, catalogLink } from "./catalog";
-import { configForCell, scheduledRun } from "./relationships.mjs";
-import { catalogAPI, referenceScope } from "./catalog-url.mjs";
-import { scheduleText, type Schedule, type ScheduleStatus } from "./schedule-format.mjs";
+import { CatalogPage, RelatedResources } from "./catalog";
+import { scheduledRun } from "./relationships.mjs";
 import { when } from "./schedule";
 import { TerminalWorkspace, cellId, unavailableStates, useTerminalSessions, type SessionAction, type TerminalManager } from "./terminal";
 import { CellSidebar } from "./cell-sidebar";
@@ -15,10 +13,8 @@ import { UserMenu } from "./user-menu";
 import { gridGroupingKey, sidebarGroupingKey, useCellFilter } from "./cell-filter";
 import { SettingsNav } from "./settings-nav";
 import { SettingsPage } from "./settings-page";
-import { activeCells, configDisplayName, instanceLabels, isSyncHeld, matchesState, matchesSync, ownDisplayName, syncFilter, syncFilters } from "./cells.mjs";
+import { activeCells, instanceLabels, isSyncHeld, matchesState, matchesSync, syncFilter, syncFilters } from "./cells.mjs";
 import { useTabVisible, useUnread } from "./use-unread";
-import { RenameControl, renameCell, renameConfig } from "./display-name";
-import { SyncHoldControl, setSyncHold } from "./sync-hold";
 import { useInventory, type Inventory, type InventoryResource, type Doc, type Row, type RuntimeStatus } from "./inventory";
 import { apiPath, catalogTitles, daemonLink, healthLink, homeLink, majordomoLink, imagesLink, kinds, listLink, newLink, newTeamLink, overviewLink, readRoute, resourceLink, settingsLink, sourcesLink, teamsLink, titles, workspaceLink, type Route } from "./routes";
 import type { CreatedAgent } from "./new-agent";
@@ -35,13 +31,15 @@ import { DriftBadge, ScopePath, StateBadge, driftReason, hasDrift } from "@kukeo
 import { Button, DataTable, DocumentRowLink, FactList, Icon, Input, Notice, Section, Select, Tag, Tile, Well, buttonClass, type Column, type Fact } from "@kukeon/ui";
 import { CreateLink, ListPagination, ListState, ResultCount, StaleNotice, collectionState, pageRows, shownPage } from "./list-parts";
 import { headingAction } from "./heading-action.mjs";
-import { CgroupPanel } from "./cgroup";
+import { CgroupPanel, type CgroupDetail } from "./cgroup";
+import { useCgroupReads } from "./cgroup-usage";
+import { CellConfig, CellContainers, CellIdentity, CellStatus, failureStates, validTime } from "./cell-read";
 import { RealmImagesPanel } from "./images";
 import { registryEntries } from "./connectors.mjs";
 import { ImagesPage } from "./image-inventory";
 import { NetworkPanel, networkKinds, type NetworkDetail } from "./network";
 import { ReadFailure, ReadState, readStatus, staleClass, type ReadInput } from "./read-state";
-import { formatIPv4, formatSubnet, type SpaceNetwork } from "./network-format.js";
+import { formatSubnet, type SpaceNetwork } from "./network-format.js";
 import { useSpaceSubnets } from "./space-subnets";
 import { DaemonHealthPage, DaemonLogsPage } from "./daemon";
 import { CellLifecycleControls, CellRowActions, type MoreItem, type LifecycleAction, type LifecycleFeedback, type PurgeOptions } from "./lifecycle";
@@ -61,12 +59,10 @@ import { NewScopePage } from "./new-scope";
 import { newScopeViews } from "./scope-route.mjs";
 import { StoredDocumentEdit } from "./document-editor";
 import { HeadingActions, HeadingSlotsProvider, PageHeading } from "./page-heading";
-import { DriftDiff } from "./drift-diff";
 import { configureRouter, navigate, onRouteChange, routeHref, type Router } from "./router";
 import { apiFetch, configureTransport, type Transport } from "@kukeon/api-client";
 import { CellDetailsTabs, ExtensionPage, ExtensionsProvider, OverviewCards, TopBarStart, findExtensionRoute, useExtensionMenuItems, useExtensions, type ConsoleExtension } from "./extensions";
 
-const failureStates = ["Failed", "Error", "Degraded"];
 
 const NewCellPage = lazy(async () => ({ default: (await import("./new-cell")).NewCellPage }));
 const NewPage = lazy(async () => ({ default: (await import("./new")).NewPage }));
@@ -87,36 +83,24 @@ function DaemonNotice({ error, onRetry, title, kind, className = "daemon-notice"
     </Notice>
   </div>;
 }
-function validTime(value?: string): value is string {
-  return !!value && !value.startsWith("0001-") && Number.isFinite(Date.parse(value));
-}
-// The drift check's reason for a cell whose Config was deleted: there is nothing to render, so no diff (#1768).
-const configDeletedReason = "lineage Config deleted";
-// Runtime status (#1951): one row of facts, State and what the daemon counts (Restarts, or the cgroup and
-// container observations of a cell) and the times it reports, instead of a card per value.
-// The heading note and the muted body follow the read of the resource document (read-state.tsx, #2029).
-function StatusSummary({ status, kind, scope, revision = 0, held = false, read }: { status?: RuntimeStatus; kind: string; scope?: string[]; revision?: number; held?: boolean; read?: ReadInput }) {
-  const container = kind === "container";
-  const observations = status?.containers ?? [];
+// Runtime status (#1951) of a container page: one row of facts, State, Restarts, the exit code of a finished
+// container and the times it reports, then its repository setup and create stages. A cell page has its own Status
+// section (cell-read.tsx, #2030). The heading note and the muted body follow the read of the document (#2029).
+function StatusSummary({ status, read }: { status?: RuntimeStatus; read?: ReadInput }) {
   const finished = validTime(status?.finishTime) && ["Stopped", "Failed", "Exited", "Error"].includes(status?.state ?? "");
-  const times = container ? [["Started", status?.startTime], ["Finished", status?.finishTime], ["Last restart", status?.restartTime]] : [["Created", status?.createdAt], ["Updated", status?.updatedAt]];
+  const times = [["Started", status?.startTime], ["Finished", status?.finishTime], ["Last restart", status?.restartTime]];
   const facts: Fact[] = [
     { term: "State", value: <StateBadge state={status?.state} /> },
-    ...container ? [{ term: "Restarts", value: status?.restartCount ?? "Not reported" }] : [
-      { term: "Cgroup readiness", value: <StateBadge state={status?.cgroupReady === undefined ? undefined : status.cgroupReady ? "Ready" : "Not ready"} /> },
-      { term: "Container observations", value: status?.containers ? <>{observations.length} <span className="description">· {observations.filter(item => ["Ready", "Running"].includes(item.state ?? "")).length} ready · {observations.filter(item => ["Failed", "Error"].includes(item.state ?? "")).length} failed</span></> : "Not reported" },
-    ],
+    { term: "Restarts", value: status?.restartCount ?? "Not reported" },
     ...finished && status?.exitCode !== undefined ? [{ term: "Exit code", value: <>{status.exitCode}{status.exitSignal && <span className="description"> · Signal: {status.exitSignal}</span>}</> }] : [],
     ...times.filter(([, value]) => validTime(value)).map(([label, value]) => ({ term: label!, value: <time dateTime={value}>{new Date(value!).toLocaleString()}</time> })),
   ];
-  return <section className="panel runtime-status" aria-label={`${container ? "Container" : "Cell"} status`}>
-    <div className="panel-heading"><h2>Runtime status</h2>{read && <ReadState {...read} kind={container ? "Container" : "Cell"} />}</div>
+  return <section className="panel runtime-status" aria-label="Container status">
+    <div className="panel-heading"><h2>Runtime status</h2>{read && <ReadState {...read} kind="Container" />}</div>
     <div className={`panel-body${read ? staleClass(read) : ""}`}>
       {status ? <FactList className="status-facts" facts={facts} /> : <p className="description">The daemon has not reported status for this resource.</p>}
       {(status?.reason || status?.message) && <div className="status-message"><strong>{status.reason || "Status message"}</strong>{status.message && <p>{status.message}</p>}</div>}
-      {scope?.length === 4 && failureStates.includes(status?.state ?? "") && <div className="status-ask"><span>This cell is {status?.state}.</span><AskMajordomo prominent question={cellQuestion(scope, status)} subject={`cell ${scope.join(" / ")}`} /></div>}
-      {(status?.outOfSync || status?.outOfSyncError) && <div className="error"><strong>{status.outOfSyncError ? "Unsyncable: the Config cannot be rendered" : "Configuration out of sync"}{held ? " (held)" : ""}</strong><p>{status.outOfSyncError || status.outOfSyncReason || "The daemon reports a configuration mismatch."}</p>{status.outOfSyncError && <p className="description">The cell starts and recovers from its stored spec until its Config renders again.</p>}{held && <p className="description">This cell's sync is held: a start or restart runs its current spec and does not apply its Config.</p>}{scope?.length === 4 && status.outOfSync && !status.outOfSyncError && status.outOfSyncReason !== configDeletedReason && <DriftDiff scope={scope} revision={revision} />}</div>}
-      {container && ([ ["Repository setup", status?.repos], ["Create stages", status?.stages] ] as const).map(([label, items]) => !!items?.length && <div className="setup-status" key={label}><h3>{label}</h3><ul className="state-list">{items.map((item, i) => <li key={i}><div><strong>{item.name ?? `Stage ${item.index ?? i}`}</strong>{item.error && <p className="setup-error">{item.error}</p>}</div><StateBadge state={item.state} /></li>)}</ul></div>)}
+      {([ ["Repository setup", status?.repos], ["Create stages", status?.stages] ] as const).map(([label, items]) => !!items?.length && <div className="setup-status" key={label}><h3>{label}</h3><ul className="state-list">{items.map((item, i) => <li key={i}><div><strong>{item.name ?? `Stage ${item.index ?? i}`}</strong>{item.error && <p className="setup-error">{item.error}</p>}</div><StateBadge state={item.state} /></li>)}</ul></div>)}
     </div>
   </section>;
 }
@@ -285,7 +269,7 @@ function ResourceDetails({ route, revision, inventory, operations, onParentActio
   const isParent = depth < 3;
   const detail = useResource<Doc>(apiPath(route.scope), revision);
   const containers = useResource<{ id: string; attachable?: boolean; root?: boolean }[]>(depth === 3 ? `${apiPath(route.scope)}/containers` : null, revision);
-  const status = detail.data && (depth === 3 || depth === 4) && !route.document && <StatusSummary status={detail.data.status} kind={kind} read={{ error: detail.error, loading: detail.loading, hasData: true }} />;
+  const status = detail.data && depth === 4 && !route.document && <StatusSummary status={detail.data.status} read={{ error: detail.error, loading: detail.loading, hasData: true }} />;
   const labels = Object.entries(detail.data?.metadata.labels ?? {});
   const facts: Fact[] = detail.data ? [
     { term: "State", value: <StateBadge state={detail.data.status?.state} /> },
@@ -388,12 +372,11 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
   const terminalBar = useRef<HTMLDivElement>(null);
   const scopeKey = JSON.stringify(scope ?? []);
   const detail = useResource<Doc>(scope ? apiPath(scope) : null, revision);
-  const containers = useResource<{ id: string; attachable?: boolean; root?: boolean }[]>(scope ? `${apiPath(scope)}/containers` : null, revision);
+  const containers = useResource<{ id: string; image?: string; attachable?: boolean; root?: boolean }[]>(scope ? `${apiPath(scope)}/containers` : null, revision);
   const inventoryState = scope ? inventory.data?.rows[3].find(row => JSON.stringify(row.scope) === scopeKey)?.doc.status?.state : undefined;
   const cellState = detail.data?.status?.state ?? inventoryState;
   const operation = operations[scopeKey];
   const terminalView = view === "terminal";
-  const status = detail.data && <StatusSummary status={detail.data.status} kind="cell" scope={scope ?? undefined} revision={revision} held={isSyncHeld(detail.data)} read={{ error: detail.error, loading: detail.loading, hasData: true }} />;
   // Detail loading and failures live in a fixed-size badge in the title row, so nothing renders between
   // the row and the terminal and the row's height never changes.
   const detailState = !scope ? null
@@ -423,72 +406,17 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
     };
   }, [terminalExpanded]);
 
-  // The Config this cell was created from, read from spec.provenance like the Config page's "Cells using
-  // this Config" panel reads it the other way.
-  const sourceConfig = detail.data ? configForCell(detail.data) : null;
-  const sourceConfigScope = sourceConfig ? referenceScope(sourceConfig) : [];
-  // Display names (#1692): the instance label the agent lists show, the cell's own name and its agent's.
+  // Display names (#1692): the instance label the agent lists show, for the title row and the Identity section.
   const allCells = inventory.data?.rows[3];
   const configs = inventory.data?.configs;
   const labels = useMemo(() => instanceLabels(allCells ?? [], configs), [allCells, configs]);
   const instanceLabel = scope ? labels.get(scopeKey) : undefined;
   const inventoryDoc = scope ? allCells?.find(row => JSON.stringify(row.scope) === scopeKey)?.doc : undefined;
-  const cellDisplayName = ownDisplayName(inventoryDoc ?? detail.data);
-  const agentConfig = sourceConfig ? configs?.find(doc => doc.metadata.name === sourceConfig.name && (doc.metadata.realm ?? "") === (sourceConfig.realm ?? "") && (doc.metadata.space ?? "") === (sourceConfig.space ?? "") && (doc.metadata.stack ?? "") === (sourceConfig.stack ?? "")) : undefined;
-  const agentName = configDisplayName(agentConfig).name;
-  // A scheduled run names its Config by label and its fire time by name; the Config itself is read only
-  // on cellRead, for its schedule.
-  const run = detail.data ? scheduledRun(detail.data) : null;
-  // One network read per refresh on cellRead, shared by the IP address row and the Network section;
-  // cellTerminal reads none.
+  // One network read and one cgroup read per refresh on cellRead, each shared by the Status row and its section;
+  // cellTerminal makes neither (#2029, #2030). The cgroup read keeps polling while cellRead is on screen.
   const network = useResource<NetworkDetail>(scope && !terminalView ? `${apiPath(scope)}/network` : null, revision);
-  const cellNetwork = network.data && !Array.isArray(network.data) ? network.data.cell : undefined;
-  // A failed read wins over the last value: the row never shows an address the daemon could not confirm, and it
-  // says why in text, not in a tooltip nothing can focus (#2029).
-  const ipRow = <><dt>IP address</dt><dd className="cell-ip">{network.error ? <>Unavailable <span className="description">· the network read failed</span></> : cellNetwork ? <>{cellNetwork.ipv4State === "assigned" ? <code>{formatIPv4(cellNetwork)}</code> : formatIPv4(cellNetwork)}{cellNetwork.ipv4State === "assigned" && cellNetwork.rootContainer && <span className="description"> · root container <code>{cellNetwork.rootContainer}</code></span>}</>
-    : network.loading ? "Loading…" : "Not reported"}</dd></>;
-  const sourceConfigDoc = useResource<{ spec?: { schedule?: Schedule }; status?: { schedule?: ScheduleStatus } }>(sourceConfig && !terminalView ? catalogAPI("configs", sourceConfigScope) : null, revision);
-  const sourceSchedule = sourceConfigDoc.data?.spec?.schedule;
-  const scheduleRow = (run || sourceSchedule) && <><dt>Schedule</dt><dd className="cell-schedule">
-    {run && <p>Scheduled run of {sourceConfig ? <a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{run.config}</a> : <code>{run.config}</code>}, fired {run.firedAt ? when(run.firedAt) : "at an unknown time"}.</p>}
-    {sourceSchedule && <p><a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.at(-1)}</a> runs <code>{scheduleText(sourceSchedule)}</code>{sourceSchedule.suspend ? " (suspended)" : ""} · next {sourceSchedule.suspend ? "—" : when(sourceConfigDoc.data?.status?.schedule?.nextScheduleTime)} · last {when(sourceConfigDoc.data?.status?.schedule?.lastScheduleTime)}</p>}
-    {run && sourceConfigDoc.error?.code === "not_found" && <p className="description">The Config no longer exists.</p>}
-  </dd></>;
-  const overview = detail.data && scope && <section className="panel resource-overview">
-    <div className="panel-heading"><h2>Resource overview</h2><div className="cell-overview-actions"><StateBadge state={detail.data.status?.state} /><a className={buttonClass({ size: "sm" })} href={resourceLink(scope, true)} target="_blank" rel="noopener noreferrer">View document</a></div></div>
-    <div className="panel-body"><dl className="details-grid">
-      {/* The agent's and the instance's display names (#1692) ride on the Config and Name rows, so the
-          overview keeps its height. */}
-      <dt>Config</dt><dd className={sourceConfig ? "display-name-row" : undefined}>{sourceConfig ? <><a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.join(" / ")}</a>{agentName && <span className="badge agent-display-name">Agent: {agentName}</span>}<RenameControl subject={`agent ${sourceConfigScope.join(" / ")}`} current={ownDisplayName(agentConfig)} onSave={async value => { const ref = { name: sourceConfig.name ?? "", realm: sourceConfig.realm ?? scope[0], space: sourceConfig.space, stack: sourceConfig.stack }; inventory.setConfigAnnotations(ref, await renameConfig(ref, value)); onChanged(); }} /></> : "Not created from a Config"}</dd>
-      {/* The sync hold (#2003) is offered where the daemon accepts it: on a cell with a kukeon.io/config label. */}
-      {detail.data.metadata?.labels?.["kukeon.io/config"] && <><dt>Sync</dt><dd className="sync-hold-row"><SyncHoldControl subject={`instance ${scope.join(" / ")}`} held={isSyncHeld(inventoryDoc ?? detail.data)} onToggle={async hold => { inventory.setCellAnnotations(scope, await setSyncHold(scope, hold, (inventoryDoc ?? detail.data)?.metadata?.annotations)); onChanged(); }} /></dd></>}
-      {ipRow}
-      {scheduleRow}
-      <dt>Labels</dt><dd>{Object.entries(detail.data.metadata.labels ?? {}).map(([key, value]) => <Tag key={key}>{key}: {value}</Tag>)}{!Object.keys(detail.data.metadata.labels ?? {}).length && "No labels"}</dd>
-      <dt>Name</dt><dd className="display-name-row"><span>{detail.data.metadata.name}</span>{cellDisplayName ? <span className="badge instance-display-name">Display name: {cellDisplayName}</span> : instanceLabel && <span className="badge instance-display-name">Listed as {instanceLabel}</span>}<RenameControl subject={`instance ${scope.join(" / ")}`} current={cellDisplayName} onSave={async value => { inventory.setCellAnnotations(scope, await renameCell(scope, value)); onChanged(); }} /></dd>
-      {/* The CRUDL guideline's reason why there is no Edit, on this row for the same height: a cell created
-          from a Config changes through it and takes the change on its next start (#1915). */}
-      <dt>Kind</dt><dd>{detail.data.kind ?? "cell"} <span className="description cell-edit-note">{sourceConfig
-        ? <>Change this cell through its Config, <a className="resource-name" href={catalogLink("configs", sourceConfigScope)}>{sourceConfigScope.at(-1)}</a>, then restart it.{isSyncHeld(detail.data) ? " Its sync is held: a restart runs its current spec, so release the hold first." : detail.data.status?.outOfSync && !detail.data.status.outOfSyncError ? " Its Config has changed: a restart applies the change." : ""}</>
-        : "This cell has no Config, so it cannot be changed. Create a new cell to run other settings."}</span></dd>
-      <dt>Scope</dt><dd className="mono-id">{scope.join(" / ")}</dd>
-      <dt>API version</dt><dd>{detail.data.apiVersion ?? "Not reported"}</dd>
-    </dl></div>
-  </section>;
-
-  // The Containers panel lists the containers read and colours each from the cell document's observations, so its
-  // note follows both reads: stale when either failed while the list is held (#2029).
-  const containersRead = { error: containers.error ?? detail.error, loading: containers.loading || detail.loading, hasData: !!containers.data };
-  const containersStatus = readStatus(containersRead);
-  const containerPanel = <section className="panel container-panel">
-    <div className="panel-heading"><h2>Containers</h2><ReadState {...containersRead} kind="Cell" /></div>
-    <div className={`panel-body${staleClass(containersRead)}`}>
-      {containersStatus === "loading" && <p role="status">Loading containers…</p>}
-      {containersStatus === "failed" && <ReadFailure what="The containers could not be read." error={containersRead.error!} kind="Cell" onRetry={onChanged} />}
-      {containersStatus !== "failed" && containers.data && !containers.data.length && <p>No containers found.</p>}
-      <ul className="state-list">{containers.data?.map(container => <li key={container.id}><a className="text-link" href={resourceLink([...(scope ?? []), container.id])}>{container.id}</a><StateBadge state={detail.data?.status?.containers?.find(item => item.name === container.id || item.id === container.id)?.state} /><DocumentRowLink href={resourceLink([...(scope ?? []), container.id], true)} label={container.id} newTab /></li>)}</ul>
-    </div>
-  </section>;
+  const cgroup = useCgroupReads<CgroupDetail>(scope && !terminalView ? `${apiPath(scope)}/cgroup` : null, revision);
+  const detailRead = { error: detail.error, loading: detail.loading, hasData: !!detail.data };
 
   const switchLabel = scope ? `${terminalView ? "View details for" : "Open terminal for"} ${scope.join(" / ")}` : "";
   // What the "more" menu lists when the toolbar folds (#1951): the view switch, the terminal's session
@@ -528,7 +456,15 @@ function CellDetailsScreen({ title, view, scope, revision, inventory, manager, a
     <section className="cell-terminal-view" aria-label="Cell terminal" hidden={!terminalView}>
       <TerminalWorkspace scope={scope} revision={revision} inventory={inventory} manager={manager} autoAttach={autoAttach} visible={terminalView && !!scope} controlsHost={terminalToolsHost} onExpandedChange={setTerminalExpanded} inPanel={inPanel} onTogglePanel={onTogglePanel} operation={operation} onLifecycleAction={onLifecycleAction} onSessionActions={setSessionActions} />
     </section>
-    <section className="cell-overview-content" aria-label="Cell details" hidden={terminalView}><CellDetailsTabs scope={scope ?? []} active={!!scope && !terminalView}>{/* A failed cell document read is the page's one alert (#2029): the sections below show only their badge. */}{detail.error && <DaemonNotice className="cell-read-notice" error={detail.error} kind="Cell" title={detail.data ? "The cell details could not be refreshed" : "The cell details could not be read"} onRetry={onChanged} />}{status}{containerPanel}{overview}{scope && !terminalView && <NetworkPanel scope={scope} revision={revision} detail={network} onRetry={onChanged} />}{scope && !terminalView && <CgroupPanel scope={scope} revision={revision} onRetry={onChanged} />}</CellDetailsTabs></section>
+    <section className="cell-overview-content" aria-label="Cell details" hidden={terminalView}><CellDetailsTabs scope={scope ?? []} active={!!scope && !terminalView}>{/* A failed cell document read is the page's one alert (#2029): the sections below show only their badge. */}{detail.error && <DaemonNotice className="cell-read-notice" error={detail.error} kind="Cell" title={detail.data ? "The cell details could not be refreshed" : "The cell details could not be read"} onRetry={onChanged} />}
+      {/* The order of #2030: Status, Containers and Config, then the Network and Cgroup disclosures, then Identity. */}
+      {scope && <CellStatus scope={scope} doc={detail.data} read={detailRead} revision={revision} network={network} cgroup={cgroup} />}
+      {scope && <CellContainers scope={scope} containers={containers} detail={detail} onRetry={onChanged} />}
+      {scope && detail.data && <CellConfig scope={scope} doc={detail.data} inventory={inventory} inventoryDoc={inventoryDoc} revision={revision} readSchedule={!terminalView} onChanged={onChanged} />}
+      {scope && !terminalView && <NetworkPanel scope={scope} revision={revision} detail={network} onRetry={onChanged} />}
+      {scope && !terminalView && <CgroupPanel scope={scope} revision={revision} detail={cgroup} onRetry={onChanged} />}
+      {scope && detail.data && <CellIdentity scope={scope} doc={detail.data} inventory={inventory} inventoryDoc={inventoryDoc} instanceLabel={instanceLabel} onChanged={onChanged} />}
+    </CellDetailsTabs></section>
   </div>;
 }
 

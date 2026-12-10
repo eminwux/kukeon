@@ -1,15 +1,16 @@
 import { ReadFailure, ReadState, readStatus, readSummary, staleClass } from "./read-state";
-import { Meter, MeterState, Sparkline, StoredDisclosure, disclosedKinds } from "@kukeon/ui";
+import { Meter, StoredDisclosure, disclosedKinds } from "@kukeon/ui";
 import { apiPath, kinds } from "./routes";
 import { StateBadge } from "@kukeon/ui";
 import {
   cpuLimitCores, cpuUsageRow, formatCPUMax, formatCgroupList, formatCgroupValue, formatDeclared, formatIOMax, memoryUsageRow, summarizeCgroup,
   type CgroupCPUMax, type CgroupDeclared, type CgroupIOMax, type CgroupList, type CgroupValue, type Formatted, type Usage, type UsageRow as UsageRowModel,
 } from "./cgroup-format.js";
-import { useCgroupReads } from "./cgroup-usage";
+import { useCgroupReads, type CgroupReads } from "./cgroup-usage";
+import { UsageMeter } from "@kukeon/ui";
 
 // CgroupDetail mirrors kukeonv1.GetCgroupDetailResult (issue #1410).
-type CgroupDetail = {
+export type CgroupDetail = {
   cgroupPath?: string;
   absolutePath?: string;
   exists?: boolean;
@@ -78,18 +79,13 @@ function LiveValues({ live }: { live: NonNullable<CgroupDetail["live"]> }) {
 
 type Live = NonNullable<CgroupDetail["live"]>;
 
-// One row of the Usage block (#2021): the name, a meter (or "No limit" and no bar), the trend and the figure.
+// One row of the Usage block (#2021): the name, a meter (or "No limit" and no bar), the trend and the figure, drawn
+// by the shared usage meter row (#2030).
 function UsageRow({ name, row, trend, max }: { name: string; row: UsageRowModel; trend: number[]; max?: number }) {
-  const tone = row.kind === "meter" ? row.severity : "normal";
-  const bar = row.kind === "meter" ? <Meter label={name} ratio={row.ratio} valueText={row.valueText} tone={tone} />
-    : row.kind === "measuring" && row.limited ? <Meter label={name} />
-    : "note" in row && row.note ? <span className="usage-note">{row.note}</span> : null;
-  return <div className={`usage-row is-${row.kind}`} data-usage={name}>
-    <span className="usage-name">{name}</span>
-    <span className="usage-bar">{bar}</span>
-    <span className="usage-trend">{row.kind !== "unset" && <Sparkline values={trend} max={max} tone={tone} />}</span>
-    <span className="usage-figure">{row.figure}{row.kind === "meter" && <MeterState tone={row.severity} />}</span>
-  </div>;
+  return <UsageMeter size="row" className={`is-${row.kind}`} label={name} figure={row.figure}
+    ratio={row.kind === "meter" ? row.ratio : undefined} valueText={row.kind === "meter" ? row.valueText : undefined}
+    tone={row.kind === "meter" ? row.severity : "normal"} track={row.kind === "measuring" && row.limited}
+    note={"note" in row ? row.note : undefined} trend={row.kind !== "unset" ? trend : undefined} trendMax={max} />;
 }
 
 function usageRows(live: Live, usage: Usage) {
@@ -120,9 +116,12 @@ function MiniMeters({ live, usage }: { live: Live; usage: Usage }) {
 // The section follows the read states of #2029 (read-state.tsx): a failed poll keeps the last values, muted and
 // dimmed, under a Stale badge, and inserts nothing, so the section keeps its height; a read that never succeeded
 // shows one Notice with Try again, which runs the page's refresh.
-export function CgroupPanel({ scope, revision, onRetry }: { scope: string[]; revision: number; onRetry?: () => void }) {
+// The cell page passes its own read as detail, shared with its Status row (#2030), as it does for NetworkPanel; every
+// other page leaves it out and the section reads for itself.
+export function CgroupPanel({ scope, revision, onRetry, detail: shared }: { scope: string[]; revision: number; onRetry?: () => void; detail?: CgroupReads<CgroupDetail> }) {
   const kind = kinds[scope.length - 1];
-  const detail = useCgroupReads<CgroupDetail>(`${apiPath(scope)}/cgroup`, revision);
+  const own = useCgroupReads<CgroupDetail>(shared ? null : `${apiPath(scope)}/cgroup`, revision);
+  const detail = shared ?? own;
   const data = detail.data && !Array.isArray(detail.data) ? detail.data : undefined;
   const live = data?.exists ? data.live : undefined;
   const read = { error: detail.error, loading: detail.loading, hasData: !!data };

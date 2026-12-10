@@ -15,14 +15,18 @@ type Sampled = NonNullable<Parameters<typeof advanceUsage>[1]>;
 // read keeps the last data and reports the error until a read succeeds. Each successful read is folded into the
 // usage samples (the CPU rate and the trends) at the time its response arrived, on the browser's monotonic clock.
 // The samples live in memory only: a new path starts them again, and unmounting drops them and aborts any read.
-export function useCgroupReads<T extends Sampled>(path: string, revision: number): Resource<T> & { usage: Usage } {
-  const [state, setState] = useState<Resource<T> & { usage: Usage }>({ loading: true, usage: emptyUsage() });
+// A null path, like useResource's, reads nothing and starts no timer: the cell page passes null in cellTerminal, where
+// it shares one read between its Status row and its Cgroup section (#2030).
+export type CgroupReads<T> = Resource<T> & { usage: Usage };
+export function useCgroupReads<T extends Sampled>(path: string | null, revision: number): CgroupReads<T> {
+  const [state, setState] = useState<CgroupReads<T>>({ loading: path !== null, usage: emptyUsage() });
   const [previousPath, setPreviousPath] = useState(path);
   if (previousPath !== path) {
     setPreviousPath(path);
-    setState({ loading: true, usage: emptyUsage() });
+    setState({ loading: path !== null, usage: emptyUsage() });
   }
   useEffect(() => {
+    if (path === null) return;
     const controller = new AbortController();
     let inFlight = false;
     const read = async (manual: boolean) => {

@@ -451,24 +451,81 @@ re-renders it from its Config, so to re-sync every drifted cell pick
 and choose **Restart**: one batch, with `kuke-system` cells skipped as for any
 bulk action.
 
-A cell page's **Resource overview** has:
+A cell page has, in order, **Status**, **Containers** and **Config**, which
+show without scrolling at 1440×900, then the **Network** and **Cgroup**
+disclosures, then **Identity**.
 
+**Status** is one row of seven facts that render in every state, so the row
+never changes shape as its reads arrive:
+
+- **State**, the cell's state badge.
+- **Sync**: **No drift reported** for a cell with a `kukeon.io/config` label
+  and no drift, the **Drift** or **Unsyncable** badge (with ` (held)`)
+  otherwise, and **No Config** for a cell not created from one. The daemon
+  leaves `status.outOfSync` unset both after a drift check that found nothing
+  and before the first check, so the page does not claim "In sync".
+- **Containers**: "N of M ready" from the cell document's
+  `status.containers[]`, with "K failed" and "K restarts" under it when either
+  is above zero.
 - **IP address** — the IPv4 CNI assigned to the cell's root container, which owns
-  the network namespace the other containers join, and that container's name;
-  without one, why: **Not running (assigned at start)**, **Uses the host's
-  addresses** (a host-network cell) or **Unknown: kukeond has no address on
-  record for this cell**; **Loading…** until the first read. A failed read is
-  **Unavailable · the network read failed**, as visible text, never the last
-  address. The page makes one `GET …/cells/{cell}/network` request per refresh,
-  shared by this row and the Network section; the terminal view makes none.
+  the network namespace the other containers join, with that container's name
+  under it; without one, **No address** and why: **Not running (assigned at
+  start)**, **Uses the host's addresses** (a host-network cell) or **Unknown:
+  kukeond has no address on record for this cell**; **Loading…** until the
+  first read. A failed read is **Unavailable** with **the network read
+  failed** under it, as visible text, never the last address. The page makes
+  one `GET …/cells/{cell}/network` request per refresh, shared by this fact and
+  the Network section; the terminal view makes none.
+- **Memory**, **CPU** and **PIDs**, from `memory.current` against
+  `memory.max`, the CPU rate against `cpu.max` and `pids.current` against
+  `pids.max`. With a limit, the percentage (rounded down, so a shown 75% is
+  always **Near limit**), a bar and "1.63 of 2 GiB", "0.42 of 2 CPU" or
+  "212 of 256", with the warning and danger states of the Cgroup section. With
+  no limit, the figure and **No limit** (for memory, "No limit · peak 16.9
+  GiB" when the kernel reports a peak). **Loading…** before the first read,
+  **Measuring…** for CPU until two reads exist, **No processes** for a cgroup
+  with no process in it or no cgroup at all, and the last values, muted and
+  marked **Stale**, after a failed read. Memory adds "N OOM kills" with a
+  danger icon when `memory.events` counts any. The page makes one
+  `GET …/cells/{cell}/cgroup` request per refresh and per 5-second poll,
+  shared by these facts and the Cgroup section; the terminal view makes none.
+
+Under the row: **Cgroup not ready** when the cell's cgroup is not ready, the
+status reason and message, **This cell is Failed** with **Ask majordomo**, and
+the drift notice: a warning notice titled **Drift: out of sync with its
+Config** or **Unsyncable: the Config cannot be rendered** (with ` (held)`),
+the reason, and **Show diff** where a diff exists, which opens the diff below
+the notice.
+
+**Containers** is a table of the cell's containers, from
+`GET …/cells/{cell}/containers` and the cell document's observations:
+**Container** (a link to its page), **Role** (**Root container**, or
+**Workload** and whether it is attachable), **Image**, **State** (with the
+exit code and signal of a finished container), **Restarts** (**Not
+reported** from a daemon that does not report it), **Last change** ("Started
+…" or "Finished …") and the row's **View document** link. A cell with none
+says "This cell has no containers."
+
+**Config** starts with how the cell changes: for a cell created from a
+Config, "A cell cannot be edited. Change this cell through its Config, then
+restart it." with a link to the Config, and, while the cell is out of sync,
+that a restart applies the change; for a cell without a Config, that it cannot
+be changed. Then:
+
+- **Created from**, the Config, the agent's display name and **Rename agent**;
+  "Not created from a Config" otherwise.
+- **Sync**, the hold toggle, on a cell with a `kukeon.io/config` label.
 - **Schedule**, for a cell a schedule created (label `kukeon.io/schedule`) or a
   cell of a scheduled Config — "Scheduled run of `<config>`, fired `<time>`",
   where the fire time is read from the `<config>-<unix seconds>` name, and the
   Config's cron, next fire and last fire, linking to the Config.
-- **Kind**, with how the cell changes: for a cell created from a Config,
-  "Change this cell through its Config, then restart it." with a link to the
-  Config, and, while the cell is out of sync, that a restart applies the change;
-  for a cell without a Config, that it cannot be changed.
+
+**Identity**, with **View document** in its heading, has **Name** (with the
+display name or "Listed as" label and **Rename cell**), **Scope**, **Kind**
+("Cell · v1beta1"), **Created** (and when it was updated) and **Labels**: the
+operator's labels as tags that wrap, and the controller-managed keys
+(`cell.kukeon.io`, `realm.kukeon.io`, …, the keys Group by leaves out) folded
+behind a "N scope labels" button that shows them in place.
 
 The toolbar's **New** button opens a chooser with **Standalone agent**, **Team
 agent** and **Shell** (see [New](#new)). The full form behind it, **New cell**

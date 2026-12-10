@@ -1,17 +1,13 @@
-import { Icon, Meter, MeterState, Sparkline } from "@kukeon/ui";
+import { Icon, UsageMeter } from "@kukeon/ui";
 import { ALL_REALMS, usageTotals, type CellUsage, type StripItem } from "./usage.mjs";
 import type { WorkbenchUsage } from "./use-usage";
 
 // One item of the strip: the name, a meter against the host's capacity (none without one), the trend of the last
-// 60 samples, the figure, and the icon and word of a warning or danger state (#2021).
+// 60 samples, the figure, and the icon and word of a warning or danger state (#2021), drawn by the shared usage
+// meter row (#2030).
 function UsageStripItem({ name, item, trend, max }: { name: string; item: StripItem; trend: number[]; max?: number }) {
-  return <span className="usage-strip-item" data-usage={name}>
-    <span className="usage-strip-name">{name}</span>
-    {max !== undefined && <Meter label={`${name}, ${ALL_REALMS.toLowerCase()}`} ratio={item.ratio} valueText={item.valueText} tone={item.severity} />}
-    <Sparkline values={trend} max={max} tone={item.severity} />
-    <span className="usage-strip-figure">{item.figure}</span>
-    <MeterState tone={item.severity} />
-  </span>;
+  return <UsageMeter size="strip" label={name} meterLabel={`${name}, ${ALL_REALMS.toLowerCase()}`} figure={item.figure}
+    ratio={max !== undefined ? item.ratio : undefined} track={max !== undefined} valueText={item.valueText} tone={item.severity} trend={trend} trendMax={max} />;
 }
 
 // The usage strip above the Workbench grid (#2023): one row with the memory and CPU of everything kukeon runs,

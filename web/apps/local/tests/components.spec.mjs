@@ -6,7 +6,7 @@ import { createServer } from "vite";
 // that the Vite dev server serves: each one renders at 390px without widening the page, shows a focus ring and
 // has a hit target of at least 24px, 40px on a touch screen.
 const components = ["Button", "Field", "Input", "Select", "Textarea", "Checkbox", "Radio", "Switch", "Tabs", "Segmented", "Stepper", "DataTable",
-  "PageHeader", "Section", "FactList", "Notice", "CollectionState", "Badge", "Tag", "Dialog", "Menu", "Toolbar", "Toast", "Well", "Tile", "Pagination", "Meter", "Sparkline"];
+  "PageHeader", "Section", "FactList", "Notice", "CollectionState", "Badge", "Tag", "Dialog", "Menu", "Toolbar", "Toast", "Well", "Tile", "Pagination", "Meter", "Sparkline", "UsageMeter"];
 
 let server, url;
 test.beforeAll(async () => {
@@ -185,4 +185,25 @@ test("a Field's control is labelled, described by its hint and error, and marked
 test("the gallery takes the test palette like the console", async ({ page }) => {
   await openGallery(page, "?palette=debug");
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 0, 255)");
+});
+
+// The usage meter row (#2030): one component in three sizes and three tones. Each tone carries its icon and word, a
+// limit draws a role="meter" with its value text, no ratio draws no bar, and a stale fact dims its bar.
+test("the usage meter row renders every size and tone", async ({ page }) => {
+  await openGallery(page);
+  const example = page.locator('[data-component="UsageMeter"]');
+  for (const [size, count] of [["usage-row", 4], ["usage-fact", 5], ["usage-strip-item", 3]]) await expect(example.locator(`.${size}`), size).toHaveCount(count);
+  for (const size of ["usage-row", "usage-fact", "usage-strip-item"]) {
+    const items = example.locator(`.${size}`);
+    await expect(items.nth(0).getByRole("meter")).toHaveAttribute("aria-valuetext", /30%$/);
+    await expect(items.nth(0).locator(".meter-state")).toHaveCount(0);
+    await expect(items.nth(1).locator(".meter-state")).toHaveText("Near limit");
+    await expect(items.nth(2).locator(".meter-state")).toHaveText("At limit");
+  }
+  await expect(example.locator(".usage-row").nth(3).getByRole("meter")).toHaveCount(0);
+  await expect(example.locator(".usage-row").nth(3).locator(".usage-note")).toHaveText("No limit");
+  await expect(example.locator(".usage-fact").nth(3)).toContainText("No limit · peak 16.9 GiB");
+  await expect(example.locator(".usage-strip-item").first().getByRole("meter")).toHaveAccessibleName("Memory, all realms");
+  const stale = example.locator(".usage-fact.is-stale");
+  expect(Number(await stale.locator(".meter").evaluate(element => getComputedStyle(element).opacity))).toBeLessThan(1);
 });
