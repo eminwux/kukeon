@@ -1161,10 +1161,41 @@ error.
 Realm, space, stack, cell, and container detail views include a **Cgroup**
 section; for cells it appears on the **Overview** tab. On cell and container
 pages the section is collapsed until opened, shows a one-line summary
-(readiness, memory in use against its limit, PIDs), and remembers whether it
-was left open in this browser. kukeond reads the cgroup
+(readiness, memory in use against its limit, PIDs) with a 4px mini-meter for
+memory and one for CPU, each only when that limit is set, and remembers whether
+it was left open in this browser. kukeond reads the cgroup
 v2 interface files and returns them over its Unix-socket API. `kuke serve` never
-reads `/sys/fs/cgroup` itself. Values are point-in-time: refresh re-reads them.
+reads `/sys/fs/cgroup` itself.
+
+While a page with the section is shown and the browser tab is visible, the
+section re-reads its cgroup every 5 seconds, open or collapsed; refresh also
+re-reads it. It stops while the tab is hidden and when the page is left. The
+5 seconds is fixed, not a setting. A failed read keeps the last values, dimmed,
+under a stale notice.
+
+**Usage** comes first, one row for memory and one for CPU: a bar, a trend line
+of the last 60 reads (kept in the page only, dropped when it is left) and a
+figure.
+
+| State                      | Memory                                      | CPU                                   |
+| -------------------------- | ------------------------------------------- | ------------------------------------- |
+| Limit set                  | Bar, `312 MiB / 1 GiB · 30%`                | Bar, `0.42 / 2 CPU · 21%`             |
+| Limit is `max`             | `6.2 GiB`, **No limit**, no bar             | `3.4 CPU`, **No limit**, no bar       |
+| First read                 | as above                                    | **Measuring…** in place of the figure |
+| Value absent or unreadable | its label (below), no bar                   | the same                              |
+| Cgroup not present         | no Usage block, only **Cgroup not present** | the same                              |
+
+- **CPU** in use is the change in `cpu.stat` `usage_usec` between two reads
+  over the time between them, so it needs a second read and is never shown as
+  `0` before one. A counter that went backwards (the cgroup was recreated)
+  starts the measurement again, and a read less than a second after the
+  previous one gives no new rate. The percentage is against `cpu.max` in cores.
+- **Severity.** The bar fills in the accent colour under 75% of the limit, in
+  the warning colour from 75% (**Near limit**) and in the danger colour from
+  90% (**At limit**). The warning and danger states also show an icon and the
+  word. The bar stops at 100%; the figure shows the real value.
+- A value whose limit cannot be read shows its figure with **Limit unreadable**
+  or **Limit not available**, never a bar against a guessed limit.
 
 **Configuration** shows the absolute cgroup path, readiness, the delegated
 subtree controllers, `cgroup.controllers`, `cgroup.subtree_control`, and whether
@@ -1185,10 +1216,10 @@ next to the live effective value:
 A container's cgroup is `<cell cgroupPath>/<containerd id>`, the same placement
 runc uses.
 
-**Limits and usage (live)** lists memory (`max`, `high`, `swap.max`, `current`,
-`peak` when the kernel provides it, and the `oom`/`oom_kill` counters), CPU
-(`cpu.max` as cores, `cpu.weight`, and `cpu.stat` usage), PIDs (`max`,
-`current`), and `io.max` entries. Values are shown in human-readable units, with
+**Limits and usage (live)** is the text view of the same values. It lists
+memory (`max`, `high`, `swap.max`, `current`, `peak` when the kernel provides
+it, and the `oom`/`oom_kill` counters), CPU (`cpu.max` as cores, `cpu.weight`,
+and `cpu.stat` usage), PIDs (`max`, `current`), and `io.max` entries. Values are shown in human-readable units, with
 the raw kernel value next to them. Unset values are always shown, never as `0`:
 
 | Shown                                      | Meaning                                                         |

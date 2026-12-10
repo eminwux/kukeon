@@ -1,11 +1,12 @@
-import { useResource, ErrorNotice, failureTitle } from "./request";
-import { StoredDisclosure, disclosedKinds } from "@kukeon/ui";
+import { ErrorNotice, failureTitle } from "./request";
+import { Meter, MeterState, Sparkline, StoredDisclosure, disclosedKinds } from "@kukeon/ui";
 import { apiPath, kinds } from "./routes";
 import { StateBadge } from "@kukeon/ui";
 import {
-  formatCPUMax, formatCgroupList, formatCgroupValue, formatDeclared, formatIOMax, summarizeCgroup,
-  type CgroupCPUMax, type CgroupDeclared, type CgroupIOMax, type CgroupList, type CgroupValue, type Formatted,
+  cpuLimitCores, cpuUsageRow, formatCPUMax, formatCgroupList, formatCgroupValue, formatDeclared, formatIOMax, memoryUsageRow, summarizeCgroup,
+  type CgroupCPUMax, type CgroupDeclared, type CgroupIOMax, type CgroupList, type CgroupValue, type Formatted, type Usage, type UsageRow as UsageRowModel,
 } from "./cgroup-format.js";
+import { useCgroupReads } from "./cgroup-usage";
 
 // CgroupDetail mirrors kukeonv1.GetCgroupDetailResult (issue #1410).
 type CgroupDetail = {
@@ -75,9 +76,50 @@ function LiveValues({ live }: { live: NonNullable<CgroupDetail["live"]> }) {
   </div>;
 }
 
+type Live = NonNullable<CgroupDetail["live"]>;
+
+// One row of the Usage block (#2021): the name, a meter (or "No limit" and no bar), the trend and the figure.
+function UsageRow({ name, row, trend, max }: { name: string; row: UsageRowModel; trend: number[]; max?: number }) {
+  const tone = row.kind === "meter" ? row.severity : "normal";
+  const bar = row.kind === "meter" ? <Meter label={name} ratio={row.ratio} valueText={row.valueText} tone={tone} />
+    : row.kind === "measuring" && row.limited ? <Meter label={name} />
+    : "note" in row && row.note ? <span className="usage-note">{row.note}</span> : null;
+  return <div className={`usage-row is-${row.kind}`} data-usage={name}>
+    <span className="usage-name">{name}</span>
+    <span className="usage-bar">{bar}</span>
+    <span className="usage-trend">{row.kind !== "unset" && <Sparkline values={trend} max={max} tone={tone} />}</span>
+    <span className="usage-figure">{row.figure}{row.kind === "meter" && <MeterState tone={row.severity} />}</span>
+  </div>;
+}
+
+function usageRows(live: Live, usage: Usage) {
+  return { memory: memoryUsageRow(live.memory), cpu: cpuUsageRow(live.cpu, usage.cores) };
+}
+
+function UsageBlock({ live, usage, stale }: { live: Live; usage: Usage; stale: boolean }) {
+  const rows = usageRows(live, usage);
+  const memoryMax = live.memory?.max?.state === "set" ? live.memory.max.value : undefined;
+  return <>
+    <h3>Usage</h3>
+    <div className={`cgroup-usage${stale ? " is-stale" : ""}`}>
+      <UsageRow name="Memory" row={rows.memory} trend={usage.memory} max={memoryMax} />
+      <UsageRow name="CPU" row={rows.cpu} trend={usage.cpu} max={cpuLimitCores(live.cpu?.max)} />
+    </div>
+  </>;
+}
+
+// The collapsed line's mini-meters: memory and CPU, each only when its limit is set.
+function MiniMeters({ live, usage }: { live: Live; usage: Usage }) {
+  const rows = usageRows(live, usage);
+  const minis = ([["Memory", rows.memory], ["CPU", rows.cpu]] as const).flatMap(([name, row]) =>
+    row.kind === "meter" ? [<Meter key={name} size="mini" label={name} ratio={row.ratio} valueText={row.valueText} tone={row.severity} />]
+    : row.kind === "measuring" && row.limited ? [<Meter key={name} size="mini" label={name} />] : []);
+  return minis.length ? <span className="cgroup-mini-meters">{minis}</span> : null;
+}
+
 export function CgroupPanel({ scope, revision }: { scope: string[]; revision: number }) {
   const kind = kinds[scope.length - 1];
-  const detail = useResource<CgroupDetail>(`${apiPath(scope)}/cgroup`, revision);
+  const detail = useCgroupReads<CgroupDetail>(`${apiPath(scope)}/cgroup`, revision);
   const data = detail.data && !Array.isArray(detail.data) ? detail.data : undefined;
   const live = data?.exists ? data.live : undefined;
   const badge = <span className="source-note">{detail.error ? "Stale values" : detail.loading ? "Refreshing values" : "Read by kukeond"}</span>;
@@ -86,6 +128,7 @@ export function CgroupPanel({ scope, revision }: { scope: string[]; revision: nu
       {detail.error && <ErrorNotice error={detail.error} kind={kind} />}
       {detail.error && data && <p className="stale">Stale cgroup values — refresh failed.</p>}
       {data && <>
+        {live && <UsageBlock live={live} usage={detail.usage} stale={!!detail.error} />}
         <h3>Configuration</h3>
         <dl className="details-grid">
           <dt>Path</dt><dd><code>{data.absolutePath || data.cgroupPath || "Not recorded"}</code></dd>
@@ -109,6 +152,6 @@ export function CgroupPanel({ scope, revision }: { scope: string[]; revision: nu
     </div>;
   if (!disclosedKinds.includes(kind)) return <section className="panel cgroup-panel" aria-label={`${kind} cgroup`}><div className="panel-heading"><h2>Cgroup</h2>{badge}</div>{body}</section>;
   // Collapsed, the heading row still says what the section holds; a failed read stays visible there.
-  const summary = data ? summarizeCgroup(data) : detail.error ? failureTitle(detail.error, kind) : detail.loading ? "Loading…" : "Not reported";
+  const summary = data ? <>{summarizeCgroup(data)}{live && <MiniMeters live={live} usage={detail.usage} />}</> : detail.error ? failureTitle(detail.error, kind) : detail.loading ? "Loading…" : "Not reported";
   return <StoredDisclosure id={`${kind}-cgroup`} title="Cgroup" summary={summary} badge={badge} className="cgroup-panel" label={`${kind} cgroup`}>{body}</StoredDisclosure>;
 }

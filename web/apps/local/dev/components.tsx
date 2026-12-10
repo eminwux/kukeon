@@ -1,8 +1,8 @@
 import { StrictMode, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Badge, Button, Checkbox, CollectionState, Count, DataTable, Dialog, Disclosure, FactList, Field, Icon, Input, Menu, Notice, PageHeader,
-  Pagination, Radio, ScopePath, Section, Segmented, Select, Stepper, Switch, Tabs, Tag, Textarea, Tile, Toast, Toolbar, Well,
+  Badge, Button, Checkbox, CollectionState, Count, DataTable, Dialog, Disclosure, FactList, Field, Icon, Input, Menu, Meter, MeterState, Notice, PageHeader,
+  Pagination, Radio, ScopePath, Section, Segmented, Select, Sparkline, Stepper, Switch, Tabs, Tag, Textarea, Tile, Toast, Toolbar, Well,
 } from "@kukeon/ui";
 import "@kukeon/console/style.css";
 import "./gallery.css";
@@ -68,6 +68,18 @@ function Gallery() {
     <Example name="Toast">{toast ? <Toast tone="success" title="api" onDismiss={() => setToast(false)}>Cell started.</Toast> : <Button onClick={() => setToast(true)}>Show toast</Button>}</Example>
     <Example name="Well"><Well label="Log">{"2026-01-02T03:04:05Z listening on :8080\n2026-01-02T03:04:06Z GET /healthz 200 0.4ms"}</Well></Example>
     <Example name="Tile"><div className="gallery-tiles"><Tile label="Cells" value={128} detail="3 failed" href="#cells" /><Tile label="Restarts" value="1,024" /></div></Example>
+    <Example name="Meter"><div className="gallery-meters">
+      <Meter label="Memory" ratio={0.3} valueText="312 MiB of 1 GiB, 30%" /><span>312 MiB / 1 GiB · 30%</span>
+      <Meter label="CPU" ratio={0.8} valueText="1.6 of 2 CPU, 80%" tone="warning" /><span>1.6 / 2 CPU · 80%<MeterState tone="warning" /></span>
+      <Meter label="Memory" ratio={1.2} valueText="1.2 GiB of 1 GiB, 120%" tone="danger" /><span>1.2 GiB / 1 GiB · 120%<MeterState tone="danger" /></span>
+      <Meter label="CPU" /><span>Measuring…</span>
+      <span>Mini <Meter size="mini" label="Memory" ratio={0.3} valueText="30%" /> <Meter size="mini" label="CPU" ratio={0.8} valueText="80%" tone="warning" /> <Meter size="mini" label="PIDs" ratio={0.95} valueText="95%" tone="danger" /></span>
+    </div></Example>
+    <Example name="Sparkline"><div className="gallery-sparklines">
+      <Sparkline label="Memory, last 12 reads" values={[3, 4, 4, 5, 3, 6, 7, 6, 5, 6, 8, 7]} max={10} />
+      <Sparkline label="CPU, last 12 reads" values={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} max={10} tone="warning" />
+      <Sparkline label="Memory near its limit, last 12 reads" values={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} max={10} tone="danger" />
+    </div></Example>
     <Example name="ScopePath"><div className="gallery-narrow"><ScopePath parts={["kuke-system", "a-very-long-space-name", "a-very-long-stack-name"]} /></div></Example>
     <Example name="Disclosure"><Disclosure title="Network" summary="10.88.0.4, 2 ports" open={open} onToggle={setOpen}><FactList facts={[{ term: "Address", value: "10.88.0.4", mono: true }]} /></Disclosure></Example>
     <Example name="Icon"><span className="gallery-icons"><Icon name="kill" /><Icon name="delete" /><Icon name="purge" /></span></Example>

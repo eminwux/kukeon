@@ -162,3 +162,22 @@ a.tile:hover { border-color: var(--color-border-strong); background: var(--color
 .scope-path { display: block; width: 0; min-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .scope-path > bdi { direction: ltr; unicode-bidi: isolate; }
 .scope-path .path-segment { display: inline; }
+
+/* Meter and Sparkline (#2021). The fill carries the tone, accent under 75% of the limit, warning from 75% and
+   danger from 90%; the track is the dark step of the same tone, so the state reads across the whole bar. The
+   word and the figure beside them keep the text colours; only the icon takes the tone. */
+.meter { display: block; width: 100%; min-width: var(--space-8); height: var(--space-3); overflow: hidden; border-radius: var(--radius-full); background: var(--color-fill-selected); }
+.meter-fill { display: block; height: 100%; border-radius: var(--radius-full); background: var(--color-accent); }
+.meter.is-empty .meter-fill { display: none; }
+.meter.tone-warning { background: var(--color-warning-bg); }
+.meter.tone-warning .meter-fill { background: var(--color-warning); }
+.meter.tone-danger { background: var(--color-danger-bg); }
+.meter.tone-danger .meter-fill { background: var(--color-danger); }
+.meter-mini { display: inline-block; width: var(--space-7); min-width: 0; height: var(--space-2); vertical-align: middle; }
+.meter-state { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); color: var(--color-text); font-weight: var(--weight-medium); white-space: nowrap; }
+.meter-state > svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.meter-state.tone-warning > svg { color: var(--color-warning); }
+.meter-state.tone-danger > svg { color: var(--color-danger); }
+.sparkline { display: block; width: 100%; height: var(--space-6); overflow: visible; fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sparkline.tone-warning { stroke: var(--color-warning); }
+.sparkline.tone-danger { stroke: var(--color-danger); }

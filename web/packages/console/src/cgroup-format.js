@@ -82,3 +82,115 @@ export function summarizeCgroup(detail) {
   if (pids?.state === "set" && typeof pids.value === "number") parts.push(`${pids.value} ${pids.value === 1 ? "PID" : "PIDs"}`);
   return parts.join(" · ");
 }
+
+// The Usage block (#2021): a meter per resource when it has a limit, the figure alone when it has none.
+// The console never invents a denominator, and a CPU rate needs two reads.
+export const MEASURING = "Measuring…";
+export const NO_LIMIT = "No limit";
+// The last trendLength samples draw each row's trend line.
+export const trendLength = 60;
+// A read that arrives sooner than this after the previous one produces no CPU rate.
+export const minRateIntervalMs = 1000;
+
+// usageRatio is value / limit, or undefined when either is missing or the limit is not positive.
+export function usageRatio(value, limit) {
+  if (typeof value !== "number" || typeof limit !== "number" || !Number.isFinite(value) || !(limit > 0)) return undefined;
+  return value / limit;
+}
+
+// usageSeverity: "normal" under 75% of the limit, "warning" from 75% and "danger" from 90%.
+export function usageSeverity(ratio) {
+  if (typeof ratio !== "number") return "normal";
+  return ratio >= 0.9 ? "danger" : ratio >= 0.75 ? "warning" : "normal";
+}
+
+// formatPercent rounds down, so 75% on screen always means the warning state.
+export function formatPercent(ratio) {
+  return `${Math.floor(ratio * 100)}%`;
+}
+
+// formatCores: two decimals under one core, one from there on ("0.42", "3.4", "2").
+export function formatCores(cores) {
+  return String(Number(cores.toFixed(Math.abs(cores) < 1 ? 2 : 1)));
+}
+
+// cpuLimitCores is cpu.max as cores (quota / period), or undefined when it is not a set limit.
+export function cpuLimitCores(cpuMax) {
+  if (cpuMax?.state !== "set" || typeof cpuMax.quotaMicros !== "number" || typeof cpuMax.periodMicros !== "number") return undefined;
+  return usageRatio(cpuMax.quotaMicros, cpuMax.periodMicros);
+}
+
+// cpuRate is the cores in use between two reads: Δ usageUsec / Δt, with each read's at in milliseconds of the
+// browser's monotonic clock. A counter that went backwards (the cgroup was recreated) or a read under
+// minRateIntervalMs after the previous one gives no rate.
+export function cpuRate(previous, next) {
+  if (typeof previous?.usageUsec !== "number" || typeof next?.usageUsec !== "number") return undefined;
+  const elapsedMs = next.at - previous.at;
+  if (!(elapsedMs >= minRateIntervalMs) || next.usageUsec < previous.usageUsec) return undefined;
+  return (next.usageUsec - previous.usageUsec) / (elapsedMs * 1000);
+}
+
+const setNumber = value => value?.state === "set" && typeof value.value === "number" ? value.value : undefined;
+const keep = (trend, value) => [...trend, value].slice(-trendLength);
+
+// emptyUsage is the sampling state before the first read.
+export function emptyUsage() {
+  return { previous: undefined, cores: undefined, memory: [], cpu: [] };
+}
+
+// advanceUsage folds one successful read of …/cgroup, taken at `at`, into the sampling state: the previous CPU
+// sample, the current rate and the memory and CPU trends. A missing cgroup clears it. A read too soon after the
+// previous one keeps the previous sample and the rate it had; a counter reset starts measuring again.
+export function advanceUsage(usage, detail, at) {
+  if (!detail?.exists) return emptyUsage();
+  const memory = setNumber(detail.live?.memory?.current);
+  const usageUsec = setNumber(detail.live?.cpu?.usageUsec);
+  const next = { ...usage, memory: memory === undefined ? usage.memory : keep(usage.memory, memory) };
+  if (usageUsec === undefined) return { ...next, previous: undefined, cores: undefined };
+  const sample = { usageUsec, at };
+  const previous = usage.previous;
+  if (!previous || usageUsec < previous.usageUsec) return { ...next, previous: sample, cores: undefined };
+  const cores = cpuRate(previous, sample);
+  if (cores === undefined) return next;
+  return { ...next, previous: sample, cores, cpu: keep(usage.cpu, cores) };
+}
+
+function unsetLimit(limit) {
+  if (limit?.state === "max") return NO_LIMIT;
+  if (limit?.state === "unreadable") return "Limit unreadable";
+  return "Limit not available";
+}
+
+// A Usage row: "meter" with a ratio against a set limit, "figure" for a value with no limit to draw against,
+// "measuring" for CPU before two reads, and "unset" when the value itself is absent or unreadable.
+function row(value, limit, unit, label) {
+  const ratio = usageRatio(value, limit);
+  if (ratio !== undefined) {
+    const severity = usageSeverity(ratio);
+    return { kind: "meter", ratio, severity, figure: `${unit(value, limit)} · ${formatPercent(ratio)}`, valueText: `${label(value, limit)}, ${formatPercent(ratio)}` };
+  }
+  return { kind: "figure", figure: unit(value) };
+}
+
+// memoryUsageRow: memory.current against memory.max.
+export function memoryUsageRow(memory) {
+  const current = memory?.current;
+  if (setNumber(current) === undefined) return { kind: "unset", figure: formatCgroupValue(current, "bytes").text };
+  const limit = setNumber(memory?.max);
+  const result = row(current.value, limit,
+    (value, max) => max === undefined ? formatBytes(value) : `${formatBytes(value)} / ${formatBytes(max)}`,
+    (value, max) => `${formatBytes(value)} of ${formatBytes(max)}`);
+  return result.kind === "meter" ? result : { ...result, note: unsetLimit(memory?.max) };
+}
+
+// cpuUsageRow: the measured rate in cores against cpu.max. cores is undefined until two reads exist.
+export function cpuUsageRow(cpu, cores) {
+  if (setNumber(cpu?.usageUsec) === undefined) return { kind: "unset", figure: formatCgroupValue(cpu?.usageUsec, "usec").text };
+  const limit = cpuLimitCores(cpu?.max);
+  const note = limit === undefined ? unsetLimit(cpu?.max) : undefined;
+  if (typeof cores !== "number") return { kind: "measuring", figure: MEASURING, limited: limit !== undefined, note };
+  const result = row(cores, limit,
+    (value, max) => max === undefined ? `${formatCores(value)} CPU` : `${formatCores(value)} / ${formatCores(max)} CPU`,
+    (value, max) => `${formatCores(value)} of ${formatCores(max)} CPU`);
+  return result.kind === "meter" ? result : { ...result, note };
+}

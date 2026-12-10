@@ -56,6 +56,13 @@ test("the strong border reaches 3:1 on the page, the surface and the raised surf
   for (const back of ["color-bg", "color-surface", "color-surface-raised"]) check("color-border-strong", back, 3);
 });
 
+// The Meter's fill against its track (#2021): a graphic, so 3:1, and in practice 5.9:1, 8.0:1 and 7.3:1.
+test("each meter fill reaches 3:1 on its track", () => {
+  check("color-accent", "color-fill-selected", 3);
+  check("color-warning", "color-warning-bg", 3);
+  check("color-danger", "color-danger-bg", 3);
+});
+
 test("the token file says how future themes are added and there is no theme switcher", () => {
   assert.match(tokensCss, /Future themes supply alternative values for these tokens\./);
   assert.doesNotMatch(styleCss, /data-theme|prefers-color-scheme/);

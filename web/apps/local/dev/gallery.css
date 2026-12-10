@@ -6,3 +6,5 @@
 .gallery-narrow { width: 12rem; max-width: 100%; }
 .gallery-icons { display: flex; gap: var(--space-4); }
 .gallery-icons svg { width: var(--space-6); height: var(--space-6); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gallery-meters { display: grid; grid-template-columns: minmax(0, 16rem) auto; align-items: center; gap: var(--space-3) var(--space-5); color: var(--color-text); }
+.gallery-sparklines { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 12rem)); gap: var(--space-5); }

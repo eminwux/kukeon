@@ -547,6 +547,24 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .cgroup-panel .details-grid { gap: var(--space-3) var(--space-5); grid-template-columns: 160px minmax(0, 1fr); }
 .cgroup-raw, .cgroup-panel dd small { color: var(--color-text-muted); }
 .cgroup-io { margin: 0; padding-left: 0; font-size: var(--text-md); }
+/* The Usage block (#2021): one row per resource, its name, bar, trend and figure in shared columns. A refresh that
+   failed dims the last values. */
+.cgroup-usage { display: grid; grid-template-columns: 160px minmax(var(--space-8), 1fr) minmax(var(--space-8), 120px) minmax(max-content, 220px); align-items: center; gap: var(--space-3) var(--space-5); }
+.usage-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.usage-name { color: var(--color-text-muted); }
+.usage-note { color: var(--color-text-muted); }
+.usage-figure { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.cgroup-usage.is-stale :is(.meter, .sparkline) { opacity: .45; }
+.cgroup-usage.is-stale .usage-figure { color: var(--color-text-muted); }
+.cgroup-mini-meters { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); vertical-align: middle; }
+@media (max-width: 640px) {
+  .cgroup-usage { grid-template-columns: minmax(0, 1fr); }
+  .usage-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figure" "bar bar" "trend trend"; gap: var(--space-2) var(--space-3); }
+  .usage-name { grid-area: name; }
+  .usage-figure { grid-area: figure; text-align: right; }
+  .usage-bar { grid-area: bar; }
+  .usage-trend { grid-area: trend; }
+}
 @media (max-width: 640px) { .cgroup-panel .details-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } .cgroup-panel .details-grid dd { margin-bottom: var(--space-3); } }
 .network-panel h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-md); }
 .network-panel h3:first-child { margin-top: 0; }

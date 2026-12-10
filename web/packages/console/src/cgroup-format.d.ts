@@ -15,3 +15,25 @@ export function formatCgroupList(list: CgroupList | undefined): string;
 export function formatIOMax(io: CgroupIOMax | undefined): string[];
 export function summarizeCgroup(detail: { exists?: boolean; ready?: boolean; live?: { memory?: { current?: CgroupValue; max?: CgroupValue }; pids?: { current?: CgroupValue } } } | undefined): string;
 export function formatDeclared(entry: CgroupDeclared | undefined): { text: string; source: string };
+export type UsageSeverity = "normal" | "warning" | "danger";
+export type UsageSample = { usageUsec?: number; at: number };
+export type Usage = { previous?: UsageSample; cores?: number; memory: number[]; cpu: number[] };
+export type UsageRow =
+  | { kind: "meter"; ratio: number; severity: UsageSeverity; figure: string; valueText: string }
+  | { kind: "figure"; figure: string; note: string }
+  | { kind: "measuring"; figure: string; limited: boolean; note?: string }
+  | { kind: "unset"; figure: string };
+export const MEASURING: string;
+export const NO_LIMIT: string;
+export const trendLength: number;
+export const minRateIntervalMs: number;
+export function usageRatio(value: number | undefined, limit: number | undefined): number | undefined;
+export function usageSeverity(ratio: number | undefined): UsageSeverity;
+export function formatPercent(ratio: number): string;
+export function formatCores(cores: number): string;
+export function cpuLimitCores(cpuMax: CgroupCPUMax | undefined): number | undefined;
+export function cpuRate(previous: UsageSample | undefined, next: UsageSample | undefined): number | undefined;
+export function emptyUsage(): Usage;
+export function advanceUsage(usage: Usage, detail: { exists?: boolean; live?: { memory?: { current?: CgroupValue }; cpu?: { usageUsec?: CgroupValue } } } | undefined, at: number): Usage;
+export function memoryUsageRow(memory: { current?: CgroupValue; max?: CgroupValue } | undefined): UsageRow;
+export function cpuUsageRow(cpu: { max?: CgroupCPUMax; usageUsec?: CgroupValue } | undefined, cores: number | undefined): UsageRow;

@@ -6,7 +6,7 @@ import { createServer } from "vite";
 // that the Vite dev server serves: each one renders at 390px without widening the page, shows a focus ring and
 // has a hit target of at least 24px, 40px on a touch screen.
 const components = ["Button", "Field", "Input", "Select", "Textarea", "Checkbox", "Radio", "Switch", "Tabs", "Segmented", "Stepper", "DataTable",
-  "PageHeader", "Section", "FactList", "Notice", "CollectionState", "Badge", "Tag", "Dialog", "Menu", "Toolbar", "Toast", "Well", "Tile", "Pagination"];
+  "PageHeader", "Section", "FactList", "Notice", "CollectionState", "Badge", "Tag", "Dialog", "Menu", "Toolbar", "Toast", "Well", "Tile", "Pagination", "Meter", "Sparkline"];
 
 let server, url;
 test.beforeAll(async () => {
