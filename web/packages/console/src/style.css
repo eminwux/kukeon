@@ -214,7 +214,11 @@ button:disabled { cursor: default; opacity: .4; }
 .disclosure > details > summary:focus-visible { outline-offset: -2px; }
 .disclosure > details > summary > h2, .disclosure > details > summary > h3 { flex: 0 0 auto; }
 /* One size across the summary row (#1950): the heading, its digest and its badges. */
-.disclosure > details > summary, .disclosure > details > summary > :is(h2, h3, .disclosure-summary, .badge, .state-badge) { font-size: var(--text-md); }
+.disclosure > details > summary, .disclosure > details > summary > :is(h2, h3, .disclosure-summary, .disclosure-badge), .disclosure > details > summary > .disclosure-badge > :is(.badge, .state-badge) { font-size: var(--text-md); }
+.disclosure-badge { display: inline-flex; flex: 0 0 auto; }
+/* A read-state badge (#2029) comes and goes with a failed read: its padding overlaps the heading row's own, so the
+   row, and the section, keep their height. */
+.state-badge.read-state { margin-block: calc(var(--space-2) * -1); }
 .disclosure-summary { flex: 1; min-width: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
 /* The -1px margin keeps a body-level live region (notifications.tsx) from adding 1px of scroll below the shell. */
 /* Inline-block path segments (status.tsx PathText): no percentage max-width, which would collapse a table
@@ -554,8 +558,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 .usage-name { color: var(--color-text-muted); }
 .usage-note { color: var(--color-text-muted); }
 .usage-figure { color: var(--color-text); font-variant-numeric: tabular-nums; }
-.cgroup-usage.is-stale :is(.meter, .sparkline) { opacity: .45; }
-.cgroup-usage.is-stale .usage-figure { color: var(--color-text-muted); }
+/* A section body holding the last values of a failed read (#2029): text values muted, never dimmed with opacity;
+   meters and sparklines take the stale opacity. Nothing is inserted, so the section keeps its height. */
+.is-stale :is(.meter, .sparkline) { opacity: var(--opacity-stale); }
+.is-stale :is(dd, td, .usage-figure, .network-step-value, .network-sentence, .state-list li) { color: var(--color-text-muted); }
 .cgroup-mini-meters { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); vertical-align: middle; }
 @media (max-width: 640px) {
   .cgroup-usage { grid-template-columns: minmax(0, 1fr); }
@@ -568,10 +574,17 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 @media (max-width: 640px) { .cgroup-panel .details-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } .cgroup-panel .details-grid dd { margin-bottom: var(--space-3); } }
 .network-panel h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-md); }
 .network-panel h3:first-child { margin-top: 0; }
-.network-panel .details-grid { gap: var(--space-3) var(--space-5); grid-template-columns: 160px minmax(0, 1fr); }
 .network-note, .network-empty { color: var(--color-text-muted); }
-.network-empty { margin: 0; font-size: var(--text-md); }
-@media (max-width: 640px) { .network-panel .details-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } .network-panel .details-grid dd { margin-bottom: var(--space-3); } }
+.network-empty, .network-sentence { margin: 0 0 var(--space-3); font-size: var(--text-md); }
+/* A bridged cell's path (#2029): five tinted steps in a row, no border inside the section's border, stacked at
+   760px and below. A list, not a drawing: the order carries the meaning. */
+.network-path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+.network-path li { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-bg-well); font-size: var(--text-md); overflow-wrap: anywhere; }
+.network-step-label { color: var(--color-text-muted); font-size: var(--text-sm); }
+.network-facts { margin-bottom: var(--space-5); }
+.network-panel .table-scroll { margin-bottom: var(--space-3); }
+.network-space-link { display: inline-block; margin-top: var(--space-3); }
+@media (max-width: 760px) { .network-path { grid-template-columns: minmax(0, 1fr); } }
 .registry-credentials > .panel-heading { justify-content: flex-start; gap: var(--space-3); }
 .registry-credentials > .panel-heading > button { margin-left: auto; }
 .registry-credential-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); margin-top: var(--space-4); }
@@ -906,7 +919,7 @@ fieldset.secret-type-choice legend { margin-bottom: var(--space-2); padding: 0; 
 .usage-strip-item .sparkline { flex: none; width: var(--space-8); height: var(--space-5); }
 .usage-strip-item .meter-state { margin-left: 0; }
 .usage-strip-figure { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.usage-strip.is-stale :is(.meter, .sparkline) { opacity: .45; }
+.usage-strip.is-stale :is(.meter, .sparkline) { opacity: var(--opacity-stale); }
 .usage-strip.is-stale .usage-strip-figure { color: var(--color-text-muted); }
 /* Login screen, user menu and Settings (#1652). */
 .login-screen { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-6) var(--space-5); background: var(--color-bg); color: var(--color-text); }
@@ -1437,7 +1450,7 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .count { color: var(--color-text-muted); font-size: var(--text-sm); }
 /* No bordered box inside a bordered box: a notice, well or table inside a section or a list keeps its tint
    and drops its border. */
-.section .notice, .list-panel .notice, .section .well, .section .tile, .section .health-enable { border-color: transparent; }
+.section .notice, .panel .notice, .list-panel .notice, .section .well, .section .tile, .section .health-enable { border-color: transparent; }
 .section .data-table th:first-child, .section .data-table td:first-child { padding-left: 0; }
 /* A confirmation's facts and controls. */
 .confirm-dialog .ui-dialog-body { display: grid; gap: var(--space-4); }

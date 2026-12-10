@@ -5,9 +5,10 @@ import { FactList, type Fact } from "./data.js";
 import { useModalDialog } from "./focus.js";
 
 // Notice (#1950): an info, warning or danger message in the page, with an optional action. A danger notice
-// is an alert; the others are announced politely.
-export function Notice({ tone = "info", title, action, children }: { tone?: "info" | "warning" | "danger"; title?: ReactNode; action?: ReactNode; children?: ReactNode }) {
-  return <div className={`notice notice-${tone}`} role={tone === "danger" ? "alert" : "status"}>
+// is an alert; the others are announced politely. With announce false it is not a live region at all: a
+// section's failed read is announced once, by its heading badge or by the page's one alert (#2029).
+export function Notice({ tone = "info", title, action, announce = true, children }: { tone?: "info" | "warning" | "danger"; title?: ReactNode; action?: ReactNode; announce?: boolean; children?: ReactNode }) {
+  return <div className={`notice notice-${tone}`} role={announce ? tone === "danger" ? "alert" : "status" : undefined}>
     <Icon name={tone === "info" ? "info" : "warning"} />
     <div className="notice-body">{title && <p className="notice-title">{title}</p>}{children}</div>
     {action && <div className="notice-action">{action}</div>}

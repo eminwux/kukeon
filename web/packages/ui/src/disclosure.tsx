@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 // Collapsible panels (#1568). A panel's heading row is the <summary>, so it opens with a click, Enter or
 // Space, and it shows a one-line digest of its content while collapsed.
@@ -33,9 +33,17 @@ export function Disclosure({ title, summary, badge, className = "", label, level
   onToggle: (open: boolean) => void;
   children: ReactNode;
 }) {
+  // The control is named by its title alone and described by its digest and badge (#2029), so a screen reader
+  // says "Network, collapsed" and then the digest, rather than one run-on string of everything in the row.
+  const id = useId();
+  const described = [summary != null && summary !== "" ? `${id}-summary` : "", badge ? `${id}-badge` : ""].filter(Boolean).join(" ");
   return <section className={`panel disclosure ${className}`.trim()} aria-label={label}>
     <details open={open} onToggle={event => { if (event.currentTarget.open !== open) onToggle(event.currentTarget.open); }}>
-      <summary className="panel-heading">{level === 3 ? <h3>{title}</h3> : <h2>{title}</h2>}<span className="disclosure-summary">{summary}</span>{badge}</summary>
+      <summary className="panel-heading" aria-labelledby={`${id}-title`} aria-describedby={described || undefined}>
+        {level === 3 ? <h3 id={`${id}-title`}>{title}</h3> : <h2 id={`${id}-title`}>{title}</h2>}
+        <span className="disclosure-summary" id={`${id}-summary`}>{summary}</span>
+        {badge && <span className="disclosure-badge" id={`${id}-badge`}>{badge}</span>}
+      </summary>
       {children}
     </details>
   </section>;

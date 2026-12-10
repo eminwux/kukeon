@@ -63,6 +63,19 @@ test("each meter fill reaches 3:1 on its track", () => {
   check("color-danger", "color-danger-bg", 3);
 });
 
+// A stale meter or sparkline (#2029) is drawn at --opacity-stale over the section surface: a graphic, so 3:1.
+// At .45 the accent and danger fills fell to 2.67:1 and 2.82:1.
+test("each meter fill reaches 3:1 on the surface at the stale opacity", () => {
+  const opacity = Number(tokens["opacity-stale"]);
+  assert.ok(opacity > 0 && opacity <= 1, `--opacity-stale is ${tokens["opacity-stale"]}`);
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const over = (fore, back) => `#${rgb(fore).map((v, i) => Math.round(v * opacity + rgb(back)[i] * (1 - opacity)).toString(16).padStart(2, "0")).join("")}`;
+  for (const fill of ["color-accent", "color-warning", "color-danger"]) {
+    const ratio = contrast(over(colour(fill), colour("color-surface")), colour("color-surface"));
+    assert.ok(ratio >= 3, `--${fill} at --opacity-stale is ${ratio.toFixed(2)}:1 on --color-surface, below 3:1`);
+  }
+});
+
 test("the token file says how future themes are added and there is no theme switcher", () => {
   assert.match(tokensCss, /Future themes supply alternative values for these tokens\./);
   assert.doesNotMatch(styleCss, /data-theme|prefers-color-scheme/);

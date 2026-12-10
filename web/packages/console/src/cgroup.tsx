@@ -1,4 +1,4 @@
-import { ErrorNotice, failureTitle } from "./request";
+import { ReadFailure, ReadState, readStatus, readSummary, staleClass } from "./read-state";
 import { Meter, MeterState, Sparkline, StoredDisclosure, disclosedKinds } from "@kukeon/ui";
 import { apiPath, kinds } from "./routes";
 import { StateBadge } from "@kukeon/ui";
@@ -96,12 +96,12 @@ function usageRows(live: Live, usage: Usage) {
   return { memory: memoryUsageRow(live.memory), cpu: cpuUsageRow(live.cpu, usage.cores) };
 }
 
-function UsageBlock({ live, usage, stale }: { live: Live; usage: Usage; stale: boolean }) {
+function UsageBlock({ live, usage }: { live: Live; usage: Usage }) {
   const rows = usageRows(live, usage);
   const memoryMax = live.memory?.max?.state === "set" ? live.memory.max.value : undefined;
   return <>
     <h3>Usage</h3>
-    <div className={`cgroup-usage${stale ? " is-stale" : ""}`}>
+    <div className="cgroup-usage">
       <UsageRow name="Memory" row={rows.memory} trend={usage.memory} max={memoryMax} />
       <UsageRow name="CPU" row={rows.cpu} trend={usage.cpu} max={cpuLimitCores(live.cpu?.max)} />
     </div>
@@ -117,18 +117,22 @@ function MiniMeters({ live, usage }: { live: Live; usage: Usage }) {
   return minis.length ? <span className="cgroup-mini-meters">{minis}</span> : null;
 }
 
-export function CgroupPanel({ scope, revision }: { scope: string[]; revision: number }) {
+// The section follows the read states of #2029 (read-state.tsx): a failed poll keeps the last values, muted and
+// dimmed, under a Stale badge, and inserts nothing, so the section keeps its height; a read that never succeeded
+// shows one Notice with Try again, which runs the page's refresh.
+export function CgroupPanel({ scope, revision, onRetry }: { scope: string[]; revision: number; onRetry?: () => void }) {
   const kind = kinds[scope.length - 1];
   const detail = useCgroupReads<CgroupDetail>(`${apiPath(scope)}/cgroup`, revision);
   const data = detail.data && !Array.isArray(detail.data) ? detail.data : undefined;
   const live = data?.exists ? data.live : undefined;
-  const badge = <span className="source-note">{detail.error ? "Stale values" : detail.loading ? "Refreshing values" : "Read by kukeond"}</span>;
-  const body = <div className="panel-body">
-      {detail.loading && !data && <p role="status">Loading cgroup details…</p>}
-      {detail.error && <ErrorNotice error={detail.error} kind={kind} />}
-      {detail.error && data && <p className="stale">Stale cgroup values — refresh failed.</p>}
+  const read = { error: detail.error, loading: detail.loading, hasData: !!data };
+  const status = readStatus(read);
+  const badge = <ReadState {...read} kind={kind} />;
+  const body = <div className={`panel-body${staleClass(read)}`}>
+      {status === "loading" && <p role="status">Loading cgroup details…</p>}
+      {status === "failed" && <ReadFailure what="The cgroup details could not be read." error={detail.error!} kind={kind} onRetry={onRetry} />}
       {data && <>
-        {live && <UsageBlock live={live} usage={detail.usage} stale={!!detail.error} />}
+        {live && <UsageBlock live={live} usage={detail.usage} />}
         <h3>Configuration</h3>
         <dl className="details-grid">
           <dt>Path</dt><dd><code>{data.absolutePath || data.cgroupPath || "Not recorded"}</code></dd>
@@ -152,6 +156,6 @@ export function CgroupPanel({ scope, revision }: { scope: string[]; revision: nu
     </div>;
   if (!disclosedKinds.includes(kind)) return <section className="panel cgroup-panel" aria-label={`${kind} cgroup`}><div className="panel-heading"><h2>Cgroup</h2>{badge}</div>{body}</section>;
   // Collapsed, the heading row still says what the section holds; a failed read stays visible there.
-  const summary = data ? <>{summarizeCgroup(data)}{live && <MiniMeters live={live} usage={detail.usage} />}</> : detail.error ? failureTitle(detail.error, kind) : detail.loading ? "Loading…" : "Not reported";
+  const summary = readSummary(read, data ? <>{summarizeCgroup(data)}{live && <MiniMeters live={live} usage={detail.usage} />}</> : undefined, kind);
   return <StoredDisclosure id={`${kind}-cgroup`} title="Cgroup" summary={summary} badge={badge} className="cgroup-panel" label={`${kind} cgroup`}>{body}</StoredDisclosure>;
 }

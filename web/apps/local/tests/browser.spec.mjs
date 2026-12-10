@@ -834,7 +834,7 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   await page.setViewportSize({ width: 1440, height: 900 });
   // Held, so the Cgroup section's 5 s poll (#2021) cannot run: opening a section must cause no read.
   await holdClock(page);
-  const network = { cell: { bridgeName: "k-0123abcd", hostNetwork: false, ipv4: "10.88.1.5", ipv4State: "assigned", rootContainer: "root", containers: [{ id: "root", root: true }, { id: "web" }] } };
+  const network = { space: { subnetCIDR: "10.88.1.0/24", subnetSource: "allocator", bridgeName: "k-0123abcd" }, cell: { bridgeName: "k-0123abcd", hostNetwork: false, ipv4: "10.88.1.5", ipv4State: "assigned", rootContainer: "root", containers: [{ id: "root", root: true }, { id: "web" }] } };
   const cgroup = { cgroupPath: "/kukeon/dev/shared/services/api", absolutePath: "/sys/fs/cgroup/kukeon/dev/shared/services/api", exists: true, ready: true, subtreeControllers: ["cpu", "memory"], live: { memory: { current: { state: "set", raw: "327155712", value: 327155712 }, max: { state: "set", raw: "1073741824", value: 1073741824 } }, pids: { current: { state: "set", raw: "12", value: 12 } } } };
   const reads = { network: 0, cgroup: 0 };
   await mock(page, path => {
@@ -848,7 +848,7 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   const networkPanel = page.getByRole("region", { name: "cell network" });
   const cgroupPanel = page.getByRole("region", { name: "cell cgroup" });
   await expect(details.locator("details")).toHaveCount(2);
-  await expect(networkPanel.locator("summary")).toContainText("Bridged (space network) · 10.88.1.5 · 2 containers");
+  await expect(networkPanel.locator("summary")).toContainText("10.88.1.5 on space shared (10.88.1.0/24) · egress allowed");
   await expect(cgroupPanel.locator("summary")).toContainText("Ready · memory 312 MiB / 1 GiB · 12 PIDs");
   for (const panel of [networkPanel, cgroupPanel]) {
     await expect(panel.locator("details")).not.toHaveAttribute("open");
@@ -878,7 +878,7 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   await page.keyboard.press("Enter");
   await expect(networkPanel.locator("details")).toHaveAttribute("open");
   await expect(networkPanel.getByText("k-0123abcd")).toBeVisible();
-  await expect(networkPanel.locator("table.network-containers tr").filter({ hasText: "web" })).toBeVisible();
+  await expect(networkPanel.getByRole("list", { name: "How this cell reaches the network" }).getByRole("listitem").first()).toContainText("web");
   await cgroupPanel.locator("summary").focus();
   await page.keyboard.press("Space");
   await expect(cgroupPanel.getByText("/sys/fs/cgroup/kukeon/dev/shared/services/api")).toBeVisible();
@@ -905,10 +905,13 @@ test("a cell not created from a Config says so, and a failed internal read stays
   await expect(details.locator(".resource-overview dt:text-is('Config') + dd")).toHaveText("Not created from a Config");
   await expect(details.locator(".resource-overview").getByRole("link", { name: /Config/ })).toHaveCount(0);
   const networkPanel = page.getByRole("region", { name: "cell network" });
-  await expect(networkPanel.locator("summary")).toContainText("Permission denied");
-  await expect(networkPanel.locator("summary")).toContainText("Stale values");
+  // A read that never succeeded is "Read failed", not stale (#2029).
+  await expect(networkPanel.locator("summary .disclosure-summary")).toHaveText("Read failed · Permission denied");
+  await expect(networkPanel.locator("summary").getByRole("status")).toHaveText("Read failed");
+  await expect(networkPanel.locator("summary")).not.toContainText("Stale");
   await expand(page, "cell network");
-  await expect(networkPanel.getByRole("alert")).toContainText("network read denied");
+  await expect(networkPanel.locator(".notice")).toContainText("network read denied");
+  await expect(networkPanel.getByRole("alert")).toHaveCount(0);
 });
 
 test("the container page collapses Network and Cgroup the same way, while realm, space and stack pages keep them open", async ({ page }) => {
@@ -923,7 +926,7 @@ test("the container page collapses Network and Cgroup the same way, while realm,
   await expect(networkPanel.locator(".panel-body")).toBeHidden();
   await expect(cgroupPanel.locator(".panel-body")).toBeHidden();
   await expand(page, "container network");
-  await expect(networkPanel.locator("dt:text-is('Host network') + dd")).toHaveText("No (default)");
+  await expect(networkPanel.locator("dt:text-is('Host network') + dd")).toHaveText("No");
   await expand(page, "container cgroup");
   await expect(cgroupPanel.getByText("kukeond found no cgroup at this path")).toBeVisible();
   // A realm, space or stack page has no disclosure: its sections render open as before.
@@ -1743,11 +1746,46 @@ test("cell status cards and container observations expose reported runtime state
   await expect(status.getByText("0 ready · 1 failed")).toBeVisible();
   await expect(status.getByText("web exited unexpectedly")).toBeVisible();
   await expect(page.locator(".container-panel").getByText("Failed", { exact: true })).toBeVisible();
+  // Fresh: no source notes (#2029).
+  await expect(status.locator(".panel-heading")).toHaveText("Runtime status");
+  await expect(page.locator(".container-panel .panel-heading")).toHaveText("Containers");
   fail = true;
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("Stale resource details — refresh failed.")).toBeVisible();
-  await expect(page.getByText("Stale observations")).toBeVisible();
+  // One page-level notice, the only alert for the failure; the sections show their Stale badge.
+  const details = page.getByRole("region", { name: "Cell details" });
+  const notice = details.locator(".cell-read-notice");
+  await expect(notice).toContainText("The cell details could not be refreshed");
+  await expect(notice).toContainText("Daemon unavailable: Scoped read failed");
+  await expect(details.getByRole("alert")).toHaveCount(1);
+  await expect(notice.getByRole("alert")).toHaveCount(1);
+  await expect(details.locator(".stale")).toHaveCount(0);
+  await expect(status.locator(".panel-heading").getByRole("status")).toHaveText("Stale");
+  await expect(page.locator(".container-panel .panel-heading").getByRole("status")).toHaveText("Stale");
   await expect(status.getByText("Degraded", { exact: true })).toBeVisible();
+  // Try again runs the toolbar's refresh: the next good read clears the notice and the badges.
+  fail = false;
+  await notice.getByRole("button", { name: "Try again" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(status.locator(".panel-heading")).toHaveText("Runtime status");
+});
+
+test("a cell document that cannot be read shows one page notice with Try again, and sections without data say what could not be read", async ({ page }) => {
+  let fail = true;
+  await mock(page, path => fail && path.startsWith("/api/realms/prod/spaces/shared/stacks/services/cells/api") ? failure : undefined);
+  await page.goto(`${server.url}#/resource/prod/shared/services/api`);
+  const details = page.getByRole("region", { name: "Cell details" });
+  const notice = details.locator(".cell-read-notice");
+  await expect(notice).toContainText("The cell details could not be read");
+  await expect(details.getByRole("alert")).toHaveCount(1);
+  const containers = details.locator(".container-panel");
+  await expect(containers.locator(".panel-heading").getByRole("status")).toHaveText("Read failed");
+  await expect(containers.locator(".notice")).toContainText("The containers could not be read.");
+  await expect(page.getByRole("region", { name: "cell network" }).locator("summary .disclosure-summary")).toHaveText("Read failed · Daemon unavailable");
+  await expect(page.getByRole("region", { name: "cell cgroup" }).locator("summary .disclosure-summary")).toHaveText("Read failed · Daemon unavailable");
+  fail = false;
+  await containers.getByRole("button", { name: "Try again" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(details.getByRole("region", { name: "Cell status" })).toBeVisible();
 });
 
 // Issue #1768: the drift diff of a Config-made cell, the reported case. A blueprint content change alters
@@ -2369,7 +2407,7 @@ test("create from config previews, prevents duplicate submits and opens the scop
   expect(creates).toBe(0);
   // An input change drops the preview; Create stays on screen, since it needs no preview (#1603).
   await openNewCellSection(page, "Environment overrides");
-  await page.getByLabel("Environment overrides").fill("APP=production");
+  await page.getByRole("textbox", { name: /^Environment overrides/ }).fill("APP=production");
   await expect(previewPanel(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Create cell", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Preview cell", exact: true }).click();
@@ -4674,13 +4712,17 @@ test("a missing cgroup reports Cgroup not present, and a failed read uses the er
   await expect(realm.getByRole("heading", { name: "Usage", exact: true })).toHaveCount(0);
   await page.goto(`${server.url}#/resource/dev/shared`);
   const space = page.getByRole("region", { name: "space cgroup" });
-  await expect(space.getByRole("alert")).toContainText("Permission denied");
+  // A read that never succeeded: the Read failed badge and one Notice, not an alert (#2029).
+  await expect(space.locator(".panel-heading").getByRole("status")).toHaveText("Read failed");
+  await expect(space.locator(".notice")).toContainText("Permission denied: cgroup read denied");
+  await expect(space.getByRole("alert")).toHaveCount(0);
 });
 
 test("a daemon without the cgroup RPC reports Daemon outdated, not Daemon unavailable", async ({ page }) => {
   await mock(page, path => path === "/api/realms/dev/cgroup" ? { status: 501, json: { error: { code: "daemon_outdated", message: "kukeond does not support this request; upgrade kukeond to match the client: KukeonV1.GetCgroupDetail" } } } : undefined);
   await page.goto(`${server.url}#/resource/dev`);
-  const alert = page.getByRole("region", { name: "realm cgroup" }).getByRole("alert");
+  const alert = page.getByRole("region", { name: "realm cgroup" }).locator(".notice");
+  await expect(alert).toContainText("The cgroup details could not be read.");
   await expect(alert).toContainText("Daemon outdated");
   await expect(alert).toContainText("upgrade kukeond");
   await expect(alert).not.toContainText("Daemon unavailable");
@@ -4796,7 +4838,7 @@ test("a Usage row without a limit shows the figure and No limit, and an absent o
   await expect(space.locator(".cgroup-usage .meter, .cgroup-usage .sparkline")).toHaveCount(0);
 });
 
-test("a failed poll dims the last Usage values under the stale notice, and the next read restores them", async ({ page }) => {
+test("a failed poll keeps the last Usage values, muted under a Stale badge with nothing inserted, and the next read restores them", async ({ page }) => {
   await holdClock(page);
   let count = 0;
   await mock(page, path => {
@@ -4807,16 +4849,30 @@ test("a failed poll dims the last Usage values under the stale notice, and the n
   await page.goto(`${server.url}#/resource/dev/shared/services`);
   const panel = page.getByRole("region", { name: "stack cgroup" });
   await expect(usageRow(panel, "Memory").locator(".usage-figure")).toHaveText("100 MiB / 1 GiB · 9%");
-  await expect(panel.locator(".panel-heading .source-note")).toHaveText("Read by kukeond");
+  // Fresh: no note in the heading row (#2029).
+  await expect(panel.locator(".panel-heading")).toHaveText("Cgroup");
+  const body = panel.locator(".panel-body");
+  const height = (await panel.boundingBox()).height;
+  const muted = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--color-text-muted").trim());
   await page.clock.fastForward(5_000);
-  await expect(panel.getByText("Stale cgroup values — refresh failed.")).toBeVisible();
-  await expect(panel.locator(".panel-heading .source-note")).toHaveText("Stale values");
-  await expect(panel.locator(".cgroup-usage")).toHaveClass(/is-stale/);
+  const badge = panel.locator(".panel-heading").getByRole("status");
+  await expect(badge).toHaveText("Stale");
+  await expect(badge.locator("svg")).toHaveCount(1);
+  await expect(badge).toHaveAttribute("title", "Daemon unavailable: Scoped read failed");
+  await expect(body).toHaveClass(/is-stale/);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.locator(".notice, .stale")).toHaveCount(0);
+  expect((await panel.boundingBox()).height).toBe(height);
   await expect(usageRow(panel, "Memory").locator(".usage-figure")).toHaveText("100 MiB / 1 GiB · 9%");
-  expect(await usageRow(panel, "Memory").locator(".meter").evaluate(el => getComputedStyle(el).opacity)).not.toBe("1");
+  expect(await usageRow(panel, "Memory").locator(".meter").evaluate(el => getComputedStyle(el).opacity)).toBe("0.55");
+  // Text values are muted, never dimmed with opacity.
+  const rgb = hex => `rgb(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+  expect(await body.locator("dd").first().evaluate(el => getComputedStyle(el).color)).toBe(rgb(muted));
+  expect(await body.locator("dd").first().evaluate(el => getComputedStyle(el).opacity)).toBe("1");
   await page.clock.fastForward(5_000);
-  await expect(panel.locator(".cgroup-usage")).not.toHaveClass(/is-stale/);
-  await expect(panel.getByText("Stale cgroup values — refresh failed.")).toHaveCount(0);
+  await expect(body).not.toHaveClass(/is-stale/);
+  await expect(badge).toHaveCount(0);
+  expect((await panel.boundingBox()).height).toBe(height);
   // Over the 10 s since the first good read, 10 s of CPU: one core of two.
   await expect(usageRow(panel, "CPU").locator(".usage-figure")).toHaveText("1 / 2 CPU · 50%");
 });
@@ -4915,20 +4971,78 @@ test("space network section renders deny rules with Any port and an unallocated 
   await expect(rules.locator("tr").filter({ hasText: "10.0.0.0/8" })).toContainText("Any port");
 });
 
-test("cellRead network section shows Not running for a stopped cell and the per-container summary", async ({ page }) => {
+// #2029 A: a bridged cell's own network, its path to the space, and its space's egress; the space's own
+// parameters are one link away.
+const bridgedSpace = { networkName: "dev_shared", bridgeName: "k-0123abcd", subnetCIDR: "10.88.1.0/24", subnetSource: "allocator", configPath: "/c.conflist", configPathSource: "default", cniNetworkExists: true,
+  egress: { default: "deny", defaultSource: "spec", allow: [{ host: "github.com", ports: [443] }, { cidr: "10.0.0.0/8" }] } };
+test("cellRead network section shows a bridged cell's path, facts and its space's egress, and links to the space for the rest", async ({ page }) => {
+  await mock(page, path => path === "/api/realms/dev/spaces/shared/network" ? { json: { space: bridgedSpace } } : path.endsWith("/cells/api/network") ? { json: {
+    space: bridgedSpace,
+    cell: { bridgeName: "k-0123abcd", hostNetwork: false, ipv4State: "not-running", rootContainer: "root", containers: [{ id: "root", root: true }, { id: "work" }, { id: "sidecar" }] },
+  } } : undefined);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const panel = page.getByRole("region", { name: "cell network" });
+  await expect(panel.locator("summary .disclosure-summary")).toHaveText("Not running · space shared (10.88.1.0/24) · egress denied except 2 rules");
+  await expand(page, "cell network");
+  const steps = panel.getByRole("list", { name: "How this cell reaches the network" }).getByRole("listitem");
+  await expect(steps).toHaveCount(5);
+  await expect(steps.nth(0)).toHaveText("Containers that joinwork, sidecar");
+  await expect(steps.nth(1)).toHaveText("Root container, owns the network namespaceroot · Not running (assigned at start)");
+  await expect(steps.nth(2)).toHaveText("Bridgek-0123abcd");
+  await expect(steps.nth(3)).toHaveText("Space networkshared · 10.88.1.0/24");
+  await expect(steps.nth(4)).toHaveText("EgressDenied except 2 rules");
+  await expect(steps.nth(3).getByRole("link", { name: "shared" })).toHaveAttribute("href", "#/resource/dev/shared");
+  await expect(panel.locator("dt:text-is('IPv4 address') + dd")).toHaveText("Not running (assigned at start)");
+  await expect(panel.locator("dt:text-is('Network mode') + dd")).toHaveText("Space network (bridged)");
+  await expect(panel.locator("dt:text-is('Host namespaces') + dd")).toHaveText("No container uses the host network or the host PID namespace.");
+  // No container uses a host namespace: one sentence, no all-"No" table.
+  await expect(panel.locator("table.network-containers")).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Egress from space shared", level: 3 })).toBeVisible();
+  await expect(panel.getByText("Outbound traffic is denied unless a rule allows it. The policy belongs to the space and applies to every cell in it.")).toBeVisible();
+  const rules = panel.getByRole("table", { name: "Egress allow rules of space shared" });
+  await expect(rules.locator("th")).toHaveText(["Destination", "Type", "Ports"]);
+  await expect(rules.getByRole("row").filter({ hasText: "github.com" })).toContainText("443");
+  await expect(rules.getByRole("row").filter({ hasText: "10.0.0.0/8" })).toContainText("Any port");
+  // The space's own parameters live on its page, through the link.
+  for (const label of ["Network name", "CNI config path", "CNI network present"]) await expect(panel.locator(`dt:text-is('${label}')`)).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Space network details" })).toHaveAttribute("href", "#/resource/dev/shared");
+  // FactList and DataTable, sub-headings one level below the section's h2.
+  await expect(panel.locator("dl.details-grid, table:not(.data-table)")).toHaveCount(0);
+  await expect(panel.locator(".panel-body h2, .panel-body h4")).toHaveCount(0);
+  await panel.getByRole("link", { name: "Space network details" }).click();
+  await expect(page.getByRole("region", { name: "space network" }).getByText("/c.conflist (default)")).toBeVisible();
+});
+
+test("cellRead network section lists the containers' host namespaces when one uses the host PID namespace", async ({ page }) => {
   await mock(page, path => path.endsWith("/cells/api/network") ? { json: {
-    space: { networkName: "dev-shared", subnetCIDR: "10.88.1.0/24", subnetSource: "allocator", configPath: "/c.conflist", configPathSource: "default", cniNetworkExists: true, egress: { default: "allow", defaultSource: "default" } },
-    cell: { bridgeName: "k-0123abcd", hostNetwork: false, ipv4State: "not-running", rootContainer: "root", containers: [{ id: "root", root: true }, { id: "web" }] },
+    space: bridgedSpace,
+    cell: { bridgeName: "k-0123abcd", hostNetwork: false, ipv4State: "assigned", ipv4: "10.88.1.5", rootContainer: "root", containers: [{ id: "root", root: true }, { id: "debug", hostPID: true }] },
   } } : undefined);
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   const panel = page.getByRole("region", { name: "cell network" });
   await expand(page, "cell network");
-  await expect(panel.locator("summary")).toContainText("Bridged (space network) · Not running · 2 containers");
-  await expect(panel.locator(".panel-body").getByText("Bridged (space network)")).toBeVisible();
-  await expect(panel.getByText("Not running", { exact: true })).toBeVisible();
-  const containers = panel.locator("table.network-containers");
-  await expect(containers.locator("tr").filter({ hasText: "web" })).toContainText("No (default)");
+  const containers = panel.getByRole("table", { name: "Host namespaces by container" });
   await expect(containers.locator("th")).toHaveText(["Container", "Host network", "Host PID"]);
+  await expect(containers.getByRole("row").filter({ hasText: "debug" })).toContainText("NoYes");
+  await expect(panel.locator("dt:text-is('Host namespaces')")).toHaveCount(0);
+  await expect(panel.locator("dt:text-is('IPv4 address') + dd")).toHaveText("10.88.1.5");
+});
+
+// #2029 B: a host-network cell's traffic never crosses the space bridge, where egress rules are dispatched.
+test("cellRead network section of a host-network cell says the space network and its egress rules do not apply", async ({ page }) => {
+  await mock(page, path => path.endsWith("/cells/api/network") ? { json: {
+    space: bridgedSpace,
+    cell: { hostNetwork: true, ipv4State: "host-network", rootContainer: "root", containers: [{ id: "root", root: true, hostNetwork: true }, { id: "web" }] },
+  } } : undefined);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const panel = page.getByRole("region", { name: "cell network" });
+  await expect(panel.locator("summary .disclosure-summary")).toHaveText("Host network · 2 containers");
+  await expand(page, "cell network");
+  await expect(panel.getByText("This cell uses the host's network namespace. The space network and its egress rules do not apply to it.")).toBeVisible();
+  await expect(panel.getByRole("table", { name: "Host namespaces by container" }).getByRole("row").filter({ hasText: "root" })).toContainText("YesNo");
+  await expect(panel.getByRole("list", { name: "How this cell reaches the network" })).toHaveCount(0);
+  for (const text of ["10.88.1.0/24", "github.com", "Egress from space", "owns the network namespace"]) await expect(panel.getByText(text)).toHaveCount(0);
+  await expect(page.locator(".resource-overview dt:text-is('IP address') + dd")).toHaveText("Uses the host's addresses");
 });
 
 test("container network section labels defaults and the inherited CNI path, with no declared-list rows", async ({ page }) => {
@@ -4941,18 +5055,64 @@ test("container network section labels defaults and the inherited CNI path, with
   const panel = page.getByRole("region", { name: "container network" });
   await expand(page, "container network");
   await expect(panel.locator("dt:text-is('Host network') + dd")).toHaveText("Yes");
-  await expect(panel.locator("dt:text-is('Host PID') + dd")).toHaveText("No (default)");
+  await expect(panel.locator("dt:text-is('Host PID') + dd")).toHaveText("No");
   await expect(panel.getByText("Inherited from space (/s.conflist)")).toBeVisible();
   await expect(panel.getByText("Joins the network namespace of root container")).toBeVisible();
-  await expect(panel.getByText("Host", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Host network (no CNI attachment)").first()).toBeVisible();
+  await expect(panel.locator("dt:text-is('Network mode') + dd")).toHaveText("Host network");
+  await expect(panel.locator("dt:text-is('IPv4 address') + dd")).toHaveText("Uses the host's addresses");
+  // The cell is on the host network: its space's egress rules do not apply to it (#2029).
+  await expect(panel.getByText("The space network and its egress rules do not apply to it.")).toBeVisible();
+  await expect(panel.locator("dt:text-is('Subnet')")).toHaveCount(0);
   for (const label of ["Ports", "Networks", "Network aliases"]) await expect(panel.locator(`dt:text-is('${label}')`)).toHaveCount(0);
 });
 
-test("a failed network read uses the resource error pattern", async ({ page }) => {
-  await mock(page, path => path === "/api/realms/dev/spaces/shared/network" ? { status: 403, json: { error: { code: "permission_denied", message: "network read denied" } } } : undefined);
+test("a failed network read shows Read failed and one Notice whose Try again reads again", async ({ page }) => {
+  let reads = 0;
+  await mock(page, path => { if (path === "/api/realms/dev/spaces/shared/network") { reads++; return { status: 403, json: { error: { code: "permission_denied", message: "network read denied" } } }; } });
   await page.goto(`${server.url}#/resource/dev/shared`);
-  await expect(page.getByRole("region", { name: "space network" }).getByRole("alert")).toContainText("Permission denied");
+  const panel = page.getByRole("region", { name: "space network" });
+  await expect(panel.locator(".panel-heading").getByRole("status")).toHaveText("Read failed");
+  const notice = panel.locator(".panel-body > .notice");
+  await expect(notice).toHaveCount(1);
+  await expect(panel.locator(".panel-body > *")).toHaveCount(1);
+  await expect(notice).toContainText("The network details could not be read.");
+  await expect(notice).toContainText("Permission denied: network read denied");
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  const before = reads;
+  await notice.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+});
+
+// #2029 D: a read that fails after one success keeps the last values, muted, and inserts nothing.
+test("a network read that fails after a success marks the section stale without moving it, and the IP address row says why", async ({ page }) => {
+  let fail = false;
+  await mock(page, path => path.endsWith("/cells/api/network") ? fail ? failure : { json: { space: bridgedSpace, cell: { bridgeName: "k-0123abcd", ipv4State: "assigned", ipv4: "10.88.1.5", rootContainer: "root", containers: [{ id: "root", root: true }, { id: "web" }] } } } : undefined);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const panel = page.getByRole("region", { name: "cell network" });
+  await expand(page, "cell network");
+  const ip = page.locator(".resource-overview dt:text-is('IP address') + dd");
+  await expect(ip).toHaveText("10.88.1.5 · root container root");
+  await expect(panel.locator("summary .disclosure-summary")).toHaveText("10.88.1.5 on space shared (10.88.1.0/24) · egress denied except 2 rules");
+  await expect(panel.locator("summary").getByRole("status")).toHaveCount(0);
+  const height = (await panel.boundingBox()).height;
+  fail = true;
+  await page.getByRole("button", { name: "Refresh" }).click();
+  const badge = panel.locator("summary").getByRole("status");
+  await expect(badge).toHaveText("Stale");
+  await expect(badge.locator("svg")).toHaveCount(1);
+  await expect(panel.locator("summary .disclosure-summary")).toHaveText("Stale · 10.88.1.5 on space shared (10.88.1.0/24) · egress denied except 2 rules");
+  await expect(panel.locator(".panel-body")).toHaveClass(/is-stale/);
+  await expect(panel.locator("dt:text-is('IPv4 address') + dd")).toHaveText("10.88.1.5");
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.locator(".notice, .stale")).toHaveCount(0);
+  expect((await panel.boundingBox()).height).toBe(height);
+  // A failed read wins over the last value in the overview, with its reason as visible text.
+  await expect(ip).toHaveText("Unavailable · the network read failed");
+  fail = false;
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(badge).toHaveCount(0);
+  await expect(panel.locator(".panel-body")).not.toHaveClass(/is-stale/);
+  await expect(ip).toHaveText("10.88.1.5 · root container root");
 });
 
 const inventoryImages = [
@@ -9556,9 +9716,9 @@ test("the cell overview shows the IP address in its four states with one network
   await expect(ip).toHaveText("10.88.1.5 · root container root");
   expect(reads).toBe(1);
   for (const [cell, text] of [
-    [{ ipv4State: "not-running", rootContainer: "root" }, "Not running"],
-    [{ ipv4State: "host-network", hostNetwork: true, rootContainer: "root" }, "Host network (no CNI attachment)"],
-    [{ ipv4State: "not-assigned", rootContainer: "root" }, "Not assigned (no CNI attachment cached)"],
+    [{ ipv4State: "not-running", rootContainer: "root" }, "Not running (assigned at start)"],
+    [{ ipv4State: "host-network", hostNetwork: true, rootContainer: "root" }, "Uses the host's addresses"],
+    [{ ipv4State: "not-assigned", rootContainer: "root" }, "Unknown: kukeond has no address on record for this cell"],
   ]) {
     reply = { json: { cell } };
     const before = reads;
@@ -9569,8 +9729,9 @@ test("the cell overview shows the IP address in its four states with one network
   }
   reply = failure;
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(ip).toHaveText("Unavailable");
-  await expect(ip.locator("span")).toHaveAttribute("title", "Scoped read failed");
+  // The reason is visible text, not a tooltip on an element nothing can focus (#2029).
+  await expect(ip).toHaveText("Unavailable · the network read failed");
+  await expect(ip.locator("[title]")).toHaveCount(0);
   const settled = reads;
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect(page.getByRole("region", { name: "Cell terminal" })).toBeVisible();
@@ -13431,7 +13592,7 @@ test("Team agent's More options sends target, environment and Advanced overrides
   await expect(more.getByLabel("Target stack")).toHaveValue("work");
   await expect(more.locator("summary").first()).toContainText("1 override");
   await section("Environment overrides").locator("summary").click();
-  await section("Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await section("Environment overrides").getByRole("textbox", { name: /^Environment overrides/ }).fill("FOO=bar");
   await section("Advanced").locator("summary").click();
   await section("Advanced").getByLabel("Ignore disk pressure for this creation").check();
   await expect(more.locator("summary").first()).toContainText("3 overrides");
@@ -13454,7 +13615,7 @@ test("Team agent's More options sends target, environment and Advanced overrides
   await page.getByLabel("Cell name (optional)").fill("pm-1");
   await page.getByLabel("Target space").selectOption("team");
   await openNewCellSection(page, "Environment overrides");
-  await newCellSection(page, "Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await newCellSection(page, "Environment overrides").getByRole("textbox", { name: /^Environment overrides/ }).fill("FOO=bar");
   await openNewCellSection(page, "Advanced");
   await page.getByLabel("Ignore disk pressure for this creation").check();
   await page.getByRole("button", { name: "Preview cell", exact: true }).click();
@@ -13480,7 +13641,7 @@ test("Team agent's More options start over when the team, role or harness change
   await more.locator("summary").first().click();
   await more.getByLabel("Target space").selectOption("team");
   await section("Environment overrides").locator("summary").click();
-  await section("Environment overrides").getByLabel("Environment overrides").fill("FOO=bar");
+  await section("Environment overrides").getByRole("textbox", { name: /^Environment overrides/ }).fill("FOO=bar");
   await section("Advanced").locator("summary").click();
   await section("Advanced").getByLabel("Ignore disk pressure for this creation").check();
   await expect(more.locator("summary").first()).toContainText("3 overrides");
