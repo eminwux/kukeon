@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeCells, agentGroups, attentionFirst, cellMatches, configDisplayName, displayNameError, filterAgents, groupCells, groupingKeys, instanceLabels, isActiveCell, matchesState, isSyncHeld, matchesSync, needsAttention, noTeam, rollupState, screenTail, syncFilter, syncFilters, teamGroups, teamOf, withSyncHold } from "./cells.mjs";
+import { activeCells, agentGroups, attentionFirst, cellMatches, configDisplayName, displayNameError, filterAgents, groupCells, groupingKeys, instanceLabels, isActiveCell, isManagedLabel, matchesState, isSyncHeld, matchesSync, needsAttention, noTeam, rollupState, screenTail, syncFilter, syncFilters, teamGroups, teamOf, withSyncHold } from "./cells.mjs";
 
 const row = (name, state, extra = {}) => ({ scope: ["r", "s", "k", name], doc: { metadata: { name, labels: extra.labels }, status: { state, ...extra.status } } });
 const names = rows => rows.map(item => item.doc.metadata.name);
@@ -311,4 +311,9 @@ test("displayNameError allows empty and up to 63 characters without control char
   assert.equal(displayNameError("é".repeat(63)), "");
   assert.match(displayNameError("x".repeat(64)), /63/);
   assert.match(displayNameError("a\u0007b"), /control/);
+});
+
+test("a controller-managed label key is told from the operator's (#2030)", () => {
+  for (const key of ["cell.kukeon.io", "cell.kukeon.io/name", "realm.kukeon.io", "space.kukeon.io/id"]) assert.equal(isManagedLabel(key), true, key);
+  for (const key of ["kukeon.io/config", "kukeon.io/role", "team", "app.example.com/tier"]) assert.equal(isManagedLabel(key), false, key);
 });

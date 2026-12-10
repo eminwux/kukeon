@@ -190,7 +190,8 @@ tr:hover .row-action, li:hover .row-action, tr:focus-within .row-action, .row-ac
 .row-action-group[aria-busy="true"] .row-action.is-busy { opacity: 1; color: var(--color-info); }
 .row-action.is-busy svg { animation: refresh-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .row-action.is-busy svg { animation: none; } }
-@media (hover: none) { .row-action { opacity: 1; } }
+/* Where the device cannot hover, a row action is visible at rest and as large as a touch target (#2030). */
+@media (hover: none) { .row-action { width: var(--target-min); height: var(--target-min); opacity: 1; } }
 .pagination { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-5); font-size: var(--text-sm); color: var(--color-text-muted); }
 .pagination span { margin-right: auto; }
 button:disabled { cursor: default; opacity: .4; }
@@ -364,7 +365,6 @@ button:disabled { cursor: default; opacity: .4; }
 .toolbar-connectivity { display: none; }
 .breadcrumbs { min-width: 0; }
 .breadcrumbs span { overflow-wrap: anywhere; }
-.cell-workspace-content .resource-overview { margin-bottom: var(--space-5); }
 .cell-detail-screen[hidden], .cell-terminal-bar[hidden], .cell-terminal-view[hidden], .cell-overview-content[hidden] { display: none; }
 /* In cellTerminal the title row is the terminal bar: one row of title, view switch, terminal tools and lifecycle icons. */
 .cell-terminal-bar { min-height: 41px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); }
@@ -380,7 +380,6 @@ button:disabled { cursor: default; opacity: .4; }
 .cell-terminal-view .terminal-screen { width: 100%; height: 100%; min-height: 0; flex: 1; }
 /* Panels are overflow: hidden, so their automatic minimum height is 0; max-content rows keep each at full content height. */
 .cell-overview-content { display: grid; gap: var(--space-5); min-width: 0; grid-auto-rows: max-content; align-content: start; }
-.cell-overview-content .resource-overview, .cell-overview-content .runtime-status, .cell-overview-content .container-panel { margin: 0; }
 .cell-page-heading { display: block; margin-bottom: var(--space-3); }
 .cell-page-title-row { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .cell-page-title-row h1 { min-width: 0; flex: 0 1 auto; margin-right: var(--space-1); }
@@ -390,7 +389,6 @@ button:disabled { cursor: default; opacity: .4; }
 .cell-view-switch:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .cell-page-title-row .cell-lifecycle { flex: 0 0 auto; margin: 0; }
 .cell-page-title-row .cell-lifecycle-buttons { flex-wrap: nowrap; }
-.cell-overview-actions { display: flex; align-items: center; gap: var(--space-3); }
 .app-shell.cell-screen-active { height: 100dvh; min-height: 0; overflow: hidden; }
 .cell-screen-active > .workspace { display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
 .cell-screen-active .toolbar { flex: 0 0 auto; }
@@ -554,23 +552,12 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
 /* The Usage block (#2021): one row per resource, its name, bar, trend and figure in shared columns. A refresh that
    failed dims the last values. */
 .cgroup-usage { display: grid; grid-template-columns: 160px minmax(var(--space-8), 1fr) minmax(var(--space-8), 120px) minmax(max-content, 220px); align-items: center; gap: var(--space-3) var(--space-5); }
-.usage-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.usage-name { color: var(--color-text-muted); }
-.usage-note { color: var(--color-text-muted); }
-.usage-figure { color: var(--color-text); font-variant-numeric: tabular-nums; }
 /* A section body holding the last values of a failed read (#2029): text values muted, never dimmed with opacity;
    meters and sparklines take the stale opacity. Nothing is inserted, so the section keeps its height. */
 .is-stale :is(.meter, .sparkline) { opacity: var(--opacity-stale); }
 .is-stale :is(dd, td, .usage-figure, .network-step-value, .network-sentence, .state-list li) { color: var(--color-text-muted); }
 .cgroup-mini-meters { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); vertical-align: middle; }
-@media (max-width: 640px) {
-  .cgroup-usage { grid-template-columns: minmax(0, 1fr); }
-  .usage-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figure" "bar bar" "trend trend"; gap: var(--space-2) var(--space-3); }
-  .usage-name { grid-area: name; }
-  .usage-figure { grid-area: figure; text-align: right; }
-  .usage-bar { grid-area: bar; }
-  .usage-trend { grid-area: trend; }
-}
+@media (max-width: 640px) { .cgroup-usage { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .cgroup-panel .details-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } .cgroup-panel .details-grid dd { margin-bottom: var(--space-3); } }
 .network-panel h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-md); }
 .network-panel h3:first-child { margin-top: 0; }
@@ -914,11 +901,6 @@ fieldset.secret-type-choice legend { margin-bottom: var(--space-2); padding: 0; 
 .workbench-bar > .grid-controls { flex: 0 1 auto; padding: 0; }
 .usage-strip { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; min-height: var(--row-height); color: var(--color-text-muted); font-size: var(--text-sm); }
 .usage-strip-label { color: var(--color-text); font-weight: var(--weight-medium); }
-.usage-strip-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
-.usage-strip-item .meter { flex: 0 1 80px; width: 80px; min-width: var(--space-8); }
-.usage-strip-item .sparkline { flex: none; width: var(--space-8); height: var(--space-5); }
-.usage-strip-item .meter-state { margin-left: 0; }
-.usage-strip-figure { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .usage-strip.is-stale :is(.meter, .sparkline) { opacity: var(--opacity-stale); }
 .usage-strip.is-stale .usage-strip-figure { color: var(--color-text-muted); }
 /* Login screen, user menu and Settings (#1652). */
@@ -1397,10 +1379,36 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
   .cell-lifecycle-start { padding: 0 var(--space-3); }
 }
 
-/* Runtime status: one row of facts, label above value. */
+/* Runtime status and a cell's Status row (#2030): one row of facts, label above value, each value with its optional
+   second line. A fact keeps a minimum width so the row's shape holds as its reads arrive. */
 .status-facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); }
 .status-facts .fact { display: grid; gap: var(--space-1); align-content: start; }
 .status-facts .fact dd { margin: 0; }
+.cell-status .status-facts .fact { min-width: 7rem; }
+.cell-status .status-facts .fact:has(.usage-fact) { flex: 1 1 8rem; max-width: 14rem; }
+.status-fact, .usage-fact { display: grid; gap: var(--space-1); justify-items: start; }
+.status-fact-detail, .usage-fact-amounts { color: var(--color-text-muted); font-size: var(--text-sm); }
+.status-fact.is-stale, .usage-fact.is-stale .usage-fact-figure { color: var(--color-text-muted); }
+.oom-kills { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text); }
+.oom-kills > svg, .status-warning > svg { width: var(--space-5); height: var(--space-5); flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.oom-kills > svg { color: var(--color-danger); }
+.status-warning { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-4) 0 0; font-size: var(--text-md); }
+.status-warning > svg { color: var(--color-warning); }
+.cell-status .notice { margin-top: var(--space-5); }
+.cell-status .drift-diff { margin-top: var(--space-3); padding: 0; }
+/* The cell's Containers (#2030): columns size to their content, so a state sits beside its container and image. */
+.cell-containers .data-table { width: auto; }
+.cell-containers .section-body { padding: 0; }
+.cell-containers-body > p, .cell-containers-body > .notice { margin: var(--space-5); }
+.container-image { display: inline-block; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.container-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.cell-edit-note { margin: 0 0 var(--space-4); max-width: var(--prose-max); }
+.cell-schedule p { margin: 0; }
+.cell-schedule p + p { margin-top: var(--space-2); }
+/* Labels wrap, never clip: a long key breaks inside its tag at a narrow width. */
+.cell-labels, .cell-labels-managed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.cell-labels-managed[hidden] { display: none; }
+.cell-labels .tag { white-space: normal; overflow-wrap: anywhere; }
 /* Where a panel's values come from: plain muted text, not a badge. */
 .source-note { color: var(--color-text-muted); font-size: var(--text-sm); }
 

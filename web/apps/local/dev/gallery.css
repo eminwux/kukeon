@@ -8,3 +8,7 @@
 .gallery-icons svg { width: var(--space-6); height: var(--space-6); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .gallery-meters { display: grid; grid-template-columns: minmax(0, 16rem) auto; align-items: center; gap: var(--space-3) var(--space-5); color: var(--color-text); }
 .gallery-sparklines { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 12rem)); gap: var(--space-5); }
+.gallery-usage { display: grid; gap: var(--space-5); min-width: 0; color: var(--color-text); }
+.gallery-usage-rows { display: grid; grid-template-columns: 6rem minmax(var(--space-8), 1fr) minmax(var(--space-8), 120px) max-content; align-items: center; gap: var(--space-3) var(--space-5); }
+.gallery-usage-strip { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+@media (max-width: 640px) { .gallery-usage-rows { grid-template-columns: minmax(0, 1fr); } }

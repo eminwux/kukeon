@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Disclosure } from "@kukeon/ui";
+import { Button } from "@kukeon/ui";
 import { useResource } from "./request";
 import { apiPath } from "./routes";
 import { restartOutcome } from "./manifest-diff.mjs";
@@ -17,9 +16,10 @@ type Drift = {
   changeType?: string;
 };
 
-export function DriftDiff({ scope, revision }: { scope: string[]; revision: number }) {
-  const [open, setOpen] = useState(false);
-  const drift = useResource<Drift>(open ? `${apiPath(scope)}/drift` : null, revision);
+// The diff opens from the drift notice's Show diff action and sits directly below the notice, in the Status section's
+// surface, with no border of its own (#2030): no bordered box inside a bordered box. It reads …/drift only once open.
+export function DriftDiff({ scope, revision, id }: { scope: string[]; revision: number; id: string }) {
+  const drift = useResource<Drift>(`${apiPath(scope)}/drift`, revision);
   const data = drift.data;
   const comparable = data?.desired !== undefined;
   const diff = useManifestDiff(comparable ? data.live : "", comparable ? data.desired ?? "" : "");
@@ -34,7 +34,10 @@ export function DriftDiff({ scope, revision }: { scope: string[]; revision: numb
     <ManifestDiffGrid left="Running cell" right="From Config" rows={diff.rows} unfold={diff.unfold} />
   </>;
 
-  return <Disclosure title="Show diff" level={3} className="drift-diff" open={open} onToggle={setOpen}>
-    <div className="drift-body">{body}</div>
-  </Disclosure>;
+  return <div className="drift-diff drift-body" id={id} role="region" aria-label="Drift diff">{body}</div>;
+}
+
+// ShowDiffButton is the drift notice's action: it opens and closes the diff below the notice.
+export function ShowDiffButton({ open, onToggle, controls }: { open: boolean; onToggle: (open: boolean) => void; controls: string }) {
+  return <Button size="sm" aria-expanded={open} aria-controls={open ? controls : undefined} onClick={() => onToggle(!open)}>Show diff</Button>;
 }

@@ -15,6 +15,7 @@ export function withSyncHold(annotations: Record<string, string> | undefined, ho
 export function screenTail(text: string, rows?: number): string;
 export function cellMatches(row: Row, search: string): boolean;
 export const ungrouped: string;
+export function isManagedLabel(key: string): boolean;
 export function groupingKeys(rows: Row[], groupBy: string): string[];
 export function groupId(key: string, value: string | null): string;
 export function groupCells(rows: Row[], groupBy: string): CellGroup[];

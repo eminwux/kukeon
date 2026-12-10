@@ -109,6 +109,9 @@ function agentInventory(path) {
     ? [agentCell(scope, "dev-0", { config: "claude", binding: { realm: "dev", name: "claude" } }), agentCell(scope, "dev-1", { config: "claude", state: "Failed" }), agentCell(scope, "pm-0", { config: "pm" }), agentCell(scope, "scratch")]
     : [agentCell(scope, "dev-9", { config: "claude" })] };
 }
+// One fact of a cell page's Status row (#2030), and its lines: the value, then its second line.
+const statusFact = (page, term) => page.getByRole("region", { name: "Cell status" }).locator(".fact").filter({ has: page.locator(`dt:text-is("${term}")`) }).locator("dd");
+const factLines = dd => dd.locator(".status-fact-value, .status-fact-detail, .usage-fact-figure, .usage-fact-amounts");
 const inventoryIndicator = (page, state) => page.locator(".toolbar").getByRole("button", { name: `Inventory ${state}: show details` });
 
 test("terminal selects eligible containers, forwards input and resize, and detaches", async ({ page }) => {
@@ -591,12 +594,12 @@ test("Resources cells open cellRead and the sidebar opens cellTerminal, each lin
   await page.getByRole("row").filter({ hasText: "dev / shared / services" }).getByRole("link", { name: "api", exact: true }).click();
   await expect(page).toHaveURL(/#\/resource\/dev\/shared\/services\/api$/);
   await expect(page.getByRole("region", { name: "Cell details" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Config", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Cell terminal" })).toBeHidden();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(sidebarCell).toHaveAttribute("aria-current", "page");
   // Opening cellRead from Resources inspects the cell without attaching to it.
-  await expect(page.locator(".container-panel li").filter({ hasText: "shell" })).toBeVisible();
+  await expect(page.locator(".cell-containers tbody tr").filter({ hasText: "shell" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(opened).toBe(0);
   await expect(sidebarCell.locator(".cell-terminal-state")).toHaveCount(0);
@@ -622,8 +625,8 @@ test("Resources cells open cellRead and the sidebar opens cellTerminal, each lin
   await toDetails.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/resource\/dev\/shared\/services\/api$/);
-  await expect(page.getByRole("heading", { name: "Runtime status" })).toBeVisible();
-  const containerRow = page.locator(".container-panel li").filter({ hasText: "shell" });
+  await expect(page.getByRole("heading", { name: "Status", exact: true })).toBeVisible();
+  const containerRow = page.locator(".cell-containers tbody tr").filter({ hasText: "shell" });
   await expect(containerRow.getByRole("link", { name: "shell", exact: true })).toHaveAttribute("href", "#/resource/dev/shared/services/api/shell");
   await expect(containerRow.getByRole("link", { name: "View document" })).toHaveAttribute("href", "#/resource/dev/shared/services/api/shell?document=1");
 
@@ -639,7 +642,7 @@ test("Resources cells open cellRead and the sidebar opens cellTerminal, each lin
   await expect.poll(() => closed).toBe(1);
   await expect(connectionState).toContainText("Detached");
   await page.getByRole("link", { name: "View details for dev / shared / services / api" }).click();
-  await expect(page.getByRole("heading", { name: "Runtime status" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Status", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Open terminal for dev / shared / services / api" }).click();
   await expect(page).toHaveURL(/#\/workspace\/dev\/shared\/services\/api$/);
   await expect(connectionState).toContainText("Detached");
@@ -656,8 +659,8 @@ test("a cold load of cellRead never opens a terminal session", async ({ page }) 
   let opened = 0;
   await page.routeWebSocket("**/attach", socket => { opened++; socket.send(JSON.stringify({ type: "ready" })); });
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
-  await expect(page.getByRole("heading", { name: "Runtime status" })).toBeVisible();
-  await expect(page.locator(".container-panel li").filter({ hasText: "shell" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Status", exact: true })).toBeVisible();
+  await expect(page.locator(".cell-containers tbody tr").filter({ hasText: "shell" })).toBeVisible();
   // Give a would-be auto-attach every chance to fire: the inventory and container list have loaded.
   await expect(page.getByRole("navigation", { name: "Cell navigation" }).getByRole("link", { name: "Open dev / shared / services / api" })).toBeVisible();
   await page.waitForTimeout(1000);
@@ -810,8 +813,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await mock(page, path => path.endsWith("/cells/api/cgroup") ? { json: { cgroupPath: "/kukeon/dev/shared/services/api", absolutePath: "/sys/fs/cgroup/kukeon/dev/shared/services/api", exists: true, ready: true, nestedCgroupRuntime: true, subtreeControllers: ["cpu", "io", "memory", "pids"], live: { memory: { max: { state: "set", raw: "1073741824", value: 1073741824 } }, io: { state: "set", entries: [] } } } }
         : path.endsWith("/containers") ? { json: [{ id: "root", root: true }, { id: "web" }, { id: "shell", attachable: true }] } : undefined);
       await page.goto(`${server.url}#/resource/dev/shared/services/api`);
-      const panels = page.locator(".cell-overview-content > .panel");
-      await expect(panels).toHaveCount(5);
+      const panels = page.locator(".cell-overview-content > :is(.section, .panel)");
+      await expect(panels).toHaveCount(6);
       // Network and Cgroup start collapsed (#1568); this test measures the page with both open.
       await expect(page.getByRole("region", { name: "cell cgroup" }).getByText("cpu io memory pids", { exact: true })).toBeHidden();
       await expand(page, "cell network");
@@ -854,24 +857,37 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
     await expect(panel.locator("details")).not.toHaveAttribute("open");
     await expect(panel.locator(".panel-body")).toBeHidden();
   }
-  // Status, containers, then the overview with the source Config: all above the collapsed internals and
-  // inside the first 1440x900 viewport, where the open sections used to push them 2,600px apart.
-  await expect(details.locator(":scope > .panel h2")).toHaveText(["Runtime status", "Containers", "Resource overview", "Network", "Cgroup"]);
-  const config = details.locator(".resource-overview dt:text-is('Config') + dd").getByRole("link");
-  await expect(config).toHaveText("dev / shared / app");
+  // The order of #2030: Status, Containers and Config, then the collapsed internals, then Identity. Status, the
+  // containers and the source Config are inside the first 1440x900 viewport (#1568's criterion, kept).
+  await expect(details.locator(":scope > :is(.section, .panel) h2")).toHaveText(["Status", "Containers", "Config", "Network", "Cgroup", "Identity"]);
+  await expect(details.locator(".cell-status, .cell-containers, .cell-config, .cell-identity")).toHaveCount(4);
+  await expect(details.locator(":is(.cell-status, .cell-containers, .cell-config, .cell-identity) :is(section.panel, dl.details-grid, ul.state-list)")).toHaveCount(0);
+  const config = details.locator(".cell-config dt:text-is('Created from') + dd").getByRole("link", { name: "dev / shared / app" });
   await expect(config).toHaveAttribute("href", "#/configs/dev/shared/app");
-  for (const visible of [page.getByRole("heading", { name: "Runtime status" }), details.locator(".container-panel li").filter({ hasText: "web" }), config, networkPanel.locator("summary")]) await expect(visible).toBeInViewport({ ratio: 1 });
+  for (const visible of [page.getByRole("heading", { name: "Status", exact: true }), details.locator(".cell-containers tbody tr").filter({ hasText: "web" }), config, details.locator(".cell-config .section-body")]) await expect(visible).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  expect(await page.evaluate(() => document.scrollingElement.scrollHeight)).toBeLessThan(1100);
-  // Every overview field shown before is still there.
-  // …and the IP address row (#1630), from the same network read as the Network section.
-  await expect(details.locator(".resource-overview dt")).toHaveText(["Config", "IP address", "Labels", "Name", "Kind", "Scope", "API version"]);
-  // A kind that cannot be edited says so on its page (the CRUDL guideline): a cell created from a Config
-  // changes through it (#1915).
-  const note = details.locator(".resource-overview .cell-edit-note");
-  await expect(note).toHaveText("Change this cell through its Config, app, then restart it.");
+  // The Status row: seven facts in order, and one state badge for the cell outside the Containers table.
+  const status = details.getByRole("region", { name: "Cell status" });
+  await expect(status.locator(".fact dt")).toHaveText(["State", "Sync", "Containers", "IP address", "Memory", "CPU", "PIDs"]);
+  await expect(details.locator(".state-badge:visible").filter({ hasText: /^Ready$/ })).toHaveCount(1);
+  await expect(statusFact(page, "State").locator(".state-badge")).toHaveText("Ready");
+  await expect(factLines(statusFact(page, "IP address"))).toHaveText(["10.88.1.5", "root container root"]);
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["30%", "312 MiB of 1 GiB"]);
+  await expect(statusFact(page, "Memory").getByRole("meter", { name: "Memory" })).toHaveAttribute("aria-valuetext", "312 MiB of 1 GiB, 30%");
+  // This cgroup reports no CPU counter: the absent label, never 0.
+  await expect(factLines(statusFact(page, "CPU"))).toHaveText(["Not available (controller not enabled)"]);
+  await expect(factLines(statusFact(page, "PIDs"))).toHaveText(["12", "Limit not available"]);
+  // Config leads with why there is no Edit (the CRUDL guideline, #1915), then where the cell came from.
+  const note = details.locator(".cell-config .cell-edit-note");
+  await expect(note).toHaveText("A cell cannot be edited. Change this cell through its Config, app, then restart it.");
   await expect(note.getByRole("link", { name: "app" })).toHaveAttribute("href", "#/configs/dev/shared/app");
-  await expect(details.locator(".resource-overview dt:text-is('IP address') + dd")).toHaveText("10.88.1.5 · root container root");
+  await expect(details.locator(".cell-config dt")).toHaveText(["Created from"]);
+  // Identity, with View document in its heading: the facts the overview had, kind and API version on one row.
+  const identity = details.locator(".cell-identity");
+  await expect(identity.locator("dt")).toHaveText(["Name", "Scope", "Kind", "Created", "Labels"]);
+  await expect(identity.locator(".section-heading").getByRole("link", { name: "View document" })).toHaveAttribute("href", "#/resource/dev/shared/services/api?document=1");
+  await expect(identity.locator("dt:text-is('Kind') + dd")).toHaveText("Cell · v1beta1");
+  await expect(identity.locator("dt:text-is('Labels') + dd")).toHaveText("team: platform");
 
   // Each summary is keyboard-operable: Enter opens Network, Space opens Cgroup.
   await networkPanel.locator("summary").focus();
@@ -902,8 +918,9 @@ test("a cell not created from a Config says so, and a failed internal read stays
   await mock(page, path => path.endsWith("/cells/api/network") ? { status: 403, json: { error: { code: "permission_denied", message: "network read denied" } } } : undefined);
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   const details = page.getByRole("region", { name: "Cell details" });
-  await expect(details.locator(".resource-overview dt:text-is('Config') + dd")).toHaveText("Not created from a Config");
-  await expect(details.locator(".resource-overview").getByRole("link", { name: /Config/ })).toHaveCount(0);
+  await expect(details.locator(".cell-config dt:text-is('Created from') + dd")).toHaveText("Not created from a Config");
+  await expect(details.locator(".cell-config").getByRole("link", { name: /Config/ })).toHaveCount(0);
+  await expect(factLines(statusFact(page, "Sync"))).toHaveText(["No Config"]);
   const networkPanel = page.getByRole("region", { name: "cell network" });
   // A read that never succeeded is "Read failed", not stale (#2029).
   await expect(networkPanel.locator("summary .disclosure-summary")).toHaveText("Read failed · Permission denied");
@@ -955,7 +972,7 @@ test("cell sidebar uses full scope for duplicate names and switching reuses inve
   await page.getByRole("link", { name: "View details for dev / shared / services / api" }).click();
   await expect(page).toHaveURL(/#\/resource\/dev\/shared\/services\/api$/);
   await expect(cells.getByRole("link", { name: "Open dev / shared / services / api" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Runtime status" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Status", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Containers" })).toBeVisible();
   await expect(page.locator("#cell-terminal")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "+ New Cell" })).toHaveCount(0);
@@ -1177,7 +1194,7 @@ for (const type of ["Realms", "Spaces", "Stacks", "Cells"]) {
     await expect(page.locator(".document-view .well")).toContainText('"futureField"');
     await page.getByRole("link", { name: "Show overview" }).click();
     await expect(page.locator("pre")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Resource overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: type === "Cells" ? "Config" : "Resource overview", exact: true })).toBeVisible();
   });
 }
 
@@ -1742,13 +1759,15 @@ test("cell status cards and container observations expose reported runtime state
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
   const status = page.getByRole("region", { name: "Cell status" });
   await expect(status.getByText("Degraded", { exact: true })).toBeVisible();
-  await expect(status.getByText("Ready", { exact: true })).toBeVisible();
-  await expect(status.getByText("0 ready · 1 failed")).toBeVisible();
+  // Containers is "N of M ready" with the failures under it (#2030); the always-on Cgroup readiness fact is gone.
+  await expect(status.locator(".fact").filter({ hasText: "Containers" }).locator(".status-fact-value")).toHaveText("0 of 1 ready");
+  await expect(status.locator(".fact").filter({ hasText: "Containers" }).locator(".status-fact-detail")).toHaveText("1 failed");
+  await expect(status.getByText("Cgroup readiness")).toHaveCount(0);
   await expect(status.getByText("web exited unexpectedly")).toBeVisible();
-  await expect(page.locator(".container-panel").getByText("Failed", { exact: true })).toBeVisible();
+  await expect(page.locator(".cell-containers").getByText("Failed", { exact: true })).toBeVisible();
   // Fresh: no source notes (#2029).
-  await expect(status.locator(".panel-heading")).toHaveText("Runtime status");
-  await expect(page.locator(".container-panel .panel-heading")).toHaveText("Containers");
+  await expect(status.locator(".section-heading")).toHaveText("Status");
+  await expect(page.locator(".cell-containers .section-heading")).toHaveText("Containers");
   fail = true;
   await page.getByRole("button", { name: "Refresh" }).click();
   // One page-level notice, the only alert for the failure; the sections show their Stale badge.
@@ -1759,14 +1778,16 @@ test("cell status cards and container observations expose reported runtime state
   await expect(details.getByRole("alert")).toHaveCount(1);
   await expect(notice.getByRole("alert")).toHaveCount(1);
   await expect(details.locator(".stale")).toHaveCount(0);
-  await expect(status.locator(".panel-heading").getByRole("status")).toHaveText("Stale");
-  await expect(page.locator(".container-panel .panel-heading").getByRole("status")).toHaveText("Stale");
+  await expect(status.locator(".section-heading").getByRole("status")).toHaveText("Stale");
+  await expect(page.locator(".cell-containers .section-heading").getByRole("status")).toHaveText("Stale");
   await expect(status.getByText("Degraded", { exact: true })).toBeVisible();
+  // The facts from the document keep their last values, muted (#2029).
+  await expect(status.locator(".status-fact.is-stale")).toHaveCount(3);
   // Try again runs the toolbar's refresh: the next good read clears the notice and the badges.
   fail = false;
   await notice.getByRole("button", { name: "Try again" }).click();
   await expect(notice).toHaveCount(0);
-  await expect(status.locator(".panel-heading")).toHaveText("Runtime status");
+  await expect(status.locator(".section-heading")).toHaveText("Status");
 });
 
 test("a cell document that cannot be read shows one page notice with Try again, and sections without data say what could not be read", async ({ page }) => {
@@ -1777,8 +1798,12 @@ test("a cell document that cannot be read shows one page notice with Try again, 
   const notice = details.locator(".cell-read-notice");
   await expect(notice).toContainText("The cell details could not be read");
   await expect(details.getByRole("alert")).toHaveCount(1);
-  const containers = details.locator(".container-panel");
-  await expect(containers.locator(".panel-heading").getByRole("status")).toHaveText("Read failed");
+  const containers = details.locator(".cell-containers");
+  await expect(containers.locator(".section-heading").getByRole("status")).toHaveText("Read failed");
+  // The Status row keeps its seven facts; those from the failed document read say Unavailable (#2030).
+  const status = details.getByRole("region", { name: "Cell status" });
+  await expect(status.locator(".fact dt")).toHaveText(["State", "Sync", "Containers", "IP address", "Memory", "CPU", "PIDs"]);
+  await expect(status.locator(".fact").filter({ hasText: "State" }).locator("dd")).toHaveText("Unavailable");
   await expect(containers.locator(".notice")).toContainText("The containers could not be read.");
   await expect(page.getByRole("region", { name: "cell network" }).locator("summary .disclosure-summary")).toHaveText("Read failed · Daemon unavailable");
   await expect(page.getByRole("region", { name: "cell cgroup" }).locator("summary .disclosure-summary")).toHaveText("Read failed · Daemon unavailable");
@@ -1825,16 +1850,18 @@ test("the cell page holds and releases a cell's sync, and a held cell's badge sa
     if (path === `${cellPath}/drift`) return { json: driftBody };
   });
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
-  const overview = page.locator(".resource-overview");
-  const row = overview.locator(".sync-hold-row");
+  const config = page.locator(".cell-config");
+  const row = config.locator(".sync-hold-row");
   await expect(row).toContainText("Not held: a start applies the Config");
   await row.getByRole("button", { name: "Hold the sync of instance prod / shared / services / api" }).click();
   await expect(row).toContainText("Held: a start runs the current spec and skips the Config");
   expect(posts).toEqual([true]);
   const status = page.getByRole("region", { name: "Cell status" });
-  await expect(status.getByText("Configuration out of sync (held)")).toBeVisible();
+  // The Sync fact's badge and the notice's title say held, in the badge's word (#2030).
+  await expect(status.locator(".fact").filter({ hasText: "Sync" }).locator(".drift-badge")).toContainText("Drift (held)");
+  await expect(status.locator(".notice-title")).toHaveText("Drift: out of sync with its Config (held)");
   await expect(status.getByText("This cell's sync is held: a start or restart runs its current spec and does not apply its Config.")).toBeVisible();
-  await expect(overview.locator(".cell-edit-note")).toContainText("Its sync is held: a restart runs its current spec, so release the hold first.");
+  await expect(config.locator(".cell-edit-note")).toContainText("Its sync is held: a restart runs its current spec, so release the hold first.");
 
   await page.goto(`${server.url}#/cells`);
   const listed = content(page).locator("tbody tr").filter({ hasText: "prod / shared / services" }).filter({ hasText: "api" });
@@ -1854,12 +1881,26 @@ test("an out-of-sync cell shows a side-by-side manifest diff with masked env", a
   });
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
   const status = page.getByRole("region", { name: "Cell status" });
-  await expect(status.getByText("Configuration out of sync")).toBeVisible();
-  const toggle = status.locator(".drift-diff summary");
-  await expect(toggle).toHaveText(/Show diff/);
+  // Drift is a warning notice, as its badge is, titled with the badge's word (#2030).
+  const notice = status.locator(".notice");
+  await expect(notice).toHaveClass(/notice-warning/);
+  await expect(notice.locator(".notice-title")).toHaveText("Drift: out of sync with its Config");
+  await expect(status.locator(".error")).toHaveCount(0);
+  const toggle = notice.getByRole("button", { name: "Show diff" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   // The diff loads only when opened.
   expect(driftReads).toBe(0);
   await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  // It opens below the notice, not inside it, and has no border of its own: no box inside a box.
+  await expect(notice.locator(".drift-diff")).toHaveCount(0);
+  const diff = status.locator(".notice + .drift-diff");
+  await expect(diff).toBeVisible();
+  expect(await diff.evaluate(element => getComputedStyle(element).borderTopStyle)).toBe("none");
+  // Focus moves from Show diff straight into the diff.
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".drift-diff"))).toBe(true);
   const grid = status.getByLabel("Manifest diff");
   await expect(grid.locator(".drift-head")).toHaveText(["Running cell", "From Config"]);
   expect(driftReads).toBe(1);
@@ -1917,22 +1958,23 @@ test("the drift diff stays away from cells it cannot compare", async ({ page }) 
   // A render failure shows the comparison error and no diff toggle.
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
   const status = page.getByRole("region", { name: "Cell status" });
-  await expect(status.getByText("Unsyncable: the Config cannot be rendered")).toBeVisible();
+  await expect(status.locator(".notice-title")).toHaveText("Unsyncable: the Config cannot be rendered");
+  await expect(status.locator(".notice")).toHaveClass(/notice-warning/);
   await expect(status.getByText("The cell starts and recovers from its stored spec until its Config renders again.")).toBeVisible();
-  await expect(status.getByText('resolve blueprint "claude-host": blueprint not found')).toBeVisible();
-  await expect(status.locator(".drift-diff")).toHaveCount(0);
+  await expect(status.locator(".notice").getByText('resolve blueprint "claude-host": blueprint not found')).toBeVisible();
+  await expect(status.getByRole("button", { name: "Show diff" })).toHaveCount(0);
 
   // A deleted Config shows its reason and no diff toggle.
   cellStatus = { outOfSync: true, outOfSyncReason: "lineage Config deleted" };
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(status.getByText("lineage Config deleted")).toBeVisible();
-  await expect(status.locator(".drift-diff")).toHaveCount(0);
+  await expect(status.locator(".notice").getByText("lineage Config deleted")).toBeVisible();
+  await expect(status.getByRole("button", { name: "Show diff" })).toHaveCount(0);
 
   // A cell the daemon finds is not from a Config, or whose Config went away since the last tick, says so.
   cellStatus = { outOfSync: true, outOfSyncReason: "config changed" };
   driftReply = { status: 409, json: { error: { code: "not_from_config", message: "cell \"api\": cell was not created from a config" } } };
   await page.getByRole("button", { name: "Refresh" }).click();
-  await status.locator(".drift-diff summary").click();
+  await status.getByRole("button", { name: "Show diff" }).click();
   await expect(status.getByRole("alert").filter({ hasText: "cell was not created from a config" })).toBeVisible();
   await expect(status.getByLabel("Manifest diff")).toHaveCount(0);
   driftReply = { json: { live: driftBody.live, configFound: false, reasons: ["lineage Config deleted"], paths: [] } };
@@ -1962,8 +2004,9 @@ test("running and unreported statuses never imply a successful exit or readiness
   await expect(status.getByText("Exit code", { exact: true })).toHaveCount(0);
   await expect(status.locator("time")).toHaveCount(0);
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
-  await expect(page.getByRole("region", { name: "Cell status" }).getByText("Not reported", { exact: true })).toHaveCount(2);
-  await expect(page.locator(".container-panel").getByText("Not reported", { exact: true })).toBeVisible();
+  // Containers, IP address, Memory, CPU and PIDs: nothing reported, never a zero or Ready (#2030).
+  await expect(page.getByRole("region", { name: "Cell status" }).getByText("Not reported", { exact: true })).toHaveCount(5);
+  await expect(page.locator(".cell-containers tbody tr").filter({ hasText: "web" }).locator("td").nth(3)).toHaveText("Not reported");
 });
 
 function catalogDoc(kind, scope) {
@@ -2280,14 +2323,20 @@ test("a cell page says how the cell changes: through its Config and a restart, o
   let cell = doc(["prod", "shared", "services", "api"]);
   await mock(page, path => path.endsWith("/cells/api") ? { json: cell } : undefined);
   await page.goto(`${server.url}#/resource/prod/shared/services/api`);
-  const note = page.locator(".resource-overview .cell-edit-note");
+  // The reason there is no Edit leads the Config section as its first sentence (#2030), no longer a note on Kind.
+  const note = page.locator(".cell-config .section-body > .cell-edit-note:first-child");
   await expect(note).toHaveText("This cell has no Config, so it cannot be changed. Create a new cell to run other settings.");
   await expect(note.getByRole("link")).toHaveCount(0);
+  await expect(page.locator(".cell-identity .fact").filter({ hasText: "Kind" }).locator("dd")).toHaveText("Cell · v1beta1");
 
   cell = { ...cell, spec: { ...cell.spec, provenance: { bindingKind: "config", bindingRef: { name: "agent", realm: "prod" } } }, status: { state: "Ready", outOfSync: true, outOfSyncReason: "spec.sources changed" } };
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(note).toHaveText("Change this cell through its Config, agent, then restart it. Its Config has changed: a restart applies the change.");
+  await expect(note).toHaveText("A cell cannot be edited. Change this cell through its Config, agent, then restart it. Its Config has changed: a restart applies the change.");
   await expect(note.getByRole("link", { name: "agent" })).toHaveAttribute("href", "#/configs/prod/agent");
+
+  cell = { ...cell, metadata: { ...cell.metadata, annotations: { "kukeon.io/sync-hold": "true" } } };
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(note).toHaveText("A cell cannot be edited. Change this cell through its Config, agent, then restart it. Its sync is held: a restart runs its current spec, so release the hold first.");
 });
 
 test("New config offers a Sources section for a harness Blueprint and stores the entries in spec.sources", async ({ page }) => {
@@ -4936,6 +4985,220 @@ test("the Cgroup section polls every 5 s only while the tab is visible, and stop
   expect(reads).toBe(3);
 });
 
+// Issue #2030: a cell page's Status row. Its Memory, CPU and PIDs facts come from the Cgroup section's own read,
+// shared, as the IP address fact shares the network read: one …/cgroup request per refresh and per poll.
+const cellCgroup = (options, extra = {}) => {
+  const reply = usageDetail({ path: "/kukeon/dev/shared/services/api", ...options });
+  reply.json = { ...reply.json, ...extra, live: { ...reply.json.live, ...extra.live, memory: { ...reply.json.live.memory, ...extra.live?.memory } } };
+  return reply;
+};
+
+test("a cell's Status row shows seven facts before any read, then usage against its limits from the Cgroup section's one poll", async ({ page }) => {
+  await holdClock(page);
+  let reads = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await mock(page, async path => {
+    if (!path.endsWith("/cells/api/cgroup")) return undefined;
+    reads++;
+    if (reads === 1) await gate;
+    return cellCgroup({ current: 800 * MiB, usageUsec: reads === 1 ? 1_000_000 : 3_100_000 }, { live: { memory: { oomKill: set(3) }, pids: { current: set(212), max: set(256) } } });
+  });
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const status = page.getByRole("region", { name: "Cell status" });
+  // The row has its seven facts before the cgroup read returns: it never changes shape as reads arrive.
+  await expect(status.locator(".fact dt")).toHaveText(["State", "Sync", "Containers", "IP address", "Memory", "CPU", "PIDs"]);
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["Loading…"]);
+  await expect(factLines(statusFact(page, "CPU"))).toHaveText(["Loading…"]);
+  release();
+  // A limit: the percentage with the word of its state, a meter, and the amounts under it.
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["78%Near limit", "800 MiB of 1 GiB · 3 OOM kills"]);
+  await expect(statusFact(page, "Memory").getByRole("meter", { name: "Memory" })).toHaveAttribute("aria-valuetext", "800 MiB of 1 GiB, 78%");
+  await expect(statusFact(page, "Memory").locator(".oom-kills svg")).toBeVisible();
+  // 212 of 256 is 82.8%: Near limit, the same thresholds as memory.
+  await expect(factLines(statusFact(page, "PIDs"))).toHaveText(["82%Near limit", "212 of 256"]);
+  await expect(statusFact(page, "PIDs").getByRole("meter", { name: "PIDs" })).toHaveAttribute("aria-valuetext", "212 of 256, 82%");
+  // CPU needs two reads: Measuring…, never 0.
+  await expect(factLines(statusFact(page, "CPU"))).toHaveText(["Measuring…"]);
+  await expect(statusFact(page, "CPU").getByRole("meter")).toHaveCount(0);
+  await expect(status.getByText("Cgroup readiness")).toHaveCount(0);
+  expect(reads).toBe(1);
+  // The next poll serves the row and the section alike; opening the section reads nothing.
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => reads).toBe(2);
+  await expect(factLines(statusFact(page, "CPU"))).toHaveText(["21%", "0.42 of 2 CPU"]);
+  await expand(page, "cell cgroup");
+  await expect(usageRow(page.getByRole("region", { name: "cell cgroup" }), "CPU").locator(".usage-figure")).toHaveText("0.42 / 2 CPU · 21%");
+  expect(reads).toBe(2);
+  // cellTerminal shares the mounted screen but reads and polls nothing.
+  await page.getByRole("link", { name: "Open terminal for dev / shared / services / api" }).click();
+  await expect(page.getByRole("region", { name: "Cell terminal" })).toBeVisible();
+  await page.clock.fastForward(30_000);
+  expect(reads).toBe(2);
+});
+
+test("a cell's usage facts say No limit with the peak, No processes for an empty or missing cgroup, and keep the last values when a read fails", async ({ page }) => {
+  await holdClock(page);
+  const GiB = 1024 * MiB;
+  let reply = cellCgroup({ current: 2.64 * GiB, max: { state: "max", raw: "max" }, usageUsec: 1_000_000, cpuMax: noCPULimit }, { live: { memory: { peak: set(16.9 * GiB) }, pids: { current: set(46), max: { state: "max", raw: "max" } } } });
+  await mock(page, path => path.endsWith("/cells/api/cgroup") ? reply : undefined);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const status = page.getByRole("region", { name: "Cell status" });
+  const refresh = async () => { await page.getByRole("button", { name: "Refresh" }).click(); await expect(page.getByRole("button", { name: "Refresh" })).toHaveAttribute("aria-busy", "false"); };
+  // No limit: the figure, "No limit" and, for memory, the peak; no meter.
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["2.64 GiB", "No limit · peak 16.9 GiB"]);
+  await expect(factLines(statusFact(page, "PIDs"))).toHaveText(["46", "No limit"]);
+  await expect(status.getByRole("meter")).toHaveCount(0);
+  await expect(status.locator(".status-warning")).toHaveCount(0);
+
+  // A failed read keeps the last values, muted, with "Stale" as their second line.
+  reply = failure;
+  await refresh();
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["2.64 GiB", "Stale"]);
+  await expect(statusFact(page, "Memory").locator(".usage-fact.is-stale")).toHaveCount(1);
+  expect(await statusFact(page, "Memory").locator(".usage-fact-figure").evaluate(el => getComputedStyle(el).color)).not.toBe("rgb(223, 225, 232)");
+
+  // A stopped cell's cgroup has no process in it; a removed one is not there at all. Neither reads 0 B.
+  reply = cellCgroup({ current: 0, usageUsec: 0 }, { live: { populated: set(0) } });
+  await refresh();
+  for (const name of ["Memory", "CPU", "PIDs"]) await expect(factLines(statusFact(page, name))).toHaveText(["No processes"]);
+  reply = { json: { cgroupPath: "/kukeon/dev/shared/services/api", exists: false, ready: false } };
+  await refresh();
+  await expect(status.getByText("No processes", { exact: true })).toHaveCount(3);
+  await expect(status).not.toContainText("0 B");
+
+  // A cgroup that is not ready adds one warning line under the row; the row keeps its seven facts.
+  reply = cellCgroup({ current: 100 * MiB, usageUsec: 1 }, { ready: false });
+  await refresh();
+  await expect(status.locator(".status-warning")).toHaveText("Cgroup not ready");
+  await expect(status.locator(".fact")).toHaveCount(7);
+
+  // A read that never succeeded says Unavailable.
+  reply = failure;
+  await page.goto(`${server.url}#/resource/prod/shared/services/api`);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["Unavailable"]);
+});
+
+test("a cell's Sync fact says No drift reported, Drift, Unsyncable or held, and No Config for a cell without one", async ({ page }) => {
+  let reply = driftedCell({});
+  await mock(page, path => path === cellPath ? reply : undefined);
+  await page.goto(`${server.url}#/resource/prod/shared/services/api`);
+  const sync = statusFact(page, "Sync");
+  const refresh = async () => { await page.getByRole("button", { name: "Refresh" }).click(); await expect(page.getByRole("button", { name: "Refresh" })).toHaveAttribute("aria-busy", "false"); };
+  // The daemon cannot tell a check that found nothing from one not yet run, so the fact does not claim "In sync".
+  await expect(sync.locator(".state-badge")).toHaveText("No drift reported");
+  await expect(sync.locator(".state-badge")).toHaveClass(/tone-ok/);
+  await expect(page.getByRole("region", { name: "Cell status" }).locator(".notice")).toHaveCount(0);
+  reply = driftedCell({ outOfSync: true, outOfSyncReason: "image changed" });
+  await refresh();
+  await expect(sync.locator(".drift-badge")).toContainText("Drift");
+  reply = driftedCell({ outOfSyncError: "blueprint missing" });
+  await refresh();
+  await expect(sync.locator(".drift-badge")).toContainText("Unsyncable");
+  reply = driftedCell({});
+  reply.json.metadata.annotations = { "kukeon.io/sync-hold": "true" };
+  await refresh();
+  await expect(sync.locator(".state-badge")).toHaveText("No drift reported (held)");
+  reply = { json: doc(["prod", "shared", "services", "api"]) };
+  await refresh();
+  await expect(factLines(sync)).toHaveText(["No Config"]);
+});
+
+test("a cell's Containers table shows role, image, state with the exit, restarts and the last change, and stacks at 390px", async ({ page }) => {
+  let specs = [{ id: "root", root: true, image: "docker.io/library/busybox:latest" }, { id: "work", attachable: true, image: "registry.example.com/dev/claude:1.4" }, { id: "side", image: "side:2" }];
+  await mock(page, path => {
+    if (path.endsWith("/cells/api/containers")) return { json: specs };
+    if (path.endsWith("/cells/api")) return { json: { ...doc(["dev", "shared", "services", "api"]), status: { state: "Ready", containers: [
+      { name: "root", state: "Ready", restartCount: 0, startTime: "2026-12-05T14:06:00Z", finishTime: "0001-01-01T00:00:00Z" },
+      { name: "work", state: "Stopped", restartCount: 2, startTime: "2026-12-05T14:06:00Z", finishTime: "2026-12-07T19:48:00Z", exitCode: 137, exitSignal: "SIGKILL" },
+      // An older daemon reports neither the restarts nor the times.
+      { name: "side", state: "Ready" },
+    ] } } };
+  });
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const table = page.getByRole("table", { name: "Containers" });
+  await expect(table.getByRole("columnheader")).toHaveText(["Container", "Role", "Image", "State", "Restarts", "Last change", "Actions"]);
+  const row = name => table.locator("tbody tr").filter({ has: page.getByRole("link", { name, exact: true }) });
+  const cells = name => row(name).locator("td");
+  await expect(cells("root").nth(1)).toHaveText("Root container");
+  await expect(cells("work").nth(1)).toHaveText("Workload · attachable");
+  await expect(cells("side").nth(1)).toHaveText("Workload");
+  await expect(cells("work").nth(2).locator("code")).toHaveAttribute("title", "registry.example.com/dev/claude:1.4");
+  await expect(cells("root").nth(3)).toHaveText("Ready");
+  await expect(cells("work").nth(3)).toHaveText("Stoppedexit 137, signal SIGKILL");
+  await expect(cells("root").nth(4)).toHaveText("0");
+  await expect(cells("work").nth(4)).toHaveText("2");
+  await expect(cells("side").nth(4)).toHaveText("Not reported");
+  await expect(cells("root").nth(5)).toContainText("Started");
+  await expect(cells("root").nth(5).locator("time")).toHaveAttribute("datetime", "2026-12-05T14:06:00Z");
+  await expect(cells("work").nth(5)).toContainText("Finished");
+  await expect(cells("work").nth(5).locator("time")).toHaveAttribute("datetime", "2026-12-07T19:48:00Z");
+  await expect(cells("side").nth(5)).toHaveText("Not reported");
+  // Each row links to its container and to its document.
+  await expect(row("work").getByRole("link", { name: "work", exact: true })).toHaveAttribute("href", "#/resource/dev/shared/services/api/work");
+  await expect(row("work").getByRole("link", { name: "View document for work" })).toHaveAttribute("href", "#/resource/dev/shared/services/api/work?document=1");
+  // The Containers fact counts them, with the restarts under it.
+  await expect(factLines(statusFact(page, "Containers"))).toHaveText(["2 of 3 ready", "2 restarts"]);
+  // Columns size to their content: the state sits beside the image, not at the panel's far edge.
+  const gap = await row("root").evaluate(tr => tr.cells[3].getBoundingClientRect().left - tr.cells[2].getBoundingClientRect().right);
+  expect(gap).toBeLessThan(80);
+  // At 390px the rows stack and nothing widens the page.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await row("work").evaluate(tr => getComputedStyle(tr).display)).toBe("grid");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // A cell with no containers says so.
+  specs = [];
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.locator(".cell-containers")).toContainText("This cell has no containers.");
+  await expect(table).toHaveCount(0);
+});
+
+test("a cell's labels wrap at 390px, with the controller's scope labels folded behind a count", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const labels = { "kukeon.io/config": "build-claude", "example.com/a-very-long-operator-label-key-that-cannot-fit": "and-an-equally-long-value-for-it", "cell.kukeon.io/name": "api", "realm.kukeon.io": "dev" };
+  await mock(page, path => path.endsWith("/cells/api") ? { json: { ...doc(["dev", "shared", "services", "api"]), metadata: { name: "api", labels } } } : undefined);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const value = page.locator(".cell-identity dt:text-is('Labels') + dd");
+  const fold = value.getByRole("button", { name: "2 scope labels" });
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(value.locator(".tag:visible")).toHaveText(["kukeon.io/config: build-claude", "example.com/a-very-long-operator-label-key-that-cannot-fit: and-an-equally-long-value-for-it"]);
+  // No tag is clipped: each shows all of its text.
+  for (const clipped of await value.locator(".tag:visible").evaluateAll(tags => tags.map(tag => tag.scrollWidth > tag.clientWidth + 1))) expect(clipped).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(value.locator(".tag:visible")).toHaveCount(4);
+  await fold.click();
+  await expect(value.locator(".tag:visible")).toHaveCount(2);
+});
+
+test("row actions are visible at rest and touch-sized where the device cannot hover, and unchanged where it can", async ({ page, browser }) => {
+  await mock(page, path => path.endsWith("/containers") ? { json: [{ id: "web", image: "web:1" }] } : undefined);
+  await page.goto(`${server.url}#/resource/dev/shared/services/api`);
+  const action = target => target.locator(".cell-containers").getByRole("link", { name: "View document for web" });
+  expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(false);
+  await expect(action(page)).toHaveCSS("opacity", "0");
+  expect((await action(page).boundingBox()).height).toBe(24);
+
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+  const touch = await context.newPage();
+  await signIn(touch);
+  await mock(touch, path => path.endsWith("/containers") ? { json: [{ id: "web", image: "web:1" }] } : undefined);
+  await touch.goto(`${server.url}#/resource/dev/shared/services/api`);
+  expect(await touch.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+  await expect(action(touch)).toHaveCSS("opacity", "1");
+  const box = await action(touch).boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(40);
+  expect(box.height).toBeGreaterThanOrEqual(40);
+  // The same rule holds on a list page's row actions.
+  await touch.goto(`${server.url}#/cells`);
+  const listAction = touch.locator("tbody tr").first().locator(".row-action").first();
+  await expect(listAction).toHaveCSS("opacity", "1");
+  expect((await listAction.boundingBox()).height).toBeGreaterThanOrEqual(40);
+  await context.close();
+});
+
 test("space network section shows the subnet and admit-all default egress, and refreshes runtime values", async ({ page }) => {
   let reads = 0;
   await mock(page, path => path === "/api/realms/dev/spaces/shared/network" ? { json: { space: {
@@ -5042,7 +5305,7 @@ test("cellRead network section of a host-network cell says the space network and
   await expect(panel.getByRole("table", { name: "Host namespaces by container" }).getByRole("row").filter({ hasText: "root" })).toContainText("YesNo");
   await expect(panel.getByRole("list", { name: "How this cell reaches the network" })).toHaveCount(0);
   for (const text of ["10.88.1.0/24", "github.com", "Egress from space", "owns the network namespace"]) await expect(panel.getByText(text)).toHaveCount(0);
-  await expect(page.locator(".resource-overview dt:text-is('IP address') + dd")).toHaveText("Uses the host's addresses");
+  await expect(factLines(statusFact(page, "IP address"))).toHaveText(["No address", "Uses the host's addresses"]);
 });
 
 test("container network section labels defaults and the inherited CNI path, with no declared-list rows", async ({ page }) => {
@@ -5090,8 +5353,8 @@ test("a network read that fails after a success marks the section stale without 
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   const panel = page.getByRole("region", { name: "cell network" });
   await expand(page, "cell network");
-  const ip = page.locator(".resource-overview dt:text-is('IP address') + dd");
-  await expect(ip).toHaveText("10.88.1.5 · root container root");
+  const ip = factLines(statusFact(page, "IP address"));
+  await expect(ip).toHaveText(["10.88.1.5", "root container root"]);
   await expect(panel.locator("summary .disclosure-summary")).toHaveText("10.88.1.5 on space shared (10.88.1.0/24) · egress denied except 2 rules");
   await expect(panel.locator("summary").getByRole("status")).toHaveCount(0);
   const height = (await panel.boundingBox()).height;
@@ -5107,12 +5370,12 @@ test("a network read that fails after a success marks the section stale without 
   await expect(panel.locator(".notice, .stale")).toHaveCount(0);
   expect((await panel.boundingBox()).height).toBe(height);
   // A failed read wins over the last value in the overview, with its reason as visible text.
-  await expect(ip).toHaveText("Unavailable · the network read failed");
+  await expect(ip).toHaveText(["Unavailable", "the network read failed"]);
   fail = false;
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(badge).toHaveCount(0);
   await expect(panel.locator(".panel-body")).not.toHaveClass(/is-stale/);
-  await expect(ip).toHaveText("10.88.1.5 · root container root");
+  await expect(ip).toHaveText(["10.88.1.5", "root container root"]);
 });
 
 const inventoryImages = [
@@ -9691,7 +9954,7 @@ test("a scheduled Config shows its Schedule panel and list columns, and its cell
   await expect(page.getByRole("region", { name: "Schedule" })).toHaveCount(0);
 
   await page.goto(`${server.url}#/resource/dev/shared/services/sweep-1763892000`);
-  const schedule = page.locator(".resource-overview dt:text-is('Schedule') + dd");
+  const schedule = page.locator(".cell-config dt:text-is('Schedule') + dd");
   await expect(schedule).toContainText("Scheduled run of sweep, fired");
   await expect(schedule.locator("time").first()).toHaveAttribute("datetime", "2025-11-23T10:00:00.000Z");
   await expect(schedule).toContainText("sweep runs */15 * * * * (Europe/Madrid) · next");
@@ -9703,7 +9966,7 @@ test("a scheduled Config shows its Schedule panel and list columns, and its cell
   await expect(cells.getByRole("row").filter({ hasText: "api" }).locator(".scheduled-badge")).toHaveCount(0);
 });
 
-// #1630 F: the cell IP in the overview, from the one network read the Network section also uses.
+// #1630 F: the cell IP, now a Status row fact (#2030), from the one network read the Network section also uses.
 test("the cell overview shows the IP address in its four states with one network read per refresh, and the terminal view reads none", async ({ page }) => {
   let reply = { json: { cell: { ipv4State: "assigned", ipv4: "10.88.1.5", rootContainer: "root" } } };
   let reads = 0;
@@ -9712,8 +9975,8 @@ test("the cell overview shows the IP address in its four states with one network
     return undefined;
   });
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
-  const ip = page.locator(".resource-overview dt:text-is('IP address') + dd");
-  await expect(ip).toHaveText("10.88.1.5 · root container root");
+  const ip = factLines(statusFact(page, "IP address"));
+  await expect(ip).toHaveText(["10.88.1.5", "root container root"]);
   expect(reads).toBe(1);
   for (const [cell, text] of [
     [{ ipv4State: "not-running", rootContainer: "root" }, "Not running (assigned at start)"],
@@ -9723,15 +9986,15 @@ test("the cell overview shows the IP address in its four states with one network
     reply = { json: { cell } };
     const before = reads;
     await page.getByRole("button", { name: "Refresh" }).click();
-    await expect(ip).toHaveText(text);
+    await expect(ip).toHaveText(["No address", text]);
     await expect(page.getByRole("button", { name: "Refresh" })).toHaveAttribute("aria-busy", "false");
     expect(reads).toBe(before + 1);
   }
   reply = failure;
   await page.getByRole("button", { name: "Refresh" }).click();
   // The reason is visible text, not a tooltip on an element nothing can focus (#2029).
-  await expect(ip).toHaveText("Unavailable · the network read failed");
-  await expect(ip.locator("[title]")).toHaveCount(0);
+  await expect(ip).toHaveText(["Unavailable", "the network read failed"]);
+  await expect(statusFact(page, "IP address").locator("[title]")).toHaveCount(0);
   const settled = reads;
   await page.goto(`${server.url}#/workspace/dev/shared/services/api`);
   await expect(page.getByRole("region", { name: "Cell terminal" })).toBeVisible();
@@ -11711,22 +11974,39 @@ test("an unnamed agent copy is listed as Claude agent, and renaming the agent an
   await expect(nav.getByRole("region", { name: "Claude agent agent" })).toBeVisible();
   await expect(nav.locator(".cell-link-name")).toHaveText(["Claude agent #1", "Claude agent #2"]);
   await expect(page.locator(".cell-page-title-row h1")).toHaveText("Claude agent #1");
-  const overview = page.locator(".resource-overview");
-  await expect(overview.locator(".instance-display-name")).toHaveText("Listed as Claude agent #1");
-  await expect(overview.locator(".agent-display-name")).toHaveText("Agent: Claude agent");
+  // The cell's name and rename are in Identity, the agent's in Config; the two buttons say which (#2030).
+  const identity = page.locator(".cell-identity");
+  const config = page.locator(".cell-config");
+  await expect(identity.locator(".instance-display-name")).toHaveText("Listed as Claude agent #1");
+  await expect(config.locator(".agent-display-name")).toHaveText("Agent: Claude agent");
+  const renameCell = identity.getByRole("button", { name: "Rename cell dev / shared / services / default-agent-claude-0a0b0c-111111" });
+  const renameAgent = config.getByRole("button", { name: "Rename agent dev / shared / services / default-agent-claude-0a0b0c" });
+  await expect(renameCell).toHaveText("Rename cell");
+  await expect(renameAgent).toHaveText("Rename agent");
 
-  // Rename the instance.
-  await overview.getByRole("button", { name: "Rename instance dev / shared / services / default-agent-claude-0a0b0c-111111" }).click();
-  await overview.getByRole("form", { name: /^Rename instance/ }).getByLabel("Display name").fill("Night shift");
-  await overview.getByRole("button", { name: "Save" }).click();
+  // Cancel and Escape close the form and return focus to its button.
+  await renameCell.click();
+  await identity.getByRole("button", { name: "Cancel" }).click();
+  await expect(renameCell).toBeFocused();
+  await renameCell.click();
+  await expect(identity.getByLabel("Display name")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(renameCell).toBeFocused();
+
+  // Rename the instance; Save returns focus to the button too.
+  await renameCell.click();
+  await identity.getByRole("form", { name: /^Rename cell/ }).getByLabel("Display name").fill("Night shift");
+  await identity.getByRole("button", { name: "Save" }).click();
   await expect(nav.locator(".cell-link-name")).toHaveText(["Night shift", "Claude agent #2"]);
   await expect(page.locator(".cell-page-title-row h1")).toHaveText("Night shift");
-  await expect(overview.locator(".instance-display-name")).toHaveText("Display name: Night shift");
+  await expect(identity.locator(".instance-display-name")).toHaveText("Display name: Night shift");
+  await expect(renameCell).toBeFocused();
 
   // Rename the agent: the agent row and the other instance follow.
-  await overview.getByRole("button", { name: "Rename agent dev / shared / services / default-agent-claude-0a0b0c" }).click();
-  await overview.getByRole("form", { name: /^Rename agent/ }).getByLabel("Display name").fill("Reviewer");
-  await overview.getByRole("button", { name: "Save" }).click();
+  await renameAgent.click();
+  await config.getByRole("form", { name: /^Rename agent/ }).getByLabel("Display name").fill("Reviewer");
+  await config.getByRole("button", { name: "Save" }).click();
+  await expect(renameAgent).toBeFocused();
   await expect(nav.getByRole("region", { name: "Reviewer agent" })).toBeVisible();
   await expect(nav.locator(".cell-link-name")).toHaveText(["Night shift", "Reviewer #2"]);
   expect(world.renames).toEqual([
@@ -11735,9 +12015,9 @@ test("an unnamed agent copy is listed as Claude agent, and renaming the agent an
   ]);
 
   // Clearing the instance's name brings its ordinal back.
-  await overview.getByRole("button", { name: /^Rename instance/ }).click();
-  await overview.getByRole("form", { name: /^Rename instance/ }).getByLabel("Display name").fill("");
-  await overview.getByRole("button", { name: "Save" }).click();
+  await renameCell.click();
+  await identity.getByRole("form", { name: /^Rename cell/ }).getByLabel("Display name").fill("");
+  await identity.getByRole("button", { name: "Save" }).click();
   await expect(nav.locator(".cell-link-name")).toHaveText(["Reviewer #1", "Reviewer #2"]);
   // The Config page shows the agent's display name with its own Rename action.
   await page.goto(`${server.url}#/configs/dev/shared/services/default-agent-claude-0a0b0c`);

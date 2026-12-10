@@ -82,9 +82,15 @@ export const ungrouped = "Ungrouped";
 // internal/controller/runner/labels.go.
 const managedLabelKey = /^[^/]*\.kukeon\.io(\/|$)/;
 
+// isManagedLabel: a key the controller writes (cell.kukeon.io, realm.kukeon.io, …), which repeats the scope or is
+// unique per cell. Group by leaves these out, and a cell page folds them (#2030); kukeon.io/config is the operator's.
+export function isManagedLabel(key) {
+  return managedLabelKey.test(key);
+}
+
 // groupingKeys lists the label keys Group by offers, sorted; the current choice is always kept.
 export function groupingKeys(rows, groupBy) {
-  return [...new Set(rows.flatMap(row => Object.keys(row.doc.metadata.labels ?? {})))].filter(key => key === groupBy || !managedLabelKey.test(key)).sort();
+  return [...new Set(rows.flatMap(row => Object.keys(row.doc.metadata.labels ?? {})))].filter(key => key === groupBy || !isManagedLabel(key)).sort();
 }
 
 export const groupId = (key, value) => JSON.stringify([key, value]);

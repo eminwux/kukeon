@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Icon } from "./icons.js";
 
 // Meter and Sparkline (#2021): a value against a limit, and the recent trend of a value. The fill carries the
@@ -41,4 +42,56 @@ export function Sparkline({ values, max, tone = "normal", label }: { values: num
     {...label ? { role: "img", "aria-label": label } : { "aria-hidden": true }}>
     {points && <polyline points={points} vectorEffect="non-scaling-stroke" />}
   </svg>;
+}
+
+// UsageMeter (#2030) is the one "label, bar, amounts, tone, optional trend" row, in three sizes:
+//   row    the Cgroup section's Usage row: name, bar (or the note in its place), trend slot, figure and state word,
+//          in the columns of the section's grid.
+//   strip  the Workbench strip's item: name, bar, trend, figure, state word, inline.
+//   fact   a Status row fact on the cell page: the figure and state word, the bar under it and the amounts under that.
+//          Its label is the fact's term, so it names the meter only.
+// figure is the one primary figure; amounts the second line ("1.63 of 2 GiB", "No limit · peak 16.9 GiB"). With no
+// ratio there is no bar, unless track draws the empty one (a limit is set but the value is still being measured).
+// stale dims the bar and mutes the figure: the last values of a read that failed.
+export type UsageMeterSize = "row" | "fact" | "strip";
+export function UsageMeter({ label, meterLabel, ratio, figure, amounts, valueText, tone = "normal", trend, trendMax, size = "row", stale = false, track = false, note, className = "" }: {
+  label: string;
+  // The meter's accessible name, when it differs from label ("Memory, all realms").
+  meterLabel?: string;
+  ratio?: number;
+  figure: ReactNode;
+  amounts?: ReactNode;
+  valueText?: string;
+  tone?: MeterTone;
+  trend?: number[];
+  trendMax?: number;
+  size?: UsageMeterSize;
+  stale?: boolean;
+  track?: boolean;
+  // row only: what the bar's slot says when there is no bar ("No limit").
+  note?: ReactNode;
+  className?: string;
+}) {
+  const bar = ratio !== undefined ? <Meter label={meterLabel ?? label} ratio={ratio} valueText={valueText} tone={tone} /> : track ? <Meter label={meterLabel ?? label} /> : null;
+  const sparkline = trend && <Sparkline values={trend} max={trendMax} tone={tone} />;
+  const classes = (base: string) => [base, className, stale ? "is-stale" : ""].filter(Boolean).join(" ");
+  if (size === "strip") return <span className={classes("usage-strip-item")} data-usage={label}>
+    <span className="usage-strip-name">{label}</span>
+    {bar}
+    {sparkline}
+    <span className="usage-strip-figure">{figure}</span>
+    <MeterState tone={tone} />
+  </span>;
+  if (size === "fact") return <span className={classes("usage-fact")} data-usage={label}>
+    <span className="usage-fact-figure">{figure}<MeterState tone={tone} /></span>
+    {bar}
+    {sparkline}
+    {amounts != null && amounts !== "" && <span className="usage-fact-amounts">{amounts}</span>}
+  </span>;
+  return <div className={classes("usage-row")} data-usage={label}>
+    <span className="usage-name">{label}</span>
+    <span className="usage-bar">{bar ?? (note ? <span className="usage-note">{note}</span> : null)}</span>
+    <span className="usage-trend">{sparkline}</span>
+    <span className="usage-figure">{figure}{ratio !== undefined && <MeterState tone={tone} />}</span>
+  </div>;
 }

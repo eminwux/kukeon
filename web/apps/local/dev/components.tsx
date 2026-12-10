@@ -2,7 +2,7 @@ import { StrictMode, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Badge, Button, Checkbox, CollectionState, Count, DataTable, Dialog, Disclosure, FactList, Field, Icon, Input, Menu, Meter, MeterState, Notice, PageHeader,
-  Pagination, Radio, ScopePath, Section, Segmented, Select, Sparkline, Stepper, Switch, Tabs, Tag, Textarea, Tile, Toast, Toolbar, Well,
+  Pagination, Radio, ScopePath, Section, Segmented, Select, Sparkline, Stepper, Switch, Tabs, Tag, Textarea, Tile, Toast, Toolbar, UsageMeter, Well,
 } from "@kukeon/ui";
 import "@kukeon/console/style.css";
 import "./gallery.css";
@@ -79,6 +79,26 @@ function Gallery() {
       <Sparkline label="Memory, last 12 reads" values={[3, 4, 4, 5, 3, 6, 7, 6, 5, 6, 8, 7]} max={10} />
       <Sparkline label="CPU, last 12 reads" values={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} max={10} tone="warning" />
       <Sparkline label="Memory near its limit, last 12 reads" values={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} max={10} tone="danger" />
+    </div></Example>
+    <Example name="UsageMeter"><div className="gallery-usage">
+      <div className="gallery-usage-rows">
+        <UsageMeter size="row" label="Memory" ratio={0.3} figure="312 MiB / 1 GiB · 30%" valueText="312 MiB of 1 GiB, 30%" trend={[3, 4, 4, 5, 3, 6, 7, 6, 5, 6, 8, 7]} trendMax={10} />
+        <UsageMeter size="row" label="CPU" ratio={0.8} figure="1.6 / 2 CPU · 80%" valueText="1.6 of 2 CPU, 80%" tone="warning" trend={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} trendMax={10} />
+        <UsageMeter size="row" label="PIDs" ratio={0.95} figure="243 / 256 · 94%" valueText="243 of 256, 94%" tone="danger" trend={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} trendMax={10} />
+        <UsageMeter size="row" label="Memory" figure="2.64 GiB" note="No limit" trend={[2, 3, 3, 2]} />
+      </div>
+      <div className="status-facts">
+        <UsageMeter size="fact" label="Memory" ratio={0.3} figure="30%" amounts="312 MiB of 1 GiB" valueText="312 MiB of 1 GiB, 30%" />
+        <UsageMeter size="fact" label="CPU" ratio={0.8} figure="80%" amounts="1.6 of 2 CPU" valueText="1.6 of 2 CPU, 80%" tone="warning" />
+        <UsageMeter size="fact" label="PIDs" ratio={0.95} figure="94%" amounts="243 of 256" valueText="243 of 256, 94%" tone="danger" />
+        <UsageMeter size="fact" label="Memory" figure="2.64 GiB" amounts="No limit · peak 16.9 GiB" />
+        <UsageMeter size="fact" label="CPU" ratio={0.4} figure="40%" amounts="Stale" valueText="0.8 of 2 CPU, 40%" stale />
+      </div>
+      <div className="gallery-usage-strip">
+        <UsageMeter size="strip" label="Memory" meterLabel="Memory, all realms" ratio={0.3} figure="4.8 GiB / 16 GiB · 30%" valueText="4.8 GiB of 16 GiB, 30%" trend={[3, 4, 4, 5]} trendMax={10} />
+        <UsageMeter size="strip" label="CPU" meterLabel="CPU, all realms" ratio={0.8} figure="6.4 / 8 CPU · 80%" valueText="6.4 of 8 CPU, 80%" tone="warning" trend={[5, 6, 7, 8]} trendMax={10} />
+        <UsageMeter size="strip" label="PIDs" meterLabel="PIDs, all realms" ratio={0.92} figure="92%" valueText="92%" tone="danger" trend={[8, 9, 9, 9]} trendMax={10} />
+      </div>
     </div></Example>
     <Example name="ScopePath"><div className="gallery-narrow"><ScopePath parts={["kuke-system", "a-very-long-space-name", "a-very-long-stack-name"]} /></div></Example>
     <Example name="Disclosure"><Disclosure title="Network" summary="10.88.0.4, 2 ports" badge={<Badge tone="warning" icon="warning" role="status">Stale</Badge>} open={open} onToggle={setOpen}><FactList facts={[{ term: "Address", value: "10.88.0.4", mono: true }]} /></Disclosure></Example>

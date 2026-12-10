@@ -264,8 +264,9 @@ is not complete yet.
 - A kind with a form keeps it: Teams, Sources, Secrets (replace value), Identities (rotate).
 - A kind without a form gets **Edit document**: the stored document in an editor, a diff against the stored document, then apply. A refusal from the daemon is shown verbatim and the edited text is kept.
 - Blueprints are updated only by **Edit document**; they get no form components. A harness Blueprint (one with `metadata.origin`, written by `kuke team init` or `kuke harness update`) has no **Edit document**: its page says why and offers **Update**, which renders it again from its Source at an optional ref (#1733).
-- Cells cannot be edited. A cell created from a Config changes through its Config and a restart, and its page links to the Config. Two cell mutations stay: the existing rename of a cell's display name, and the **Sync** row's hold toggle (`POST …/cells/{cell}/sync-hold`), which sets or clears only the `kukeon.io/sync-hold` annotation.
-- A kind that cannot be edited says so on its page, with the reason.
+- Cells cannot be edited. A cell created from a Config changes through its Config and a restart, and its page links to the Config. Two cell mutations stay: the existing rename of a cell's display name (**Rename cell**, in the Identity section; the agent's is **Rename agent**, in the Config section), and the **Sync** row's hold toggle (`POST …/cells/{cell}/sync-hold`), which sets or clears only the `kukeon.io/sync-hold` annotation.
+- A kind that cannot be edited says so on its page, with the reason. On a cell page the reason is the first sentence of the **Config** section ("A cell cannot be edited. Change this cell through its Config, …, then restart it."), not a note on another row.
+- When an inline form closes (Save, Cancel or Escape), focus returns to the button that opened it.
 
 ### Delete
 
@@ -397,10 +398,20 @@ one for the same failure), `CollectionState`, `Badge` (with an optional icon in
 place of its dot), `Tag`, `Dialog`, `Menu`, `Toolbar`,
 `Toast`, `Well`, `Tile`, `Pagination`, `Meter` (a value against its limit:
 `role="meter"`, an accent, warning or danger fill on the dark step of the same
-tone, and an icon and a word for the warning and danger tones) and `Sparkline`
-(the recent trend of a value). Their styles are in
+tone, and an icon and a word for the warning and danger tones), `MeterState`
+(that icon and word alone, nothing for the accent tone), `Sparkline` (the
+recent trend of a value), `UsageMeter` (the one usage meter row: a label, a
+bar, the one primary figure, the amounts, a tone and an optional trend, in
+three sizes: `row` for the Cgroup section, `fact` for a cell's Status row and
+`strip` for the Workbench strip), `StateBadge` (a resource state, toned from
+the state, "Not reported" when there is none) and `DriftBadge` (**Drift** or
+**Unsyncable**, with ` (held)` for a held sync, and the reason in its tooltip
+and accessible name). Their styles are in
 `web/packages/console/src/components.css`, on tokens only. Every control is at
 least `--target-min` (24px, 40px on touch screens) and shows the focus ring.
+A row action (a list row's icon) is hidden until its row is hovered or holds
+focus only where the device can hover; under `@media (hover: none)` it is
+visible at rest and `--target-min` square.
 The dev server's gallery, `/dev/components.html`, shows each one in its
 states; `web/apps/local/tests/components.spec.mjs` checks them there. A scope
 path stays on one line, losing its left end when it is too long, with the full

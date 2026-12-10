@@ -184,3 +184,27 @@ a.tile:hover { border-color: var(--color-border-strong); background: var(--color
 .sparkline { display: block; width: 100%; height: var(--space-6); overflow: visible; fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sparkline.tone-warning { stroke: var(--color-warning); }
 .sparkline.tone-danger { stroke: var(--color-danger); }
+
+/* UsageMeter (#2030): one "label, bar, amounts, tone, trend" row in three sizes. row: the Cgroup section's Usage row,
+   in its grid's columns (.cgroup-usage); strip: the Workbench strip's item, inline; fact: a Status row fact, the
+   figure over the bar over the amounts. */
+.usage-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.usage-name { color: var(--color-text-muted); }
+.usage-note { color: var(--color-text-muted); }
+.usage-figure { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.usage-strip-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.usage-strip-item .meter { flex: 0 1 80px; width: 80px; min-width: var(--space-8); }
+.usage-strip-item .sparkline { flex: none; width: var(--space-8); height: var(--space-5); }
+.usage-strip-item .meter-state { margin-left: 0; }
+.usage-strip-figure { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage-fact { width: 100%; min-width: 0; }
+.usage-fact-figure { display: inline-flex; flex-wrap: wrap; align-items: center; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.usage-fact .meter-state { margin-left: var(--space-2); }
+.usage-fact .meter { min-width: 0; }
+@media (max-width: 640px) {
+  .usage-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figure" "bar bar" "trend trend"; gap: var(--space-2) var(--space-3); }
+  .usage-name { grid-area: name; }
+  .usage-figure { grid-area: figure; text-align: right; }
+  .usage-bar { grid-area: bar; }
+  .usage-trend { grid-area: trend; }
+}
