@@ -229,6 +229,18 @@ export async function mockDemoAPI(page, world) {
   await page.route(url => url.pathname === "/api/sources", route => route.fulfill(json({ sources: [], defaultRoles: [], defaultHarnesses: [], installedHarnesses: ["claude", "codex"] })));
   await page.route(url => url.pathname === "/api/agents/templates", route => route.fulfill(json({ templates: world.templates })));
   await page.route(url => url.pathname === "/api/health/reports", route => route.fulfill(json([])));
+  // The Workbench's resource usage (#2023): a modest host, and each cell's memory. The clock is fixed, so the
+  // strip and the tiles show one read: memory alone, CPU measuring.
+  await page.route(url => url.pathname === "/api/usage", route => {
+    const value = bytes => ({ state: "set", raw: String(bytes), value: bytes });
+    return route.fulfill(json({
+      readAt: now.toISOString(),
+      host: { cpus: 8, memoryBytes: 32 * 1024 ** 3, source: "host", cpusSource: "host", memorySource: "host" },
+      total: { cgroupPath: "/kukeon", exists: true, memoryCurrent: value(Math.round(3.4 * 1024 ** 3)), cpuUsageUsec: value(912_500_000) },
+      realms: [],
+      cells: world.cells.map((cell, i) => ({ scope: { kind: "cell", ...scope, cell: cell.metadata.name }, cgroupPath: `/kukeon/${scopeParts.join("/")}/${cell.metadata.name}`, exists: true, memoryCurrent: value((180 + 64 * i) * 1024 ** 2), cpuUsageUsec: value(4_000_000 * (i + 1)) })),
+    }));
+  });
   // The connection footer stays collapsed, so neither the socket nor the version is in a shot.
   await page.route(url => url.pathname === "/api/connection", route => route.fulfill(json({ endpoint: "unix:///run/kukeon/kukeond.sock", version: "v0.0.0-demo", daemonVersion: "v0.0.0-demo" })));
   // No terminal has output nobody read: no unread dot on a tile or in the sidebar.

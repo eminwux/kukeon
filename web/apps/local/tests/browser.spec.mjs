@@ -10236,8 +10236,8 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(settings.getByLabel("Mark unread after quiet for").locator("option:checked")).toHaveText("Off");
   await expect(settings.getByLabel("Unread check interval")).toHaveAccessibleDescription(/sidebar, the collapsed rail and the grid tile badges/);
   for (const group of ["Sidebar", "Workbench grid"]) await expect(settings.getByRole("region", { name: group, exact: true }).getByRole("combobox")).toHaveCount(0);
-  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show system notices": true, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show stopped cells in sidebar": true, "Group agents by team": true, "Show search in grid": true, "Show Group by in grid": true };
-  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show system notices": "kukeon-system-notices", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show stopped cells in sidebar": "kukeon-sidebar-show-stopped", "Group agents by team": "kukeon-sidebar-group-by-team", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by" };
+  const switches = { "Auto-attach terminals": true, "Show starting screens": true, "Skip the boot screen": false, "Show system notices": true, "Show Get started": true, "Show cell scope in sidebar": true, "Show terminal status in sidebar": true, "Show unread bytes": false, "Show search in sidebar": false, "Show Group by in sidebar": false, "Show stopped cells in sidebar": true, "Group agents by team": true, "Show search in grid": true, "Show Group by in grid": true, "Show resource usage": true };
+  const keys = { "Auto-attach terminals": "kukeon-terminal-auto-attach", "Show starting screens": "kukeon-terminal-screens", "Skip the boot screen": "kukeon-terminal-skip-boot-screen", "Show system notices": "kukeon-system-notices", "Show Get started": "kukeon-get-started", "Show cell scope in sidebar": "kukeon-sidebar-show-scope", "Show terminal status in sidebar": "kukeon-sidebar-show-terminal-status", "Show unread bytes": "kukeon-show-unread-bytes", "Show search in sidebar": "kukeon-sidebar-show-search", "Show Group by in sidebar": "kukeon-sidebar-show-group-by", "Show stopped cells in sidebar": "kukeon-sidebar-show-stopped", "Group agents by team": "kukeon-sidebar-group-by-team", "Show search in grid": "kukeon-grid-show-search", "Show Group by in grid": "kukeon-grid-show-group-by", "Show resource usage": "kukeon-grid-show-usage" };
   await expect(settings.getByRole("region", { name: "Terminal" }).getByRole("switch")).toHaveCount(4);
   // Terminal limit (#1919) closes the Terminal group: one number for the main view, the side panel and dropped sessions.
   const terminalLimit = settings.getByLabel("Terminal limit", { exact: true });
@@ -10255,7 +10255,11 @@ test("Profile shows every setting in its groups with their defaults; each applie
   await expect(sidebarSwitches.nth(6)).toHaveAccessibleName("Group agents by team");
   await expect(sidebarSwitches.nth(1)).toHaveAccessibleName("Show terminal status in sidebar");
   await expect(sidebarSwitches.nth(2)).toHaveAccessibleName("Show unread bytes");
-  await expect(settings.getByRole("region", { name: "Workbench grid" }).getByRole("switch")).toHaveCount(2);
+  // Show resource usage (#2023) closes the Workbench grid group.
+  const gridSwitches = settings.getByRole("region", { name: "Workbench grid" }).getByRole("switch");
+  await expect(gridSwitches).toHaveCount(3);
+  await expect(gridSwitches.nth(2)).toHaveAccessibleName("Show resource usage");
+  await expect(settings.getByLabel("Thumbnail refresh interval")).toHaveAccessibleDescription(/terminal thumbnails and the resource usage are read/);
   await expect(settings.getByRole("radio", { name: "Agent" })).toBeChecked();
   await expect(settings.getByLabel("Default Group by")).toHaveValue("kukeon.io/config");
   for (const [name, on] of Object.entries(switches)) {
@@ -14035,12 +14039,51 @@ const cellInState = state => path => {
 };
 const stoppedCell = cellInState("Stopped");
 
+// Resource usage (#2023): GET /api/usage answers. usageAt is a response read at second `s` of a fixed minute;
+// usageCell one cell's reading. mockUsage answers each request with answer(n), n counting from 1, and counts them.
+const GiB = 1024 ** 3;
+const cgroupSet = value => ({ state: "set", raw: String(Math.round(value)), value: Math.round(value) });
+const usageScope = scope => ({ kind: "cell", realm: scope[0], space: scope[1], stack: scope[2], cell: scope[3] });
+const usageCell = (scope, { memory = 312 * MiB, cpuUsec = 0, tightest } = {}) => ({ scope: usageScope(scope), cgroupPath: `/kukeon/${scope.join("/")}`, exists: true, memoryCurrent: cgroupSet(memory), memoryMax: { state: "max", raw: "max" }, cpuUsageUsec: cgroupSet(cpuUsec), ...tightest ? { tightest } : {} });
+// Rounded up, so the floored percentage reads ratio itself (0.92 of 1 GiB in whole bytes is just under 92%).
+const tightestAt = (container, ratio, max = GiB) => ({ container, memoryCurrent: cgroupSet(Math.ceil(ratio * max)), memoryMax: cgroupSet(max) });
+const usageAt = (s, { memory = 6.2 * GiB, cpuUsec = 0, host = { cpus: 16, memoryBytes: 31.3 * GiB, source: "host", cpusSource: "host", memorySource: "host" }, cells = [] } = {}) => ({ json: {
+  readAt: new Date(Date.UTC(2026, 11, 10, 9, 0, s)).toISOString(),
+  host,
+  total: { cgroupPath: "/kukeon", exists: true, memoryCurrent: cgroupSet(memory), cpuUsageUsec: cgroupSet(cpuUsec) },
+  realms: [],
+  cells,
+} });
+const daemonOutdated = { status: 501, json: { error: { code: "daemon_outdated", message: "kukeond is older than this console" } } };
+async function mockUsage(page, answer) {
+  let reads = 0;
+  await page.route(url => url.pathname === "/api/usage", async route => { reads++; await route.fulfill(await answer(reads)); });
+  return { reads: () => reads };
+}
+const strip = page => grid(page).getByRole("region", { name: "Resource usage" });
+const usageItem = (page, name) => strip(page).locator(`.usage-strip-item[data-usage="${name}"]`);
+const tileUsage = (page, scope) => tile(page, scope).locator(".cell-tile-usage");
+// The polling tests' clock: frozen before the page loads, so a slow load never counts toward an interval.
+async function frozenClock(page) {
+  await page.clock.install({ time: new Date("2026-12-10T09:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-10T09:00:01Z"));
+}
+const hideTab = (page, hidden) => page.evaluate(value => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value ? "hidden" : "visible" });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+
 test("twelve active cells fit a 1440×900 Workbench without scrolling, and one-tile groups add no heading row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mock(page, path => withStates(path, {}, 6));
+  // With the usage strip above the tiles and figures on each tile (#2023).
+  const scopes = ["dev", "prod"].flatMap(realm => Array.from({ length: 6 }, (_, i) => [realm, "shared", "services", `api-0${i}`]));
+  await mockUsage(page, () => usageAt(0, { cells: scopes.map(scope => usageCell(scope, { tightest: tightestAt("build", 0.92) })) }));
   await page.goto(server.url);
   const tiles = grid(page).locator(".cell-tile");
   await expect(tiles).toHaveCount(12);
+  await expect(strip(page)).toBeVisible();
+  await expect(grid(page).locator(".cell-tile-usage")).toHaveCount(12);
   for (const box of await tiles.evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()))) expect(box.bottom).toBeLessThanOrEqual(900);
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
   // A tile's header: the name, the state dot and the unread dot on one line, the scope on the next.
@@ -14048,6 +14091,155 @@ test("twelve active cells fit a 1440×900 Workbench without scrolling, and one-t
   const [name, dot] = [first.locator(".cell-tile-name"), first.locator(".cell-tile-head .rollup-dot")];
   expect(Math.abs((await name.boundingBox()).y - (await dot.boundingBox()).y)).toBeLessThan(12);
   await expect(first.locator(".cell-tile-scope .scope-path")).toBeVisible();
+});
+
+test("the usage strip shows the memory and CPU of all realms against this host in one row; CPU and the tile figures join on the second read", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await frozenClock(page);
+  await mock(page);
+  const dev = ["dev", "shared", "services", "api"];
+  // 34 CPU-seconds of everything and 2 of the dev cell over the 5 s between the two reads.
+  const usage = await mockUsage(page, n => usageAt(n === 1 ? 0 : 5, { cpuUsec: n === 1 ? 0 : 17e6, cells: [usageCell(dev, { cpuUsec: n === 1 ? 1e6 : 3e6 })] }));
+  await page.goto(server.url);
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page).locator(".usage-strip-label")).toHaveText("All realms");
+  await expect(usageItem(page, "Memory").locator(".usage-strip-figure")).toHaveText("6.2 GiB / 31.3 GiB · 19%");
+  await expect(usageItem(page, "Memory").getByRole("meter", { name: "Memory, all realms" })).toHaveAttribute("aria-valuetext", "6.2 GiB of 31.3 GiB, 19%");
+  // The first read: CPU measuring, and the tile shows its memory alone, never 0 CPU.
+  await expect(usageItem(page, "CPU").locator(".usage-strip-figure")).toHaveText("Measuring…");
+  await expect(tileUsage(page, "dev / shared / services / api")).toHaveText("312 MiB");
+  await expect(strip(page).locator(".usage-strip-note")).toHaveText("of this host");
+  await expect(strip(page).locator(".meter-state")).toHaveCount(0);
+  await page.clock.fastForward(5_100);
+  await expect.poll(() => usage.reads()).toBe(2);
+  await expect(usageItem(page, "CPU").locator(".usage-strip-figure")).toHaveText("3.4 / 16 CPU · 21%");
+  await expect(usageItem(page, "CPU").getByRole("meter", { name: "CPU, all realms" })).toHaveAttribute("aria-valuenow", "21");
+  await expect(tileUsage(page, "dev / shared / services / api")).toHaveText("0.4 CPU · 312 MiB");
+  // Two sparklines with their samples, both decorative: the figures carry the values.
+  await expect(strip(page).locator("svg.sparkline")).toHaveCount(2);
+  await expect(strip(page).locator("svg.sparkline polyline")).toHaveCount(1);
+  // A cell missing from the response shows no figures.
+  await expect(tile(page, "prod / shared / services / api").locator(".cell-tile-usage")).toHaveCount(0);
+  // One row high at 1440px, above the tiles.
+  const box = await strip(page).boundingBox();
+  expect(box.height).toBeLessThanOrEqual(34);
+  expect(box.y + box.height).toBeLessThanOrEqual((await grid(page).locator(".cell-tile").first().boundingBox()).y);
+  // The figures sit on the scope line, right-aligned under the state dot and clear of the Show in side panel
+  // toggle over the tile's corner, and add no height.
+  const shown = tile(page, "dev / shared / services / api");
+  const [line, figures, dot] = [await shown.locator(".cell-tile-scope").boundingBox(), await tileUsage(page, "dev / shared / services / api").boundingBox(), await shown.locator(".cell-tile-head .rollup-dot").boundingBox()];
+  const toggle = await grid(page).locator(".cell-tile-frame").filter({ has: page.locator('a[href="#/workspace/dev/shared/services/api"]') }).locator(".cell-tile-panel-toggle").boundingBox();
+  expect(Math.abs(dot.x + dot.width - (figures.x + figures.width))).toBeLessThan(1);
+  expect(figures.x + figures.width).toBeLessThanOrEqual(toggle.x);
+  expect(figures.height).toBeLessThanOrEqual(line.height);
+});
+
+test("the strip's note and severity follow kukeond's limit, and the tile marks name the tightest container", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mock(page);
+  const host = { cpus: 4, memoryBytes: 8 * GiB, source: "cgroup", cpusSource: "host", memorySource: "cgroup" };
+  await mockUsage(page, () => usageAt(0, { host, memory: 7.5 * GiB, cells: [
+    usageCell(["dev", "shared", "services", "api"], { tightest: tightestAt("build", 0.92) }),
+    usageCell(["prod", "shared", "services", "api"], { tightest: tightestAt("app", 0.8, 512 * MiB) }),
+  ] }));
+  await page.goto(server.url);
+  await expect(strip(page).locator(".usage-strip-note")).toHaveText("of kukeond's limit");
+  // 93% of the limit: the danger tone with its icon and word.
+  await expect(usageItem(page, "Memory").locator(".usage-strip-figure")).toHaveText("7.5 GiB / 8 GiB · 93%");
+  await expect(usageItem(page, "Memory").locator(".meter-state")).toHaveText("At limit");
+  await expect(usageItem(page, "Memory").getByRole("meter")).toHaveClass(/tone-danger/);
+  const danger = grid(page).getByRole("img", { name: "build is at 92% of its 1 GiB memory limit" });
+  await expect(danger).toHaveClass(/tone-danger/);
+  await expect(danger).toHaveAttribute("title", "build is at 92% of its 1 GiB memory limit");
+  const warning = grid(page).getByRole("img", { name: "app is at 80% of its 512 MiB memory limit" });
+  await expect(warning).toHaveClass(/tone-warning/);
+  // The mark precedes the figures and joins the tile's accessible name.
+  await expect(grid(page).getByRole("link", { name: "Open dev / shared / services / api, build is at 92% of its 1 GiB memory limit", exact: true }).locator(".cell-tile-usage > *").first()).toHaveClass(/cell-tile-usage-mark/);
+  await expect(grid(page).getByRole("link", { name: "Open prod / shared / services / api, app is at 80% of its 512 MiB memory limit", exact: true })).toBeVisible();
+});
+
+test("one GET /api/usage per interval serves every tile; none while the tab is hidden, on another page, or with Show resource usage off", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await frozenClock(page);
+  await mock(page, path => withStates(path, {}, 6));
+  const usage = await mockUsage(page, n => usageAt(n * 5));
+  await page.goto(server.url);
+  await expect(grid(page).locator(".cell-tile")).toHaveCount(12);
+  await expect(strip(page)).toBeVisible();
+  await expect.poll(() => usage.reads()).toBe(1);
+  // The Thumbnail refresh interval, 5 s by default.
+  await page.clock.fastForward(5_100);
+  await expect.poll(() => usage.reads()).toBe(2);
+  await hideTab(page, true);
+  await page.clock.fastForward(15_000);
+  await expect.poll(() => usage.reads()).toBe(2);
+  await hideTab(page, false);
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => usage.reads()).toBe(3);
+  // Another page unmounts the grid and stops polling.
+  await page.goto(`${server.url}#/resources`);
+  await expect(page.locator(".page-heading h1")).toHaveText("Overview");
+  await page.clock.fastForward(15_000);
+  await expect.poll(() => usage.reads()).toBe(3);
+  // Off: neither the strip nor the figures, and no request.
+  const settings = await openSettings(page);
+  await settings.getByRole("switch", { name: "Show resource usage" }).click();
+  expect(await page.evaluate(() => localStorage.getItem("kukeon-grid-show-usage"))).toBe("false");
+  await page.goto(`${server.url}#/`);
+  await expect(grid(page).locator(".cell-tile")).toHaveCount(12);
+  await page.clock.fastForward(15_000);
+  await expect.poll(() => usage.reads()).toBe(3);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(grid(page).locator(".cell-tile-usage")).toHaveCount(0);
+});
+
+test("a failed usage read keeps the last values dimmed; daemon_outdated hides the strip and the figures and stops polling", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await frozenClock(page);
+  await mock(page);
+  const cells = [usageCell(["dev", "shared", "services", "api"])];
+  const usage = await mockUsage(page, n => n === 2 ? failure : n === 4 ? daemonOutdated : usageAt(n * 5, { cells }));
+  await page.goto(server.url);
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page)).not.toHaveClass(/is-stale/);
+  await page.clock.fastForward(5_100);
+  await expect.poll(() => usage.reads()).toBe(2);
+  await expect(strip(page)).toHaveClass(/is-stale/);
+  await expect(usageItem(page, "Memory").locator(".usage-strip-figure")).toHaveText("6.2 GiB / 31.3 GiB · 19%");
+  await expect(tileUsage(page, "dev / shared / services / api")).toHaveClass(/is-stale/);
+  await expect(tileUsage(page, "dev / shared / services / api")).toHaveText("312 MiB");
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => usage.reads()).toBe(3);
+  await expect(strip(page)).not.toHaveClass(/is-stale/);
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => usage.reads()).toBe(4);
+  await expect(strip(page)).toHaveCount(0);
+  await expect(grid(page).locator(".cell-tile-usage")).toHaveCount(0);
+  await page.clock.fastForward(20_000);
+  await expect.poll(() => usage.reads()).toBe(4);
+  // Until the page is reloaded, also when the grid mounts again.
+  await page.goto(`${server.url}#/resources`);
+  await page.goto(`${server.url}#/`);
+  await expect(grid(page).locator(".cell-tile")).toHaveCount(2);
+  await page.clock.fastForward(10_000);
+  await expect.poll(() => usage.reads()).toBe(4);
+});
+
+test("at 390px the usage strip wraps without widening the page, and the tile figures stay whole", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page);
+  await mockUsage(page, () => usageAt(0, { cells: [usageCell(["dev", "shared", "services", "api"], { tightest: tightestAt("build", 0.8) })] }));
+  await page.goto(server.url);
+  await expect(strip(page)).toBeVisible();
+  expect((await strip(page).boundingBox()).height).toBeGreaterThan(34);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const figures = grid(page).locator(".cell-tile-usage").first();
+  await expect(figures).toContainText("312 MiB");
+  expect(await figures.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const [line, box, toggle] = [await grid(page).locator(".cell-tile-scope").first().boundingBox(), await figures.boundingBox(), await grid(page).locator(".cell-tile-panel-toggle").first().boundingBox()];
+  expect(box.x + box.width).toBeLessThanOrEqual(toggle.x);
+  expect(box.x).toBeGreaterThanOrEqual(line.x);
 });
 
 test("five active cells in five groups fill one row of the grid, each naming its group", async ({ page }) => {
