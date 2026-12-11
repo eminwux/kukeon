@@ -43,7 +43,7 @@ Run from the repository root:
   `make docs-screenshots SHOTS="<name> …"` (or the `docs-screenshots` skill),
   and commits the changed PNGs. A full run is done only in a kukeon `dev` role
   cell.
-- The eight live shots (`workbench.png`, the four `cell-terminal-*.png`,
-  `new-agent.png`, `replay.png` and `shared-attach.png`) are never regenerated
-  that way. If a change affects them, say so in the PR, and retake them with
-  the skill's live procedure on a host with a running kukeond.
+- The seven live shots (the four `cell-terminal-*.png`, `new-agent.png`,
+  `replay.png` and `shared-attach.png`) are never regenerated that way. If a
+  change affects them, say so in the PR, and retake them with the skill's live
+  procedure on a host with a running kukeond.

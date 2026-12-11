@@ -8,7 +8,7 @@
 // split removes. Keep this `go` line equal to both modules' `go` directive.
 // Build and test each module on its own (GOWORK=off), which is what `make` and
 // CI do and what the Dockerfile builder (no go.work) sees.
-go 1.26.11
+go 1.26.12
 
 use (
 	.

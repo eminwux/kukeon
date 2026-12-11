@@ -8,13 +8,18 @@
 // `--grep "\[new\]"` matches new.png and not new-shell.png. The fonts are the host's (the console ships
 // none), so a full run belongs in the fixed environment only: a kukeon dev role cell (#1965).
 //
-// This spec writes 8 of the directory's 16 images: sign-in, get-started, majordomo, new, new-shell, configs,
-// config-document and team, the screens a real host can't show without account details, other people's
-// cells or a change to the host. The other 8 are the live shots (#1974): workbench, the four cell-terminal-*
-// images, new-agent, replay and shared-attach. They show a real kukeon host, are taken by
-// live-screenshots.spec.mjs against a running kukeond, and are never written here.
+// This spec writes 11 of the directory's 18 images. Eight are clips of one part of a screen: sign-in,
+// get-started, majordomo, new, new-shell, configs, config-document and team, the screens a real host can't
+// show without account details, other people's cells or a change to the host. Three are the frame shots,
+// which show the console's frame (the sidebar, the top bar, the side panel) around a screen: console,
+// console-narrow and manage. A real host's sidebar lists every cell of the host, so a frame shot is fake
+// data only, and its test fails when a cell outside the demo world is anywhere on the page. The other 7
+// images are the live shots (#1974): the four cell-terminal-* images, new-agent, replay and shared-attach.
+// They show a real kukeon host, are taken by live-screenshots.spec.mjs against a running kukeond, and are
+// never written here.
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startServer, signIn, demoWorld, mockDemoAPI, attachTerminals, now, scope } from "./fixtures/demo-world.mjs";
@@ -69,8 +74,8 @@ async function regionOf(page, locators, { pad = 16 } = {}) {
   return { x: Math.round(x), y: Math.round(y), width: Math.round(right - x), height: Math.round(bottom - y) };
 }
 
-// shoot writes <name>.png once the fonts are loaded and nothing is still loading: the whole page when
-// no clip locators are given, else the region they cover. A request no mock answered fails the shot
+// shoot writes <name>.png once the fonts are loaded and nothing is still loading: the whole window when
+// no clip locators are given, else the region they cover, or options.clip as it is. A request no mock answered fails the shot
 // before it is written, because its 503 can show as an error state in the picture.
 async function shoot(page, name, locators, options) {
   // The pointer rests on the sidebar's empty space, so no hover tooltip is in a shot.
@@ -78,10 +83,137 @@ async function shoot(page, name, locators, options) {
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /^Loading/ })).toHaveCount(0);
-  const clip = locators ? await regionOf(page, locators, options) : undefined;
+  const clip = options?.clip ?? (locators ? await regionOf(page, locators, options) : undefined);
   if (world) expect(world.unhandled, "API requests no mock in fixtures/demo-world.mjs answers").toEqual([]);
   await page.screenshot({ path: resolve(outDir, `${name}.png`), animations: "disabled", caret: "hide", ...(clip ? { clip } : {}) });
 }
+
+// The frame shots' settings: Get started is hidden, as on a host that has dismissed it, and the grid reads
+// the usage again after two seconds, so the second read, which brings the CPU figures, comes soon.
+const frameSettings = { "kukeon-get-started": "false", "kukeon-grid-screen-seconds": "2" };
+// The console shot is wider than the other shots: with the side panel open the grid has three columns at
+// 1600 px, and the six tiles of the console world fill two rows that fit 1000 px whole.
+const consoleViewport = { width: 1600, height: 1000 };
+// A phone's width, where the sidebar is behind the menu button and the grid has one column.
+const narrowViewport = { width: 390, height: 844 };
+
+// onlyDemoCells fails when the page names a cell that isn't in the demo world: a tile, a side panel tab or
+// a link to a cell terminal, in the sidebar, the grid, the side panel or the top bar. With `all`, every
+// cell of the world must be on the page too.
+async function onlyDemoCells(page, world, { all = false } = {}) {
+  const wanted = world.cells.map(cell => [scope.realm, scope.space, scope.stack, cell.metadata.name].join("/")).sort();
+  const found = await page.evaluate(() => {
+    const cells = new Set();
+    for (const element of document.querySelectorAll("[data-scope]")) {
+      try { cells.add(JSON.parse(element.dataset.scope).join("/")); } catch { cells.add(`unreadable scope: ${element.dataset.scope}`); }
+    }
+    for (const link of document.querySelectorAll('a[href*="#/workspace/"]')) {
+      cells.add(link.getAttribute("href").split("#/workspace/")[1].split("?")[0].split("/").map(decodeURIComponent).join("/"));
+    }
+    return [...cells].sort();
+  });
+  expect(found.filter(cell => !wanted.includes(cell)), "cells on the page that are not in the demo world").toEqual([]);
+  if (all) expect(found, "the cells on the page are the demo world's").toEqual(wanted);
+}
+
+// publishable fails when the page's visible text holds something no published picture may show: an email
+// address, an IP address outside the documentation ranges (RFC 5737), a home directory other than a
+// cell's own /home/user, this host's name, a token or key, the daemon's socket or the mocked version.
+async function publishable(page) {
+  const text = await page.evaluate(() => document.body.innerText);
+  const leaks = [];
+  const check = (what, pattern) => { const match = text.match(pattern); if (match) leaks.push(`${what}: ${match[0]}`); };
+  check("an email address", /[\w.+-]+@[\w-]+\.[\w.-]+/u);
+  for (const [address] of text.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/gu)) {
+    if (!/^(?:192\.0\.2|198\.51\.100|203\.0\.113)\./u.test(address)) leaks.push(`an IP address: ${address}`);
+  }
+  check("a home directory", /\/home\/(?!user\b)[\w.-]+/u);
+  check("a token or a key", /\b(?:gh[pousr]_\w{8,}|github_pat_\w+|sk-[\w-]{8,}|AKIA[0-9A-Z]{12,})|-----BEGIN/u);
+  check("the daemon's socket", /kukeond\.sock/u);
+  check("the connection footer's version", /v0\.0\.0-demo/u);
+  const host = hostname();
+  if (host.length > 2 && text.includes(host)) leaks.push(`this host's name: ${host}`);
+  expect(leaks, "text on the page that must not be in a published picture").toEqual([]);
+}
+
+// closedChrome fails when something that opens over the page is open: the connection footer's details (the
+// socket and the versions), the user menu, or a toast.
+async function closedChrome(page) {
+  await expect(page.locator("#connection-details"), "the connection footer is collapsed").toBeHidden();
+  await expect(page.locator("#user-menu-list"), "the user menu is closed").toBeHidden();
+  await expect(page.getByRole("region", { name: "Notifications" }).locator(".toast"), "no toast is on screen").toHaveCount(0);
+}
+
+// usageRead waits for the second usage read: the strip then shows the host's CPUs, and each tile its own.
+async function usageRead(page, world) {
+  const strip = page.getByRole("region", { name: "Resource usage" });
+  await expect(strip).toContainText("3.4 GiB / 32 GiB");
+  await expect(strip).toContainText("1.2 / 8 CPU");
+  await expect(page.locator(".cell-tile").filter({ hasText: "CPU" })).toHaveCount(world.cells.length);
+}
+
+test.describe("the whole console", () => {
+  test.use({ viewport: consoleViewport });
+
+  test("[console] The whole console: sidebar, top bar, Workbench grid and side panel", async ({ page }) => {
+    const world = await open(page, "#/", { console: true, settings: frameSettings });
+    const grid = page.getByRole("region", { name: "Cell terminals" });
+    await expect(grid.locator(".cell-tile")).toHaveCount(world.cells.length);
+    await expect(page.locator("#cell-sidebar")).toContainText(`${world.cells.length} cells`);
+    // The side panel holds the Debian Shell: its terminal stays open beside the grid.
+    await page.getByRole("button", { name: /^Show .*debian-1 in side panel$/ }).click();
+    const panel = page.getByRole("complementary", { name: "Side panel" });
+    await expect(panel).toContainText("debian-1");
+    await expect(panel.locator(".xterm-rows")).toContainText("wc -l docs/guide.md");
+    await usageRead(page, world);
+    // Nothing is cut: the six tiles and the side panel's terminal are inside the window, and the page
+    // doesn't scroll.
+    const { width, height } = page.viewportSize();
+    for (const part of [...await grid.locator(".cell-tile").all(), panel.locator(".xterm-rows")]) {
+      const box = await part.boundingBox();
+      expect(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `inside the window: ${part}`).toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), "the page doesn't scroll: use a taller viewport").toBeLessThanOrEqual(height);
+    await onlyDemoCells(page, world, { all: true });
+    await closedChrome(page);
+    await publishable(page);
+    await shoot(page, "console");
+  });
+});
+
+test.describe("the console at a phone's width", () => {
+  test.use({ viewport: narrowViewport });
+
+  test("[console-narrow] The Workbench in a narrow window", async ({ page }) => {
+    const world = await open(page, "#/", { console: true, settings: frameSettings });
+    const grid = page.getByRole("region", { name: "Cell terminals" });
+    await expect(grid.locator(".cell-tile")).toHaveCount(world.cells.length);
+    await usageRead(page, world);
+    // The sidebar is behind the menu button, and the side panel is closed.
+    await expect(page.getByRole("complementary", { name: "Side panel" })).toBeHidden();
+    await onlyDemoCells(page, world, { all: true });
+    await closedChrome(page);
+    await publishable(page);
+    await shoot(page, "console-narrow");
+  });
+});
+
+test("[manage] Manage: its sidebar and the Overview", async ({ page }) => {
+  const world = await open(page, "#/resources", { console: true, settings: frameSettings });
+  const nav = page.getByRole("navigation", { name: "Manage navigation" });
+  await expect(nav.getByRole("link")).toHaveText(["Overview", "Realms", "Spaces", "Stacks", "Cells", "Blueprints", "Configs", "Volumes", "Secrets", "Identities", "Teams", "Majordomo", "Sources", "Images", "Daemon"]);
+  await expect(content(page).getByRole("region", { name: "Cells needing attention" })).toContainText(`0 of ${world.cells.length} cells`);
+  await onlyDemoCells(page, world);
+  await closedChrome(page);
+  await publishable(page);
+  // From the window's top edge down to the lower of the Manage list's last link and the Overview's cards,
+  // at the window's whole width: the top bar and the sidebar are in, the connection footer is not.
+  const lowest = Math.max(...await Promise.all([nav.getByRole("link").last(), content(page).locator(".tile-row")].map(async part => { const box = await part.boundingBox(); return box.y + box.height; })));
+  const clip = { x: 0, y: 0, width: page.viewportSize().width, height: Math.round(lowest) + 16 };
+  const footer = await page.getByRole("region", { name: "Daemon connection" }).boundingBox();
+  expect(footer.y, "the connection footer is below the clip").toBeGreaterThan(clip.height);
+  await shoot(page, "manage", undefined, { clip });
+});
 
 test("[sign-in] Sign in, shown when the session check fails", async ({ page }) => {
   await page.route("**/api/session", route => route.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "sign in" } } }));

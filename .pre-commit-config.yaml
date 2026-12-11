@@ -48,7 +48,7 @@ repos:
     rev: v2.6.2
     hooks:
       - id: golangci-lint
-        # Build the hook with go 1.26.11 (the root and cmd/kukebuild `go`
+        # Build the hook with go 1.26.12 (the root and cmd/kukebuild `go`
         # directive). v2.6.2's own go.mod floor is go 1.24, so without this the
         # hook is compiled by whatever older Go is on PATH and refuses to load
         # the go 1.26 module ("the Go language version (go1.24) used to build
@@ -56,7 +56,7 @@ repos:
         # same release keeps the formatter output identical to CI's lint job
         # (test.yaml), which runs these hooks and reuses this binary; newer
         # releases reflow thousands of existing lines.
-        language_version: 1.26.11
+        language_version: 1.26.12
         # cmd/kukebuild lives in its own Go module (#662 module split). Disable
         # workspace mode so the hook only sees the root module; cmd/kukebuild
         # stays unlinted by pre-commit (#693).

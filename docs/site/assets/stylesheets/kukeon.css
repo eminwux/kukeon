@@ -108,3 +108,22 @@
   border-color: var(--kk-text);
   color: var(--kk-bg);
 }
+
+/* A wide screenshot a phone can't show legibly has a narrow twin: below
+   600 px, the landing page's own narrow breakpoint, the page shows the twin
+   in its place. Each is an image of its own, with its own alt text, and both
+   are lazy, so a browser fetches only the one it shows. `!important` because
+   a page's own image rules set `display` too. */
+.kk-only-narrow {
+  display: none !important;
+}
+
+@media screen and (max-width: 599px) {
+  .kk-only-wide {
+    display: none !important;
+  }
+
+  .kk-only-narrow {
+    display: block !important;
+  }
+}
