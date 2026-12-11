@@ -1,6 +1,7 @@
 // Formatting for the Cgroup detail panel (issue #1410). Every unset state has
-// its own label so an unreported value never renders as 0 or as Unlimited.
-export const UNLIMITED = "Unlimited";
+// its own label so an unreported value never renders as 0 or as No limit.
+// NO_LIMIT is the one wording of a kernel `max`: in the rows, the Usage block and the collapsed line (#2031).
+export const NO_LIMIT = "No limit";
 export const NOT_AVAILABLE = "Not available (controller not enabled)";
 export const UNREADABLE = "Unreadable";
 export const NOT_SET = "Not set";
@@ -18,12 +19,28 @@ export function formatBytes(bytes) {
 function unsetLabel(value) {
   if (!value || value.state === "absent") return NOT_AVAILABLE;
   if (value.state === "unreadable") return UNREADABLE;
-  if (value.state === "max") return UNLIMITED;
+  if (value.state === "max") return NO_LIMIT;
   return undefined;
 }
 
+// formatDuration renders seconds in two units at most, rounded down: "42 s", "12 min 5 s", "1 h 24 min", "2 d 3 h".
+// A zero second unit is left out ("12 min"), and a time under a second reads "under 1 s", never "0 s".
+export function formatDuration(seconds) {
+  if (!(seconds > 0)) return "0 s";
+  if (seconds < 1) return "under 1 s";
+  const total = Math.floor(seconds);
+  const steps = [["d", 86400], ["h", 3600], ["min", 60], ["s", 1]];
+  const first = steps.findIndex(([, size]) => total >= size);
+  const [unit, size] = steps[first];
+  const major = Math.floor(total / size);
+  if (unit === "s") return `${major} s`;
+  const [minorUnit, minorSize] = steps[first + 1];
+  const minor = Math.floor((total - major * size) / minorSize);
+  return minor ? `${major} ${unit} ${minor} ${minorUnit}` : `${major} ${unit}`;
+}
+
 // formatCgroupValue renders a CgroupValue as { text, raw }. kind is "bytes",
-// "count", "weight" or "usec".
+// "count", "weight" or "usec" (a duration).
 export function formatCgroupValue(value, kind = "count") {
   const unset = unsetLabel(value);
   if (unset) return { text: unset, raw: value?.raw };
@@ -31,11 +48,11 @@ export function formatCgroupValue(value, kind = "count") {
   const n = value.value;
   if (kind === "bytes") return { text: formatBytes(n), raw: value.raw };
   if (kind === "weight") return { text: n === 100 ? "100 (default)" : String(n), raw: value.raw };
-  if (kind === "usec") return { text: `${Number((n / 1e6).toFixed(n >= 1e8 ? 0 : 2))} s`, raw: value.raw };
+  if (kind === "usec") return { text: formatDuration(n / 1e6), raw: value.raw };
   return { text: String(n), raw: value.raw };
 }
 
-// formatCPUMax renders cpu.max as a core count ("0.5 CPU") or Unlimited.
+// formatCPUMax renders cpu.max as a core count ("0.5 CPU", "2 CPU") or No limit.
 export function formatCPUMax(cpuMax) {
   const unset = unsetLabel(cpuMax);
   if (unset) return { text: unset, raw: cpuMax?.raw };
@@ -43,7 +60,7 @@ export function formatCPUMax(cpuMax) {
     return { text: cpuMax.raw || NOT_AVAILABLE, raw: cpuMax.raw };
   }
   const cores = cpuMax.quotaMicros / cpuMax.periodMicros;
-  return { text: `${Number(cores.toFixed(2))} CPU (${Number((cores * 100).toFixed(1))}%)`, raw: cpuMax.raw };
+  return { text: `${Number(cores.toFixed(2))} CPU`, raw: cpuMax.raw };
 }
 
 export function formatCgroupList(list) {
@@ -52,11 +69,27 @@ export function formatCgroupList(list) {
   return list.values?.length ? list.values.join(" ") : "None";
 }
 
-export function formatIOMax(io) {
+export const NO_DEVICE_LIMITS = "No device limits";
+
+// formatIOLimit renders one io.max limit: a byte rate ("50 MiB/s") or an operation rate, No limit for max, and the
+// raw text for anything else. An unlisted key is the kernel default, max.
+function formatIOLimit(value, rate) {
+  if (value === undefined || value === "max") return NO_LIMIT;
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(n)) return value;
+  return rate ? `${formatBytes(n)}/s` : String(n);
+}
+
+// ioLimits is io.max as the rows of the IO table, one per device, or the message that replaces the table: an unset
+// label, or No device limits when the file has no entry.
+export function ioLimits(io) {
   const unset = unsetLabel(io);
-  if (unset) return [unset];
-  if (!io.entries?.length) return ["No device limits"];
-  return io.entries.map(entry => `${entry.device} ${Object.entries(entry.limits ?? {}).map(([k, v]) => `${k}=${v === "max" ? UNLIMITED : v}`).join(" ")}`);
+  if (unset) return { message: unset };
+  if (!io.entries?.length) return { message: NO_DEVICE_LIMITS };
+  return { rows: io.entries.map(({ device, limits = {} }) => ({
+    device, read: formatIOLimit(limits.rbps, true), write: formatIOLimit(limits.wbps, true),
+    readIOPS: formatIOLimit(limits.riops, false), writeIOPS: formatIOLimit(limits.wiops, false),
+  })) };
 }
 
 const sources = { container: "Container spec", "space-default": "Inherited space default" };
@@ -68,29 +101,44 @@ export function formatDeclared(entry) {
   return { text, source: sources[entry.source] ?? entry.source };
 }
 
-// One-line digest for the collapsed Cgroup disclosure on cell and container pages (#1568): readiness, then
-// memory in use against its limit when the cgroup is present.
-export function summarizeCgroup(detail) {
-  if (!detail?.exists) return "Cgroup not present";
-  const memory = detail.live?.memory;
-  const parts = [detail.ready ? "Ready" : "Not ready"];
-  const current = memory?.current?.state === "set" ? formatCgroupValue(memory.current, "bytes").text : "";
-  const max = ["set", "max"].includes(memory?.max?.state) ? formatCgroupValue(memory.max, "bytes").text : "";
-  if (current) parts.push(`memory ${current}${max ? ` / ${max}` : ""}`);
-  else if (max) parts.push(`memory limit ${max}`);
-  const pids = detail.live?.pids?.current;
-  if (pids?.state === "set" && typeof pids.value === "number") parts.push(`${pids.value} ${pids.value === 1 ? "PID" : "PIDs"}`);
-  return parts.join(" · ");
+// declaredLimit folds a container's declared value for field (memoryLimitBytes, cpuShares or pidsLimit) into the row
+// of the live value it describes (#2031):
+//   equal              "2 GiB · container spec"
+//   different          "2 GiB live · 1 GiB declared (container spec)", differs
+//   not declared       "2 GiB · not declared"
+//   CPU shares         "100 (default) · declared 1024 shares (container spec)": shares and cpu.weight are different
+//                      units, so they are never compared
+//   no cgroup          live null: "1 GiB declared (container spec)", or "Not declared"
+// A live value that is absent or unreadable keeps its label and is never compared either.
+// The kernel stores memory.max in whole pages and reads it back rounded down, so a declared 1000000000 reads back as
+// 999997440 on 4 KiB pages. A live byte limit up to pageRoundingBytes under the declared one is equal: 64 KiB covers
+// the largest arm64 page size.
+const declaredKinds = { memoryLimitBytes: "bytes", cpuShares: "weight", pidsLimit: "count" };
+const pageRoundingBytes = 64 * 1024;
+const sameLimit = (kind, declared, live) =>
+  kind === "bytes" ? declared - live >= 0 && declared - live < pageRoundingBytes : live === declared;
+export function declaredLimit(field, entry, live) {
+  const declared = entry && entry.source !== "unset" && typeof entry.value === "number" ? entry.value : undefined;
+  const source = declared === undefined ? "" : (sources[entry.source] ?? entry.source).toLowerCase();
+  const kind = declaredKinds[field] ?? "count";
+  const amount = declared === undefined ? "" : kind === "bytes" ? formatBytes(declared) : kind === "weight" ? `${declared} shares` : String(declared);
+  if (live === null) return { text: declared === undefined ? "Not declared" : `${amount} declared (${source})`, differs: false };
+  const text = formatCgroupValue(live, kind).text;
+  if (declared === undefined) return { text: `${text} · not declared`, differs: false };
+  if (kind === "weight" || !["set", "max"].includes(live?.state)) return { text: `${text} · declared ${amount} (${source})`, differs: false };
+  if (live.state === "set" && sameLimit(kind, declared, live.value)) return { text: `${text} · ${source}`, differs: false };
+  return { text: `${text} live · ${amount} declared (${source})`, differs: true };
 }
 
 // The Usage block (#2021): a meter per resource when it has a limit, the figure alone when it has none.
 // The console never invents a denominator, and a CPU rate needs two reads.
 export const MEASURING = "Measuring…";
-export const NO_LIMIT = "No limit";
 // What a usage figure says for a cgroup with no processes in it, or no cgroup at all (#2030): never "0 B".
 export const NO_PROCESSES = "No processes";
-// The last trendLength samples draw each row's trend line.
+// The last trendLength samples draw each row's trend line, from minTrendPoints samples on (#2031): two or three
+// points say nothing about a trend.
 export const trendLength = 60;
+export const minTrendPoints = 6;
 // A read that arrives sooner than this after the previous one produces no CPU rate.
 export const minRateIntervalMs = 1000;
 
@@ -167,13 +215,14 @@ function unsetLimit(limit) {
 
 // A Usage row: "meter" with a ratio against a set limit, "figure" for a value with no limit to draw against,
 // "measuring" for CPU before two reads, and "unset" when the value itself is absent or unreadable.
-// A meter row also carries its percentage and "used of limit" on their own, for the cell page's Status row (#2030).
+// A meter row's figure is its percentage alone, with "used of limit" as its amounts (#2031); a figure row's figure is
+// the value, with what its limit is as its note.
 function row(value, limit, unit, label, amounts = label) {
   const ratio = usageRatio(value, limit);
   if (ratio !== undefined) {
     const severity = usageSeverity(ratio);
     const percent = formatPercent(ratio);
-    return { kind: "meter", ratio, severity, percent, amounts: amounts(value, limit), figure: `${unit(value, limit)} · ${percent}`, valueText: `${label(value, limit)}, ${percent}` };
+    return { kind: "meter", ratio, severity, percent, amounts: amounts(value, limit), valueText: `${label(value, limit)}, ${percent}` };
   }
   return { kind: "figure", figure: unit(value) };
 }
@@ -190,9 +239,7 @@ export function memoryUsageRow(memory) {
   const current = memory?.current;
   if (setNumber(current) === undefined) return { kind: "unset", figure: formatCgroupValue(current, "bytes").text };
   const limit = setNumber(memory?.max);
-  const result = row(current.value, limit,
-    (value, max) => max === undefined ? formatBytes(value) : `${formatBytes(value)} / ${formatBytes(max)}`,
-    (value, max) => `${formatBytes(value)} of ${formatBytes(max)}`, formatBytesOf);
+  const result = row(current.value, limit, formatBytes, (value, max) => `${formatBytes(value)} of ${formatBytes(max)}`, formatBytesOf);
   return result.kind === "meter" ? result : { ...result, note: unsetLimit(memory?.max) };
 }
 
@@ -202,9 +249,7 @@ export function cpuUsageRow(cpu, cores) {
   const limit = cpuLimitCores(cpu?.max);
   const note = limit === undefined ? unsetLimit(cpu?.max) : undefined;
   if (typeof cores !== "number") return { kind: "measuring", figure: MEASURING, limited: limit !== undefined, note };
-  const result = row(cores, limit,
-    (value, max) => max === undefined ? `${formatCores(value)} CPU` : `${formatCores(value)} / ${formatCores(max)} CPU`,
-    (value, max) => `${formatCores(value)} of ${formatCores(max)} CPU`);
+  const result = row(cores, limit, value => `${formatCores(value)} CPU`, (value, max) => `${formatCores(value)} of ${formatCores(max)} CPU`);
   return result.kind === "meter" ? result : { ...result, note };
 }
 
@@ -213,9 +258,7 @@ export function cpuUsageRow(cpu, cores) {
 export function pidsUsageRow(pids) {
   const current = pids?.current;
   if (setNumber(current) === undefined) return { kind: "unset", figure: formatCgroupValue(current).text };
-  const result = row(current.value, setNumber(pids?.max),
-    (value, max) => max === undefined ? String(value) : `${value} / ${max}`,
-    (value, max) => `${value} of ${max}`);
+  const result = row(current.value, setNumber(pids?.max), String, (value, max) => `${value} of ${max}`);
   return result.kind === "meter" ? result : { ...result, note: unsetLimit(pids?.max) };
 }
 
@@ -236,4 +279,79 @@ export function hasNoProcesses(detail) {
   if (!detail?.exists) return true;
   const populated = detail.live?.populated;
   return populated?.state === "set" && populated.value === 0;
+}
+
+// trendCaption states the window the trend lines cover, from the number of samples and the poll interval.
+export function trendCaption(samples = trendLength, pollMs = 5000) {
+  const seconds = Math.round(samples * pollMs / 1000);
+  const span = seconds % 60 === 0 ? `${seconds / 60 === 1 ? "minute" : `${seconds / 60} minutes`}` : `${seconds} seconds`;
+  return `Trend: the last ${span} on this page.`;
+}
+
+const severityWords = { warning: "Near limit", danger: "At limit" };
+const worse = (a, b) => (a === "danger" || b === "danger" ? "danger" : a === "warning" || b === "warning" ? "warning" : "normal");
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const bytesValue = value => formatCgroupValue(value, "bytes").text;
+
+// summarizeCgroup is the collapsed line of the Cgroup section (#2031, table E). usage carries the CPU rate, which needs
+// two reads: before them the CPU part is left out, never 0.
+//   limits set        "Near limit · memory 1.63 of 2 GiB · 0.42 of 2 CPU · 212 of 256 PIDs": the worst state first,
+//                     left out when all are normal
+//   some or none      each part alone without its limit ("memory 2.64 GiB"), and " · no limits" when none of the three
+//                     has one
+//   OOM kills         " · N OOM kills" after the memory part
+//   no processes      "No processes · limits: memory 2 GiB · 2 CPU · 256 PIDs", or "No processes · no limits"
+//   not ready         "Not ready · " in front
+//   no cgroup         "Cgroup not present"
+export function summarizeCgroup(detail, usage) {
+  if (!detail?.exists) return "Cgroup not present";
+  const live = detail.live ?? {};
+  const parts = detail.ready === false ? ["Not ready"] : [];
+  const noLimits = live.memory?.max?.state === "max" && live.cpu?.max?.state === "max" && live.pids?.max?.state === "max";
+  if (hasNoProcesses(detail)) {
+    const limits = [
+      live.memory?.max?.state === "set" && `memory ${bytesValue(live.memory.max)}`,
+      live.cpu?.max?.state === "set" && formatCPUMax(live.cpu.max).text,
+      typeof setNumber(live.pids?.max) === "number" && plural(live.pids.max.value, "PID"),
+    ].filter(Boolean);
+    parts.push("No processes");
+    if (limits.length) parts.push(`limits: ${limits.join(" · ")}`);
+    else if (noLimits) parts.push("no limits");
+    return parts.join(" · ");
+  }
+  const memory = memoryUsageRow(live.memory), cpu = cpuUsageRow(live.cpu, usage?.cores), pids = pidsUsageRow(live.pids);
+  const severity = [memory, cpu, pids].reduce((all, row) => row.kind === "meter" ? worse(all, row.severity) : all, "normal");
+  if (severity !== "normal") parts.push(severityWords[severity]);
+  if (memory.kind === "meter") parts.push(`memory ${memory.amounts}`);
+  else if (memory.kind === "figure") parts.push(`memory ${memory.figure}`);
+  const kills = oomKills(live.memory);
+  if (kills) parts.push(plural(kills, "OOM kill"));
+  if (cpu.kind === "meter") parts.push(cpu.amounts);
+  else if (cpu.kind === "figure") parts.push(cpu.figure);
+  if (pids.kind === "meter") parts.push(`${pids.amounts} PIDs`);
+  else if (pids.kind === "figure") parts.push(plural(live.pids.current.value, "PID"));
+  if (noLimits) parts.push("no limits");
+  return parts.join(" · ");
+}
+
+// kernelValues lists each file the section reads with its raw value, for Cgroup internals (#2031). A value with no
+// raw text keeps its unset label.
+export function kernelValues(live) {
+  const raw = value => value?.raw !== undefined && value.raw !== "" ? value.raw : unsetLabel(value) ?? "";
+  const memory = live?.memory, cpu = live?.cpu, pids = live?.pids;
+  const files = [
+    ["cgroup.controllers", live?.controllers?.values?.join(" ") ?? unsetLabel(live?.controllers) ?? ""],
+    ["cgroup.subtree_control", live?.subtreeControl?.values?.join(" ") ?? unsetLabel(live?.subtreeControl) ?? ""],
+    ["cgroup.events populated", raw(live?.populated)],
+    ["memory.max", raw(memory?.max)], ["memory.high", raw(memory?.high)], ["memory.swap.max", raw(memory?.swapMax)],
+    ["memory.current", raw(memory?.current)], ["memory.peak", raw(memory?.peak)],
+    ["memory.events oom", raw(memory?.oom)], ["memory.events oom_kill", raw(memory?.oomKill)],
+    ["cpu.max", raw(cpu?.max)], ["cpu.weight", raw(cpu?.weight)],
+    ["cpu.stat usage_usec", raw(cpu?.usageUsec)], ["cpu.stat user_usec", raw(cpu?.userUsec)], ["cpu.stat system_usec", raw(cpu?.systemUsec)],
+    ["pids.max", raw(pids?.max)], ["pids.current", raw(pids?.current)],
+  ];
+  const io = live?.io;
+  if (io?.entries?.length) for (const entry of io.entries) files.push([`io.max ${entry.device}`, Object.entries(entry.limits ?? {}).map(([k, v]) => `${k}=${v}`).join(" ")]);
+  else files.push(["io.max", unsetLabel(io) ?? "(empty)"]);
+  return files.map(([file, value]) => ({ file, value }));
 }

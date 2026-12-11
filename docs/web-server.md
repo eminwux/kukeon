@@ -484,8 +484,8 @@ never changes shape as its reads arrive:
   no limit, the figure and **No limit** (for memory, "No limit · peak 16.9
   GiB" when the kernel reports a peak). **Loading…** before the first read,
   **Measuring…** for CPU until two reads exist, **No processes** for a cgroup
-  with no process in it or no cgroup at all, and the last values, muted and
-  marked **Stale**, after a failed read. Memory adds "N OOM kills" with a
+  with no process in it or no cgroup at all, and the last values (**No
+  processes** included), muted and marked **Stale**, after a failed read. Memory adds "N OOM kills" with a
   danger icon when `memory.events` counts any. The page makes one
   `GET …/cells/{cell}/cgroup` request per refresh and per 5-second poll,
   shared by these facts and the Cgroup section; the terminal view makes none.
@@ -1256,13 +1256,25 @@ error.
 ## Cgroup details
 
 Realm, space, stack, cell, and container detail views include a **Cgroup**
-section; for cells it appears on the **Overview** tab. On cell and container
-pages the section is collapsed until opened, shows a one-line summary
-(readiness, memory in use against its limit, PIDs) with a 4px mini-meter for
-memory and one for CPU, each only when that limit is set, and remembers whether
-it was left open in this browser. kukeond reads the cgroup
-v2 interface files and returns them over its Unix-socket API. `kuke serve` never
-reads `/sys/fs/cgroup` itself.
+section. kukeond reads the cgroup v2 interface files and returns them over its
+Unix-socket API. `kuke serve` never reads `/sys/fs/cgroup` itself. On realm,
+space and stack pages the section is an open panel. On cell and container pages
+it is collapsed until opened and remembers whether it was left open in this
+browser. While collapsed, its heading row carries a one-line summary:
+
+| State                | Line                                                                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Limits set           | `Near limit · memory 1.63 of 2 GiB · 0.42 of 2 CPU · 212 of 256 PIDs`. The first word is the worst of the three states, left out when all are normal. |
+| Some or no limits    | each part alone when it has no limit (`memory 2.64 GiB`), and ` · no limits` at the end when none of the three has one                                |
+| OOM kills above zero | ` · 3 OOM kills` after the memory part                                                                                                                |
+| No processes         | `No processes · limits: memory 2 GiB · 2 CPU · 256 PIDs`, or `No processes · no limits`                                                               |
+| Not ready            | `Not ready · ` in front                                                                                                                               |
+| Cgroup not present   | `Cgroup not present`                                                                                                                                  |
+
+The CPU part needs two reads and is left out before them, never shown as `0`.
+Beside the line, a 4px mini-meter for each of memory, CPU and PIDs that has a
+limit; they are hidden from assistive technology, since the line's text carries
+their values.
 
 While a page with the section is shown and the browser tab is visible, the
 section re-reads its cgroup every 5 seconds, open or collapsed; refresh also
@@ -1270,17 +1282,21 @@ re-reads it. It stops while the tab is hidden and when the page is left. The
 5 seconds is fixed, not a setting. A failed read keeps the last values under a
 **Stale** badge (see [Stale and failed reads](#stale-and-failed-reads)).
 
-**Usage** comes first, one row for memory and one for CPU: a bar, a trend line
-of the last 60 reads (kept in the page only, dropped when it is left) and a
-figure.
+A cgroup that is not ready says so outside every fold: the collapsed line starts
+with **Not ready**, and the body starts with a **Cgroup not ready** warning with
+kukeond's reason.
 
-| State                      | Memory                                      | CPU                                   |
-| -------------------------- | ------------------------------------------- | ------------------------------------- |
-| Limit set                  | Bar, `312 MiB / 1 GiB · 30%`                | Bar, `0.42 / 2 CPU · 21%`             |
-| Limit is `max`             | `6.2 GiB`, **No limit**, no bar             | `3.4 CPU`, **No limit**, no bar       |
-| First read                 | as above                                    | **Measuring…** in place of the figure |
-| Value absent or unreadable | its label (below), no bar                   | the same                              |
-| Cgroup not present         | no Usage block, only **Cgroup not present** | the same                              |
+### Usage
+
+Three rows, memory, CPU and PIDs: the name with the state's icon and word beside
+it, the amounts under the name, a bar, a trend line and one figure at the end.
+
+| State                      | Under the name                                                 | Bar                        | Figure at the end                 |
+| -------------------------- | -------------------------------------------------------------- | -------------------------- | --------------------------------- |
+| Limit set                  | `1.63 of 2 GiB · peak 1.94 GiB`, `0.42 of 2 CPU`, `212 of 256` | yes                        | the percentage alone: `81%`       |
+| Limit is `max`             | **No limit**; for memory `No limit · peak 16.9 GiB`            | none                       | the value: `2.64 GiB`, `0.42 CPU` |
+| First read (CPU)           | nothing                                                        | empty, when a limit is set | **Measuring…**, never `0`         |
+| Value absent or unreadable | its label (below)                                              | none                       | none                              |
 
 - **CPU** in use is the change in `cpu.stat` `usage_usec` between two reads
   over the time between them, so it needs a second read and is never shown as
@@ -1289,43 +1305,94 @@ figure.
   previous one gives no new rate. The percentage is against `cpu.max` in cores.
 - **Severity.** The bar fills in the accent colour under 75% of the limit, in
   the warning colour from 75% (**Near limit**) and in the danger colour from
-  90% (**At limit**). The warning and danger states also show an icon and the
-  word. The bar stops at 100%; the figure shows the real value.
+  90% (**At limit**), for PIDs as for memory and CPU. The warning state shows a
+  triangle and the danger state a circled exclamation mark, each with its word,
+  so the two differ by icon, word and colour. The bar stops at 100%; the
+  amounts show the real value.
 - A value whose limit cannot be read shows its figure with **Limit unreadable**
-  or **Limit not available**, never a bar against a guessed limit.
+  or **Limit not available**, never a bar against a guessed limit. The peak is
+  a figure, not a limit.
+- **Trend.** Memory and CPU have a trend line of the last 60 reads, kept in the
+  page only and dropped when it is left. It draws from six reads on, keeps its
+  place until then, and is always in the accent colour. One caption states its
+  window: "Trend: the last 5 minutes on this page." Memory with no limit scales
+  its line to `memory.peak` when the kernel reports one. PIDs has no trend.
+- **OOM kills** (`memory.events` `oom_kill`) follow the rows as a count: with
+  the danger icon, "3 OOM kills since this cgroup was created", or a muted
+  "OOM kills: 0".
+- At 760px and narrower the trend line is dropped and the bar takes the full
+  row under the name.
 
-**Configuration** shows the absolute cgroup path, readiness, the delegated
-subtree controllers, `cgroup.controllers`, `cgroup.subtree_control`, and whether
-the cgroup is populated. Cells also show `nestedCgroupRuntime`. Containers show
-`hostCgroup` and a **Declared resources** table. For each of `memoryLimitBytes`,
-`cpuShares`, and `pidsLimit` the table gives the declared value and its source,
-next to the live effective value:
+**No processes.** A cgroup that exists with no process in it (`cgroup.events`
+`populated 0`, as for a stopped cell) shows **No processes** in place of the
+rows: "No process runs in this cgroup, so there is no usage to show. Its limits
+apply when something starts." Its limits are still listed. **Cgroup not
+present** is shown when no cgroup exists at the path, as for a stopped
+container.
+
+### Limits and counters
+
+Memory, CPU and PIDs as short lists side by side (one column when narrow), each
+label in plain words with the kernel file beside it, then IO:
+
+| Group  | Row                              | Kernel file       |
+| ------ | -------------------------------- | ----------------- |
+| Memory | Hard limit                       | `memory.max`      |
+| Memory | Throttle limit                   | `memory.high`     |
+| Memory | Swap limit                       | `memory.swap.max` |
+| Memory | OOM kills, then `N OOM events`   | `memory.events`   |
+| CPU    | Limit, as cores (`2 CPU`)        | `cpu.max`         |
+| CPU    | Weight                           | `cpu.weight`      |
+| CPU    | CPU time used, then user, system | `cpu.stat`        |
+| PIDs   | Limit                            | `pids.max`        |
+
+CPU time reads as a duration in two units at most: `42 s`, `12 min 5 s`,
+`1 h 24 min`, `2 d 3 h`. **IO** is a table of `io.max`, one row per device:
+Device, Read, Write, Read IOPS and Write IOPS, with byte rates such as
+`50 MiB/s`, or **No device limits** when the file has no entry. The raw kernel
+value of each row is in its tooltip and in [Cgroup internals](#cgroup-internals).
+
+Unset values are always shown, never as `0`:
+
+| Shown                                      | Meaning                                                     |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| **No limit**                               | The kernel reports `max`                                    |
+| **100 (default)**                          | `cpu.weight` is at its kernel default                       |
+| **Not available (controller not enabled)** | The interface file is absent; the controller is not enabled |
+| **Unreadable**                             | The file exists but kukeond could not read it               |
+
+**Declared values.** On a container page, the container's declared
+`spec.resources` join the rows they describe:
+
+| Case                                | Row reads                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Declared equals live (memory, PIDs) | `2 GiB · container spec` or `2 GiB · inherited space default`                                    |
+| Declared differs (memory, PIDs)     | `2 GiB live · 1 GiB declared (container spec)`, with a warning icon and **Differs**              |
+| Not declared                        | `2 GiB · not declared`                                                                           |
+| CPU shares, on the Weight row       | `100 (default) · declared 1024 shares (container spec)`, never **Differs**: they are other units |
+| Cgroup not present                  | the declared value and its source alone: `1 GiB declared (container spec)`                       |
 
 - **Container spec**: the container sets `spec.resources` itself.
 - **Inherited space default**: the value came from the space's
   `spec.defaults.container.resources`. Defaults are merged into the stored
   container spec, so a container that sets exactly the space default values
   also reads as inherited.
-- **Not set**: no value is declared. The live column still shows the effective
-  limit, so a daemon `--default-memory-limit-bytes` fallback appears through the
-  live `memory.max`.
+- **Not declared**: no value is declared. The row still shows the effective
+  limit, so a daemon `--default-memory-limit-bytes` fallback appears through
+  the live `memory.max`.
 
 A container's cgroup is `<cell cgroupPath>/<containerd id>`, the same placement
 runc uses.
 
-**Limits and usage (live)** is the text view of the same values. It lists
-memory (`max`, `high`, `swap.max`, `current`, `peak` when the kernel provides
-it, and the `oom`/`oom_kill` counters), CPU (`cpu.max` as cores, `cpu.weight`,
-and `cpu.stat` usage), PIDs (`max`, `current`), and `io.max` entries. Values are shown in human-readable units, with
-the raw kernel value next to them. Unset values are always shown, never as `0`:
+### Cgroup internals
 
-| Shown                                      | Meaning                                                         |
-| ------------------------------------------ | --------------------------------------------------------------- |
-| **Unlimited**                              | The kernel reports `max`                                        |
-| **100 (default)**                          | `cpu.weight` is at its kernel default                           |
-| **Not available (controller not enabled)** | The interface file is absent; the controller is not enabled     |
-| **Unreadable**                             | The file exists but kukeond could not read it                   |
-| **Cgroup not present**                     | No cgroup exists at the path (for example, a stopped container) |
+A fold inside the section, closed by default and remembered like the section:
+the absolute cgroup path, readiness, the delegated subtree controllers (not on
+container pages), `nestedCgroupRuntime` (cells), `hostCgroup` (containers),
+**Controllers available** (`cgroup.controllers`), **Controllers enabled for
+children** (`cgroup.subtree_control`) and **Has processes** (`cgroup.events`
+`populated`). Under **Kernel values**, each file the section reads with its raw
+value.
 
 A missing cgroup is a normal state, not an error. A failed read follows
 [Stale and failed reads](#stale-and-failed-reads).

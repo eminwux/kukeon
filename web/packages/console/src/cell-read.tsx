@@ -80,13 +80,14 @@ type Live = NonNullable<CgroupDetail["live"]>;
 
 // One usage fact of the Status row, following the state table of #2030: a meter against a set limit, the figure
 // with "No limit", Loading… and Measuring… before there is a value, No processes for an empty or missing cgroup, and
-// the last values, muted and marked stale, after a failed read.
+// the last values, muted and marked stale, after a failed read. A stale No processes gets the same "Stale" second line
+// (#2034): a failed read never shows a value the daemon could not confirm as current.
 function UsageFact({ name, cgroup, row, extra }: { name: string; cgroup: CgroupReads<CgroupDetail>; row: (live: Live) => UsageRow; extra?: (live: Live, row: UsageRow) => ReactNode }) {
   const data = cgroup.data && !Array.isArray(cgroup.data) ? cgroup.data : undefined;
   const read = { error: cgroup.error, loading: cgroup.loading, hasData: !!data };
   if (!data) return factValue(pending(read));
-  if (hasNoProcesses(data) || !data.live) return factValue(muted(NO_PROCESSES));
   const stale = readStatus(read) === "stale";
+  if (hasNoProcesses(data) || !data.live) return factValue(muted(NO_PROCESSES), stale ? "Stale" : undefined, stale);
   const model = row(data.live);
   // A stale fact's second line says only that: its amounts and extras are the last read's too.
   const more = stale ? undefined : extra?.(data.live, model);
@@ -100,7 +101,7 @@ function UsageFact({ name, cgroup, row, extra }: { name: string; cgroup: CgroupR
 function memoryExtra(live: Live, row: UsageRow): ReactNode {
   const peak = row.kind === "figure" && row.note === NO_LIMIT ? memoryPeak(live.memory) : undefined;
   const kills = oomKills(live.memory) ?? 0;
-  const parts = [peak && <span key="peak">peak {peak}</span>, kills > 0 && <span key="oom" className="oom-kills"><Icon name="warning" />{plural(kills, "OOM kill")}</span>].filter(Boolean);
+  const parts = [peak && <span key="peak">peak {peak}</span>, kills > 0 && <span key="oom" className="oom-kills"><Icon name="danger" />{plural(kills, "OOM kill")}</span>].filter(Boolean);
   return parts.length ? parts.reduce<ReactNode[]>((all, part, i) => i ? [...all, " · ", part] : [part], []) : undefined;
 }
 

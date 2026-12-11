@@ -77,15 +77,18 @@ function Gallery() {
     </div></Example>
     <Example name="Sparkline"><div className="gallery-sparklines">
       <Sparkline label="Memory, last 12 reads" values={[3, 4, 4, 5, 3, 6, 7, 6, 5, 6, 8, 7]} max={10} />
-      <Sparkline label="CPU, last 12 reads" values={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} max={10} tone="warning" />
-      <Sparkline label="Memory near its limit, last 12 reads" values={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} max={10} tone="danger" />
+      <Sparkline label="CPU, last 12 reads" values={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} max={10} />
+      <Sparkline label="Memory near its limit, last 12 reads" values={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} max={10} />
+      <Sparkline label="CPU, 3 reads: below its minimum of 6" values={[2, 3, 4]} max={10} minPoints={6} />
     </div></Example>
     <Example name="UsageMeter"><div className="gallery-usage">
       <div className="gallery-usage-rows">
-        <UsageMeter size="row" label="Memory" ratio={0.3} figure="312 MiB / 1 GiB · 30%" valueText="312 MiB of 1 GiB, 30%" trend={[3, 4, 4, 5, 3, 6, 7, 6, 5, 6, 8, 7]} trendMax={10} />
-        <UsageMeter size="row" label="CPU" ratio={0.8} figure="1.6 / 2 CPU · 80%" valueText="1.6 of 2 CPU, 80%" tone="warning" trend={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} trendMax={10} />
-        <UsageMeter size="row" label="PIDs" ratio={0.95} figure="243 / 256 · 94%" valueText="243 of 256, 94%" tone="danger" trend={[7, 8, 8, 9, 9, 9.5, 9, 9.6, 9.8, 9.7, 9.9, 9.9]} trendMax={10} />
-        <UsageMeter size="row" label="Memory" figure="2.64 GiB" note="No limit" trend={[2, 3, 3, 2]} />
+        <UsageMeter size="row" label="Memory" ratio={0.3} figure="30%" amounts="312 MiB of 1 GiB · peak 400 MiB" valueText="312 MiB of 1 GiB, 30%" trend={[3, 4, 4, 5, 3, 6, 7, 6, 5, 6, 8, 7]} trendMax={10} trendMinPoints={6} />
+        <UsageMeter size="row" label="CPU" ratio={0.8} figure="80%" amounts="1.6 of 2 CPU" valueText="1.6 of 2 CPU, 80%" tone="warning" trend={[1, 3, 2, 5, 6, 7, 6, 8, 7, 8, 8, 9]} trendMax={10} trendMinPoints={6} />
+        <UsageMeter size="row" label="PIDs" ratio={0.95} figure="94%" amounts="243 of 256" valueText="243 of 256, 94%" tone="danger" />
+        <UsageMeter size="row" label="Memory" figure="2.64 GiB" amounts="No limit · peak 16.9 GiB" trend={[2, 3, 3, 2]} trendMinPoints={6} />
+        <UsageMeter size="row" label="CPU" figure="Measuring…" track trend={[]} trendMinPoints={6} />
+        <UsageMeter size="row" label="PIDs" figure="" amounts="Unreadable" />
       </div>
       <div className="status-facts">
         <UsageMeter size="fact" label="Memory" ratio={0.3} figure="30%" amounts="312 MiB of 1 GiB" valueText="312 MiB of 1 GiB, 30%" />
@@ -102,7 +105,7 @@ function Gallery() {
     </div></Example>
     <Example name="ScopePath"><div className="gallery-narrow"><ScopePath parts={["kuke-system", "a-very-long-space-name", "a-very-long-stack-name"]} /></div></Example>
     <Example name="Disclosure"><Disclosure title="Network" summary="10.88.0.4, 2 ports" badge={<Badge tone="warning" icon="warning" role="status">Stale</Badge>} open={open} onToggle={setOpen}><FactList facts={[{ term: "Address", value: "10.88.0.4", mono: true }]} /></Disclosure></Example>
-    <Example name="Icon"><span className="gallery-icons"><Icon name="kill" /><Icon name="delete" /><Icon name="purge" /></span></Example>
+    <Example name="Icon"><span className="gallery-icons"><Icon name="kill" /><Icon name="delete" /><Icon name="purge" /><Icon name="warning" /><Icon name="danger" /></span></Example>
   </main>;
 }
 

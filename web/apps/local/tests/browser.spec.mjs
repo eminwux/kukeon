@@ -62,8 +62,10 @@ async function terminalAction(page, name) {
   await moreActions(page).click();
   await page.locator(".cell-folded-actions").getByRole("button", { name, exact: true }).click();
 }
-// Cell and container pages keep Network and Cgroup collapsed (#1568); a test opens one by its region name.
-const expand = (page, name) => page.getByRole("region", { name }).locator("summary").click();
+// Cell and container pages keep Network and Cgroup collapsed (#1568); a test opens one by its region name. Only the
+// section's own summary: the Cgroup section nests its Cgroup internals fold (#2031).
+const expand = (page, name) => page.getByRole("region", { name }).locator(":scope > details > summary").click();
+const ownSummary = region => region.locator(":scope > details > summary");
 // The Profile settings live on the Settings page, linked from the user menu (#1686).
 const userButton = page => page.locator(".toolbar").getByRole("button", { name: /^User menu/ });
 const settingsPage = page => content(page).locator(".settings-page");
@@ -819,6 +821,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await expect(page.getByRole("region", { name: "cell cgroup" }).getByText("cpu io memory pids", { exact: true })).toBeHidden();
       await expand(page, "cell network");
       await expand(page, "cell cgroup");
+      await expand(page, "Cgroup internals");
       await expect(page.getByRole("region", { name: "cell cgroup" }).getByText("cpu io memory pids", { exact: true })).toBeVisible();
       await expect(page.getByRole("region", { name: "cell network" })).toBeVisible();
       const sizes = await panels.evaluateAll(items => items.map(item => ({ client: item.clientHeight, scroll: item.scrollHeight })));
@@ -850,11 +853,12 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   const details = page.getByRole("region", { name: "Cell details" });
   const networkPanel = page.getByRole("region", { name: "cell network" });
   const cgroupPanel = page.getByRole("region", { name: "cell cgroup" });
-  await expect(details.locator("details")).toHaveCount(2);
+  // Network, Cgroup and the Cgroup internals fold nested in Cgroup (#2031).
+  await expect(details.locator("details")).toHaveCount(3);
   await expect(networkPanel.locator("summary")).toContainText("10.88.1.5 on space shared (10.88.1.0/24) · egress allowed");
-  await expect(cgroupPanel.locator("summary")).toContainText("Ready · memory 312 MiB / 1 GiB · 12 PIDs");
+  await expect(ownSummary(cgroupPanel)).toContainText("memory 312 MiB of 1 GiB · 12 PIDs");
   for (const panel of [networkPanel, cgroupPanel]) {
-    await expect(panel.locator("details")).not.toHaveAttribute("open");
+    await expect(panel.locator(":scope > details")).not.toHaveAttribute("open");
     await expect(panel.locator(".panel-body")).toBeHidden();
   }
   // The order of #2030: Status, Containers and Config, then the collapsed internals, then Identity. Status, the
@@ -895,23 +899,40 @@ test("cellRead keeps Network and Cgroup collapsed with a summary line, opens the
   await expect(networkPanel.locator("details")).toHaveAttribute("open");
   await expect(networkPanel.getByText("k-0123abcd")).toBeVisible();
   await expect(networkPanel.getByRole("list", { name: "How this cell reaches the network" }).getByRole("listitem").first()).toContainText("web");
-  await cgroupPanel.locator("summary").focus();
+  await ownSummary(cgroupPanel).focus();
   await page.keyboard.press("Space");
-  await expect(cgroupPanel.getByText("/sys/fs/cgroup/kukeon/dev/shared/services/api")).toBeVisible();
-  await expect(cgroupPanel.locator(".cgroup-live")).toBeVisible();
+  await expect(cgroupPanel.locator(".cgroup-limits")).toBeVisible();
+  // The path, readiness and controllers sit in Cgroup internals, closed by default (#2031); Enter opens it.
+  const internals = page.getByRole("region", { name: "Cgroup internals" });
+  await expect(internals.locator("details")).not.toHaveAttribute("open");
+  await expect(cgroupPanel.getByText("/sys/fs/cgroup/kukeon/dev/shared/services/api")).toBeHidden();
+  await internals.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(internals.getByText("/sys/fs/cgroup/kukeon/dev/shared/services/api")).toBeVisible();
+  await expect(internals.locator(".cgroup-kernel-values dt:has(code:text-is('memory.current')) + dd")).toHaveText("327155712");
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("kukeon-disclosures") ?? "{}"));
+  await expect.poll(async () => (await stored())["cell-cgroup-internals"]).toBe(true);
+  // Opening the inner fold leaves the section open and its stored state alone.
+  await expect(cgroupPanel.locator(":scope > details")).toHaveAttribute("open");
+  expect((await stored())["cell-cgroup"]).toBe(true);
   // One read per section: the summary line and the body share it, and opening it reads nothing.
   expect(reads).toEqual({ network: 1, cgroup: 1 });
+  await ownSummary(cgroupPanel).focus();
   await page.keyboard.press("Space");
   await expect(cgroupPanel.locator(".panel-body")).toBeHidden();
   // The body hides as soon as <details> loses "open", but the choice is stored by the toggle event, which
   // the browser queues as a later task: wait for it before reloading.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("kukeon-disclosures") ?? "{}")["cell-cgroup"])).not.toBe(true);
+  await expect.poll(async () => (await stored())["cell-cgroup"]).not.toBe(true);
+  expect((await stored())["cell-cgroup-internals"]).toBe(true);
 
-  // The choice is remembered per section across a reload.
+  // The choice is remembered per section across a reload, the nested fold's too.
   await page.reload();
   await expect(networkPanel.locator("details")).toHaveAttribute("open");
   await expect(networkPanel.getByText("k-0123abcd")).toBeVisible();
-  await expect(cgroupPanel.locator("details")).not.toHaveAttribute("open");
+  await expect(cgroupPanel.locator(":scope > details")).not.toHaveAttribute("open");
+  await expand(page, "cell cgroup");
+  await expect(internals.locator("details")).toHaveAttribute("open");
+  await expect(internals.getByText("/sys/fs/cgroup/kukeon/dev/shared/services/api")).toBeVisible();
 });
 
 test("a cell not created from a Config says so, and a failed internal read stays visible on the collapsed row", async ({ page }) => {
@@ -939,18 +960,21 @@ test("the container page collapses Network and Cgroup the same way, while realm,
   const cgroupPanel = page.getByRole("region", { name: "container cgroup" });
   await expect(networkPanel.locator("summary")).toContainText("Cell network namespace");
   await expect(networkPanel.locator("summary")).not.toContainText("declared");
-  await expect(cgroupPanel.locator("summary")).toContainText("Cgroup not present");
+  await expect(ownSummary(cgroupPanel)).toContainText("Cgroup not present");
   await expect(networkPanel.locator(".panel-body")).toBeHidden();
   await expect(cgroupPanel.locator(".panel-body")).toBeHidden();
   await expand(page, "container network");
   await expect(networkPanel.locator("dt:text-is('Host network') + dd")).toHaveText("No");
   await expand(page, "container cgroup");
   await expect(cgroupPanel.getByText("kukeond found no cgroup at this path")).toBeVisible();
-  // A realm, space or stack page has no disclosure: its sections render open as before.
+  // A realm, space or stack page keeps its sections open as plain panels; only the Cgroup internals fold is the same
+  // on every page (#2031).
   await page.goto(`${server.url}#/resource/dev/shared`);
   await expect(page.getByRole("region", { name: "space network" }).locator(".panel-body")).toBeVisible();
-  await expect(page.getByRole("region", { name: "space cgroup" }).locator(".panel-body")).toBeVisible();
-  await expect(content(page).locator("details.disclosure, .disclosure details")).toHaveCount(0);
+  const spaceCgroup = page.getByRole("region", { name: "space cgroup" });
+  await expect(spaceCgroup.locator(".panel-body")).toBeVisible();
+  await expect(spaceCgroup).toHaveClass(/\bpanel\b/);
+  await expect(content(page).locator(".disclosure:not(.cgroup-internals)")).toHaveCount(0);
 });
 
 test("cell sidebar uses full scope for duplicate names and switching reuses inventory", async ({ page }) => {
@@ -4712,40 +4736,80 @@ test("terminal unavailable and limit messages leave the cellTerminal title row h
   await expect(row.getByText(/Terminal unavailable|Terminal limit|Loading containers/)).toHaveCount(0);
 });
 
-test("container cgroup section distinguishes Unlimited, Not available and Not set and refreshes live values", async ({ page }) => {
+test("container cgroup section folds declared values into its limit rows, says No limit for max and refreshes live values", async ({ page }) => {
   // Held, so the second value comes from Refresh and not from the 5 s poll (#2021).
   await holdClock(page);
   let reads = 0;
   const cgroup = current => ({ json: {
     cgroupPath: "/kukeon/prod/shared/services/api/prod_shared_services_api_web", absolutePath: "/sys/fs/cgroup/kukeon/prod/shared/services/api/prod_shared_services_api_web",
     exists: true, ready: true, hostCgroup: false,
-    declared: [{ field: "memoryLimitBytes", value: 536870912, source: "space-default" }, { field: "cpuShares", source: "unset" }, { field: "pidsLimit", value: 64, source: "container" }],
+    declared: [{ field: "memoryLimitBytes", value: 536870912, source: "space-default" }, { field: "cpuShares", value: 1024, source: "container" }, { field: "pidsLimit", value: 64, source: "container" }],
     live: {
       controllers: { state: "set", values: ["cpu", "memory", "pids"] }, subtreeControl: { state: "set" }, populated: { state: "set", raw: "1", value: 1 },
       memory: { max: { state: "max", raw: "max" }, high: { state: "max", raw: "max" }, swapMax: { state: "absent" }, current: { state: "set", raw: String(current), value: current }, peak: { state: "absent" }, oom: { state: "set", raw: "0", value: 0 }, oomKill: { state: "set", raw: "0", value: 0 } },
-      cpu: { max: { state: "max", raw: "max 100000", periodMicros: 100000 }, weight: { state: "set", raw: "100", value: 100 }, usageUsec: { state: "set", raw: "2500000", value: 2500000 }, userUsec: { state: "absent" }, systemUsec: { state: "absent" } },
+      cpu: { max: { state: "max", raw: "max 100000", periodMicros: 100000 }, weight: { state: "set", raw: "100", value: 100 }, usageUsec: { state: "set", raw: "5038017140", value: 5038017140 }, userUsec: { state: "set", raw: "4020000000", value: 4020000000 }, systemUsec: { state: "set", raw: "1018017140", value: 1018017140 } },
       pids: { max: { state: "set", raw: "64", value: 64 }, current: { state: "set", raw: "0", value: 0 } },
-      io: { state: "absent" },
+      io: { state: "set", entries: [{ device: "259:0", limits: { rbps: "max", wbps: "52428800", riops: "max", wiops: "max" } }] },
     },
   } });
   await mock(page, path => path.endsWith("/containers/web/cgroup") ? cgroup(reads++ === 0 ? 1048576 : 2097152) : undefined);
   await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
   const panel = page.getByRole("region", { name: "container cgroup" });
   await expand(page, "container cgroup");
-  await expect(panel.getByText("/sys/fs/cgroup/kukeon/prod/shared/services/api/prod_shared_services_api_web")).toBeVisible();
-  const declared = panel.locator("table.cgroup-declared");
-  await expect(declared.locator("tr").filter({ hasText: "Memory limit" })).toContainText("512 MiB");
-  await expect(declared.locator("tr").filter({ hasText: "Memory limit" })).toContainText("Inherited space default");
-  await expect(declared.locator("tr").filter({ hasText: "Memory limit" })).toContainText("Unlimited");
-  await expect(declared.locator("tr").filter({ hasText: "CPU shares" })).toContainText("Not set");
-  await expect(declared.locator("tr").filter({ hasText: "CPU shares" })).toContainText("100 (default)");
-  await expect(declared.locator("tr").filter({ hasText: "PIDs limit" })).toContainText("Container spec");
-  const live = panel.locator(".cgroup-live");
-  await expect(live.locator("dd").filter({ hasText: "Not available (controller not enabled)" }).first()).toBeVisible();
-  await expect(live.getByText("1 MiB", { exact: false })).toBeVisible();
-  await expect(live.getByText("peak")).toHaveCount(0);
+  await expect(panel.locator(".panel-body > h3")).toHaveText(["Usage", "Limits and counters"]);
+  // Sub-headings one level below their parent, no details grid and no hand-rolled table (#2031).
+  await expect(panel.locator(".cgroup-limits h4")).toHaveText(["Memory", "CPU", "PIDs"]);
+  await expect(panel.locator("dl.details-grid, table:not(.data-table)")).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Declared resources" })).toHaveCount(0);
+  const limit = (group, file) => panel.locator(`.cgroup-limit-group[data-group="${group}"] .fact`).filter({ has: page.locator(`dt code:text-is("${file}")`) });
+  // Plain labels with the kernel file beside them; No limit is the one wording of max.
+  await expect(panel.locator(".cgroup-limits dt")).toHaveText(["Hard limitmemory.max", "Throttle limitmemory.high", "Swap limitmemory.swap.max", "OOM killsmemory.events", "Limitcpu.max", "Weightcpu.weight", "CPU time usedcpu.stat", "Limitpids.max"]);
+  await expect(limit("Memory", "memory.max").locator("dd")).toHaveText("No limit live · 512 MiB declared (inherited space default)Differs");
+  await expect(limit("Memory", "memory.high").locator("dd")).toHaveText("No limit");
+  await expect(limit("Memory", "memory.swap.max").locator("dd")).toHaveText("Not available (controller not enabled)");
+  await expect(limit("Memory", "memory.events").locator("dd")).toHaveText("0 · 0 OOM events");
+  await expect(limit("CPU", "cpu.max").locator("dd")).toHaveText("No limit");
+  // Shares and weight are different units: both shown, never marked as differing.
+  await expect(limit("CPU", "cpu.weight").locator("dd")).toHaveText("100 (default) · declared 1024 shares (container spec)");
+  await expect(limit("CPU", "cpu.stat").locator("dd")).toHaveText("1 h 23 minuser 1 h 7 min · system 16 min 58 s");
+  await expect(limit("PIDs", "pids.max").locator("dd")).toHaveText("64 · container spec");
+  await expect(panel.locator(".cgroup-differs")).toHaveCount(1);
+  // Raw kernel values stay in the title, not in parentheses on every row.
+  await expect(limit("Memory", "memory.max").locator("dd span").first()).toHaveAttribute("title", "Raw: max");
+  await expect(panel.locator(".cgroup-limits")).not.toContainText("(max)");
+  // IO: a DataTable with formatted rates.
+  const io = panel.getByRole("table", { name: "IO limits" });
+  await expect(io.locator("th")).toHaveText(["Device", "Read", "Write", "Read IOPS", "Write IOPS"]);
+  await expect(io.locator("tbody td")).toHaveText(["259:0", "No limit", "50 MiB/s", "No limit", "No limit"]);
+  // The memory in use is in the Usage row, with No limit and no bar.
+  const memory = usageRow(panel, "Memory");
+  await expect(memory.locator(".usage-figure")).toHaveText("1 MiB");
+  await expect(memory.locator(".usage-amounts")).toHaveText("No limit");
+  await expect(memory.getByRole("meter")).toHaveCount(0);
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(live.getByText("2 MiB", { exact: false })).toBeVisible();
+  await expect(memory.locator(".usage-figure")).toHaveText("2 MiB");
+});
+
+test("a declared value that differs from the live one, and a container with no cgroup, keep their declared values on the rows", async ({ page }) => {
+  let reply = usageDetail({ current: 100 * MiB });
+  reply.json.declared = [{ field: "memoryLimitBytes", value: 512 * MiB, source: "container" }, { field: "cpuShares", source: "unset" }, { field: "pidsLimit", value: 32, source: "space-default" }];
+  reply.json.live.pids.max = set(64);
+  await mock(page, path => path.endsWith("/containers/web/cgroup") ? reply : undefined);
+  await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
+  const panel = page.getByRole("region", { name: "container cgroup" });
+  await expand(page, "container cgroup");
+  const dd = (group, file) => panel.locator(`.cgroup-limit-group[data-group="${group}"] .fact`).filter({ has: page.locator(`dt code:text-is("${file}")`) }).locator("dd");
+  await expect(dd("Memory", "memory.max")).toHaveText("1 GiB live · 512 MiB declared (container spec)Differs");
+  await expect(dd("Memory", "memory.max").locator(".cgroup-differs svg")).toBeVisible();
+  await expect(dd("CPU", "cpu.weight")).toHaveText("100 (default) · not declared");
+  await expect(dd("PIDs", "pids.max")).toHaveText("64 live · 32 declared (inherited space default)Differs");
+  // No cgroup: the declared value and its source alone.
+  reply = { json: { cgroupPath: "/kukeon/web", exists: false, ready: false, declared: reply.json.declared } };
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(panel.locator(".panel-body").getByText("Cgroup not present", { exact: true })).toBeVisible();
+  const facts = panel.locator(".panel-body > .fact-list .fact");
+  await expect(facts.locator("dd")).toHaveText(["512 MiB declared (container spec)", "Not declared", "32 declared (inherited space default)"]);
+  await expect(panel.locator(".cgroup-differs")).toHaveCount(0);
 });
 
 test("a missing cgroup reports Cgroup not present, and a failed read uses the error pattern", async ({ page }) => {
@@ -4754,8 +4818,11 @@ test("a missing cgroup reports Cgroup not present, and a failed read uses the er
   await page.goto(`${server.url}#/resource/dev`);
   const realm = page.getByRole("region", { name: "realm cgroup" });
   await expect(realm.getByText("Cgroup not present")).toBeVisible();
+  // Delegated controllers are in the Cgroup internals fold, closed by default.
+  await expect(realm.getByText("cpu memory", { exact: true })).toBeHidden();
+  await page.getByRole("region", { name: "Cgroup internals" }).locator("summary").click();
   await expect(realm.getByText("cpu memory", { exact: true })).toBeVisible();
-  await expect(realm.locator(".cgroup-live")).toHaveCount(0);
+  await expect(realm.locator(".cgroup-limits, .notice")).toHaveCount(0);
   // No Usage block for a cgroup that is not there (#2021).
   await expect(realm.locator(".cgroup-usage")).toHaveCount(0);
   await expect(realm.getByRole("heading", { name: "Usage", exact: true })).toHaveCount(0);
@@ -4782,10 +4849,16 @@ test("cellRead shows the cell cgroup with nested runtime and delegated controlle
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   const panel = page.getByRole("region", { name: "cell cgroup" });
   await expand(page, "cell cgroup");
-  await expect(panel.getByText("cpu io memory pids", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
-  await expect(panel.locator(".panel-body").getByText("1 GiB", { exact: false })).toBeVisible();
+  await expect(panel.locator(".cgroup-limit-group[data-group='Memory'] dt:has(code:text-is('memory.max')) + dd")).toHaveText("1 GiB");
   await expect(panel.getByText("No device limits")).toBeVisible();
+  // Nested runtime and delegated controllers are in Cgroup internals, closed by default.
+  await expect(panel.getByText("cpu io memory pids", { exact: true })).toBeHidden();
+  await expand(page, "Cgroup internals");
+  const internals = page.getByRole("region", { name: "Cgroup internals" });
+  await expect(internals.locator(".fact-list").first().locator("dt")).toHaveText(["Path", "Readiness", "Delegated controllers", "Nested cgroup runtime", "Controllers availablecgroup.controllers", "Controllers enabled for childrencgroup.subtree_control", "Has processescgroup.events"]);
+  await expect(internals.getByText("cpu io memory pids", { exact: true })).toBeVisible();
+  await expect(internals.getByText("Enabled", { exact: true })).toBeVisible();
+  await expect(internals.locator(".cgroup-kernel-values dt:has(code:text-is('memory.max')) + dd")).toHaveText("1073741824");
 });
 
 // The Usage block (#2021). The clock is held so each 5 s poll is one fastForward, and the CPU rate is taken over
@@ -4794,10 +4867,10 @@ const MiB = 1024 * 1024;
 const set = value => ({ state: "set", raw: String(value), value });
 const twoCores = { state: "set", raw: "200000 100000", quotaMicros: 200000, periodMicros: 100000 };
 const noCPULimit = { state: "max", raw: "max 100000", periodMicros: 100000 };
-const usageDetail = ({ current, max = set(1024 * MiB), usageUsec, cpuMax = twoCores, path = "/kukeon/prod/shared/services/api/prod_shared_services_api_web" }) => ({ json: {
+const usageDetail = ({ current, max = set(1024 * MiB), usageUsec, cpuMax = twoCores, peak, path = "/kukeon/prod/shared/services/api/prod_shared_services_api_web" }) => ({ json: {
   cgroupPath: path, absolutePath: `/sys/fs/cgroup${path}`, exists: true, ready: true,
   live: {
-    memory: { max, current: typeof current === "number" ? set(current) : current, oom: set(0), oomKill: set(0) },
+    memory: { max, current: typeof current === "number" ? set(current) : current, ...peak === undefined ? {} : { peak: set(peak) }, oom: set(0), oomKill: set(0) },
     cpu: { max: cpuMax, weight: set(100), usageUsec: typeof usageUsec === "number" ? set(usageUsec) : usageUsec },
     pids: { current: set(3) },
   },
@@ -4808,7 +4881,13 @@ async function holdClock(page) {
 }
 const usageRow = (panel, name) => panel.locator(`.cgroup-usage [data-usage="${name}"]`);
 
-test("the Usage block leads the Cgroup section: meters against limits, Measuring… until two reads, severity at 75% and 90%, a counter reset", async ({ page }) => {
+// The CSS custom property of a token, as the computed colour getComputedStyle reports.
+const tokenColor = async (page, name) => {
+  const hex = await page.evaluate(token => getComputedStyle(document.documentElement).getPropertyValue(token).trim(), name);
+  return `rgb(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+};
+
+test("the Usage block leads the Cgroup section: the percentage alone, amounts under the name, Measuring… until two reads, severity at 75% and 90%, a counter reset", async ({ page }) => {
   await holdClock(page);
   const reads = [
     usageDetail({ current: 312 * MiB, usageUsec: 10_000_000 }),
@@ -4821,69 +4900,98 @@ test("the Usage block leads the Cgroup section: meters against limits, Measuring
   await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
   await expand(page, "container cgroup");
   const panel = page.getByRole("region", { name: "container cgroup" });
-  await expect(panel.locator(".panel-body > h3").first()).toHaveText("Usage");
-  await expect(panel.locator(".panel-body > h3").nth(1)).toHaveText("Configuration");
-  const memory = usageRow(panel, "Memory"), cpu = usageRow(panel, "CPU");
+  await expect(panel.locator(".panel-body > h3")).toHaveText(["Usage", "Limits and counters"]);
+  await expect(panel.locator(".cgroup-usage .usage-row")).toHaveCount(3);
+  const memory = usageRow(panel, "Memory"), cpu = usageRow(panel, "CPU"), pids = usageRow(panel, "PIDs");
   const memoryMeter = memory.getByRole("meter", { name: "Memory" });
   await expect(memoryMeter).toHaveAttribute("aria-valuetext", "312 MiB of 1 GiB, 30%");
   await expect(memoryMeter).toHaveAttribute("aria-valuenow", "30");
   await expect(memoryMeter).toHaveAttribute("aria-valuemin", "0");
   await expect(memoryMeter).toHaveAttribute("aria-valuemax", "100");
-  await expect(memory.locator(".usage-figure")).toHaveText("312 MiB / 1 GiB · 30%");
-  // One read: no rate yet, and never 0 or 0%.
+  await expect(memory.locator(".usage-figure")).toHaveText("30%");
+  await expect(memory.locator(".usage-amounts")).toHaveText("312 MiB of 1 GiB");
+  // One read: no rate yet, and never 0 or 0%. The limit is set, so the empty track is drawn.
   await expect(cpu.locator(".usage-figure")).toHaveText("Measuring…");
+  await expect(cpu.locator(".usage-amounts")).toHaveText("");
   await expect(cpu.getByRole("meter")).toHaveCount(0);
+  await expect(cpu.locator(".meter.is-empty")).toHaveCount(1);
   await expect(cpu).not.toContainText("0%");
+  // PIDs without a limit: the figure, the note, no bar and no trend.
+  await expect(pids.locator(".usage-figure")).toHaveText("3");
+  await expect(pids.locator(".usage-amounts")).toHaveText("Limit not available");
+  await expect(pids.locator(".meter, .sparkline")).toHaveCount(0);
+  // One caption states the trends' window; OOM kills at zero are muted.
+  await expect(panel.locator(".cgroup-usage-notes")).toHaveText("Trend: the last 5 minutes on this page.OOM kills: 0");
+  await expect(panel.locator(".cgroup-usage-notes .oom-kills.is-zero svg")).toHaveCount(0);
   expect(count).toBe(1);
 
   await page.clock.fastForward(5_000);
-  await expect(cpu.locator(".usage-figure")).toHaveText("0.42 / 2 CPU · 21%");
+  await expect(cpu.locator(".usage-figure")).toHaveText("21%");
+  await expect(cpu.locator(".usage-amounts")).toHaveText("0.42 of 2 CPU");
   await expect(cpu.getByRole("meter", { name: "CPU" })).toHaveAttribute("aria-valuetext", "0.42 of 2 CPU, 21%");
   await expect(panel.locator(".meter-state")).toHaveCount(0);
-  // Two memory samples draw a line; one CPU rate does not yet.
-  await expect(usageRow(panel, "Memory").locator(".sparkline polyline")).toHaveCount(1);
-  await expect(usageRow(panel, "CPU").locator(".sparkline polyline")).toHaveCount(0);
+  // A trend draws from six samples on; until then its slot is kept and empty.
+  await expect(memory.locator(".sparkline")).toHaveCount(1);
+  await expect(memory.locator(".sparkline polyline")).toHaveCount(0);
 
-  // 78% of the memory limit is Near limit, 95% of the CPU limit At limit: each with its icon and word.
+  // 78% of the memory limit is Near limit, 95% of the CPU limit At limit: each with its own icon and its word beside
+  // the name, the percentage alone at the end.
   await page.clock.fastForward(5_000);
-  await expect(memory.locator(".usage-figure")).toHaveText("800 MiB / 1 GiB · 78%Near limit");
+  await expect(memory.locator(".usage-name")).toHaveText("MemoryNear limit");
+  await expect(memory.locator(".usage-figure")).toHaveText("78%");
   await expect(memory.locator(".meter-state.tone-warning svg")).toBeVisible();
   await expect(memory.locator(".meter.tone-warning")).toBeVisible();
-  await expect(cpu.locator(".usage-figure")).toHaveText("1.9 / 2 CPU · 95%At limit");
+  await expect(cpu.locator(".usage-name")).toHaveText("CPUAt limit");
+  await expect(cpu.locator(".usage-figure")).toHaveText("95%");
   await expect(cpu.locator(".meter-state.tone-danger svg")).toBeVisible();
-  await expect(cpu.locator(".sparkline.tone-danger polyline")).toHaveCount(1);
+  expect(await memory.locator(".meter-state svg").innerHTML()).not.toBe(await cpu.locator(".meter-state svg").innerHTML());
   // The word wears the text colour, not the fill's.
   expect(await cpu.locator(".meter-state").evaluate(el => getComputedStyle(el).color)).toBe("rgb(223, 225, 232)");
 
   // The counter went backwards (the cgroup was recreated): no rate, back to measuring.
   await page.clock.fastForward(5_000);
   await expect(cpu.locator(".usage-figure")).toHaveText("Measuring…");
-  await expect(memory.locator(".usage-figure")).toHaveText("950 MiB / 1 GiB · 92%At limit");
-  // The text view under Limits and usage (live) is unchanged.
-  await expect(panel.locator(".cgroup-live dt:text-is('current') + dd").first()).toHaveText("950 MiB (996147200)");
+  await expect(memory.locator(".usage-figure")).toHaveText("92%");
+  await expect(memory.locator(".usage-name")).toHaveText("MemoryAt limit");
+  // Six memory samples draw the line, in the accent colour even at 92%: a status colour never colours a series.
+  await expect.poll(() => count).toBe(4);
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => count).toBe(5);
+  await page.clock.fastForward(5_000);
+  await expect.poll(() => count).toBe(6);
+  await expect(memory.locator(".sparkline polyline")).toHaveCount(1);
+  await expect(memory.locator(".sparkline")).toHaveAttribute("class", "sparkline");
+  expect(await memory.locator(".sparkline").evaluate(el => getComputedStyle(el).stroke)).toBe(await tokenColor(page, "--color-accent"));
+  // The raw kernel value is listed in Cgroup internals.
+  await expand(page, "Cgroup internals");
+  await expect(panel.locator(".cgroup-kernel-values dt:has(code:text-is('memory.current')) + dd")).toHaveText("996147200");
 });
 
 test("a Usage row without a limit shows the figure and No limit, and an absent or unreadable value keeps its label", async ({ page }) => {
   await holdClock(page);
   let realm = 0;
-  await mock(page, path => path === "/api/realms/dev/cgroup" ? usageDetail({ path: "/kukeon/dev", current: 6.2 * 1024 * MiB, max: { state: "max", raw: "max" }, usageUsec: 100_000_000 + realm++ * 17_000_000, cpuMax: noCPULimit })
+  await mock(page, path => path === "/api/realms/dev/cgroup" ? usageDetail({ path: "/kukeon/dev", current: 6.2 * 1024 * MiB, max: { state: "max", raw: "max" }, peak: 16.9 * 1024 * MiB, usageUsec: 100_000_000 + realm++ * 17_000_000, cpuMax: noCPULimit })
     : path === "/api/realms/dev/spaces/shared/cgroup" ? usageDetail({ path: "/kukeon/dev/shared", current: { state: "absent" }, usageUsec: { state: "unreadable", raw: "" } }) : undefined);
   await page.goto(`${server.url}#/resource/dev`);
   const panel = page.getByRole("region", { name: "realm cgroup" });
   const memory = usageRow(panel, "Memory"), cpu = usageRow(panel, "CPU");
+  // No limit: the figure at the end, "No limit" (with the peak for memory) under the name, no bar.
   await expect(memory.locator(".usage-figure")).toHaveText("6.2 GiB");
-  await expect(memory.locator(".usage-note")).toHaveText("No limit");
+  await expect(memory.locator(".usage-amounts")).toHaveText("No limit · peak 16.9 GiB");
   await expect(cpu.locator(".usage-figure")).toHaveText("Measuring…");
-  await expect(cpu.locator(".usage-note")).toHaveText("No limit");
+  await expect(cpu.locator(".usage-amounts")).toHaveText("");
   await page.clock.fastForward(5_000);
   await expect(cpu.locator(".usage-figure")).toHaveText("3.4 CPU");
-  await expect(cpu.locator(".usage-note")).toHaveText("No limit");
+  await expect(cpu.locator(".usage-amounts")).toHaveText("No limit");
   await expect(panel.locator(".cgroup-usage .meter")).toHaveCount(0);
+  await expect(panel.locator(".cgroup-usage").getByRole("meter")).toHaveCount(0);
 
   await page.goto(`${server.url}#/resource/dev/shared`);
   const space = page.getByRole("region", { name: "space cgroup" });
-  await expect(usageRow(space, "Memory").locator(".usage-figure")).toHaveText("Not available (controller not enabled)");
-  await expect(usageRow(space, "CPU").locator(".usage-figure")).toHaveText("Unreadable");
+  // Absent or unreadable: the label under the name, no bar and no figure.
+  await expect(usageRow(space, "Memory").locator(".usage-amounts")).toHaveText("Not available (controller not enabled)");
+  await expect(usageRow(space, "Memory").locator(".usage-figure")).toHaveText("");
+  await expect(usageRow(space, "CPU").locator(".usage-amounts")).toHaveText("Unreadable");
   await expect(space.locator(".cgroup-usage .meter, .cgroup-usage .sparkline")).toHaveCount(0);
 });
 
@@ -4897,14 +5005,14 @@ test("a failed poll keeps the last Usage values, muted under a Stale badge with 
   });
   await page.goto(`${server.url}#/resource/dev/shared/services`);
   const panel = page.getByRole("region", { name: "stack cgroup" });
-  await expect(usageRow(panel, "Memory").locator(".usage-figure")).toHaveText("100 MiB / 1 GiB · 9%");
+  await expect(usageRow(panel, "Memory").locator(".usage-figure")).toHaveText("9%");
   // Fresh: no note in the heading row (#2029).
-  await expect(panel.locator(".panel-heading")).toHaveText("Cgroup");
+  await expect(panel.locator(":scope > .panel-heading")).toHaveText("Cgroup");
   const body = panel.locator(".panel-body");
   const height = (await panel.boundingBox()).height;
   const muted = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--color-text-muted").trim());
   await page.clock.fastForward(5_000);
-  const badge = panel.locator(".panel-heading").getByRole("status");
+  const badge = panel.locator(":scope > .panel-heading").getByRole("status");
   await expect(badge).toHaveText("Stale");
   await expect(badge.locator("svg")).toHaveCount(1);
   await expect(badge).toHaveAttribute("title", "Daemon unavailable: Scoped read failed");
@@ -4912,7 +5020,7 @@ test("a failed poll keeps the last Usage values, muted under a Stale badge with 
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(panel.locator(".notice, .stale")).toHaveCount(0);
   expect((await panel.boundingBox()).height).toBe(height);
-  await expect(usageRow(panel, "Memory").locator(".usage-figure")).toHaveText("100 MiB / 1 GiB · 9%");
+  await expect(usageRow(panel, "Memory").locator(".usage-figure")).toHaveText("9%");
   expect(await usageRow(panel, "Memory").locator(".meter").evaluate(el => getComputedStyle(el).opacity)).toBe("0.55");
   // Text values are muted, never dimmed with opacity.
   const rgb = hex => `rgb(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
@@ -4923,35 +5031,117 @@ test("a failed poll keeps the last Usage values, muted under a Stale badge with 
   await expect(badge).toHaveCount(0);
   expect((await panel.boundingBox()).height).toBe(height);
   // Over the 10 s since the first good read, 10 s of CPU: one core of two.
-  await expect(usageRow(panel, "CPU").locator(".usage-figure")).toHaveText("1 / 2 CPU · 50%");
+  await expect(usageRow(panel, "CPU").locator(".usage-figure")).toHaveText("50%");
+  await expect(usageRow(panel, "CPU").locator(".usage-amounts")).toHaveText("1 of 2 CPU");
 });
 
-test("the collapsed Cgroup line keeps its text and gains a mini-meter for each resource with a limit", async ({ page }) => {
+test("the collapsed Cgroup line says the amounts and gains an aria-hidden mini-meter for each resource with a limit", async ({ page }) => {
   await holdClock(page);
   let count = 0;
   await mock(page, path => path.endsWith("/cells/api/cgroup") ? usageDetail({ path: "/kukeon/dev/shared/services/api", current: 312 * MiB, usageUsec: 1_000_000 + count++ * 4_000_000 })
     : path.endsWith("/containers/web/cgroup") ? usageDetail({ current: 800 * MiB, usageUsec: 1_000_000, cpuMax: noCPULimit }) : undefined);
   await page.goto(`${server.url}#/resource/dev/shared/services/api`);
   const cell = page.getByRole("region", { name: "cell cgroup" });
-  const summary = cell.locator("summary .disclosure-summary");
-  await expect(summary).toHaveText("Ready · memory 312 MiB / 1 GiB · 3 PIDs");
+  const summary = ownSummary(cell).locator(".disclosure-summary");
+  // Before two reads the CPU part is left out, never 0.
+  await expect(summary).toHaveText("memory 312 MiB of 1 GiB · 3 PIDs");
   await expect(cell.locator(".panel-body")).toBeHidden();
   const minis = summary.locator(".cgroup-mini-meters .meter-mini");
   await expect(minis).toHaveCount(2);
-  await expect(summary.getByRole("meter", { name: "Memory" })).toHaveAttribute("aria-valuetext", "312 MiB of 1 GiB, 30%");
+  // The text carries the values: the mini-meters are hidden from assistive technology.
+  await expect(summary.locator(".cgroup-mini-meters")).toHaveAttribute("aria-hidden", "true");
+  await expect(summary.getByRole("meter")).toHaveCount(0);
+  await expect(minis.first()).toHaveAttribute("aria-valuetext", "312 MiB of 1 GiB, 30%");
   expect((await minis.first().boundingBox()).height).toBe(4);
-  // CPU is still measuring: its track is drawn, empty, with no value to announce.
-  await expect(summary.getByRole("meter", { name: "CPU" })).toHaveCount(0);
+  // CPU is still measuring: its track is drawn, empty.
+  await expect(minis.nth(1)).toHaveClass(/is-empty/);
   // The section polls while collapsed.
   await page.clock.fastForward(5_000);
-  await expect(summary.getByRole("meter", { name: "CPU" })).toHaveAttribute("aria-valuetext", "0.8 of 2 CPU, 40%");
-  await expect(summary).toHaveText("Ready · memory 312 MiB / 1 GiB · 3 PIDs");
+  await expect(minis.nth(1)).toHaveAttribute("aria-valuetext", "0.8 of 2 CPU, 40%");
+  await expect(summary).toHaveText("memory 312 MiB of 1 GiB · 0.8 of 2 CPU · 3 PIDs");
 
-  // A container with no CPU limit has the memory mini-meter only, here in the warning tone.
+  // A container with no CPU limit has the memory mini-meter only, here in the warning tone, and the line leads with
+  // the worst state.
   await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
   const container = page.getByRole("region", { name: "container cgroup" });
-  await expect(container.locator("summary .cgroup-mini-meters .meter-mini")).toHaveCount(1);
-  await expect(container.locator("summary").getByRole("meter", { name: "Memory" })).toHaveClass(/tone-warning/);
+  await expect(ownSummary(container).locator(".disclosure-summary")).toHaveText("Near limit · memory 800 MiB of 1 GiB · 3 PIDs");
+  await expect(ownSummary(container).locator(".cgroup-mini-meters .meter-mini")).toHaveCount(1);
+  await expect(ownSummary(container).locator(".cgroup-mini-meters .meter-mini")).toHaveClass(/tone-warning/);
+});
+
+// Issue #2031: the collapsed line of table E and the states of the section body, on one container page.
+test("the collapsed Cgroup line and the section follow OOM kills, no limits, No processes and Not ready", async ({ page }) => {
+  await holdClock(page);
+  const GiB = 1024 * MiB;
+  const noLimit = { state: "max", raw: "max" };
+  const make = (options, extra = {}) => {
+    const reply = usageDetail({ usageUsec: 1_000_000, ...options });
+    reply.json = { ...reply.json, ...extra, live: { ...reply.json.live, ...extra.live, memory: { ...reply.json.live.memory, ...extra.live?.memory }, pids: { ...reply.json.live.pids, ...extra.live?.pids } } };
+    return reply;
+  };
+  let reply = make({ current: 1.63 * GiB, max: set(2 * GiB) }, { live: { memory: { oomKill: set(3) }, pids: { current: set(251), max: set(256) } } });
+  await mock(page, path => path.endsWith("/containers/web/cgroup") ? reply : undefined);
+  await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
+  const panel = page.getByRole("region", { name: "container cgroup" });
+  const summary = ownSummary(panel).locator(".disclosure-summary");
+  const refresh = async () => { await page.getByRole("button", { name: "Refresh" }).click(); await expect(page.getByRole("button", { name: "Refresh" })).toHaveAttribute("aria-busy", "false"); };
+  // OOM kills above zero: in the line after the memory part, and under the Usage rows with the danger icon. PIDs at
+  // 98% is At limit, the worst of the three.
+  await expect(summary).toHaveText("At limit · memory 1.63 of 2 GiB · 3 OOM kills · 251 of 256 PIDs");
+  await expect(summary.locator(".meter-mini")).toHaveCount(3);
+  await expand(page, "container cgroup");
+  await expect(panel.locator(".cgroup-usage-notes .oom-kills")).toHaveText("3 OOM kills since this cgroup was created");
+  await expect(panel.locator(".cgroup-usage-notes .oom-kills svg")).toBeVisible();
+  await expect(usageRow(panel, "PIDs").locator(".usage-name")).toHaveText("PIDsAt limit");
+  await expect(usageRow(panel, "PIDs").locator(".usage-figure")).toHaveText("98%");
+  await expect(usageRow(panel, "PIDs").locator(".usage-amounts")).toHaveText("251 of 256");
+  await expect(usageRow(panel, "Memory").locator(".usage-amounts")).toHaveText("1.63 of 2 GiB");
+
+  // No limits at all: each part alone, and no limits at the end.
+  reply = make({ current: 2.64 * GiB, max: noLimit, cpuMax: noCPULimit }, { live: { pids: { current: set(46), max: noLimit } } });
+  await refresh();
+  await expect(summary).toHaveText("memory 2.64 GiB · 46 PIDs · no limits");
+  await expect(summary.locator(".meter-mini")).toHaveCount(0);
+
+  // A cgroup with no process in it: No processes in place of the Usage rows, and its limits still listed.
+  reply = make({ current: 0, usageUsec: 0, max: set(2 * GiB) }, { live: { populated: set(0), pids: { current: set(0), max: set(256) } } });
+  await refresh();
+  await expect(summary).toHaveText("No processes · limits: memory 2 GiB · 2 CPU · 256 PIDs");
+  await expect(summary.locator(".meter-mini")).toHaveCount(0);
+  await expect(panel.locator(".cgroup-usage")).toHaveCount(0);
+  await expect(panel.locator(".cgroup-no-processes")).toHaveText("No processesNo process runs in this cgroup, so there is no usage to show. Its limits apply when something starts.");
+  await expect(panel.locator(".cgroup-limit-group[data-group='Memory'] dt:has(code:text-is('memory.max')) + dd")).toHaveText("2 GiB");
+  await expect(panel).not.toContainText("0 B");
+  reply = make({ current: 0, usageUsec: 0, max: noLimit, cpuMax: noCPULimit }, { live: { populated: set(0), pids: { current: set(0), max: noLimit } } });
+  await refresh();
+  await expect(summary).toHaveText("No processes · no limits");
+
+  // Not ready: in front of the line, and a warning Notice with the reason above Usage, outside the fold.
+  reply = make({ current: 100 * MiB }, { ready: false, reason: "controllers not delegated" });
+  await refresh();
+  await expect(summary).toHaveText("Not ready · memory 100 MiB of 1 GiB · 3 PIDs");
+  const notice = panel.locator(".panel-body > .notice-warning");
+  await expect(notice).toContainText("Cgroup not ready");
+  await expect(notice).toContainText("controllers not delegated");
+  await expect(panel.locator(".panel-body > :is(.notice, h3)").first()).toHaveClass(/notice/);
+  await expect(page.getByRole("region", { name: "Cgroup internals" }).locator("details")).not.toHaveAttribute("open");
+});
+
+test("at 760px the Usage rows drop the trend before the bar narrows, and the bar takes the full row", async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 900 });
+  await mock(page, path => path === "/api/realms/dev/cgroup" ? usageDetail({ path: "/kukeon/dev", current: 312 * MiB, usageUsec: 1_000_000 }) : undefined);
+  await page.goto(`${server.url}#/resource/dev`);
+  const panel = page.getByRole("region", { name: "realm cgroup" });
+  const memory = usageRow(panel, "Memory");
+  await expect(memory.getByRole("meter")).toBeVisible();
+  await expect(memory.locator(".usage-trend")).toBeHidden();
+  const row = await memory.boundingBox(), bar = await memory.locator(".usage-bar").boundingBox();
+  expect(bar.width).toBeGreaterThan(row.width - 2);
+  expect(bar.y).toBeGreaterThan((await memory.locator(".usage-name").boundingBox()).y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Wider, the trend has its column again.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(memory.locator(".usage-trend")).toBeVisible();
 });
 
 test("the Cgroup section polls every 5 s only while the tab is visible, and stops when it is left", async ({ page }) => {
@@ -4959,7 +5149,7 @@ test("the Cgroup section polls every 5 s only while the tab is visible, and stop
   let reads = 0;
   await mock(page, path => { if (path.endsWith("/containers/web/cgroup")) { reads++; return usageDetail({ current: 100 * MiB, usageUsec: reads * 1_000_000 }); } });
   await page.goto(`${server.url}#/resource/prod/shared/services/api/web`);
-  await expect(page.getByRole("region", { name: "container cgroup" }).locator("summary")).toContainText("Ready");
+  await expect(ownSummary(page.getByRole("region", { name: "container cgroup" }))).toContainText("memory 100 MiB of 1 GiB");
   await expect.poll(() => reads).toBe(1);
   await page.clock.fastForward(4_900);
   expect(reads).toBe(1);
@@ -5028,7 +5218,7 @@ test("a cell's Status row shows seven facts before any read, then usage against 
   await expect.poll(() => reads).toBe(2);
   await expect(factLines(statusFact(page, "CPU"))).toHaveText(["21%", "0.42 of 2 CPU"]);
   await expand(page, "cell cgroup");
-  await expect(usageRow(page.getByRole("region", { name: "cell cgroup" }), "CPU").locator(".usage-figure")).toHaveText("0.42 / 2 CPU · 21%");
+  await expect(usageRow(page.getByRole("region", { name: "cell cgroup" }), "CPU").locator(".usage-figure")).toHaveText("21%");
   expect(reads).toBe(2);
   // cellTerminal shares the mounted screen but reads and polls nothing.
   await page.getByRole("link", { name: "Open terminal for dev / shared / services / api" }).click();
@@ -5062,6 +5252,20 @@ test("a cell's usage facts say No limit with the peak, No processes for an empty
   reply = cellCgroup({ current: 0, usageUsec: 0 }, { live: { populated: set(0) } });
   await refresh();
   for (const name of ["Memory", "CPU", "PIDs"]) await expect(factLines(statusFact(page, name))).toHaveText(["No processes"]);
+  // A failed poll after it keeps No processes, muted, with the same "Stale" second line as the other states (#2034).
+  reply = failure;
+  await refresh();
+  for (const name of ["Memory", "CPU", "PIDs"]) {
+    await expect(factLines(statusFact(page, name))).toHaveText(["No processes", "Stale"]);
+    await expect(statusFact(page, name).locator(".status-fact.is-stale")).toHaveCount(1);
+  }
+  // The same for a cgroup that is not there at all.
+  reply = { json: { cgroupPath: "/kukeon/dev/shared/services/api", exists: false, ready: false } };
+  await refresh();
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["No processes"]);
+  reply = failure;
+  await refresh();
+  await expect(factLines(statusFact(page, "Memory"))).toHaveText(["No processes", "Stale"]);
   reply = { json: { cgroupPath: "/kukeon/dev/shared/services/api", exists: false, ready: false } };
   await refresh();
   await expect(status.getByText("No processes", { exact: true })).toHaveCount(3);

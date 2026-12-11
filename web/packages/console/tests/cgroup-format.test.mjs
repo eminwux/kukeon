@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  MEASURING, NOT_AVAILABLE, NOT_SET, UNLIMITED, UNREADABLE, advanceUsage, cpuLimitCores, cpuRate, cpuUsageRow, emptyUsage, formatBytes, formatCPUMax, formatCgroupList, formatCgroupValue,
-  formatCores, formatDeclared, formatIOMax, formatPercent, memoryUsageRow, minRateIntervalMs, summarizeCgroup, trendLength, usageRatio, usageSeverity,
+  MEASURING, NOT_AVAILABLE, NOT_SET, UNREADABLE, advanceUsage, cpuLimitCores, cpuRate, cpuUsageRow, emptyUsage, formatBytes, formatCPUMax, formatCgroupList, formatCgroupValue,
+  formatCores, formatDeclared, ioLimits, formatPercent, formatDuration, declaredLimit, kernelValues, trendCaption, minTrendPoints, NO_DEVICE_LIMITS, memoryUsageRow, minRateIntervalMs, summarizeCgroup, trendLength, usageRatio, usageSeverity,
   NO_LIMIT, NO_PROCESSES, formatBytesOf, hasNoProcesses, memoryPeak, oomKills, pidsUsageRow,
 } from "../src/cgroup-format.js";
 
-test("kernel max renders as Unlimited, keeping the raw value", () => {
-  assert.deepEqual(formatCgroupValue({ state: "max", raw: "max" }, "bytes"), { text: UNLIMITED, raw: "max" });
-  assert.equal(formatCPUMax({ state: "max", raw: "max 100000", periodMicros: 100000 }).text, UNLIMITED);
+test("kernel max renders as No limit, the one wording of max, keeping the raw value", () => {
+  assert.equal(NO_LIMIT, "No limit");
+  assert.deepEqual(formatCgroupValue({ state: "max", raw: "max" }, "bytes"), { text: NO_LIMIT, raw: "max" });
+  assert.equal(formatCPUMax({ state: "max", raw: "max 100000", periodMicros: 100000 }).text, NO_LIMIT);
 });
 
 test("absent interface files render as Not available, never 0 or Unlimited", () => {
@@ -19,7 +20,8 @@ test("absent interface files render as Not available, never 0 or Unlimited", () 
   }
   assert.equal(formatCPUMax({ state: "absent" }).text, NOT_AVAILABLE);
   assert.equal(formatCgroupList({ state: "absent" }), NOT_AVAILABLE);
-  assert.deepEqual(formatIOMax({ state: "absent" }), [NOT_AVAILABLE]);
+  assert.deepEqual(ioLimits({ state: "absent" }), { message: NOT_AVAILABLE });
+  assert.deepEqual(ioLimits({ state: "unreadable" }), { message: UNREADABLE });
 });
 
 test("a reported 0 stays 0", () => {
@@ -30,14 +32,42 @@ test("human-readable units", () => {
   assert.equal(formatBytes(512), "512 B");
   assert.equal(formatBytes(536870912), "512 MiB");
   assert.equal(formatBytes(1610612736), "1.5 GiB");
-  assert.equal(formatCPUMax({ state: "set", raw: "50000 100000", quotaMicros: 50000, periodMicros: 100000 }).text, "0.5 CPU (50%)");
+  assert.equal(formatCPUMax({ state: "set", raw: "50000 100000", quotaMicros: 50000, periodMicros: 100000 }).text, "0.5 CPU");
   assert.equal(formatCgroupValue({ state: "set", raw: "100", value: 100 }, "weight").text, "100 (default)");
   assert.equal(formatCgroupValue({ state: "set", raw: "200", value: 200 }, "weight").text, "200");
 });
 
-test("io.max entries and empty file", () => {
-  assert.deepEqual(formatIOMax({ state: "set", entries: [] }), ["No device limits"]);
-  assert.deepEqual(formatIOMax({ state: "set", entries: [{ device: "8:0", limits: { rbps: "1048576", wbps: "max" } }] }), [`8:0 rbps=1048576 wbps=${UNLIMITED}`]);
+test("cpu.max reads as cores, without the percentage", () => {
+  const cpuMax = (quota, period = 100000) => ({ state: "set", raw: `${quota} ${period}`, quotaMicros: quota, periodMicros: period });
+  assert.equal(formatCPUMax(cpuMax(200000)).text, "2 CPU");
+  assert.equal(formatCPUMax(cpuMax(50000)).text, "0.5 CPU");
+  assert.equal(formatCPUMax({ state: "max", raw: "max 100000" }).text, "No limit");
+});
+
+test("CPU time reads as a duration in two units at most, rounded down", () => {
+  assert.equal(formatDuration(42), "42 s");
+  assert.equal(formatDuration(725), "12 min 5 s");
+  assert.equal(formatDuration(5040), "1 h 24 min");
+  assert.equal(formatDuration(183600), "2 d 3 h");
+  // The unit boundaries: 60 s, 60 min, 24 h.
+  assert.equal(formatDuration(59.9), "59 s");
+  assert.equal(formatDuration(60), "1 min");
+  assert.equal(formatDuration(3599), "59 min 59 s");
+  assert.equal(formatDuration(3600), "1 h");
+  assert.equal(formatDuration(86399), "23 h 59 min");
+  assert.equal(formatDuration(86400), "1 d");
+  assert.equal(formatDuration(0), "0 s");
+  assert.equal(formatDuration(0.4), "under 1 s");
+  assert.equal(formatCgroupValue({ state: "set", raw: "5038017140", value: 5038017140 }, "usec").text, "1 h 23 min");
+});
+
+test("io.max is a table of device rows with formatted rates, or the message in its place", () => {
+  assert.deepEqual(ioLimits({ state: "set", entries: [] }), { message: NO_DEVICE_LIMITS });
+  assert.equal(NO_DEVICE_LIMITS, "No device limits");
+  assert.deepEqual(ioLimits({ state: "set", entries: [{ device: "259:0", limits: { rbps: "max", wbps: "52428800", riops: "max", wiops: "max" } }] }),
+    { rows: [{ device: "259:0", read: NO_LIMIT, write: "50 MiB/s", readIOPS: NO_LIMIT, writeIOPS: NO_LIMIT }] });
+  assert.deepEqual(ioLimits({ state: "set", entries: [{ device: "8:0", limits: { rbps: "1048576", riops: "300" } }] }).rows[0],
+    { device: "8:0", read: "1 MiB/s", write: NO_LIMIT, readIOPS: "300", writeIOPS: NO_LIMIT });
 });
 
 test("declared resources label their source or Not set", () => {
@@ -46,15 +76,93 @@ test("declared resources label their source or Not set", () => {
   assert.deepEqual(formatDeclared({ field: "pidsLimit", value: 64, source: "container" }), { text: "64", source: "Container spec" });
 });
 
-test("the collapsed Cgroup row summarizes readiness and memory without inventing absent values", () => {
+test("the collapsed Cgroup line follows table E", () => {
   const set = value => ({ state: "set", raw: String(value), value });
-  assert.equal(summarizeCgroup({ exists: true, ready: true, live: { memory: { current: set(327155712), max: set(1073741824) }, pids: { current: set(12) } } }), "Ready · memory 312 MiB / 1 GiB · 12 PIDs");
-  assert.equal(summarizeCgroup({ exists: true, ready: true, live: { memory: { current: set(1048576), max: { state: "max", raw: "max" } }, pids: { current: set(1) } } }), `Ready · memory 1 MiB / ${UNLIMITED} · 1 PID`);
-  // An absent memory.current is left out rather than shown as 0 or as "Not available".
-  assert.equal(summarizeCgroup({ exists: true, ready: false, live: { memory: { current: { state: "absent" }, max: set(1073741824) } } }), "Not ready · memory limit 1 GiB");
-  assert.equal(summarizeCgroup({ exists: true, ready: true, live: {} }), "Ready");
+  const max = { state: "max", raw: "max" };
+  const twoCPU = { state: "set", raw: "200000 100000", quotaMicros: 200000, periodMicros: 100000 };
+  const GiB = 1024 * 1024 * 1024;
+  const live = ({ current = set(1.63 * GiB), memoryMax = set(2 * GiB), cpuMax = twoCPU, pids = set(212), pidsMax = set(256), oomKill = set(0), populated = set(1) } = {}) => ({
+    populated, memory: { current, max: memoryMax, oomKill }, cpu: { max: cpuMax, usageUsec: set(1) }, pids: { current: pids, max: pidsMax },
+  });
+  const cell = (values, extra = {}) => ({ exists: true, ready: true, live: values, ...extra });
+  // Limits set: the worst state first, then each part against its limit.
+  assert.equal(summarizeCgroup(cell(live()), { cores: 0.42 }), "Near limit · memory 1.63 of 2 GiB · 0.42 of 2 CPU · 212 of 256 PIDs");
+  assert.equal(summarizeCgroup(cell(live({ pids: set(251) })), { cores: 0.42 }), "At limit · memory 1.63 of 2 GiB · 0.42 of 2 CPU · 251 of 256 PIDs");
+  // All normal: no state word.
+  assert.equal(summarizeCgroup(cell(live({ current: set(GiB / 2), pids: set(12) })), { cores: 0.42 }), "memory 512 MiB of 2 GiB · 0.42 of 2 CPU · 12 of 256 PIDs");
+  // Before two reads the CPU part is left out, never 0.
+  assert.equal(summarizeCgroup(cell(live({ current: set(GiB / 2), pids: set(12) })), undefined), "memory 512 MiB of 2 GiB · 12 of 256 PIDs");
+  // Some limits: each part alone without its limit.
+  assert.equal(summarizeCgroup(cell(live({ memoryMax: max, pids: set(12) })), { cores: 0.42 }), "memory 1.63 GiB · 0.42 of 2 CPU · 12 of 256 PIDs");
+  // No limits at all: " · no limits" at the end.
+  assert.equal(summarizeCgroup(cell(live({ current: set(2.64 * GiB), memoryMax: max, cpuMax: { state: "max", raw: "max 100000" }, pids: set(46), pidsMax: max })), { cores: 0.42 }),
+    "memory 2.64 GiB · 0.42 CPU · 46 PIDs · no limits");
+  assert.equal(summarizeCgroup(cell(live({ memoryMax: max, cpuMax: { state: "max" }, pids: set(1), pidsMax: max })), undefined), "memory 1.63 GiB · 1 PID · no limits");
+  // OOM kills above zero follow the memory part.
+  assert.equal(summarizeCgroup(cell(live({ current: set(GiB / 2), pids: set(12), oomKill: set(3) })), { cores: 0.42 }), "memory 512 MiB of 2 GiB · 3 OOM kills · 0.42 of 2 CPU · 12 of 256 PIDs");
+  assert.equal(summarizeCgroup(cell(live({ current: set(GiB / 2), pids: set(12), oomKill: set(1) })), undefined), "memory 512 MiB of 2 GiB · 1 OOM kill · 12 of 256 PIDs");
+  // No processes: the limits alone, or no limits.
+  assert.equal(summarizeCgroup(cell(live({ populated: set(0) })), { cores: 0 }), "No processes · limits: memory 2 GiB · 2 CPU · 256 PIDs");
+  assert.equal(summarizeCgroup(cell(live({ populated: set(0), cpuMax: { state: "max" } })), undefined), "No processes · limits: memory 2 GiB · 256 PIDs");
+  assert.equal(summarizeCgroup(cell(live({ populated: set(0), memoryMax: max, cpuMax: { state: "max" }, pidsMax: max })), undefined), "No processes · no limits");
+  // Not ready: in front.
+  assert.equal(summarizeCgroup(cell(live({ current: set(GiB / 2), pids: set(12) }), { ready: false }), undefined), "Not ready · memory 512 MiB of 2 GiB · 12 of 256 PIDs");
+  assert.equal(summarizeCgroup(cell(live({ populated: set(0), memoryMax: max, cpuMax: { state: "max" }, pidsMax: max }), { ready: false }), undefined), "Not ready · No processes · no limits");
+  // An absent value is left out rather than shown as 0 or as "Not available".
+  assert.equal(summarizeCgroup(cell({ memory: { current: { state: "absent" }, max: set(GiB) } }), undefined), "");
   assert.equal(summarizeCgroup({ exists: false, ready: false }), "Cgroup not present");
   assert.equal(summarizeCgroup(undefined), "Cgroup not present");
+});
+
+test("a declared value joins the row of the live limit it describes", () => {
+  const set = value => ({ state: "set", raw: String(value), value });
+  const GiB = 1024 * 1024 * 1024;
+  const container = (field, value) => ({ field, value, source: "container" });
+  // Equal: the value and its source.
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 2 * GiB), set(2 * GiB)), { text: "2 GiB · container spec", differs: false });
+  assert.deepEqual(declaredLimit("pidsLimit", { field: "pidsLimit", value: 64, source: "space-default" }, set(64)), { text: "64 · inherited space default", differs: false });
+  // The kernel keeps memory.max in whole pages: a live value rounded down to a 4 KiB or 64 KiB page is equal.
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(999997440)), { text: "954 MiB · container spec", differs: false });
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(999948288)), { text: "954 MiB · container spec", differs: false });
+  // A page or more under, or anything over, differs. PIDs are not rounded.
+  assert.equal(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(1000000000 - 65536)).differs, true);
+  assert.equal(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(1000000000 + 4096)).differs, true);
+  assert.equal(declaredLimit("pidsLimit", container("pidsLimit", 64), set(63)).differs, true);
+  // Different: live first, then declared, marked.
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", GiB), set(2 * GiB)), { text: "2 GiB live · 1 GiB declared (container spec)", differs: true });
+  assert.deepEqual(declaredLimit("memoryLimitBytes", { field: "memoryLimitBytes", value: 512 * 1024 * 1024, source: "space-default" }, { state: "max", raw: "max" }),
+    { text: "No limit live · 512 MiB declared (inherited space default)", differs: true });
+  assert.deepEqual(declaredLimit("pidsLimit", container("pidsLimit", 64), set(128)), { text: "128 live · 64 declared (container spec)", differs: true });
+  // Not declared.
+  assert.deepEqual(declaredLimit("memoryLimitBytes", { field: "memoryLimitBytes", source: "unset" }, set(2 * GiB)), { text: "2 GiB · not declared", differs: false });
+  assert.deepEqual(declaredLimit("pidsLimit", undefined, set(256)), { text: "256 · not declared", differs: false });
+  // CPU shares and cpu.weight are different units: both shown, never compared.
+  assert.deepEqual(declaredLimit("cpuShares", container("cpuShares", 1024), set(100)), { text: "100 (default) · declared 1024 shares (container spec)", differs: false });
+  assert.deepEqual(declaredLimit("cpuShares", container("cpuShares", 100), set(4)), { text: "4 · declared 100 shares (container spec)", differs: false });
+  // A live value that cannot be read is not compared.
+  assert.deepEqual(declaredLimit("pidsLimit", container("pidsLimit", 64), { state: "unreadable" }), { text: `${UNREADABLE} · declared 64 (container spec)`, differs: false });
+  // Cgroup not present: the declared value and its source alone.
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", GiB), null), { text: "1 GiB declared (container spec)", differs: false });
+  assert.deepEqual(declaredLimit("cpuShares", { field: "cpuShares", source: "unset" }, null), { text: "Not declared", differs: false });
+});
+
+test("the trend caption states the window, and Cgroup internals list each file with its raw value", () => {
+  assert.equal(trendCaption(60, 5000), "Trend: the last 5 minutes on this page.");
+  assert.equal(trendCaption(12, 5000), "Trend: the last minute on this page.");
+  assert.equal(trendCaption(6, 5000), "Trend: the last 30 seconds on this page.");
+  assert.equal(minTrendPoints, 6);
+  const values = kernelValues({
+    controllers: { state: "set", values: ["cpu", "memory"] }, memory: { max: { state: "max", raw: "max" }, current: { state: "set", raw: "1024", value: 1024 }, peak: { state: "absent" } },
+    cpu: { max: { state: "set", raw: "200000 100000", quotaMicros: 200000, periodMicros: 100000 } }, io: { state: "set", entries: [{ device: "259:0", limits: { rbps: "max", wbps: "52428800" } }] },
+  });
+  const byFile = Object.fromEntries(values.map(({ file, value }) => [file, value]));
+  assert.equal(byFile["cgroup.controllers"], "cpu memory");
+  assert.equal(byFile["memory.max"], "max");
+  assert.equal(byFile["memory.current"], "1024");
+  assert.equal(byFile["memory.peak"], NOT_AVAILABLE);
+  assert.equal(byFile["cpu.max"], "200000 100000");
+  assert.equal(byFile["io.max 259:0"], "rbps=max wbps=52428800");
+  assert.equal(kernelValues({ io: { state: "set", entries: [] } }).at(-1).value, "(empty)");
 });
 
 // The Usage block (#2021).
@@ -160,9 +268,9 @@ test("the trends keep the last 60 samples", () => {
 
 test("each Usage row follows the state table", () => {
   // Limit set: a meter, with its percentage and "used of limit" on their own for the Status row (#2030).
-  assert.deepEqual(memoryUsageRow({ current: set(312 * MiB), max: set(GiB) }), { kind: "meter", ratio: 312 / 1024, severity: "normal", percent: "30%", amounts: "312 MiB of 1 GiB", figure: "312 MiB / 1 GiB · 30%", valueText: "312 MiB of 1 GiB, 30%" });
+  assert.deepEqual(memoryUsageRow({ current: set(312 * MiB), max: set(GiB) }), { kind: "meter", ratio: 312 / 1024, severity: "normal", percent: "30%", amounts: "312 MiB of 1 GiB", valueText: "312 MiB of 1 GiB, 30%" });
   const cpuMax = { state: "set", raw: "200000 100000", quotaMicros: 200000, periodMicros: 100000 };
-  assert.deepEqual(cpuUsageRow({ max: cpuMax, usageUsec: set(1) }, 0.42), { kind: "meter", ratio: 0.21, severity: "normal", percent: "21%", amounts: "0.42 of 2 CPU", figure: "0.42 / 2 CPU · 21%", valueText: "0.42 of 2 CPU, 21%" });
+  assert.deepEqual(cpuUsageRow({ max: cpuMax, usageUsec: set(1) }, 0.42), { kind: "meter", ratio: 0.21, severity: "normal", percent: "21%", amounts: "0.42 of 2 CPU", valueText: "0.42 of 2 CPU, 21%" });
   assert.equal(memoryUsageRow({ current: set(1.63 * GiB), max: set(2 * GiB) }).amounts, "1.63 of 2 GiB");
   assert.equal(memoryUsageRow({ current: set(800 * MiB), max: set(GiB) }).severity, "warning");
   assert.equal(cpuUsageRow({ max: cpuMax, usageUsec: set(1) }, 2.6).severity, "danger");
@@ -188,7 +296,7 @@ test("used of limit names the unit once when both amounts share it", () => {
 
 test("the PIDs row has the shape of the memory row", () => {
   // 29 of 100 is an exact ratio: it reads 29%, not 28% (#2025).
-  assert.deepEqual(pidsUsageRow({ current: set(29), max: set(100) }), { kind: "meter", ratio: 0.29, severity: "normal", percent: "29%", amounts: "29 of 100", figure: "29 / 100 · 29%", valueText: "29 of 100, 29%" });
+  assert.deepEqual(pidsUsageRow({ current: set(29), max: set(100) }), { kind: "meter", ratio: 0.29, severity: "normal", percent: "29%", amounts: "29 of 100", valueText: "29 of 100, 29%" });
   assert.equal(pidsUsageRow({ current: set(74), max: set(100) }).severity, "normal");
   assert.equal(pidsUsageRow({ current: set(75), max: set(100) }).severity, "warning");
   assert.equal(pidsUsageRow({ current: set(212), max: set(256) }).severity, "warning");

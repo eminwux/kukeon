@@ -181,17 +181,20 @@ a.tile:hover { border-color: var(--color-border-strong); background: var(--color
 .meter-state > svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .meter-state.tone-warning > svg { color: var(--color-warning); }
 .meter-state.tone-danger > svg { color: var(--color-danger); }
+/* A trend line is always the accent colour (#2031): a status colour never colours a series. */
 .sparkline { display: block; width: 100%; height: var(--space-6); overflow: visible; fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.sparkline.tone-warning { stroke: var(--color-warning); }
-.sparkline.tone-danger { stroke: var(--color-danger); }
 
 /* UsageMeter (#2030): one "label, bar, amounts, tone, trend" row in three sizes. row: the Cgroup section's Usage row,
-   in its grid's columns (.cgroup-usage); strip: the Workbench strip's item, inline; fact: a Status row fact, the
-   figure over the bar over the amounts. */
+   in its grid's columns (.cgroup-usage): the name with its state word over the amounts, the bar, the trend and the
+   one figure (#2031); strip: the Workbench strip's item, inline; fact: a Status row fact, the figure over the bar over
+   the amounts. */
 .usage-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.usage-name { color: var(--color-text-muted); }
-.usage-note { color: var(--color-text-muted); }
-.usage-figure { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.usage-label { display: grid; gap: var(--space-1); min-width: 0; }
+.usage-name { display: inline-flex; flex-wrap: wrap; align-items: center; color: var(--color-text); font-weight: var(--weight-medium); }
+.usage-name .meter-state { margin-left: var(--space-3); font-weight: var(--weight-regular); }
+.usage-amounts { color: var(--color-text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.usage-amounts:empty::before { content: "\00a0"; }
+.usage-figure { color: var(--color-text); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .usage-strip-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .usage-strip-item .meter { flex: 0 1 80px; width: 80px; min-width: var(--space-8); }
 .usage-strip-item .sparkline { flex: none; width: var(--space-8); height: var(--space-5); }
@@ -201,10 +204,11 @@ a.tile:hover { border-color: var(--color-border-strong); background: var(--color
 .usage-fact-figure { display: inline-flex; flex-wrap: wrap; align-items: center; color: var(--color-text); font-variant-numeric: tabular-nums; }
 .usage-fact .meter-state { margin-left: var(--space-2); }
 .usage-fact .meter { min-width: 0; }
-@media (max-width: 640px) {
-  .usage-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figure" "bar bar" "trend trend"; gap: var(--space-2) var(--space-3); }
-  .usage-name { grid-area: name; }
-  .usage-figure { grid-area: figure; text-align: right; }
+/* Narrow (#2031): the trend goes before the bar narrows, and the bar takes the full row under the name. */
+@media (max-width: 760px) {
+  .usage-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label figure" "bar bar"; gap: var(--space-2) var(--space-3); }
+  .usage-label { grid-area: label; }
+  .usage-figure { grid-area: figure; }
   .usage-bar { grid-area: bar; }
-  .usage-trend { grid-area: trend; }
+  .usage-trend { display: none; }
 }

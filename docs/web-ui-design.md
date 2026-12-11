@@ -399,11 +399,14 @@ place of its dot), `Tag`, `Dialog`, `Menu`, `Toolbar`,
 `Toast`, `Well`, `Tile`, `Pagination`, `Meter` (a value against its limit:
 `role="meter"`, an accent, warning or danger fill on the dark step of the same
 tone, and an icon and a word for the warning and danger tones), `MeterState`
-(that icon and word alone, nothing for the accent tone), `Sparkline` (the
-recent trend of a value), `UsageMeter` (the one usage meter row: a label, a
-bar, the one primary figure, the amounts, a tone and an optional trend, in
-three sizes: `row` for the Cgroup section, `fact` for a cell's Status row and
-`strip` for the Workbench strip), `StateBadge` (a resource state, toned from
+(that icon and word alone, nothing for the accent tone: a triangle for warning,
+a circled exclamation mark for danger), `Sparkline` (the recent trend of a
+value, always in the accent colour, drawn from `minPoints` values on),
+`UsageMeter` (the one usage meter row: a label, a bar, the one primary figure,
+the amounts, a tone and an optional trend, in three sizes: `row` for the Cgroup
+section, the name and state word over the amounts, then the bar, the trend and
+the figure; `fact` for a cell's Status row and `strip` for the Workbench
+strip), `StateBadge` (a resource state, toned from
 the state, "Not reported" when there is none) and `DriftBadge` (**Drift** or
 **Unsyncable**, with ` (held)` for a held sync, and the reason in its tooltip
 and accessible name). Their styles are in
