@@ -79,10 +79,12 @@ test("an icon-only button has its label as its name and its tooltip", async ({ p
   expect(await kill.evaluate(element => getComputedStyle(element, "::after").content)).toBe('"Kill cell api"');
 });
 
-test("kill, delete and purge have distinct glyphs", async ({ page }) => {
+// Warning and danger (#2031) too: the two usage tones differ by icon as well as by word and colour.
+test("kill, delete and purge, and warning and danger, have distinct glyphs", async ({ page }) => {
   await openGallery(page);
   const glyphs = await page.locator('[data-component="Icon"] svg').evaluateAll(svgs => svgs.map(svg => svg.innerHTML));
-  expect(new Set(glyphs).size).toBe(3);
+  expect(glyphs).toHaveLength(5);
+  expect(new Set(glyphs).size).toBe(5);
 });
 
 test("a scope path stays on one line, loses its left end when it is too long, and has the full path as its title", async ({ page }) => {
@@ -192,7 +194,7 @@ test("the gallery takes the test palette like the console", async ({ page }) => 
 test("the usage meter row renders every size and tone", async ({ page }) => {
   await openGallery(page);
   const example = page.locator('[data-component="UsageMeter"]');
-  for (const [size, count] of [["usage-row", 4], ["usage-fact", 5], ["usage-strip-item", 3]]) await expect(example.locator(`.${size}`), size).toHaveCount(count);
+  for (const [size, count] of [["usage-row", 6], ["usage-fact", 5], ["usage-strip-item", 3]]) await expect(example.locator(`.${size}`), size).toHaveCount(count);
   for (const size of ["usage-row", "usage-fact", "usage-strip-item"]) {
     const items = example.locator(`.${size}`);
     await expect(items.nth(0).getByRole("meter")).toHaveAttribute("aria-valuetext", /30%$/);
@@ -200,8 +202,27 @@ test("the usage meter row renders every size and tone", async ({ page }) => {
     await expect(items.nth(1).locator(".meter-state")).toHaveText("Near limit");
     await expect(items.nth(2).locator(".meter-state")).toHaveText("At limit");
   }
-  await expect(example.locator(".usage-row").nth(3).getByRole("meter")).toHaveCount(0);
-  await expect(example.locator(".usage-row").nth(3).locator(".usage-note")).toHaveText("No limit");
+  // The Cgroup row (#2031): the state's word beside the name, the amounts under it, the percentage alone at the end;
+  // warning and danger each with an icon of its own.
+  const rows = example.locator(".usage-row");
+  await expect(rows.nth(1).locator(".usage-name")).toHaveText("CPUNear limit");
+  await expect(rows.nth(1).locator(".usage-amounts")).toHaveText("1.6 of 2 CPU");
+  await expect(rows.nth(1).locator(".usage-figure")).toHaveText("80%");
+  const glyph = row => row.locator(".meter-state svg").innerHTML();
+  expect(await glyph(rows.nth(1))).not.toBe(await glyph(rows.nth(2)));
+  await expect(rows.nth(3).getByRole("meter")).toHaveCount(0);
+  await expect(rows.nth(3).locator(".usage-amounts")).toHaveText("No limit · peak 16.9 GiB");
+  await expect(rows.nth(3).locator(".usage-figure")).toHaveText("2.64 GiB");
+  // Measuring: the empty track, no value; unreadable: the label under the name and no figure.
+  await expect(rows.nth(4).locator(".meter.is-empty")).toHaveCount(1);
+  await expect(rows.nth(4).locator(".usage-figure")).toHaveText("Measuring…");
+  await expect(rows.nth(5).locator(".usage-amounts")).toHaveText("Unreadable");
+  // A trend below its minimum keeps its slot and draws nothing; every trend wears the accent colour.
+  await expect(rows.nth(3).locator(".sparkline")).toHaveCount(1);
+  await expect(rows.nth(3).locator(".sparkline polyline")).toHaveCount(0);
+  await expect(rows.nth(0).locator(".sparkline polyline")).toHaveCount(1);
+  await expect(page.locator('[data-component="Sparkline"] .sparkline').nth(3).locator("polyline")).toHaveCount(0);
+  await expect(example.locator(".sparkline[class*='tone-']")).toHaveCount(0);
   await expect(example.locator(".usage-fact").nth(3)).toContainText("No limit · peak 16.9 GiB");
   await expect(example.locator(".usage-strip-item").first().getByRole("meter")).toHaveAccessibleName("Memory, all realms");
   const stale = example.locator(".usage-fact.is-stale");

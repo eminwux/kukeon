@@ -545,20 +545,35 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--co
   .schema-array-heading, .schema-section-heading { align-items: start; }
 }
 .cgroup-panel h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-md); }
-.cgroup-panel h3:first-child { margin-top: 0; }
-.cgroup-panel .details-grid { gap: var(--space-3) var(--space-5); grid-template-columns: 160px minmax(0, 1fr); }
-.cgroup-raw, .cgroup-panel dd small { color: var(--color-text-muted); }
-.cgroup-io { margin: 0; padding-left: 0; font-size: var(--text-md); }
-/* The Usage block (#2021): one row per resource, its name, bar, trend and figure in shared columns. A refresh that
-   failed dims the last values. */
-.cgroup-usage { display: grid; grid-template-columns: 160px minmax(var(--space-8), 1fr) minmax(var(--space-8), 120px) minmax(max-content, 220px); align-items: center; gap: var(--space-3) var(--space-5); }
+.cgroup-panel .panel-body > h3:first-child, .cgroup-panel .panel-body > .notice:first-child + h3 { margin-top: 0; }
+.cgroup-panel .panel-body > .notice { margin-bottom: var(--space-5); }
+.cgroup-panel h4 { margin: var(--space-4) 0 var(--space-2); color: var(--color-text); font-size: var(--text-md); font-weight: var(--weight-medium); }
+/* The Usage block (#2021, #2031): one row per resource in shared columns: the name and its amounts, the bar, the trend
+   and the one figure. A refresh that failed dims the last values. */
+.cgroup-usage { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(var(--space-8), 1fr) minmax(var(--space-8), 120px) minmax(max-content, 5rem); align-items: center; gap: var(--space-4) var(--space-5); }
+.cgroup-usage-notes { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: var(--space-4) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.cgroup-usage-notes .oom-kills { font-size: var(--text-md); }
+/* Limits and counters (#2031): short fact lists side by side, one column when narrow; each label is plain words with
+   the kernel file beside it in muted monospace. */
+.cgroup-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 var(--space-6); }
+.cgroup-limits .fact-list, .cgroup-panel > .panel-body > .fact-list, .cgroup-panel > details > .panel-body > .fact-list { font-size: var(--text-md); }
+.kernel-name { margin-left: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); }
+.cgroup-limits .fact-detail { display: block; color: var(--color-text-muted); font-size: var(--text-sm); }
+.cgroup-differs { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--color-text); font-weight: var(--weight-medium); }
+.cgroup-differs > svg { width: var(--space-5); height: var(--space-5); flex: none; color: var(--color-warning); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cgroup-io-message { margin: 0; font-size: var(--text-md); }
+/* Cgroup internals (#2031): a nested fold with no border or background of its own, only a top hairline. */
+.cgroup-panel .cgroup-internals { margin-top: var(--space-5); border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: none; overflow: visible; }
+.cgroup-internals > details > summary { padding-inline: 0; border-bottom: 0; }
+.cgroup-panel .cgroup-internals > details > summary > h3 { margin: 0; }
+.cgroup-internals > details > .cgroup-internals-body { padding: var(--space-3) 0 0; }
+.cgroup-internals .fact-list { font-size: var(--text-md); }
 /* A section body holding the last values of a failed read (#2029): text values muted, never dimmed with opacity;
    meters and sparklines take the stale opacity. Nothing is inserted, so the section keeps its height. */
 .is-stale :is(.meter, .sparkline) { opacity: var(--opacity-stale); }
-.is-stale :is(dd, td, .usage-figure, .network-step-value, .network-sentence, .state-list li) { color: var(--color-text-muted); }
+.is-stale :is(dd, td, .usage-figure, .usage-name, .network-step-value, .network-sentence, .state-list li) { color: var(--color-text-muted); }
 .cgroup-mini-meters { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-3); vertical-align: middle; }
-@media (max-width: 640px) { .cgroup-usage { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 640px) { .cgroup-panel .details-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } .cgroup-panel .details-grid dd { margin-bottom: var(--space-3); } }
+@media (max-width: 760px) { .cgroup-usage { grid-template-columns: minmax(0, 1fr); } }
 .network-panel h3 { margin: var(--space-5) 0 var(--space-3); font-size: var(--text-md); }
 .network-panel h3:first-child { margin-top: 0; }
 .network-note, .network-empty { color: var(--color-text-muted); }
@@ -1392,6 +1407,7 @@ a.rail-agent-glyph:hover, a.rail-agent-glyph[aria-current="page"] { background: 
 .oom-kills { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text); }
 .oom-kills > svg, .status-warning > svg { width: var(--space-5); height: var(--space-5); flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .oom-kills > svg { color: var(--color-danger); }
+.oom-kills.is-zero { color: var(--color-text-muted); }
 .status-warning { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-4) 0 0; font-size: var(--text-md); }
 .status-warning > svg { color: var(--color-warning); }
 .cell-status .notice { margin-top: var(--space-5); }

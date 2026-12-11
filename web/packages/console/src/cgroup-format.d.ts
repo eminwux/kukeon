@@ -4,7 +4,7 @@ export type CgroupCPUMax = { state?: string; raw?: string; quotaMicros?: number;
 export type CgroupIOMax = { state?: string; entries?: { device: string; limits?: Record<string, string> }[] };
 export type CgroupDeclared = { field: string; value?: number; source: string };
 export type Formatted = { text: string; raw?: string };
-export const UNLIMITED: string;
+export const NO_LIMIT: string;
 export const NOT_AVAILABLE: string;
 export const UNREADABLE: string;
 export const NOT_SET: string;
@@ -12,21 +12,36 @@ export function formatBytes(bytes: number): string;
 export function formatCgroupValue(value: CgroupValue | undefined, kind?: "bytes" | "count" | "weight" | "usec"): Formatted;
 export function formatCPUMax(cpuMax: CgroupCPUMax | undefined): Formatted;
 export function formatCgroupList(list: CgroupList | undefined): string;
-export function formatIOMax(io: CgroupIOMax | undefined): string[];
-export function summarizeCgroup(detail: { exists?: boolean; ready?: boolean; live?: { memory?: { current?: CgroupValue; max?: CgroupValue }; pids?: { current?: CgroupValue } } } | undefined): string;
+export const NO_DEVICE_LIMITS: string;
+export type IOLimitRow = { device: string; read: string; write: string; readIOPS: string; writeIOPS: string };
+export function ioLimits(io: CgroupIOMax | undefined): { message: string; rows?: undefined } | { rows: IOLimitRow[]; message?: undefined };
+export function formatDuration(seconds: number): string;
+export type CgroupLiveValues = {
+  controllers?: CgroupList;
+  subtreeControl?: CgroupList;
+  populated?: CgroupValue;
+  memory?: { max?: CgroupValue; high?: CgroupValue; swapMax?: CgroupValue; current?: CgroupValue; peak?: CgroupValue; oom?: CgroupValue; oomKill?: CgroupValue };
+  cpu?: { max?: CgroupCPUMax; weight?: CgroupValue; usageUsec?: CgroupValue; userUsec?: CgroupValue; systemUsec?: CgroupValue };
+  pids?: { max?: CgroupValue; current?: CgroupValue };
+  io?: CgroupIOMax;
+};
+export function summarizeCgroup(detail: { exists?: boolean; ready?: boolean; live?: CgroupLiveValues } | undefined, usage?: { cores?: number }): string;
+export function declaredLimit(field: string, entry: CgroupDeclared | undefined, live: CgroupValue | undefined | null): { text: string; differs: boolean };
+export function trendCaption(samples?: number, pollMs?: number): string;
+export function kernelValues(live: CgroupLiveValues | undefined): { file: string; value: string }[];
 export function formatDeclared(entry: CgroupDeclared | undefined): { text: string; source: string };
 export type UsageSeverity = "normal" | "warning" | "danger";
 export type UsageSample = { usageUsec?: number; at: number };
 export type Usage = { previous?: UsageSample; cores?: number; memory: number[]; cpu: number[] };
 export type UsageRow =
-  | { kind: "meter"; ratio: number; severity: UsageSeverity; percent: string; amounts: string; figure: string; valueText: string }
+  | { kind: "meter"; ratio: number; severity: UsageSeverity; percent: string; amounts: string; valueText: string }
   | { kind: "figure"; figure: string; note: string }
   | { kind: "measuring"; figure: string; limited: boolean; note?: string }
   | { kind: "unset"; figure: string };
 export const MEASURING: string;
-export const NO_LIMIT: string;
 export const NO_PROCESSES: string;
 export const trendLength: number;
+export const minTrendPoints: number;
 export const minRateIntervalMs: number;
 export function usageRatio(value: number | undefined, limit: number | undefined): number | undefined;
 export function usageSeverity(ratio: number | undefined): UsageSeverity;
