@@ -8,7 +8,7 @@ Kukeon runs multiple terminals and AI coding agents side by side in your browser
 [![Latest release](https://img.shields.io/github/v/release/eminwux/kukeon)](https://github.com/eminwux/kukeon/releases/latest)
 [![Edge Build](https://github.com/eminwux/kukeon/actions/workflows/edge.yaml/badge.svg?branch=main)](https://github.com/eminwux/kukeon/actions/workflows/edge.yaml)
 
-<p align="center"><a href="https://kukeon.io"><img src="docs/site/assets/screenshots/workbench.png" width="688" alt="The Kukeon Workbench in the web UI: four cells side by side, a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal"></a></p>
+<p align="center"><a href="https://kukeon.io"><img src="docs/site/assets/screenshots/console.png" width="880" alt="The Kukeon web UI on the Workbench, shown with demo data. A sidebar lists six cells: three agents and three Shells. Above the grid, a strip reads Memory 3.4 GiB of 32 GiB and CPU 1.2 of 8. Six tiles each show the last lines of a cell's terminal with its CPU and memory, and the side panel holds the debian-1 Shell's terminal."></a></p>
 
 **[Website](https://kukeon.io)** · **[Documentation](https://kukeon.io/getting-started/)** · **[Discord](https://discord.gg/MHrq9wZqj3)**
 

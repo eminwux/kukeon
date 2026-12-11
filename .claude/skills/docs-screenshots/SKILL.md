@@ -1,16 +1,16 @@
 ---
 name: docs-screenshots
-description: Regenerate the docs screenshots (docs/site/assets/screenshots/*.png) a web UI change affects, and list the doc pages that show them. Use after changing a flow under web/, before opening the PR. It rewrites only the affected fake-data shots, never runs a full set outside a kukeon dev role cell, and doesn't commit. It also retakes the live shots (workbench, cell-terminal-claude, cell-terminal-codex, cell-terminal-shell, cell-terminal-kali, new-agent, replay, shared-attach) when a change affects them or new ones are asked for: a real Claude Code agent, a real Codex agent and two Shells on the host's kukeond, driven with kuke write and kuke screenshot, each terminal shown whole, and every PNG checked against a privacy checklist before it is copied in.
+description: Regenerate the docs screenshots (docs/site/assets/screenshots/*.png) a web UI change affects, and list the doc pages that show them. Use after changing a flow under web/, before opening the PR. It rewrites only the affected fake-data shots, never runs a full set outside a kukeon dev role cell, and doesn't commit. It also retakes the live shots (cell-terminal-claude, cell-terminal-codex, cell-terminal-shell, cell-terminal-kali, new-agent, replay, shared-attach) when a change affects them or new ones are asked for: a real Claude Code agent, a real Codex agent and two Shells on the host's kukeond, driven with kuke write and kuke screenshot, each terminal shown whole, and every PNG checked against a privacy checklist before it is copied in.
 ---
 
 # Docs screenshots
 
-The directory holds 16 images. Eight come from `web/apps/local/tests/screenshots.spec.mjs`: one test per
+The directory holds 18 images. Eleven come from `web/apps/local/tests/screenshots.spec.mjs`: one test per
 PNG, titled `[<shot>] …`, run against fake data (`web/apps/local/tests/fixtures/demo-world.mjs`) by
 `make docs-screenshots SHOTS="<shot> …"`. Run the steps below from the repository root, in order.
 Don't commit anything: print the result for the PR body.
 
-The other eight are the **live shots**: pictures of a real kukeon host, with a real Claude Code agent, a
+The other seven are the **live shots**: pictures of a real kukeon host, with a real Claude Code agent, a
 real Codex agent and two Shells. `make docs-screenshots` never writes them. Step 3 retakes them, with the
 [Live procedure](#live-procedure) at the end, when a change affects them or when you are asked for new
 ones.
@@ -20,6 +20,14 @@ people's cells or a change to the host: `sign-in` and `get-started` (a host that
 first-run screen), `majordomo` (Enable majordomo, on a host that hasn't enabled it), `team`, `configs` and
 `config-document` (a real host's teams and Configs name its own repositories and cells), and `new` and
 `new-shell`.
+
+Three fake-data shots are the **frame shots**: `console`, `console-narrow` and `manage`. They show the
+console's frame around a screen (the sidebar, the top bar, the side panel), where every other shot is a
+clip of one part of a screen. A frame shot is never taken live: a real host's sidebar lists every cell of
+the host, and it filters apart from the grid. Their tests answer from the console world
+(`demoWorld({ console: true })`, six demo cells) and fail when a cell outside it is anywhere on the page,
+when the connection footer or the user menu is open, or when the page's text holds an address, a host
+name, a home directory, a token or the daemon's socket.
 
 ## Shot map
 
@@ -36,16 +44,29 @@ Each fake-data shot, the console sources and routes it shows. A source path is u
 | `configs`         | `#/configs`                         | `catalog.tsx`, `list-parts.tsx`, `schedule.tsx`, `schedule-format.mjs`, `bulk-ui.tsx`                             |
 | `config-document` | `#/configs/…/<name>?document=1`     | `catalog.tsx`, `page-heading.tsx`                                                                                 |
 | `team`            | `#/teams/<name>`                    | `teams-page.tsx`, `teams.mjs`, `schedule-format.mjs`                                                              |
+| `console`         | `#/`, a cell in the side panel      | the Workbench, the sidebar and the side panel: see below                                                          |
+| `console-narrow`  | `#/` at a phone's width             | the Workbench: see below                                                                                          |
+| `manage`          | `#/resources`                       | `manage-nav.tsx`, `main.tsx` (`Dashboard`), `extensions.tsx`                                                      |
+
+The Workbench sources of `console` and `console-narrow` are `workbench.tsx`, `usage-strip.tsx`,
+`use-usage.ts`, `usage.mjs`, `cells.mjs`, `screens.ts`, `cell-filter.ts`, `unread.mjs`, `use-unread.ts`,
+`display-name.tsx` and `side-panel-toggle.tsx`. `console` also shows the sidebar's cell list
+(`cell-sidebar.tsx`) and the side panel (`majordomo.tsx`, `panel-cells.mjs`, `terminal.tsx`). The frame
+shots show the app frame too, so everything in [Every shot](#every-shot) affects them like any other shot.
+
+`console` is 3200×2000 from its own 1600×1000 viewport, where the grid has three columns beside the side
+panel and the six tiles fit whole. `console-narrow` is 780×1688 from 390×844: a phone's window, so its
+bottom edge cuts the second tile. `manage` is the window's top, 1440 px wide, down to the lower of the
+Manage list and the Overview's cards.
 
 ## Live shots
 
-The eight live shots, the cell each one is taken from, and the console sources they show. The cells are
+The seven live shots, the cell each one is taken from, and the console sources they show. The cells are
 named in `KUKE_LIVE_CLAUDE_CELL`, `KUKE_LIVE_CODEX_CELL`, `KUKE_LIVE_SHELL_CELL` (a Debian Shell) and
 `KUKE_LIVE_KALI_CELL` (a Kali Shell).
 
 | Shot                   | Cell                    | Route                               | Sources                                                                                                                    |
 | ---------------------- | ----------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `workbench`            | all four                | `#/`, the four cells' tiles         | `workbench.tsx`, `cells.mjs`, `screens.ts`, `cell-filter.ts`, `unread.mjs`, `use-unread.ts`, `display-name.tsx`            |
 | `cell-terminal-claude` | the Claude agent        | `#/workspace/…/<cell>`              | `terminal.tsx`, `terminal-palette.js`, `starting-screen.tsx`, `attach-registry.ts`, `cell-sidebar.tsx`, `display-name.tsx` |
 | `cell-terminal-codex`  | the Codex agent         | `#/workspace/…/<cell>`              | the same as `cell-terminal-claude`                                                                                         |
 | `cell-terminal-shell`  | the Debian Shell        | `#/workspace/…/<cell>`              | the same as `cell-terminal-claude`                                                                                         |
@@ -54,7 +75,7 @@ named in `KUKE_LIVE_CLAUDE_CELL`, `KUKE_LIVE_CODEX_CELL`, `KUKE_LIVE_SHELL_CELL`
 | `replay`               | the Claude agent        | cell terminal, Replay               | `replay.tsx`, `recording.mjs`, `recording-source.ts`                                                                       |
 | `shared-attach`        | the Debian Shell, twice | cell terminal with the attach toast | `system-notices.mjs`, `system-notice-toasts.tsx`, `notifications.tsx`, `terminal.tsx`                                      |
 
-`web/apps/local/tests/live-screenshots.spec.mjs` takes them; a change to it affects all eight.
+`web/apps/local/tests/live-screenshots.spec.mjs` takes them; a change to it affects all seven.
 
 ## Every shot
 
@@ -73,7 +94,7 @@ git diff --name-only origin/main...HEAD -- web/
 ```
 
 Match every listed path against the map: a path in a shot's Sources affects that shot; a path in the
-every-shot list affects all 8 fake-data shots. A changed file under `web/` the map doesn't name (a test,
+every-shot list affects all 11 fake-data shots. A changed file under `web/` the map doesn't name (a test,
 a `.d.mts` declaration, `web/packages/api-client/`) affects no shot unless it changes what a screen
 renders: read the diff and decide, and say which you decided. Keep the result as a space-separated list,
 `SHOTS`.
@@ -107,7 +128,7 @@ make web-ui
 make docs-screenshots SHOTS="<affected shots>"
 ```
 
-`make docs-screenshots` without `SHOTS` runs all 8 fake-data shots. Run it only when step 1 needs every
+`make docs-screenshots` without `SHOTS` runs all 11 fake-data shots. Run it only when step 1 needs every
 shot and `fixed` is `yes`. A shot name the spec doesn't have fails the target ("No tests found"), and so
 does a live shot's name ("<name> is a live shot; retake it with the live procedure").
 
@@ -116,7 +137,7 @@ does a live shot's name ("<name> is a live shot; retake it with the live procedu
 Skip this step when step 1 found no live shot and nobody asked for new ones.
 
 Follow the [Live procedure](#live-procedure) at the end, yourself, in this session. It always retakes
-all eight live shots, so they show the same console and the same screens. When it can't run here (see
+all seven live shots, so they show the same console and the same screens. When it can't run here (see
 its _What it needs_), say which need is missing in the PR and leave the committed live shots as they are.
 
 ## 4. List the changed and new PNGs
@@ -163,7 +184,7 @@ Print, and don't commit:
 
 ## Live procedure
 
-This is step 3. It retakes the eight live shots from four cells on the host's kukeond: a Claude Code
+This is step 3. It retakes the seven live shots from four cells on the host's kukeond: a Claude Code
 agent, a Codex agent, a Debian Shell and a Kali Shell. You do all of it from this session: `kuke write`
 types into a cell's terminal, `kuke screenshot` reads its screen, and `make docs-screenshots-live` takes
 the pictures.
@@ -211,8 +232,7 @@ on the bottom rows. Nothing caps the height.
 
 - All of them use one viewport, 1440×900 at 2×, set once in the spec (`frame`). In a kukeon dev role cell
   that is a terminal of **128 columns by 47 rows** and an image of **2288×1704** pixels (`shared-attach`
-  is 2320×1704, wider by its toast). `replay` is 2288×1704 too, `new-agent` 2288×702, and `workbench`
-  1376×1332 from its own 1000×900 viewport.
+  is 2320×1704, wider by its toast). `replay` is 2288×1704 too, and `new-agent` 2288×702.
 - A terminal that doesn't fit the viewport needs a larger viewport, for every terminal shot at once.
   Never scroll the page partway and never give the clip a height. Record why in the PR.
 - The browser sets a cell's terminal to the size it is shot at when its page opens, and the session keeps
@@ -257,7 +277,7 @@ on the bottom rows. Nothing caps the height.
    `/tmp/kukeon-live-shots/`.
 
    The tests run one at a time, in this order: `cell-terminal-claude`, `cell-terminal-codex`,
-   `cell-terminal-shell`, `cell-terminal-kali`, `workbench`, `new-agent`, `replay`, `shared-attach`. Each
+   `cell-terminal-shell`, `cell-terminal-kali`, `new-agent`, `replay`, `shared-attach`. Each
    of the five terminal tests opens its cell, waits until the session has the browser's size, writes
    `<directory>/<shot>.attached` (holding the size, such as `128x47`) and then waits, attached, for up to
    an hour. That is when you prepare the cell's screen (steps 4 to 6): `kuke screenshot <cell>` now
@@ -313,13 +333,7 @@ on the bottom rows. Nothing caps the height.
    cell and takes the picture while the "another client attached · 2 attached" toast is up. It is the one
    shot that shows a toast; every other test fails when a toast is on screen.
 
-6. **The three tests that don't hold.**
-   - `workbench` shows the tiles of the four cells and nothing else. Its viewport is 1000×900, where the
-     grid has two columns, so the four tiles can make one block. On a host with other cells the tiles may
-     not sit together: set `KUKE_LIVE_WORKBENCH_SEARCH` to text for the grid's search that brings them
-     next to each other (on a host whose four cells are named `…-1`, `1` did). The test fails when
-     another cell's tile, a group heading, the sidebar or the top bar is inside the clip. A tile shows the
-     last eight rows of its cell's screen: read them in `kuke screenshot <cell> | tail -8` first.
+6. **The two tests that don't hold.**
    - `new-agent` is **New** → **Standalone agent** at its Harness step. It must show the two templates and
      no identity details.
    - `replay` opens Replay on the Claude agent's cell and shows the latest position of the recording whose
@@ -329,9 +343,7 @@ on the bottom rows. Nothing caps the height.
    When a web client detaches, the harness receives a stray Ctrl+G: Claude Code shows "No editor is
    configured" for a few seconds, and Codex adds a "Cannot open external editor" line to its transcript
    for good. So an agent's terminal shot is taken on its first attach after the task, and a retake needs
-   a new task. Before the `workbench` test reads Codex's tile, scroll that line out of Codex's last rows:
-   `kuke write <cell> '^[[<64;10;10M'` scrolls its transcript one row up (a mouse-wheel step), three
-   times is enough, and `kuke write <cell> '^['` (Esc) returns to the latest row afterwards.
+   a new task.
 8. **Check every PNG** against the checklist below: open each one as an image, at full size. If anything
    fails, retake. Never crop a terminal to hide something, and never blur or paint over: the whole
    terminal is the rule, and a retake is the only fix that leaves no trace. A shot that can't be both
@@ -344,8 +356,7 @@ on the bottom rows. Nothing caps the height.
     - Cells you created in step 2: delete the cells, then the Configs, by the names noted there, with
       `kuke delete cell <name> --realm <r> --space <s> --stack <t>` and
       `kuke delete config <name> --realm <r> [--space <s>] [--stack <t>]`.
-    - Cells the operator named: delete nothing, and leave their scratch directories. Return Codex to its
-      latest row (`kuke write <cell> '^['`).
+    - Cells the operator named: delete nothing, and leave their scratch directories.
     - Don't delete the `default-agent-claude` or `default-agent-codex` template Configs, any state volume
       (the harness logins live there), any Secret, identity or Source, or anything not created in step 2.
     - Run `kuke get cells` and `kuke get configs` again: the output must match step 1.
@@ -374,7 +385,8 @@ Complete it in the PR, one tick per live shot.
   lists every cell of the host, and the footer can name the address the browser reached.
 - Toasts and notices: no notice naming another cell, and no "N attached" toast except the one
   `shared-attach` is about.
-- Every cell other than the four: in `workbench`, only their four tiles.
+- Every cell other than the four: no live shot shows the Workbench, the sidebar or a list of cells. The
+  pictures of those come from fake data (the frame shots).
 
 **Read every line at 100% zoom of the 2× PNG and confirm none of these appear:**
 

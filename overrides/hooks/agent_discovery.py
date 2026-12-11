@@ -205,7 +205,7 @@ def _software(page, config):
         "codeRepository": repo,
         "downloadUrl": repo + "/releases",
         "installUrl": _abs(config, "install.sh"),
-        "screenshot": _abs(config, "assets/screenshots/workbench.png"),
+        "screenshot": _abs(config, "assets/screenshots/console.png"),
         "programmingLanguage": "Go",
     }
 

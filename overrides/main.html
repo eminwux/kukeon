@@ -20,8 +20,8 @@
     {%- set kk_title = config.site_name %}
   {%- endif %}
   {%- set kk_description = page.meta.description if page.meta and page.meta.description else config.site_description %}
-  {%- set kk_image = config.site_url ~ "assets/screenshots/workbench.png" %}
-  {%- set kk_image_alt = "The Kukeon Workbench in the web UI: a Claude Code agent and a Codex agent above a Debian and a Kali Shell, side by side" %}
+  {%- set kk_image = config.site_url ~ "assets/screenshots/console.png" %}
+  {%- set kk_image_alt = "The Kukeon Workbench in the web UI, shown with demo data: a sidebar of six cells, the tiles of three agents and three Shells, and one Shell's terminal in the side panel" %}
   <meta property="og:type" content="{{ 'website' if page.is_homepage else 'article' }}">
   <meta property="og:site_name" content="Kukeon">
   <meta property="og:title" content="{{ kk_title }}">

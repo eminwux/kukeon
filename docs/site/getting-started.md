@@ -52,7 +52,7 @@ Pass `--check` to run the prerequisite checks only. [Install on Linux](install/i
 
 ## 3. Open the web UI
 
-![The Sign in card: the user is root, the password field is empty, and below it the command that prints the password on the host](assets/screenshots/sign-in.png)
+![The Sign in card: the user is root, the password field is empty, and below it the command that prints the password on the host](assets/screenshots/sign-in.png){ width="444" height="447" }
 
 === "Web UI"
 
@@ -76,7 +76,7 @@ See [Local web server](https://github.com/eminwux/kukeon/blob/main/docs/web-serv
 
 ## 4. Follow Get started
 
-![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in to kukeon button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](assets/screenshots/get-started.png)
+![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in to kukeon button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](assets/screenshots/get-started.png){ width="1144" height="467" loading="lazy" }
 
 The first page, the **Workbench**, shows a **Get started** card until you dismiss it. It lists one row per step with its state. Only the step to do next is open, with a button that does it or takes you to where it is done; click any other row to open it. A step turns to **Done** by itself, folds to one line, and the next step opens.
 
@@ -185,7 +185,7 @@ See [Git credentials](guides/git-credentials.md) for git identities.
 
 ### Launch your first agent
 
-![New agent at its Harness step: Claude is selected and Codex is the other choice, both marked Template ready; Sources and Name come next](assets/screenshots/new-agent.png)
+![New agent at its Harness step: Claude is selected and Codex is the other choice, both marked Template ready; Sources and Name come next](assets/screenshots/new-agent.png){ width="1144" height="351" loading="lazy" }
 
 === "Web UI"
 
@@ -205,7 +205,7 @@ The recommended and optional steps never keep the card open. **Dismiss** hides i
 
 ## 5. Open a terminal
 
-![New Shell at its Image step: Debian (slim) is picked; Command, Sources and Name come next](assets/screenshots/new-shell.png)
+![New Shell at its Image step: Debian (slim) is picked; Command, Sources and Name come next](assets/screenshots/new-shell.png){ width="1144" height="349" loading="lazy" }
 
 A terminal needs only the checklist's first step, **Initialize**, which the installer has normally done; it needs no login.
 

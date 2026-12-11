@@ -103,9 +103,67 @@ export const terminals = {
 };
 const terminalOf = name => name.startsWith("default-agent-claude") ? terminals.claude : name.startsWith("default-agent-codex") ? terminals.codex : terminals[name];
 
+// The screens of the console world (demoWorld({ console: true })), the six cells the frame shots show. A
+// Shell's prompt is the shell harness's own, `shell> `, as in the live terminal shots. debian-1 is the cell
+// the side panel holds, so its screen is longer than a tile's eight rows.
+const consoleTerminals = {
+  "debian-1": [
+    "shell> uname -sr",
+    "Linux 6.12.0-kukeon",
+    "shell> cat /etc/os-release | head -2",
+    'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"',
+    'NAME="Debian GNU/Linux"',
+    "shell> echo $SHELL",
+    "/bin/bash",
+    "shell> ls docs",
+    "README.md  guide.md  scripts",
+    "shell> wc -l docs/guide.md",
+    "212 docs/guide.md",
+    "shell> ",
+  ],
+  "kali-1": [
+    "shell> grep ^ID /etc/os-release",
+    "ID=kali",
+    "ID_LIKE=debian",
+    "shell> uname -sr",
+    "Linux 6.12.0-kukeon",
+    "shell> apt --version",
+    "apt 3.0.3 (amd64)",
+    "shell> ",
+  ],
+  "alpine-1": [
+    "shell> head -2 /etc/os-release",
+    'NAME="Alpine Linux"',
+    "ID=alpine",
+    "shell> uname -sr",
+    "Linux 6.12.0-kukeon",
+    "shell> apk --version",
+    "apk-tools 2.14.9",
+    "shell> ",
+  ],
+  "docs-writer-claude-9c1e44": [
+    "> Check the links in",
+    "  docs/guide.md",
+    "",
+    "  Read docs/guide.md",
+    "  Ran scripts/check-links.sh",
+    "  14 links, 1 broken",
+    "",
+    "> ",
+  ],
+};
+// What each console-world cell uses, in the order of world.cells: memory in MiB, and CPUs. The host's
+// totals (GET /api/usage) are larger: they count the kuke-system realm too.
+const consoleUsage = [[640, 0.42], [598, 0.31], [512, 0.24], [180, 0.02], [264, 0.05], [96, 0.01]];
+const consoleTotalCPUs = 1.2;
+// The seconds between two usage reads, as the server's clock tells them.
+const usageReadSeconds = 5;
+
 // demoWorld is the daemon state the API answers from. onboarding picks the host's first-run state:
 // "done" (every required Get started step done) or "login" (initialized, no harness logged in, no agent).
-export function demoWorld({ onboarding = "done" } = {}) {
+// console picks the six cells of the frame shots (console, console-narrow and manage): the two Standalone
+// agents, an agent of the docs team and three Shells, whose usage has a CPU figure from the second read on.
+export function demoWorld({ onboarding = "done", console: frame = false } = {}) {
   const done = onboarding === "done";
   const world = {
     connectors: [harnessConnector("claude", "Claude"), harnessConnector("codex", "Codex"), gitConnector],
@@ -152,6 +210,21 @@ export function demoWorld({ onboarding = "done" } = {}) {
       agentCell("default-agent-codex-4b9e1d-5d6e7f", "default-agent-codex-4b9e1d", "codex"),
     );
   }
+  if (done && frame) {
+    world.console = true;
+    world.cells = [
+      agentCell("default-agent-claude-7f3a2c-1a2b3c", "default-agent-claude-7f3a2c", "claude"),
+      agentCell("default-agent-codex-4b9e1d-5d6e7f", "default-agent-codex-4b9e1d", "codex"),
+      cell("docs-writer-claude-9c1e44", {
+        labels: { "kukeon.io/config": "docs-writer-claude", ...labels("docs", "writer", "claude") },
+        provenance: { bindingKind: "config", bindingRef: { name: "docs-writer-claude", ...scope } },
+        image: "kukeon.internal/claude:demo", container: "agent", createdAt: minutesAgo(50),
+      }),
+      cell("debian-1", { image: "docker.io/library/debian:stable-slim", createdAt: minutesAgo(42) }),
+      cell("kali-1", { image: "docker.io/kalilinux/kali-rolling:latest", createdAt: minutesAgo(35) }),
+      cell("alpine-1", { image: "docker.io/library/alpine:latest", createdAt: minutesAgo(28) }),
+    ];
+  }
   world.templates = ["claude", "codex"].map(harness => ({ harness, name: `default-agent-${harness}`, ...scope, exists: true }));
   // The docs team's page (teams-page.tsx): its roles, its scheduled task and its Configs.
   world.teamView = {
@@ -170,7 +243,7 @@ export function demoWorld({ onboarding = "done" } = {}) {
       { name: "docs-writer-claude-link-check", scope: scopeParts, role: "writer", task: "link-check" },
     ],
   };
-  world.terminalOf = terminalOf;
+  world.terminalOf = world.console ? name => consoleTerminals[name] ?? terminalOf(name) : terminalOf;
   return world;
 }
 
@@ -230,9 +303,23 @@ export async function mockDemoAPI(page, world) {
   await page.route(url => url.pathname === "/api/agents/templates", route => route.fulfill(json({ templates: world.templates })));
   await page.route(url => url.pathname === "/api/health/reports", route => route.fulfill(json([])));
   // The Workbench's resource usage (#2023): a modest host, and each cell's memory. The clock is fixed, so the
-  // strip and the tiles show one read: memory alone, CPU measuring.
+  // strip and the tiles show one read: memory alone, CPU measuring. The console world answers each read a
+  // few seconds after the one before, with the CPU time its cells used meanwhile, so the strip and the
+  // tiles show a CPU figure from the second read on.
+  let usageReads = 0;
   await page.route(url => url.pathname === "/api/usage", route => {
     const value = bytes => ({ state: "set", raw: String(bytes), value: bytes });
+    if (world.console) {
+      usageReads += 1;
+      const cpuUsec = cpus => value(Math.round(cpus * usageReadSeconds * 1_000_000 * usageReads));
+      return route.fulfill(json({
+        readAt: new Date(now.getTime() + usageReads * usageReadSeconds * 1000).toISOString(),
+        host: { cpus: 8, memoryBytes: 32 * 1024 ** 3, source: "host", cpusSource: "host", memorySource: "host" },
+        total: { cgroupPath: "/kukeon", exists: true, memoryCurrent: value(Math.round(3.4 * 1024 ** 3)), cpuUsageUsec: cpuUsec(consoleTotalCPUs) },
+        realms: [],
+        cells: world.cells.map((cell, i) => ({ scope: { kind: "cell", ...scope, cell: cell.metadata.name }, cgroupPath: `/kukeon/${scopeParts.join("/")}/${cell.metadata.name}`, exists: true, memoryCurrent: value(consoleUsage[i][0] * 1024 ** 2), cpuUsageUsec: cpuUsec(consoleUsage[i][1]) })),
+      }));
+    }
     return route.fulfill(json({
       readAt: now.toISOString(),
       host: { cpus: 8, memoryBytes: 32 * 1024 ** 3, source: "host", cpusSource: "host", memorySource: "host" },

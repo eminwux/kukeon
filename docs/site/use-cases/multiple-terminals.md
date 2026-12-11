@@ -8,7 +8,8 @@ faq: true
 
 Install [Kukeon](../index.md) on a Linux host and open its web UI at `http://localhost:5129`: the **Workbench** shows the terminals of all your cells side by side, and **New → Shell** opens another one. Each terminal is a **cell**, a container with its own image, shell and tools, and it keeps running when you close the tab.
 
-![The Kukeon Workbench in the web UI: four cells side by side, a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal](../assets/screenshots/workbench.png){ width="688" height="666" loading="lazy" }
+[![The Kukeon web UI on the Workbench, shown with demo data. A sidebar lists six cells: three agents and three Shells. Above the grid, a strip reads Memory 3.4 GiB of 32 GiB and CPU 1.2 of 8. Six tiles each show the last lines of a cell's terminal with its CPU and memory, and the side panel holds the debian-1 Shell's terminal.](../assets/screenshots/console.png){ width="1600" height="1000" loading="lazy" }](../assets/screenshots/console.png){ .kk-only-wide }
+![The Workbench in a phone-width browser, shown with demo data: a menu button, the Workbench and Manage switch and New in the top bar, the memory and CPU strip, and the tiles of a Claude agent and a Codex agent, one above the other.](../assets/screenshots/console-narrow.png){ .kk-only-narrow width="390" height="844" loading="lazy" }
 
 ## How it works
 

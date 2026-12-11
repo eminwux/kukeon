@@ -6,7 +6,6 @@
 //   cell-terminal-codex    the Codex agent's terminal             KUKE_LIVE_CODEX_CELL
 //   cell-terminal-shell    the Debian Shell's terminal            KUKE_LIVE_SHELL_CELL
 //   cell-terminal-kali     the Kali Shell's terminal              KUKE_LIVE_KALI_CELL
-//   workbench              the Workbench tiles of those four cells
 //   new-agent              New → Standalone agent, the Harness step
 //   replay                 Replay of the Claude agent's recording
 //   shared-attach          two browsers on the Debian Shell, with the attach toast
@@ -36,7 +35,6 @@
 //   KUKE_LIVE_CODEX_CELL        the Codex agent's cell, as realm/space/stack/cell
 //   KUKE_LIVE_SHELL_CELL        the Debian Shell's cell, as realm/space/stack/cell
 //   KUKE_LIVE_KALI_CELL         the Kali Shell's cell, as realm/space/stack/cell
-//   KUKE_LIVE_WORKBENCH_SEARCH  text for the Workbench grid's search, when the four tiles don't sit together
 //   KUKE_LIVE_HOLD              set, each terminal test waits, attached, for KUKE_LIVE_OUT/<shot>.go
 //   KUKE_LIVE_OUT               the directory the PNGs are written to, outside the repository
 // It runs `kuke` (KUKE_WEB_BINARY, default the repository's build) for the password and for the screens.
@@ -55,8 +53,6 @@ const holding = !!process.env.KUKE_LIVE_HOLD;
 // The frame of every terminal shot, and of the fake-data shots (screenshots.spec.mjs). Dark is the
 // console's only theme (#1950). Change the viewport here only, so every terminal keeps one size.
 const frame = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce", locale: "en-US" };
-// The Workbench shot is narrower: its grid then has two columns, and the four tiles make one block.
-const workbenchViewport = { width: 1000, height: 900 };
 // Nothing of a failed run is kept: a trace, a failure screenshot or a video would hold pictures of the live
 // session. What Playwright still writes for a failed test, a text snapshot of the page, goes to
 // KUKE_LIVE_OUT/test-results and not to this checkout: the npm script passes that directory as --output.
@@ -304,57 +300,6 @@ test("[cell-terminal-shell] Cell terminal of the Debian Shell", async ({ page })
 
 test("[cell-terminal-kali] Cell terminal of the Kali Shell", async ({ page }) => {
   await terminalShot(page, "cell-terminal-kali", "KUKE_LIVE_KALI_CELL");
-});
-
-test.describe("the Workbench", () => {
-  test.use({ viewport: workbenchViewport });
-
-  test("[workbench] Workbench tiles of the two agents and the two Shells", async ({ page }) => {
-    const scopes = ["KUKE_LIVE_CLAUDE_CELL", "KUKE_LIVE_CODEX_CELL", "KUKE_LIVE_SHELL_CELL", "KUKE_LIVE_KALI_CELL"].map(scopeOf);
-    const keys = scopes.map(scope => JSON.stringify(scope));
-    outputDirectory();
-    await signIn(page);
-    await page.goto(`${url}#/`);
-    const grid = page.getByRole("region", { name: "Cell terminals" });
-    await expect(grid.locator(".cell-tile").first()).toBeVisible();
-    // A real host has other cells. The grid's search can bring the four tiles next to each other.
-    if (process.env.KUKE_LIVE_WORKBENCH_SEARCH) await grid.getByLabel("Search grid").fill(process.env.KUKE_LIVE_WORKBENCH_SEARCH);
-    const tile = key => grid.locator(`.cell-tile[data-scope=${JSON.stringify(key)}]`);
-    for (const key of keys) await expect(tile(key), `the tile of ${key} is in the grid`).toHaveCount(1);
-    // Bring the four tiles to the middle of the window; the grid then reads the screens of the tiles in view.
-    const center = () => page.evaluate(wanted => {
-      const boxes = [...document.querySelectorAll(".cell-tile[data-scope]")].filter(tile => wanted.includes(tile.dataset.scope)).map(tile => tile.getBoundingClientRect());
-      const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom));
-      window.scrollBy(0, (top + bottom) / 2 - window.innerHeight / 2);
-    }, keys);
-    await center();
-    // Each thumbnail ends with the last text row of the session's screen.
-    for (const [index, key] of keys.entries()) {
-      await expect(async () => {
-        const screen = await settled(page, scopes[index]);
-        const rows = (await tile(key).locator("pre.cell-tile-screen").innerText()).split("\n");
-        expect(flat(rows[lastNonBlank(rows)]), `the thumbnail of ${key} shows the session's last row`).toBe(flat(screen.lines[lastNonBlank(screen.lines)]));
-      }).toPass({ timeout: 60000, intervals: [1000] });
-    }
-    // The thumbnails made the tiles taller: center them again.
-    await center();
-    await noToast(page);
-    // The pad is half the grid's gap, so the clip stops short of the next tile.
-    const clip = await regionOf(page, keys.map(tile), { pad: 6 });
-    for (const key of keys) await holds(clip, tile(key), `the tile of ${key}`);
-    // Nothing but the four tiles is in the clip: no other cell's tile, no group heading, and no part of
-    // the sidebar or the top bar.
-    const others = await page.evaluate(({ clip, wanted }) => {
-      const inClip = box => box.left < clip.x + clip.width && box.right > clip.x && box.top < clip.y + clip.height && box.bottom > clip.y;
-      const found = [...document.querySelectorAll(".cell-tile[data-scope], .cell-grid-heading")]
-        .filter(element => !wanted.includes(element.dataset.scope) && inClip(element.getBoundingClientRect())).map(element => element.textContent.slice(0, 60));
-      for (const [x, y] of [[clip.x + 1, clip.y + 1], [clip.x + clip.width - 2, clip.y + 1], [clip.x + 1, clip.y + clip.height - 2], [clip.x + clip.width - 2, clip.y + clip.height - 2]])
-        if (!document.elementFromPoint(x, y)?.closest(".workspace-content")) found.push(`not the page's content at ${x},${y}`);
-      return found;
-    }, { clip, wanted: keys });
-    expect(others, "the clip holds something else than the four tiles: set KUKE_LIVE_WORKBENCH_SEARCH so the four sit together").toEqual([]);
-    await shoot(page, "workbench", clip, `${workbenchViewport.width}x${workbenchViewport.height} viewport`);
-  });
 });
 
 test("[new-agent] New agent: the Standalone agent's Harness step", async ({ page }) => {

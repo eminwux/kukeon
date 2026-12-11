@@ -239,6 +239,17 @@
   height: auto;
 }
 
+/* A screenshot that links to its full-size file. The frame clips what leaves
+   it, so the focus ring is drawn inside. */
+.kk-landing .kk-shot a {
+  display: block;
+}
+
+.kk-landing .kk-shot a:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--kk-frame-radius);
+}
+
 .kk-landing .kk-shot figcaption {
   max-width: var(--kk-prose);
   margin-top: 16px;
@@ -362,16 +373,22 @@
   line-height: 1.6;
 }
 
-/* The first screenshot, the Workbench tiles of four cells, with the page's
-   one decoration behind it: a soft glow in the brand violet. The picture is
-   688 px wide at 2x and is never shown wider than 880 px, so it stays sharp;
-   the hero centres it under the text it follows. */
+/* The first screenshot, the whole console, with the page's one decoration
+   behind it: a soft glow in the brand violet. The picture is 1600 px wide at
+   2x, so it fills the content column and stays sharp; below 600 px its narrow
+   twin takes its place (kukeon.css). The hero centres it, and its caption,
+   under the text it follows. */
 .kk-landing .kk-shot--hero {
   position: relative;
   z-index: 0;
   width: 100%;
-  max-width: 880px;
+  max-width: var(--kk-column);
   margin-top: 64px;
+}
+
+.kk-landing .kk-shot--hero figcaption {
+  margin-inline: auto;
+  text-align: center;
 }
 
 .kk-landing .kk-shot--hero::before {

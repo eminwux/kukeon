@@ -60,7 +60,10 @@ hide:
 
 <figure class="kk-shot kk-shot--hero" markdown>
 
-![The Kukeon Workbench in the web UI: four cells side by side, a Claude Code agent and a Codex agent above a Debian and a Kali Shell, each tile showing the last lines of its terminal](assets/screenshots/workbench.png){ width="688" height="666" }
+[![The Kukeon web UI on the Workbench, shown with demo data. A sidebar lists six cells: three agents and three Shells. Above the grid, a strip reads Memory 3.4 GiB of 32 GiB and CPU 1.2 of 8. Six tiles each show the last lines of a cell's terminal with its CPU and memory, and the side panel holds the debian-1 Shell's terminal.](assets/screenshots/console.png){ width="1600" height="1000" loading="lazy" }](assets/screenshots/console.png){ .kk-only-wide }
+![The Workbench in a phone-width browser, shown with demo data: a menu button, the Workbench and Manage switch and New in the top bar, the memory and CPU strip, and the tiles of a Claude agent and a Codex agent, one above the other.](assets/screenshots/console-narrow.png){ .kk-only-narrow width="390" height="844" loading="lazy" }
+
+<figcaption markdown>The Workbench: each cell is a tile with the last lines of its terminal and its CPU and memory use. Shown with demo data.</figcaption>
 
 </figure>
 
@@ -299,7 +302,7 @@ Its limits come from its instructions, not from a permission model. Its connecti
 
 <figure class="kk-shot" markdown>
 
-![The Majordomo page in Manage: a Configs table lists kuke-majordomo-claude and kuke-majordomo-codex with their harnesses, claude and codex, each Not enabled with an Enable button, and a link to Daemon › Health for the health sweeps](assets/screenshots/majordomo.png){ width="1144" height="340" loading="lazy" }
+![The Majordomo page in Manage: a Configs table lists kuke-majordomo-claude and kuke-majordomo-codex with their harnesses, claude and codex, each Not enabled with an Enable button, and a link to Daemon › Health for the health sweeps](assets/screenshots/majordomo.png){ width="1144" height="341" loading="lazy" }
 
 </figure>
 
