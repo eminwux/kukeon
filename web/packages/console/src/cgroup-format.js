@@ -110,7 +110,13 @@ export function formatDeclared(entry) {
 //                      units, so they are never compared
 //   no cgroup          live null: "1 GiB declared (container spec)", or "Not declared"
 // A live value that is absent or unreadable keeps its label and is never compared either.
+// The kernel stores memory.max in whole pages and reads it back rounded down, so a declared 1000000000 reads back as
+// 999997440 on 4 KiB pages. A live byte limit up to pageRoundingBytes under the declared one is equal: 64 KiB covers
+// the largest arm64 page size.
 const declaredKinds = { memoryLimitBytes: "bytes", cpuShares: "weight", pidsLimit: "count" };
+const pageRoundingBytes = 64 * 1024;
+const sameLimit = (kind, declared, live) =>
+  kind === "bytes" ? declared - live >= 0 && declared - live < pageRoundingBytes : live === declared;
 export function declaredLimit(field, entry, live) {
   const declared = entry && entry.source !== "unset" && typeof entry.value === "number" ? entry.value : undefined;
   const source = declared === undefined ? "" : (sources[entry.source] ?? entry.source).toLowerCase();
@@ -120,7 +126,7 @@ export function declaredLimit(field, entry, live) {
   const text = formatCgroupValue(live, kind).text;
   if (declared === undefined) return { text: `${text} · not declared`, differs: false };
   if (kind === "weight" || !["set", "max"].includes(live?.state)) return { text: `${text} · declared ${amount} (${source})`, differs: false };
-  if (live.state === "set" && live.value === declared) return { text: `${text} · ${source}`, differs: false };
+  if (live.state === "set" && sameLimit(kind, declared, live.value)) return { text: `${text} · ${source}`, differs: false };
   return { text: `${text} live · ${amount} declared (${source})`, differs: true };
 }
 

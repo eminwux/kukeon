@@ -121,6 +121,13 @@ test("a declared value joins the row of the live limit it describes", () => {
   // Equal: the value and its source.
   assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 2 * GiB), set(2 * GiB)), { text: "2 GiB · container spec", differs: false });
   assert.deepEqual(declaredLimit("pidsLimit", { field: "pidsLimit", value: 64, source: "space-default" }, set(64)), { text: "64 · inherited space default", differs: false });
+  // The kernel keeps memory.max in whole pages: a live value rounded down to a 4 KiB or 64 KiB page is equal.
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(999997440)), { text: "954 MiB · container spec", differs: false });
+  assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(999948288)), { text: "954 MiB · container spec", differs: false });
+  // A page or more under, or anything over, differs. PIDs are not rounded.
+  assert.equal(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(1000000000 - 65536)).differs, true);
+  assert.equal(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", 1000000000), set(1000000000 + 4096)).differs, true);
+  assert.equal(declaredLimit("pidsLimit", container("pidsLimit", 64), set(63)).differs, true);
   // Different: live first, then declared, marked.
   assert.deepEqual(declaredLimit("memoryLimitBytes", container("memoryLimitBytes", GiB), set(2 * GiB)), { text: "2 GiB live · 1 GiB declared (container spec)", differs: true });
   assert.deepEqual(declaredLimit("memoryLimitBytes", { field: "memoryLimitBytes", value: 512 * 1024 * 1024, source: "space-default" }, { state: "max", raw: "max" }),
