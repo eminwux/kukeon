@@ -131,12 +131,12 @@ To apply the fixes, run `GOWORK=off golangci-lint fmt ./...` and commit the
 result.
 
 Use golangci-lint **v2.6.2**, the `rev` pinned in `.pre-commit-config.yaml`,
-built with Go 1.26.11. Another release can format the same source differently,
+built with Go 1.26.12. Another release can format the same source differently,
 and the prebuilt v2.6.2 binary is built with an older Go and refuses to load
 this module. Point the target at a specific binary with
 `make fmt-check GOLANGCI_LINT=/path/to/golangci-lint`. Once the pre-commit hook
 has run, it has already built a matching binary under
-`~/.cache/pre-commit/repo*/golangenv-1.26.11/bin/golangci-lint`.
+`~/.cache/pre-commit/repo*/golangenv-1.26.12/bin/golangci-lint`.
 
 ## pre-commit hooks
 
