@@ -46,6 +46,8 @@ sudo kuke attach debian
 
 On the same machine, open [http://localhost:5129](http://localhost:5129) and sign in as `root` with the password the installer printed. Choose **New → Shell** to open another terminal, or follow **Get started** to [launch your first agent](guides/first-agent.md).
 
+For a remote host, see [access from another machine](web-ui/index.md#access-from-another-machine).
+
 ## Troubleshooting
 
 If a prerequisite check fails, follow the installer's suggested fix and rerun the installer. If the web UI doesn't open, see [kuke serve](cli/kuke-serve.md).
