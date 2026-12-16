@@ -18,11 +18,21 @@ Sign in as `root` with the password the installer printed. The card shows the co
 
 **CLI:** `kuke get secret web-ui-admin --realm kuke-system -o yaml` prints the login.
 
+### Access from another machine
+
+The web UI listens on localhost by default. To access it from another machine, run this command on that machine and keep the SSH connection open. Replace `user@host` with your SSH destination.
+
+```bash
+ssh -L 5129:localhost:5129 user@host
+```
+
+Open `http://localhost:5129` in your local browser.
+
 ## Get started
 
 [![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](../assets/screenshots/get-started.png){ width="1144" height="467" loading="lazy" }](../assets/screenshots/get-started.png)
 
-On a new host the **Workbench** opens with **Get started**, a checklist that takes you to a running agent: **Initialize**, **Log in to Claude or Codex**, **Set up Git and GitHub** (recommended), **Enable majordomo** (optional) and **Launch your first agent**. Only the next step is open, and each turns to **Done** by itself. **Dismiss** hides the card.
+On a new host the **Workbench** opens with **Get started**, a checklist that takes you to a running agent: **Initialize**, **Log in to Claude or Codex**, **Set up Git and GitHub** (recommended), **Enable majordomo** (optional) and **Launch your first agent**. Only the next step is open, and each turns to **Done** by itself. **Dismiss** hides the card. To show it again, choose **Get started** from the user menu at the top right.
 
 **CLI:** see [Launch your first agent](../guides/first-agent.md).
 
