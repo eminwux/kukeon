@@ -534,6 +534,25 @@
     schedule();
   }
 
+  // Material owns the clipboard controls. Count clicks as install intent:
+  // a click alone cannot confirm that the clipboard write succeeded.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button || typeof window.gtag !== "function") {
+      return;
+    }
+
+    var location;
+    if (button.matches(".kk-install__copy")) {
+      location = "hero";
+    } else if (button.matches(".md-clipboard") && button.closest(".kk-start .kk-step:first-child .kk-cmds")) {
+      location = "quick_start";
+    } else {
+      return;
+    }
+    window.gtag("event", "copy_install_command", { location: location });
+  });
+
   if (board) {
     carousel();
     terminal();
