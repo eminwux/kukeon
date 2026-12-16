@@ -8,7 +8,7 @@ The web UI is Kukeon in a browser: your terminals and your agents side by side, 
 
 The pictures of the cell terminals, New agent, Replay and Shared attach are real sessions on a kukeon host; the others, the Workbench among them, are drawn from demo data.
 
-The web UI and the `kuke` CLI are two front ends to the same daemon, `kukeond`, so anything you start in one shows up in the other. Each CLI command below assumes you are in the `kukeon` group; otherwise prefix it with `sudo` (see [Daily use without sudo](../getting-started.md#6-daily-use-without-sudo)).
+The web UI and the `kuke` CLI are two front ends to the same daemon, `kukeond`, so anything you start in one shows up in the other. Each CLI command below assumes you are in the `kukeon` group; otherwise prefix it with `sudo` (see [Running without sudo](../install/prerequisites.md#root-privileges)).
 
 ## Sign in
 
@@ -18,13 +18,23 @@ Sign in as `root` with the password the installer printed. The card shows the co
 
 **CLI:** `kuke get secret web-ui-admin --realm kuke-system -o yaml` prints the login.
 
+### Access from another machine
+
+The web UI listens on localhost by default. To access it from another machine, run this command on that machine and keep the SSH connection open. Replace `user@host` with your SSH destination.
+
+```bash
+ssh -L 5129:localhost:5129 user@host
+```
+
+Open `http://localhost:5129` in your local browser.
+
 ## Get started
 
 [![The Get started card on the Workbench: Initialize is done, Log in to Claude or Codex is open with a Log in button and a Use a token link for each harness, and Set up Git, Enable majordomo and Launch your first agent follow](../assets/screenshots/get-started.png){ width="1144" height="467" loading="lazy" }](../assets/screenshots/get-started.png)
 
-On a new host the **Workbench** opens with **Get started**, a checklist that takes you to a running agent: **Initialize**, **Log in to Claude or Codex**, **Set up Git and GitHub** (recommended), **Enable majordomo** (optional) and **Launch your first agent**. Only the next step is open, and each turns to **Done** by itself. **Dismiss** hides the card.
+On a new host the **Workbench** opens with **Get started**, a checklist that takes you to a running agent: **Initialize**, **Log in to Claude or Codex**, **Set up Git and GitHub** (recommended), **Enable majordomo** (optional) and **Launch your first agent**. Only the next step is open, and each turns to **Done** by itself. **Dismiss** hides the card. To show it again, choose **Get started** from the user menu at the top right.
 
-**CLI:** every step has a `kuke` command, shown beside it in [Getting Started](../getting-started.md#4-follow-get-started).
+**CLI:** see [Launch your first agent](../guides/first-agent.md).
 
 ## Workbench
 

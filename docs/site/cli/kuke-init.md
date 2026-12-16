@@ -87,7 +87,7 @@ sudo kuke init
 
 ## Output
 
-`init` prints a structured bootstrap report: what was created, what already existed, and the resulting runtime path. A fresh bootstrap example is in [Getting Started](../getting-started.md#3-bootstrap-the-runtime).
+`init` prints a structured bootstrap report: what was created, what already existed, and the resulting runtime path.
 
 ## Related
 

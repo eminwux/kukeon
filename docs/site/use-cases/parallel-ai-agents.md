@@ -12,7 +12,7 @@ With [Kukeon](../index.md), each Claude Code or Codex agent runs in a cell of it
 
 ## Start two agents at once
 
-After [installing Kukeon](../getting-started.md), log in to Claude or Codex once in the web UI's **Get started** checklist (or with `kuke connector login`, as [Getting Started](../getting-started.md#log-in-to-claude-or-codex) shows). Every agent of a harness shares that login.
+After [installing Kukeon](../getting-started.md), log in to Claude or Codex once in the web UI's **Get started** checklist (or with [`kuke connector login`](../cli/kuke-connector.md#kuke-connector-login)). Every agent of a harness shares that login.
 
 Store the repository the agents should work on as a Source, then start one agent per task. `-a` attaches to the agent's terminal; `^]^]` detaches and the agent keeps working.
 
