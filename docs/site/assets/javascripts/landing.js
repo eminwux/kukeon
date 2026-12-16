@@ -538,7 +538,7 @@
   // a click alone cannot confirm that the clipboard write succeeded.
   document.addEventListener("click", function (event) {
     var button = event.target.closest("button");
-    if (!button || typeof window.gtag !== "function") {
+    if (!button || !window.dataLayer || typeof window.dataLayer.push !== "function") {
       return;
     }
 
@@ -550,7 +550,10 @@
     } else {
       return;
     }
-    window.gtag("event", "copy_install_command", { location: location });
+    // Material keeps gtag local; use the same queue and arguments format.
+    (function () {
+      window.dataLayer.push(arguments);
+    })("event", "copy_install_command", { location: location });
   });
 
   if (board) {
