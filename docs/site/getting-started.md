@@ -42,12 +42,14 @@ Press **Ctrl+]** twice to leave the shell running. To reconnect from the host, r
 sudo kuke attach debian
 ```
 
+Press **Ctrl+]** twice again to return to the host. Typing `exit` in the shell ends it. To start and attach to the existing cell again, run `sudo kuke run debian`.
+
 ## Open the web UI (optional)
 
-On the same machine, open [http://localhost:5129](http://localhost:5129) and sign in as `root` with the password the installer printed. Choose **New → Shell** to open another terminal, or follow **Get started** to [launch your first agent](guides/first-agent.md).
+On the same machine, open [http://localhost:5129](http://localhost:5129) and sign in as `root` with the password the installer printed. If you need the password again, see [Sign in](web-ui/index.md#sign-in). Choose **New → Shell** to open another terminal, or follow **Get started** to [launch your first agent](guides/first-agent.md).
 
 For a remote host, see [access from another machine](web-ui/index.md#access-from-another-machine).
 
 ## Troubleshooting
 
-If a prerequisite check fails, follow the installer's suggested fix and rerun the installer. If the web UI doesn't open, see [kuke serve](cli/kuke-serve.md).
+If a prerequisite check fails, follow the installer's suggested fix and rerun the installer. If a later installation step fails, see [installer exit status](install/install-linux.md#exit-status). If the web UI doesn't open or you need more help, see [Troubleshooting](guides/troubleshooting.md) and [kuke serve](cli/kuke-serve.md).
