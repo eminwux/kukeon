@@ -25,7 +25,7 @@ On a Linux host with containerd (amd64 or arm64, cgroup v2, iptables), install K
 curl -fsSL https://kukeon.io/install.sh | bash
 ```
 
-The installer ends by printing the web UI's address, `http://localhost:5129`, and its login. Open it, and follow **Get started**: it logs in to Claude or Codex, sets up git, and launches a first agent. You can do the same from the shell; [Getting Started](../../getting-started.md) has the command for each step. The login is kept in a state volume, so every Claude agent you start afterwards is already logged in, and the same goes for Codex.
+The installer ends by printing the web UI's address, `http://localhost:5129`, and its login. Open it, and follow **Get started**: it logs in to Claude or Codex, sets up git, and launches a first agent. To launch an agent from the shell, see [Your first agent](../../guides/first-agent.md). The login is kept in a state volume, so every Claude agent you start afterwards is already logged in, and the same goes for Codex.
 
 Then store the repository you want the agents to work on as a Source:
 
