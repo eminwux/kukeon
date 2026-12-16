@@ -8,7 +8,7 @@ The web UI is Kukeon in a browser: your terminals and your agents side by side, 
 
 The pictures of the cell terminals, New agent, Replay and Shared attach are real sessions on a kukeon host; the others, the Workbench among them, are drawn from demo data.
 
-The web UI and the `kuke` CLI are two front ends to the same daemon, `kukeond`, so anything you start in one shows up in the other. Each CLI command below assumes you are in the `kukeon` group; otherwise prefix it with `sudo` (see [Daily use without sudo](../getting-started.md#6-daily-use-without-sudo)).
+The web UI and the `kuke` CLI are two front ends to the same daemon, `kukeond`, so anything you start in one shows up in the other. Each CLI command below assumes you are in the `kukeon` group; otherwise prefix it with `sudo` (see [Running without sudo](../install/prerequisites.md#root-privileges)).
 
 ## Sign in
 
@@ -24,7 +24,7 @@ Sign in as `root` with the password the installer printed. The card shows the co
 
 On a new host the **Workbench** opens with **Get started**, a checklist that takes you to a running agent: **Initialize**, **Log in to Claude or Codex**, **Set up Git and GitHub** (recommended), **Enable majordomo** (optional) and **Launch your first agent**. Only the next step is open, and each turns to **Done** by itself. **Dismiss** hides the card.
 
-**CLI:** every step has a `kuke` command, shown beside it in [Getting Started](../getting-started.md#4-follow-get-started).
+**CLI:** see [Launch your first agent](../guides/first-agent.md).
 
 ## Workbench
 
