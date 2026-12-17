@@ -1,7 +1,7 @@
 ---
 template: home.html
-title: "Kukeon: run terminals and AI coding agents side by side in your browser"
-description: Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab.
+title: "Kukeon: self-hosted Linux terminals and AI coding agents"
+description: Self-host persistent Linux terminals and AI coding agents with Kukeon. Manage containerized workspaces in a browser or from the CLI and reconnect after disconnecting.
 hide:
   - navigation
   - toc
@@ -47,7 +47,7 @@ hide:
 </div>
 </div>
 
-<p class="kk-lead">Kukeon is an open-source, terminal-native and agent-native Linux workbench that brings the power of the shell and artificial intelligence together into a unified working environment.</p>
+<p class="kk-lead">Kukeon is an open-source, terminal-native and agent-native Linux workbench you host on your own server.</p>
 
 <div class="kk-actions" markdown>
 
@@ -66,6 +66,27 @@ hide:
 <figcaption markdown>The Workbench: each cell is a tile with the last lines of its terminal and its CPU and memory use. Shown with demo data.</figcaption>
 
 </figure>
+
+</section>
+
+<section class="kk-section kk-what" markdown>
+
+<p class="kk-label">Overview</p>
+
+## Run persistent Linux terminals and AI agents on your own infrastructure { #what-is-kukeon }
+
+<p class="kk-section__lead">Give each project a shell with its own tools, or run Claude Code and Codex side by side. Each workspace, called a cell, runs one or more containers on your Linux host. Close the browser and the work keeps running. Reconnect to a live terminal from the browser or with <code>kuke attach</code>.</p>
+
+<p class="kk-section__lead">A trusted agent can also use the CLI to create cells, run commands and leave a terminal open for a human to inspect or take over. The web UI has one shared admin login.</p>
+
+<ul class="kk-facts" markdown>
+<li markdown>**[Run multiple terminals side by side in the browser](use-cases/multiple-terminals.md)** The Workbench tiles every terminal, each from its own image.</li>
+<li markdown>**[Run several AI coding agents in parallel](use-cases/parallel-ai-agents.md)** Claude Code and Codex, in separate cells with separate checkouts.</li>
+<li markdown>**[Keep terminals running after you close the browser or SSH](use-cases/persistent-terminals.md)** Reattach from the web UI or with `kuke attach`.</li>
+<li markdown>**[Let an agent manage terminals and share control](use-cases/share-a-terminal.md)** Provision a shell, inspect its screen and attach together.</li>
+<li markdown>**[One isolated terminal per project](use-cases/isolated-terminal-per-project.md)** Its own image, tools and checkout, defined as code.</li>
+<li markdown>**[Kukeon vs tmux, screen, Zellij, dev containers and Docker](use-cases/kukeon-vs-tmux-screen-zellij-dev-containers.md)** What each does, and when to use which.</li>
+</ul>
 
 </section>
 
@@ -152,27 +173,6 @@ hide:
 <button class="kk-whiteboard__ctl" type="button" data-kk-do="next" aria-label="Next slide"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></button>
 </div>
 </div>
-
-</section>
-
-<section class="kk-section kk-what" markdown>
-
-<p class="kk-label">Overview</p>
-
-## What is Kukeon?
-
-<p class="kk-section__lead">Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab. It is open source (Apache 2.0) and runs on Linux.</p>
-
-<p class="kk-section__lead">Each terminal is a cell, a container with its own image, shell and tools. Claude Code, Codex and OpenCode agents run in cells of their own, next to your Shells. People and agents can attach to the same terminal, and environments are YAML you apply with <code>kuke apply -f</code>. Kukeon is pre-v1, Linux only (amd64 and arm64, with cgroup v2, containerd and iptables), and has one admin login with no per-user accounts.</p>
-
-<ul class="kk-facts" markdown>
-<li markdown>**[Run multiple terminals side by side in the browser](use-cases/multiple-terminals.md)** The Workbench tiles every terminal, each from its own image.</li>
-<li markdown>**[Run several AI coding agents in parallel](use-cases/parallel-ai-agents.md)** Claude Code and Codex, each in its own cell with its own checkout.</li>
-<li markdown>**[Keep terminals running after you close the browser or SSH](use-cases/persistent-terminals.md)** Reattach from the web UI or with `kuke attach`.</li>
-<li markdown>**[Share a terminal with an AI agent or a teammate](use-cases/share-a-terminal.md)** Attach together; agents read the screen and type.</li>
-<li markdown>**[One isolated terminal per project](use-cases/isolated-terminal-per-project.md)** Its own image, tools and checkout, defined as code.</li>
-<li markdown>**[Kukeon vs tmux, screen, Zellij, dev containers and Docker](use-cases/kukeon-vs-tmux-screen-zellij-dev-containers.md)** What each does, and when to use which.</li>
-</ul>
 
 </section>
 

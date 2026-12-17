@@ -1,40 +1,68 @@
 ---
-title: Share a terminal with an AI agent or a teammate
-description: How to share one live terminal with an AI agent or a teammate in Kukeon. Several clients attach at once, and agents read the screen and type with kuke write.
+title: Manage Linux terminals with an AI agent and share a live shell
+description: Use the Kukeon CLI to let a trusted AI agent provision Linux shells, run commands, inspect sessions and hand a live terminal to a human.
 faq: true
 ---
 
 # How do I share a terminal with an AI agent or a teammate?
 
-In [Kukeon](../index.md), several clients, people or agents, can attach to the same cell terminal at once, from the web UI or with `kuke attach`, and each is told when another attaches or detaches. An agent can also read the terminal's screen with `kuke screenshot` and type into it with `kuke write`, so you can watch it work in a terminal you both see.
+A trusted AI agent with access to the [Kukeon](../index.md) CLI can start Linux terminals, inspect them and leave them running for a human to join. The agent manages the host through `kuke`. Simply [running a coding agent in a container](parallel-ai-agents.md) does not grant it that control.
 
-![The Debian Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](../assets/screenshots/shared-attach.png){ width="1160" height="852" loading="lazy" }
+## Provision and inspect terminals from an agent
 
-## Attach together
+[Install Kukeon v0.12.0 on Linux](persistent-terminals.md#start-a-terminal-that-outlives-your-session). These examples assume an agent that can run shell commands on the host as a member of the `kukeon` group, with access to the `kukeond` daemon socket. Treat that access as administrative. It extends across cells, even if you give it to an agent inside a container. Use only trusted automation.
 
-Open a cell's terminal in the web UI, or attach from a shell on the host:
+Start two named cells (containerized workspaces) in the default scope. The `-d` flag returns control to the agent while the shells keep running.
 
 ```bash
-kuke attach mycell
+kuke run --image docker.io/library/debian:stable-slim --name review-api -d
+kuke run --image docker.io/library/debian:stable-slim --name review-docs -d
+kuke get cells -o json
+kuke exec review-api -- cat /etc/debian_version
+kuke screenshot review-api
 ```
 
-Anyone else signed in to the web UI, or in the `kukeon` group on the host, can open the same cell. Every client sees the same screen and can type. When someone attaches, the others see `another client attached · 2 attached`; when someone leaves, `a client detached · 1 attached`. `^]^]` detaches without stopping the cell.
+Expect both names in the inventory. [`kuke exec`](../cli/kuke-exec.md) runs a separate process and returns its output and exit status to the caller. The version number won't appear in the shared shell.
 
 ## Let an agent read and type
 
-`kuke screenshot` prints the terminal's current screen as text, with colors (`-o ansi`) or as JSON (`-o json`). `kuke write` types bytes into the terminal as if typed; `^M` is Enter.
+[`kuke screenshot`](../cli/kuke-screenshot.md) returns the current terminal screen as text or, with `-o json`, structured data. To show the command there, first check the screen for an idle shell prompt and agree who will type.
 
 ```bash
-# What is the terminal showing?
-kuke screenshot mycell
-
-# Type a command without running it, check it, then press Enter
-kuke write mycell "make test"
-kuke screenshot mycell
-kuke write mycell "^M"
+kuke write review-api "cat /etc/debian_version"
+kuke screenshot review-api
+# After checking the pending command, press Enter
+kuke write review-api "^M"
+kuke screenshot review-api
 ```
 
-Both work from the host and from any cell that has the `kukeond` socket mounted, so an agent in another cell can drive a terminal you are watching. [Majordomo](../vision.md#agents-as-operators), Kukeon's own assistant, works this way: it shows the exact `kuke write` command and runs it only after you approve it.
+Here `^M` presses Enter. Read the screen again if output hasn't arrived yet. A screen snapshot alone cannot establish a command's exit status.
+
+[Majordomo](../vision.md#agents-as-operators), Kukeon's own assistant, shows the proposed [`kuke write` command](../cli/kuke-write.md) for approval. Other clients with socket access can send input directly.
+
+## Attach together
+
+Give a trusted human the cell name, `review-api`. They can open it in the [web UI over an SSH tunnel](../web-ui/index.md#access-from-another-machine) or run this on the host.
+
+```bash
+kuke attach review-api
+```
+
+Several clients can attach at once. Each sees the same terminal and can type. Pause automation during manual intervention. Press **Ctrl+]** twice to detach. The agent can later list cells again and resume inspecting the same name. Use `kuke stop review-docs` when that shell is finished. `kuke start review-docs` starts a new process, so [live shell state is lost](persistent-terminals.md).
+
+![The Debian Shell's terminal in the web UI with the notice "another client attached · 2 attached" in the corner](../assets/screenshots/shared-attach.png){ width="1160" height="852" loading="lazy" }
+
+## Background and scheduled work
+
+For a one-shot task, use a saved configuration (Config) that enables headless mode and accepts `PROMPT`. Replace `reviewer` with that Config's name. Detaching alone does not make an interactive tool headless.
+
+```bash
+kuke get configs
+kuke run --from-config reviewer --mode headless --param PROMPT="Summarize the repository" -d
+kuke get cells -l kukeon.io/config=reviewer
+```
+
+For recurring work, set [`spec.schedule` on a Config](../manifests/config.md#specschedule-object-optional) whose default workload can run unattended and apply its complete manifest with `kuke apply -f reviewer.yaml`. Each cron trigger creates a fresh cell. It does not send commands to a running shell.
 
 ## Know the limits
 

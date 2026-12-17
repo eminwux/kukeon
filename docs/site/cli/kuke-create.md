@@ -752,6 +752,8 @@ Used by: default role dev, team kukeon (declared agents), team kukeon (role dev)
 
 ## kuke create agent
 
+The `--source` and `--project` flags below are edge-only. On v0.12.0, [clone repositories in the running cells](../use-cases/parallel-ai-agents.md#start-two-agents-at-once).
+
 ```
 kuke create agent --harness claude|codex [--name NAME] [--source NAME]... [--project NAME] [--realm R [--space S [--stack T]]] [-a]
 ```

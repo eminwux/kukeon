@@ -1,5 +1,5 @@
 site_name: kukeon
-site_description: Kukeon runs multiple terminals and AI coding agents side by side in your browser, each in its own isolated container, that keep running when you close the tab. An open-source, terminal-native and agent-native Linux workbench.
+site_description: Self-host persistent Linux terminals and AI coding agents with Kukeon. Manage containerized workspaces in a browser or from the CLI and reconnect after disconnecting.
 site_author: Emiliano Spinella (eminwux)
 site_url: https://kukeon.io
 
