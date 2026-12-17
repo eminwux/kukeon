@@ -212,6 +212,7 @@
 }
 
 .kk-landing a.kk-btn--secondary {
+  gap: 8px;
   border-color: var(--kk-border-strong);
   color: var(--kk-text);
 }

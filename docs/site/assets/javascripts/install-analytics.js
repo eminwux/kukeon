@@ -3,6 +3,30 @@
 
   var installerURL = /(?:^|[\s"'=])https:\/\/kukeon\.io\/install\.sh(?=$|[\s"'|;&])/;
 
+  // Material keeps gtag local and queues commands as Arguments objects.
+  function gtag() {
+    window.dataLayer.push(arguments);
+  }
+
+  // Queue the click before GitHub opens in another tab. Only GitHub knows
+  // whether the visitor goes on to star the repository.
+  function trackStarClick(event) {
+    var link = event.target.closest("a[data-kk-github-star]");
+    if (link && Array.isArray(window.dataLayer)) {
+      gtag("event", "github_star_click", {
+        repository: "eminwux/kukeon",
+        link_url: link.href,
+        cta_location: "hero"
+      });
+    }
+  }
+  document.addEventListener("click", trackStarClick, true);
+  document.addEventListener("auxclick", function (event) {
+    if (event.button === 1) {
+      trackStarClick(event);
+    }
+  }, true);
+
   // Material creates code copy buttons at runtime. Read the same source
   // the button copies, and send only a fixed label to the analytics queue.
   document.addEventListener("click", function (event) {
@@ -27,10 +51,6 @@
       location = "quick_start";
     }
 
-    // Material keeps gtag local and queues commands as Arguments objects.
-    function gtag() {
-      window.dataLayer.push(arguments);
-    }
     gtag("event", "copy_install_command", { location: location });
   }, true);
 })();
