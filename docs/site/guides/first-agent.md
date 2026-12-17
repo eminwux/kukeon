@@ -145,10 +145,12 @@ same state volume (`default-agent-claude-state` or
 `default-agent-codex-state`) at the harness's state directory. Log in once,
 in any Claude agent, and every Claude agent is logged in. The home directory
 outside that volume is the cell's own and does not survive the cell being
-recreated. The agent has no access to the host. It clones only the stored
-Sources you pick when you create it (`--source NAME`, or the web UI's
-**Sources** step), each at `/home/user/<name>`, and starts in the one you mark
-as its project (`--project NAME`); clone anything else in its terminal.
+recreated.
+
+Each agent clones the stored Sources you select with `--source NAME` or
+the web UI's **Sources** step into `/home/user/<name>`. Choose one with
+`--project NAME` to start in its checkout. Otherwise the agent starts in
+its home directory. See [how to run two agents with separate checkouts](../use-cases/parallel-ai-agents.md#start-two-agents-at-once).
 
 ### Using this host's login instead
 

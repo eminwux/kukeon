@@ -1,43 +1,62 @@
 ---
-title: Run several AI coding agents in parallel
-description: How to run Claude Code, Codex and OpenCode agents in parallel with Kukeon, each in its own container on one Linux host, side by side in the browser or the CLI.
+title: Run Claude Code and Codex in parallel on one Linux server
+description: Start Claude Code and Codex in separate containers with independent Git checkouts on a self-hosted Linux server. Monitor both in a browser and reconnect later.
 faq: true
 ---
 
 # How do I run several AI coding agents in parallel?
 
-With [Kukeon](../index.md), each Claude Code or Codex agent runs in a cell of its own, an isolated container with its own checkout, beside your other agents and terminals on one Linux host. Start one with **New → Standalone agent** in the web UI or `kuke create agent --harness claude -a`, start as many as you need, and watch them side by side on the Workbench. OpenCode runs the same way as the harness of a team role.
+Run Claude Code and Codex on one Linux host with [Kukeon](../index.md). Give each agent a separate containerized workspace and Git checkout so they can work on different tasks without editing the same files. Watch both in a browser, close the tab and reconnect while their processes are still running.
 
-![A Codex agent's terminal in the web UI: it shows the unit test it wrote for a Celsius converter and the test's output, OK, above its input box and status line](../assets/screenshots/cell-terminal-codex.png){ width="1144" height="852" loading="lazy" }
+## Prerequisites
+
+- [Install Kukeon on Linux](../getting-started.md) with sudo, cgroup v2, containerd, iptables and Git. Use the default installation with agent templates, network access to GitHub and both model providers, and accounts for both tools.
+- Open `http://localhost:5129` with the installer's `root` login. On a remote server, [forward the web port over SSH](../web-ui/index.md#access-from-another-machine). This login controls Kukeon. Authenticate each model separately.
+
+Run the following on the host. Expect `default-agent-claude` and `default-agent-codex` in the list of saved configurations (Configs). If missing on a fresh installation, run `sudo kuke team init` and check again. Complete each provider's login prompts in turn.
+
+```bash
+sudo kuke get configs --realm default --space default --stack default
+sudo kuke connector login claude default-agent-claude-state --space default --stack default
+sudo kuke connector login codex default-agent-codex-state --space default --stack default
+```
 
 ## Start two agents at once
 
-After [installing Kukeon](../getting-started.md), log in to Claude or Codex once in the web UI's **Get started** checklist (or with [`kuke connector login`](../cli/kuke-connector.md#kuke-connector-login)). Every agent of a harness shares that login.
-
-Store the repository the agents should work on as a Source, then start one agent per task. `-a` attaches to the agent's terminal; `^]^]` detaches and the agent keeps working.
+Store the public repository once as a **Source**, a named Git repository. Choose an unused name. If `example` is taken, replace it throughout the commands and paths below.
 
 ```bash
-kuke create source myapp --url github.com/<owner>/<repo>
-kuke create agent --harness claude --name "api tests" --source myapp --project myapp -a
-kuke create agent --harness codex --name "docs pass" --source myapp --project myapp -a
+sudo kuke create source example --url https://github.com/octocat/Hello-World.git --transport https
+sudo kuke create agent --harness claude --name "API review" --source example --project example
+sudo kuke create agent --harness codex --name "Docs review" --source example --project example
+sudo kuke get cells -o wide
 ```
 
-Each `kuke create agent` copies the harness's agent template into a Config of its own, creates a cell from it and starts it. Each cell clones the Source into its own home directory, so the agents never edit the same working tree. List the agents (their Configs, with display names) and their cells, and attach again:
+Each `kuke create agent` starts a separate workspace (a **cell**) and prints its generated cell name and attach command. Save both cell names for reattachment. The display names are for the UI.
+
+`--source` gives each agent its own clone at `/home/user/example`. `--project` starts the agent in that checkout. Look for both cells in state `Ready`. Enter the generated cell names when prompted to [check Git status inside each cell](../cli/kuke-exec.md).
 
 ```bash
-kuke get configs -o wide
-kuke get cells
-kuke attach <cell>
+read -r -p 'Claude cell name: ' claude
+read -r -p 'Codex cell name: ' codex
+sudo kuke exec "$claude" -- git -C /home/user/example status --short --branch
+sudo kuke exec "$codex" -- git -C /home/user/example status --short --branch
 ```
 
-In the web UI, **New → Standalone agent** does the same in three steps (**Harness**, **Sources**, **Name**) and opens the agent's terminal. The **Workbench** shows every agent's terminal next to your Shells, grouped by team. See [Your first agent](../guides/first-agent.md) for the details.
+Expect a branch line from each checkout. In the Workbench, open each terminal and finish any startup prompts. Ask Claude to summarize the files under `/home/user/example` and Codex to suggest a README improvement there. Check that each agent responds. A ready container alone cannot confirm model access.
+
+Close the browser without exiting either tool. Reopen the Workbench, select the same two cells and check for responses or prompts awaiting approval. To reattach from the original host shell, run `sudo kuke attach "$claude"`, press **Ctrl+]** twice to detach, then run `sudo kuke attach "$codex"`. Creating another agent starts a different session.
+
+A disconnected agent can continue working or wait for input. Exiting the agent or rebooting the host ends the live session. Save changes outside the cell before recreating it. The default templates share login state among agents of the same type. Separate checkouts do not provide a hardened boundary for untrusted code.
 
 ## Watch, steer and replay them
 
 - **Look without attaching.** [`kuke screenshot <cell>`](../cli/kuke-screenshot.md) prints what an agent's terminal shows right now, for example whether it waits at a prompt.
-- **Type for it.** [`kuke write <cell> "yes^M"`](../cli/kuke-write.md) types into its terminal, as if typed.
+- **Type for it.** [`kuke write <cell>`](../cli/kuke-write.md) sends keystrokes to its terminal. [Coordinate input with other attached clients](share-a-terminal.md).
 - **Replay.** Terminals are recorded: **Replay** in the web UI plays a session back, and [`kuke log <cell>`](../cli/kuke-log.md) prints it.
 - **Run unattended.** A harness mode picks an interactive session or a one-prompt run. A team role's Config can run headless, `kuke run --from-config <config> --mode headless --param PROMPT="…" -d`, or on a cron schedule; see [One model, four ways to run](../vision.md#one-model-four-ways-to-run).
+
+![A Codex agent's terminal in the web UI: it shows the unit test it wrote for a Celsius converter and the test's output, OK, above its input box and status line](../assets/screenshots/cell-terminal-codex.png){ width="1144" height="852" loading="lazy" }
 
 ## OpenCode
 
@@ -55,15 +74,15 @@ In the web UI, **New → Standalone agent** does the same in three steps (**Harn
 
 ### Can I run Claude Code and Codex at the same time?
 
-Yes. Each agent is its own cell, so a Claude Code agent and a Codex agent run side by side, each with its own checkout of the project.
+Yes. Start both agents with the same stored Source and select it as the project for each.
 
 ### Do the agents share one checkout?
 
-No. Each agent's cell clones the Sources you pick into its own home directory. The agents of one harness do share that harness's login, which is kept in a state volume.
+No. Each agent starts in its own clone of the project, even though the paths inside the containers match. The agents of one harness do share that harness's login, which is kept in a state volume.
 
 ### Can an agent reach my host's files?
 
-An agent has no access to the host by default: it sees only its own cell and the Sources it cloned. If you choose **Use this host's login**, agents mount your `~/.claude` or `~/.codex` folder and can read and change it.
+Host file access depends on the mounts you grant. If you choose **Use this host's login**, agents mount your `~/.claude` or `~/.codex` folder and can read and change it.
 
 ### How many agents can I run?
 
