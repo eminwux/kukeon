@@ -189,6 +189,9 @@ extra_css:
   - assets/stylesheets/kukeon.css
   - assets/stylesheets/landing.css
 
+extra_javascript:
+  - assets/javascripts/install-analytics.js
+
 plugins:
   - search
   - git-revision-date-localized:
