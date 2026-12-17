@@ -52,7 +52,7 @@ hide:
 <div class="kk-actions" markdown>
 
 [Read the docs](getting-started.md){ .kk-btn .kk-btn--primary }
-[View on GitHub](https://github.com/eminwux/kukeon){ .kk-btn .kk-btn--secondary }
+<a class="kk-btn kk-btn--secondary" data-kk-github-star href="https://github.com/eminwux/kukeon" target="_blank" rel="noopener" aria-label="Star on GitHub (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>Star on GitHub</a>
 
 </div>
 
