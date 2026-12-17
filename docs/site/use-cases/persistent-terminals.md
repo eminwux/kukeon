@@ -10,13 +10,13 @@ Run a shell on your Linux server with [Kukeon](../index.md) and open it from a b
 
 ## Start a terminal that outlives your session
 
-On a fresh Debian or Ubuntu host with systemd, sudo, cgroup v2 and an amd64 or arm64 CPU, [prepare the host](../getting-started.md#1-prepare-your-linux-host) and install Kukeon. This example pins v0.12.0 because the unpinned installer defaults to edge.
+On a fresh Debian or Ubuntu host with systemd, sudo, cgroup v2 and an amd64 or arm64 CPU, [prepare the host](../getting-started.md#1-prepare-your-linux-host) and install Kukeon.
 
 ```bash
 sudo apt-get update
 sudo apt-get install containerd iptables curl ca-certificates git
 sudo systemctl enable --now containerd
-curl -fsSL https://kukeon.io/install.sh | KUKE_VERSION=v0.12.0 bash
+curl -fsSL https://kukeon.io/install.sh | bash
 ```
 
 Save the web password the installer prints. Run these commands on the host. Use unused names with a common project prefix so you can find related terminals together. Each `-d` starts a shell without attaching.
@@ -41,7 +41,7 @@ Press **Ctrl+]** twice to detach. From another machine, forward the web port in 
 ssh -N -L 5129:localhost:5129 user@host
 ```
 
-Open `http://localhost:5129` and sign in as `root`. Open `app-build` from the Workbench. If v0.12.0 shows only the agent setup checklist, use `http://localhost:5129/#/workspace/default/default/default/app-build` after signing in. A plain shell needs no model login. The UI has one administrative account, so limit access to trusted operators.
+Open `http://localhost:5129` and sign in as `root`. Open `app-build` from the Workbench. A plain shell needs no model login. The UI has one administrative account, so limit access to trusted operators.
 
 Close the tab without typing `exit`. Reopen the same terminal (restore the tunnel first if needed) and run `echo "$task $$"`. Expect `build` and the same ID. The separate `app-test` shell has no such variable. From a new SSH session, `sudo kuke attach app-build` returns to that same shell.
 

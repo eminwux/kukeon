@@ -10,7 +10,7 @@ Run Claude Code and Codex on one Linux host with [Kukeon](../index.md). Give eac
 
 ## Prerequisites
 
-- [Install Kukeon v0.12.0 on Linux](persistent-terminals.md#start-a-terminal-that-outlives-your-session) with sudo, cgroup v2, containerd, iptables and Git. Use the default installation with agent templates, network access to GitHub and both model providers, and accounts for both tools.
+- [Install Kukeon on Linux](../getting-started.md) with sudo, cgroup v2, containerd, iptables and Git. Use the default installation with agent templates, network access to GitHub and both model providers, and accounts for both tools.
 - Open `http://localhost:5129` with the installer's `root` login. On a remote server, [forward the web port over SSH](../web-ui/index.md#access-from-another-machine). This login controls Kukeon. Authenticate each model separately.
 
 Run the following on the host. Expect `default-agent-claude` and `default-agent-codex` in the list of saved configurations (Configs). If missing on a fresh installation, run `sudo kuke team init` and check again. Complete each provider's login prompts in turn.
@@ -23,32 +23,31 @@ sudo kuke connector login codex default-agent-codex-state --space default --stac
 
 ## Start two agents at once
 
-Each command starts one workspace (a **cell**) and prints its generated cell name and an attach command. Save both names. The display names are for the UI.
+Store the public repository once as a **Source**, a named Git repository. Choose an unused name. If `example` is taken, replace it throughout the commands and paths below.
 
 ```bash
-sudo kuke create agent --harness claude --name "API review"
-sudo kuke create agent --harness codex --name "Docs review"
+sudo kuke create source example --url https://github.com/octocat/Hello-World.git --transport https
+sudo kuke create agent --harness claude --name "API review" --source example --project example
+sudo kuke create agent --harness codex --name "Docs review" --source example --project example
 sudo kuke get cells -o wide
 ```
 
-Look for both cell names in state `Ready`. In the same host shell, enter the generated names when prompted. Clone a small public example into each cell using [`kuke exec`](../cli/kuke-exec.md).
+Each `kuke create agent` starts a separate workspace (a **cell**) and prints its generated cell name and attach command. Save both cell names for reattachment. The display names are for the UI.
+
+`--source` gives each agent its own clone at `/home/user/example`. `--project` starts the agent in that checkout. Look for both cells in state `Ready`. Enter the generated cell names when prompted to [check Git status inside each cell](../cli/kuke-exec.md).
 
 ```bash
 read -r -p 'Claude cell name: ' claude
 read -r -p 'Codex cell name: ' codex
-for cell in "$claude" "$codex"; do
-  sudo kuke exec "$cell" -- git clone https://github.com/octocat/Hello-World.git /home/user/example
-  sudo kuke exec "$cell" -- git -C /home/user/example status --short --branch
-done
+sudo kuke exec "$claude" -- git -C /home/user/example status --short --branch
+sudo kuke exec "$codex" -- git -C /home/user/example status --short --branch
 ```
 
-Expect a branch line from each checkout. The identical paths are in separate containers. Cloning leaves the agent's working directory unchanged. In the Workbench, open each terminal and finish any startup prompts. Ask Claude to summarize the files under `/home/user/example` and Codex to suggest a README improvement there. Check that each agent responds. A ready container alone cannot confirm model access.
+Expect a branch line from each checkout. In the Workbench, open each terminal and finish any startup prompts. Ask Claude to summarize the files under `/home/user/example` and Codex to suggest a README improvement there. Check that each agent responds. A ready container alone cannot confirm model access.
 
 Close the browser without exiting either tool. Reopen the Workbench, select the same two cells and check for responses or prompts awaiting approval. To reattach from the original host shell, run `sudo kuke attach "$claude"`, press **Ctrl+]** twice to detach, then run `sudo kuke attach "$codex"`. Creating another agent starts a different session.
 
 A disconnected agent can continue working or wait for input. Exiting the agent or rebooting the host ends the live session. Save changes outside the cell before recreating it. The default templates share login state among agents of the same type. Separate checkouts do not provide a hardened boundary for untrusted code.
-
-**Edge only:** [Source selection at agent creation](../guides/first-agent.md#how-agents-share-state) uses `--source` and `--project`. The v0.12.0 walkthrough above uses Git instead.
 
 ## Watch, steer and replay them
 
@@ -75,11 +74,11 @@ A disconnected agent can continue working or wait for input. Exiting the agent o
 
 ### Can I run Claude Code and Codex at the same time?
 
-Yes. Run one cell per agent and clone the project into each as shown above.
+Yes. Start both agents with the same stored Source and select it as the project for each.
 
 ### Do the agents share one checkout?
 
-The example uses two independent clones. The agents of one harness do share that harness's login, which is kept in a state volume.
+No. Each agent starts in its own clone of the project, even though the paths inside the containers match. The agents of one harness do share that harness's login, which is kept in a state volume.
 
 ### Can an agent reach my host's files?
 

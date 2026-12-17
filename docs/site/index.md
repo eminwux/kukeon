@@ -25,7 +25,7 @@ hide:
 <li class="kk-ad" data-face="teal"><p class="kk-ad__claim">Terminal as Code.</p><p class="kk-ad__support">Environments in YAML, applied with kuke apply -f.</p></li>
 <li class="kk-ad" data-face="sky"><p class="kk-ad__claim">Close the browser.</p><p class="kk-ad__support">It keeps running.</p></li>
 <li class="kk-ad" data-face="pink"><p class="kk-ad__claim">Share a terminal.</p><p class="kk-ad__support">People and agents attach to the same cell at once.</p></li>
-<li class="kk-ad" data-face="white"><p class="kk-ad__claim">Put it on a schedule.</p><p class="kk-ad__support">A Config with a cron schedule starts a fresh cell each time.</p></li>
+<li class="kk-ad" data-face="white"><p class="kk-ad__claim">Put it on a schedule.</p><p class="kk-ad__support">Start a fresh cell on schedule. Skip overlapping runs.</p></li>
 <li class="kk-ad" data-face="lavender"><p class="kk-ad__claim">Linux-native.</p><p class="kk-ad__support">containerd and cgroups. No Docker or Kubernetes required.</p></li>
 </ol>
 <div class="kk-billboard__install">
@@ -224,7 +224,7 @@ hide:
 
 Blueprints and Configs are YAML, applied with `kuke apply -f` or edited in the web UI. A harness mode picks an interactive session or an unattended one-prompt run.
 
-A Config can carry a cron `spec.schedule`; kukeond starts a fresh cell from it at each fire time.
+Set a cron schedule on a Config with `spec.schedule`. Each eligible run starts a fresh cell. If the previous scheduled cell is still active, Kukeon skips that run. [Check skipped runs and errors](use-cases/share-a-terminal.md#background-and-scheduled-work).
 
 [Configs and schedules in the Web UI tour](web-ui/index.md#configs-and-schedules){ .kk-more }
 
